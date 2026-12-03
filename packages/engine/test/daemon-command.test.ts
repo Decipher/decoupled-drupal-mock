@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process'
-import { existsSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -45,7 +45,7 @@ afterEach(() => {
 })
 
 /** Runs a command and returns what it printed and the status it would have exited with. */
-const run = async (command: () => Promise<void>): Promise<{ status: number, output: string }> => {
+const run = async (command: () => Promise<unknown>): Promise<{ status: number, output: string }> => {
   try {
     await command()
     return { status: 0, output: printed.join('\n') }
@@ -311,6 +311,30 @@ describe('a preset package\'s options', () => {
     expect(await command('--port', '--quiet')).toEqual({ status: 1, output: '--port names a port: --port 3005' })
   })
 
+  it('serves in the process that runs it, and gives back a way to close the server', async () => {
+    const port = await freePort()
+    const close = await presetCommand(umami, ['serve', '--port', String(port), '--quiet'], bin)
+    expect(close).toBeTypeOf('function')
+    expect((await fetch(`http://127.0.0.1:${port}/jsonapi`)).status).toBe(200)
+    await (close as () => Promise<void>)()
+  })
+
+  it('stops at an extension with no default export, and names the file', async () => {
+    const extension = join(mkdtempSync(join(tmpdir(), 'ddm-options-')), 'empty.mjs')
+    writeFileSync(extension, 'export const name = \'empty\'')
+    expect(await command('--extension', extension)).toEqual({ status: 1, output: `The extension ${extension} did not load: it has no default export of an extension` })
+  })
+
+  it('names its usage after the directory of its command when no package.json names it', async () => {
+    for (const manifest of [undefined, '{}']) {
+      const dir = join(mkdtempSync(join(tmpdir(), 'ddm-named-')), 'my-preset')
+      mkdirSync(dir)
+      if (manifest) writeFileSync(join(dir, 'package.json'), manifest)
+      printed = []
+      expect(await run(() => presetCommand(umami, ['--help'], join(dir, 'bin.js')))).toMatchObject({ status: 0, output: expect.stringMatching(/^Usage: my-preset \[serve\] /) })
+    }
+  })
+
   it('reads its options the same way when serveCommand and daemonCommand are called alone', async () => {
     expect(await run(async () => {
       await serveCommand(umami, ['--help'])
@@ -319,6 +343,10 @@ describe('a preset package\'s options', () => {
     expect(await run(async () => {
       await serveCommand(umami, ['--prot', '1'])
     })).toEqual({ status: 1, output: 'Unknown option --prot.' })
+    printed = []
+    expect(await run(async () => {
+      await serveCommand(umami, ['umami'])
+    })).toEqual({ status: 1, output: 'Unknown argument umami.' })
     printed = []
     expect(await run(() => daemonCommand('status', [], ['-h']))).toEqual({ status: 0, output: expect.stringMatching(/^Options: \[--port 3005\] .+ \[--pid-file <file>\] \[--ready-timeout 30\]$/) })
     printed = []

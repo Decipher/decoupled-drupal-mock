@@ -130,8 +130,9 @@ export const usage = (name: string, preset: boolean): string => [
  * @param name - The command, as a shell runs it, for the usage.
  * @param entry - The script to run again in the background for `start`.
  * @param dir - A preset package's build directory, which it serves without naming a preset.
+ * @returns For `serve`, a function that closes the server, as `serveCommand` returns it.
  */
-export const runCommand = async (argv: string[], name: string, entry: string, dir?: string): Promise<void> => {
+export const runCommand = async (argv: string[], name: string, entry: string, dir?: string): Promise<(() => Promise<void>) | undefined> => {
   const preset = dir !== undefined
   const [first] = argv
   const named = commands.find((command) => command === first)
@@ -154,13 +155,11 @@ export const runCommand = async (argv: string[], name: string, entry: string, di
     return process.exit(1)
   }
   const target = dir ?? args.positionals[0]!
-  if (command === 'serve') {
-    await serveCommand(target, args.options)
-    return
-  }
+  if (command === 'serve') return serveCommand(target, args.options)
   // start runs the foreground command again, which for the engine names the preset.
-  if (command === 'start') return daemonCommand('start', preset ? [entry] : [entry, 'serve', target], args.options)
-  return daemonCommand(command, [], args.options)
+  if (command === 'start') await daemonCommand('start', preset ? [entry] : [entry, 'serve', target], args.options)
+  else await daemonCommand(command, [], args.options)
+  return undefined
 }
 
 /** A preset package's name, from the package.json beside its command, or its directory's when it has none. */
@@ -183,5 +182,6 @@ const packageName = (entry: string): string => {
  * @param dir - The preset's build directory.
  * @param argv - The command and its options.
  * @param entry - The path of the preset's command.
+ * @returns For `serve`, a function that closes the server.
  */
-export const presetCommand = (dir: string, argv: string[], entry: string): Promise<void> => runCommand(argv, packageName(entry), entry, dir)
+export const presetCommand = (dir: string, argv: string[], entry: string): Promise<(() => Promise<void>) | undefined> => runCommand(argv, packageName(entry), entry, dir)
