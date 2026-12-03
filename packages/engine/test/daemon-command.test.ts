@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process'
-import { existsSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -26,12 +26,18 @@ const freePort = (): Promise<number> => new Promise((resolve) => {
 })
 
 let printed: string[]
+/** What went to standard output alone, which is where usage asked for goes. */
+let logged: string[]
 beforeEach(() => {
   printed = []
+  logged = []
   vi.spyOn(process, 'exit').mockImplementation((code?: string | number | null) => {
     throw new Exit(code === null || code === undefined ? undefined : Number(code))
   })
-  vi.spyOn(console, 'log').mockImplementation((line: string) => void printed.push(line))
+  vi.spyOn(console, 'log').mockImplementation((line: string) => {
+    printed.push(line)
+    logged.push(line)
+  })
   vi.spyOn(console, 'error').mockImplementation((line: string) => void printed.push(line))
 })
 afterEach(() => {
@@ -39,7 +45,7 @@ afterEach(() => {
 })
 
 /** Runs a command and returns what it printed and the status it would have exited with. */
-const run = async (command: () => Promise<void>): Promise<{ status: number, output: string }> => {
+const run = async (command: () => Promise<unknown>): Promise<{ status: number, output: string }> => {
   try {
     await command()
     return { status: 0, output: printed.join('\n') }
@@ -218,6 +224,136 @@ describe('a preset package\'s command', () => {
   })
 })
 
+
+describe('a preset package\'s options', () => {
+  const bin = join(root, 'presets', 'umami', 'bin.js')
+  const command = (...argv: string[]) => run(() => presetCommand(umami, argv, bin))
+
+  it('prints its usage for --help or -h, wherever it comes, and serves nothing', async () => {
+    const port = String(await freePort())
+    const commandLines = [['--help'], ['-h'], ['serve', '--help'], ['--port', port, '-h'], ['start', '--port', port, '--help'], ['status', '-h'], ['stop', '--help'], ['--prot', '1', '--help'], ['--port', '-h'], ['--host', '-h'], ['start', '--pid-file', '-h']]
+    for (const argv of commandLines) {
+      printed = []
+      logged = []
+      const said = await command(...argv)
+      expect(said.status, argv.join(' ')).toBe(0)
+      // On standard output, so it can be piped to a pager.
+      expect(logged.join('\n')).toBe(said.output)
+      const lines = said.output.split('\n')
+      expect(lines[0]).toMatch(/^Usage: decoupled-drupal-mock-umami \[serve\] \[--port 3005\] \[--host 127\.0\.0\.1\] /)
+      expect(lines[1]).toMatch(/^ {7}decoupled-drupal-mock-umami start \[--port 3005\] .+ \[--pid-file <file>\] \[--ready-timeout 30\]$/)
+      expect(lines[2]).toBe('       decoupled-drupal-mock-umami status [--port 3005] [--pid-file <file>]')
+      expect(lines[3]).toBe('       decoupled-drupal-mock-umami stop [--port 3005] [--pid-file <file>]')
+      expect(said.output).toContain('serve, the default, runs the preset on port 3005')
+    }
+    // Nothing listens on the port it was given.
+    const probe = createServer().listen(Number(port), '127.0.0.1')
+    await new Promise((done) => probe.once('listening', done))
+    await new Promise<void>((done) => probe.close(() => done()))
+  })
+
+  it('refuses an option it does not take, and names it', async () => {
+    const refusals: Array<[string[], string]> = [
+      [['--prot', '3006'], '--prot'],
+      [['serve', '--quite'], '--quite'],
+      [['--port=3006'], '--port=3006'],
+      [['-p', '3006'], '-p'],
+      // The background options belong to start, status and stop.
+      [['--pid-file', './mock.pid'], '--pid-file'],
+      [['start', '--pid', './mock.pid'], '--pid'],
+      [['status', '--prot', '3006'], '--prot'],
+      [['stop', '--prot', '3006'], '--prot'],
+    ]
+    for (const [argv, option] of refusals) {
+      printed = []
+      expect(await command(...argv)).toEqual({ status: 1, output: `Unknown option ${option}. Run decoupled-drupal-mock-umami --help for usage.` })
+    }
+  })
+
+  it('prints its usage for a command or an argument it does not know', async () => {
+    for (const argv of [['restart'], ['serve', 'umami'], ['status', 'now']]) {
+      printed = []
+      logged = []
+      expect(await command(...argv)).toMatchObject({ status: 1, output: expect.stringMatching(/^Usage: decoupled-drupal-mock-umami \[serve\] /) })
+      expect(logged).toEqual([])
+    }
+  })
+
+  it('takes every option each command took before', async () => {
+    const { port, pidFile } = await setUp()
+    // A port in use stops serve once it has read its options, so the test leaves no server running.
+    const taken = createServer().listen(0, '127.0.0.1')
+    await new Promise((done) => taken.once('listening', done))
+    onTestFinished(() => new Promise<void>((done) => taken.close(() => done())))
+    const busy = String((taken.address() as { port: number }).port)
+    const extension = join(mkdtempSync(join(tmpdir(), 'ddm-options-')), 'none.mjs')
+    writeFileSync(extension, `export default { name: 'none' }`)
+    const overlay = join(root, 'examples', 'overlays', 'jsonapi-extras.json.gz')
+    const serve = ['--port', busy, '--host', '127.0.0.1', '--base-url', 'http://mock.test', '--quiet', '--control', '--extension', extension, '--overlay', overlay]
+    const inUse = { status: 1, output: `Port ${busy} is in use: name another with --port.` }
+    expect(await command(...serve, '--cors-credentials', '--cors-origin', 'http://localhost:3000')).toEqual(inUse)
+    printed = []
+    expect(await command('serve', ...serve, '--no-cors')).toEqual(inUse)
+    printed = []
+    // start reads its own options before anything runs.
+    expect(await command('start', ...serve, '--no-cors', '--pid-file', pidFile, '--ready-timeout', 'soon')).toEqual({ status: 1, output: '--ready-timeout is a number of seconds, not soon.' })
+    for (const which of ['status', 'stop']) {
+      printed = []
+      expect(await command(which, '--port', port, '--pid-file', pidFile, '--ready-timeout', '5')).toEqual({ status: which === 'status' ? 1 : 0, output: `No mock is running on port ${port}.` })
+    }
+  })
+
+  it('refuses an option with no value, by what the value should be', async () => {
+    expect(await command('--overlay')).toEqual({ status: 1, output: '--overlay names an overlay file: --overlay ./overlays/my-patch.json.gz' })
+    printed = []
+    expect(await command('--extension', '--quiet')).toEqual({ status: 1, output: '--extension names a file: --extension ./my-extension.mjs' })
+    printed = []
+    expect(await command('--port', '--quiet')).toEqual({ status: 1, output: '--port names a port: --port 3005' })
+  })
+
+  it('serves in the process that runs it, and gives back a way to close the server', async () => {
+    const port = await freePort()
+    const close = await presetCommand(umami, ['serve', '--port', String(port), '--quiet'], bin)
+    expect(close).toBeTypeOf('function')
+    expect((await fetch(`http://127.0.0.1:${port}/jsonapi`)).status).toBe(200)
+    await (close as () => Promise<void>)()
+  })
+
+  it('stops at an extension with no default export, and names the file', async () => {
+    const extension = join(mkdtempSync(join(tmpdir(), 'ddm-options-')), 'empty.mjs')
+    writeFileSync(extension, 'export const name = \'empty\'')
+    expect(await command('--extension', extension)).toEqual({ status: 1, output: `The extension ${extension} did not load: it has no default export of an extension` })
+  })
+
+  it('names its usage after the directory of its command when no package.json names it', async () => {
+    for (const manifest of [undefined, '{}']) {
+      const dir = join(mkdtempSync(join(tmpdir(), 'ddm-named-')), 'my-preset')
+      mkdirSync(dir)
+      if (manifest) writeFileSync(join(dir, 'package.json'), manifest)
+      printed = []
+      expect(await run(() => presetCommand(umami, ['--help'], join(dir, 'bin.js')))).toMatchObject({ status: 0, output: expect.stringMatching(/^Usage: my-preset \[serve\] /) })
+    }
+  })
+
+  it('reads its options the same way when serveCommand and daemonCommand are called alone', async () => {
+    expect(await run(async () => {
+      await serveCommand(umami, ['--help'])
+    })).toEqual({ status: 0, output: expect.stringMatching(/^Options: \[--port 3005\] /) })
+    printed = []
+    expect(await run(async () => {
+      await serveCommand(umami, ['--prot', '1'])
+    })).toEqual({ status: 1, output: 'Unknown option --prot.' })
+    printed = []
+    expect(await run(async () => {
+      await serveCommand(umami, ['umami'])
+    })).toEqual({ status: 1, output: 'Unknown argument umami.' })
+    printed = []
+    expect(await run(() => daemonCommand('status', [], ['-h']))).toEqual({ status: 0, output: expect.stringMatching(/^Options: \[--port 3005\] .+ \[--pid-file <file>\] \[--ready-timeout 30\]$/) })
+    printed = []
+    expect(await run(() => daemonCommand('stop', [], ['--prot', '1']))).toEqual({ status: 1, output: 'Unknown option --prot.' })
+  })
+})
+
 describe('the engine\'s command', () => {
   const cliWith = async (...argv: string[]) => {
     const saved = process.argv
@@ -248,5 +384,38 @@ describe('the engine\'s command', () => {
     expect(await cliWith('start', 'umami', ...options, '--ready-timeout', 'soon')).toEqual({ status: 1, output: '--ready-timeout is a number of seconds, not soon.' })
     printed = []
     expect(await cliWith('serve', 'umami', '--port', 'none')).toEqual({ status: 1, output: '--port must be a port from 1 to 65535, not none.' })
+  })
+
+  it('prints its usage for --help or -h and exits 0, before it serves anything', async () => {
+    const commandLines = [['--help'], ['-h'], ['serve', '--help'], ['serve', 'umami', '--help'], ['start', 'umami', '-h'], ['status', '--help'], ['stop', '-h']]
+    for (const argv of commandLines) {
+      printed = []
+      logged = []
+      const said = await cliWith(...argv)
+      expect(said.status, argv.join(' ')).toBe(0)
+      expect(logged.join('\n')).toBe(said.output)
+      const lines = said.output.split('\n')
+      expect(lines[0]).toMatch(/^Usage: decoupled-drupal-mock serve <preset> \[--port 3005\] /)
+      expect(lines[1]).toMatch(/^ {7}decoupled-drupal-mock start <preset> \[--port 3005\] /)
+      expect(lines[2]).toBe('       decoupled-drupal-mock status [--port 3005] [--pid-file <file>]')
+      expect(lines[3]).toBe('       decoupled-drupal-mock stop [--port 3005] [--pid-file <file>]')
+    }
+  })
+
+  it('refuses an option it does not take, and names it', async () => {
+    const refusals: Array<[string[], string]> = [
+      [['serve', 'umami', '--prot', '3006'], '--prot'],
+      [['start', 'umami', '--pid', './mock.pid'], '--pid'],
+      [['serve', 'umami', '--pid-file', './mock.pid'], '--pid-file'],
+      [['status', '--prot', '3006'], '--prot'],
+      [['stop', '-p', '3006'], '-p'],
+    ]
+    for (const [argv, option] of refusals) {
+      printed = []
+      expect(await cliWith(...argv)).toEqual({ status: 1, output: `Unknown option ${option}. Run decoupled-drupal-mock --help for usage.` })
+    }
+    // An argument past the preset is not one it knows either.
+    printed = []
+    expect(await cliWith('serve', 'umami', 'extra')).toMatchObject({ status: 1, output: expect.stringMatching(/^Usage: /) })
   })
 })
