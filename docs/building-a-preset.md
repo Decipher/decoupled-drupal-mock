@@ -82,7 +82,7 @@ Without `auth`, the build records what a visitor sees. When a visitor cannot rea
 ## Fixing a build that fails
 
 - **`skipTypes`:** skips types that the site lists in its index but answers with an error.
-- **Configuration types with more than one page:** with Drupal Canvas installed, core's configuration entity query is replaced by one that ignores JSON:API's page offset. So the build reads such a type in order of its id after the first page.
+- **Configuration types with more than one page:** with Drupal Canvas installed, core's configuration entity query is replaced by one that refuses JSON:API's page offset. Any `page[offset]` answers 500. So the build reads such a type in order of its id after the first page.
 
 ## Try it on Drupal CMS
 

@@ -2,7 +2,7 @@
 
 Drupal's Umami demo site as fixtures for `decoupled-drupal-mock`, in English and Spanish. It was recorded from a Drupal 11.4.11 install of the `demo_umami` profile, with Decoupled Router, JSON:API Menu Items, JSON:API Views and Decoupled Settings, all from released versions.
 
-The site also has the recipe in `recipe/` applied, so it differs from a plain Umami install. It holds what druxt.js's examples need. The recipe enables the Druxt module, Simple OAuth and Decoupled Settings, and grants visitors `access druxt resources` and `read decoupled settings`, so a visitor can read configuration such as displays. It also turns off JSON:API's read-only mode, adds `body` to Basic pages and adds image styles. Core's menu linksets are not turned on, so the mock answers them 404, as this site did.
+The site also has the recipe in `recipe/` applied, so it differs from a plain Umami install. It holds what Druxt's examples need. The recipe enables the Druxt module, Simple OAuth and Decoupled Settings, and grants visitors `access druxt resources` and `read decoupled settings`, so a visitor can read configuration such as entity view displays. It also turns off JSON:API's read-only mode, adds `body` to Basic pages and adds image styles. Core's menu linksets are not turned on, so the mock answers them 404, as this site did.
 
 ```js
 import { createDrupal } from 'decoupled-drupal-mock';
@@ -24,7 +24,15 @@ npm installs the engine with it, as the preset's peer. Where npm skips peers, as
 npx -p decoupled-drupal-mock@alpha -p decoupled-drupal-mock-umami@alpha decoupled-drupal-mock-umami --port 3005
 ```
 
-Without `--port`, every preset listens on 3005, so give each its own port to run two at once. `start --port 3005` runs it in the background, `status --port 3005` says whether it runs, and `stop --port 3005` ends it. `drupal.fetch` needs Node 18's `Request` and `Response`. On Node 16, use the engine's axios entry point.
+Point the frontend's Drupal URL at the server, here `http://127.0.0.1:3005`. Without `--port`, every preset listens on 3005, so give each its own port to run two at once. A script can run it in the background. `start` returns once the server answers, and `stop` ends it. `status` says whether one runs on the port. `--yes` stops npx asking before it downloads the package, a question that would hold up a script:
+
+```sh
+npx --yes decoupled-drupal-mock-umami@alpha start --port 3005
+npx --yes decoupled-drupal-mock-umami@alpha status --port 3005
+npx --yes decoupled-drupal-mock-umami@alpha stop --port 3005
+```
+
+`drupal.fetch` needs Node 18's `Request` and `Response`. On Node 16, use the engine's axios entry point.
 
 The baseline is the site as released modules answer it, and `dump/manifest.json` names each module's version.
 

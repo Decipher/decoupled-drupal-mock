@@ -24,13 +24,21 @@ npm installs the engine with it, as the preset's peer. Where npm skips peers, as
 npx -p decoupled-drupal-mock@alpha -p decoupled-drupal-mock-haven@alpha decoupled-drupal-mock-haven --port 3006
 ```
 
-Without `--port`, every preset listens on 3005, so give each its own port to run two at once. `start --port 3006` runs it in the background, `status --port 3006` says whether it runs, and `stop --port 3006` ends it. `drupal.fetch` needs Node 18's `Request` and `Response`. On Node 16, use the engine's axios entry point.
+Point the frontend's Drupal URL at the server, here `http://127.0.0.1:3006`. Without `--port`, every preset listens on 3005, so give each its own port to run two at once. A script can run it in the background. `start` returns once the server answers, and `stop` ends it. `status` says whether one runs on the port. `--yes` stops npx asking before it downloads the package, a question that would hold up a script:
+
+```sh
+npx --yes decoupled-drupal-mock-haven@alpha start --port 3006
+npx --yes decoupled-drupal-mock-haven@alpha status --port 3006
+npx --yes decoupled-drupal-mock-haven@alpha stop --port 3006
+```
+
+`drupal.fetch` needs Node 18's `Request` and `Response`. On Node 16, use the engine's axios entry point.
 
 The baseline is the site as released modules answer it, and `dump/manifest.json` names each module's version.
 
 ## What it answers
 
-Everything the Umami preset answers, from JSON:API, Decoupled Router, JSON:API Menu Items, JSON:API Views and Decoupled Settings, in English. Blog posts, projects and the person profile are nodes, shown through Canvas content templates, and the blog and projects views answer at `/jsonapi/views/blog/latest` and `/jsonapi/views/projects/featured`. A Canvas page is a `canvas_page--canvas_page` resource, and its system path, such as `/page/3`, resolves through the router. The header and footer every page shares are Haven's Canvas page variant, `page_variant--page_variant`.
+Everything the Umami preset answers, from JSON:API, Decoupled Router, JSON:API Menu Items, JSON:API Views and Decoupled Settings, in English. The one exception is `page[offset]` on a configuration type, which answers Drupal's 500 because Canvas refuses it, as [below](#how-it-differs-from-drupal-cms-as-installed) says. Blog posts, projects and the person profile are nodes, shown through Canvas content templates, and the blog and projects views answer at `/jsonapi/views/blog/latest` and `/jsonapi/views/projects/featured`. A Canvas page is a `canvas_page--canvas_page` resource, and its system path, such as `/page/3`, resolves through the router. The header and footer every page shares are Haven's Canvas page variant, `page_variant--page_variant`.
 
 Canvas Headless's content API answers for every path the build asked the router about:
 
@@ -84,7 +92,7 @@ Released Drupal CMS packages need these changes to run Canvas Headless. `site.sh
 - **SEO Checklist and Checklist API are uninstalled.** With them installed, every request with a Canvas preview token answers 500.
 - **`staged_config_update` and `staged_language_config_override` are not recorded.** Canvas refuses any query of these configuration types, so Drupal answers them 500. `build.json` lists them in `skipTypes`, and the mock answers them as an empty collection.
 
-Canvas 1.12.0 also cannot page a configuration collection past its first page. The build reads such a type by id instead and keeps it in Drupal's order, so the dump holds every component, and the mock pages it as Drupal would without that bug.
+Canvas 1.12.0 also refuses JSON:API's `page[offset]` on a configuration type. Any `page[offset]`, `0` included, answers Drupal's 500, so a client can't follow `links.next` past the first page of components. The mock answers it the same way. The build reads such a type by id instead and keeps it in Drupal's order, so the dump still holds every component.
 
 ## A site with more
 
