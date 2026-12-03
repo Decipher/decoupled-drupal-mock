@@ -429,6 +429,8 @@ describe('the engine\'s command', () => {
     }
     // An argument past the preset is not one it knows either.
     printed = []
+    logged = []
     expect(await cliWith('serve', 'umami', 'extra')).toMatchObject({ status: 1, output: expect.stringMatching(/^Usage: /) })
+    expect(logged).toEqual([])
   })
 })
