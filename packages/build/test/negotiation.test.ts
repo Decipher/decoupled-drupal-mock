@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { NEGOTIATION_SCRIPT, negotiationOf } from '../src/negotiation'
 
 describe('the interface language negotiation a build records', () => {
-  it('keeps the methods in the order the site prints them, and leaves out a selected language of site_default', () => {
+  it('keeps the methods in the order the site stores them, and leaves out a selected language of site_default', () => {
     const asked: string[] = []
     const drush = (script: string): string => {
       asked.push(script)
