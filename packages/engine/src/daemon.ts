@@ -5,13 +5,12 @@ import { request } from 'node:http'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { daemonOptions, daemonSpec, readOptions, serveOptions } from './args.js'
 
 /** The commands that run the server in the background, beside the foreground `serve`. */
-export const daemonCommands = ['start', 'status', 'stop'] as const
-export type DaemonCommand = typeof daemonCommands[number]
+export type DaemonCommand = 'start' | 'status' | 'stop'
 
-/** The options `start`, `status` and `stop` take, beside the ones `serve` takes. */
-export const daemonOptions = '[--pid-file <file>] [--ready-timeout 30]'
+export { daemonOptions }
 
 /** What the pid file records of a server in the background. */
 export interface Instance {
@@ -461,10 +460,8 @@ export const stop = async (pidFile: string): Promise<Instance | undefined> => {
  * @param rest - The options, which may be any `serve` takes as well as `--pid-file` and `--ready-timeout`.
  */
 export const daemonCommand = async (command: DaemonCommand, entry: string[], rest: string[]): Promise<void> => {
-  const option = (name: string, fallback: string): string => {
-    const index = rest.indexOf(`--${name}`)
-    return index >= 0 && rest[index + 1] ? rest[index + 1]! : fallback
-  }
+  const args = readOptions(rest, daemonSpec, `Options: ${serveOptions} ${daemonOptions}`)
+  const option = args.value
   const port = Number(option('port', '3005'))
   if (!Number.isInteger(port) || port < 1 || port > 65535) {
     console.error(`--port must be a port from 1 to 65535, not ${option('port', '3005')}.`)
@@ -473,11 +470,6 @@ export const daemonCommand = async (command: DaemonCommand, entry: string[], res
   const readyTimeout = Number(option('ready-timeout', '30'))
   if (!(readyTimeout > 0)) {
     console.error(`--ready-timeout is a number of seconds, not ${option('ready-timeout', '30')}.`)
-    process.exit(1)
-  }
-  const at = rest.indexOf('--pid-file')
-  if (at >= 0 && (!rest[at + 1] || rest[at + 1]!.startsWith('--'))) {
-    console.error('--pid-file names a file: --pid-file ./mock.pid')
     process.exit(1)
   }
   // A failure is printed and ends the process, which a test that stubs process.exit sees as the same.
@@ -489,7 +481,7 @@ export const daemonCommand = async (command: DaemonCommand, entry: string[], res
       return process.exit(1)
     }
   }
-  const pidFile = await orExit(() => pidFileFor(port, at >= 0 ? rest[at + 1] : undefined))
+  const pidFile = await orExit(() => pidFileFor(port, args.values('pid-file')[0]))
   if (command === 'status') {
     const instance = await orExit(() => running(pidFile))
     if (!instance) {
@@ -505,7 +497,7 @@ export const daemonCommand = async (command: DaemonCommand, entry: string[], res
     return
   }
   // The server is given the options serve takes, and none of these.
-  const args = rest.filter((argument, index) => !['--pid-file', '--ready-timeout'].includes(argument) && !['--pid-file', '--ready-timeout'].includes(rest[index - 1]!))
-  const { said } = await orExit(() => start({ entry, args, port, host: option('host', '127.0.0.1'), pidFile, readyTimeout }))
+  const background = args.options.filter((argument, index) => !['--pid-file', '--ready-timeout'].includes(argument) && !['--pid-file', '--ready-timeout'].includes(args.options[index - 1]!))
+  const { said } = await orExit(() => start({ entry, args: background, port, host: option('host', '127.0.0.1'), pidFile, readyTimeout }))
   console.log(said)
 }

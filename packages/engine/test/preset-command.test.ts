@@ -32,6 +32,23 @@ describe.each(presets)('the %s preset package', (preset) => {
     expect(manifest.files).toContain('bin.js')
   })
 
+  it('prints its usage for --help, named after its package, and exits without serving', () => {
+    for (const flag of ['--help', '-h']) {
+      const { status, stdout, stderr } = spawnSync(process.execPath, [join(dir, 'bin.js'), flag], { cwd: root, encoding: 'utf8', timeout: 20000 })
+      expect(stderr).toBe('')
+      expect(status).toBe(0)
+      expect(stdout).toMatch(new RegExp(`^Usage: ${manifest.name} \\[serve\\] \\[--port 3005\\] `))
+      for (const command of ['start', 'status', 'stop']) expect(stdout).toContain(`\n       ${manifest.name} ${command} [--port 3005]`)
+    }
+  })
+
+  it('stops at an option it does not take, and names it', () => {
+    const { status, stdout, stderr } = spawnSync(process.execPath, [join(dir, 'bin.js'), '--prot', '3006'], { cwd: root, encoding: 'utf8', timeout: 20000 })
+    expect(status).toBe(1)
+    expect(stdout).toBe('')
+    expect(stderr.trim()).toBe(`Unknown option --prot. Run ${manifest.name} --help for usage.`)
+  })
+
   it('serves its own build with the options serve takes, so npx runs it in one command', async () => {
     const port = await freePort()
     const child = spawn(process.execPath, [join(dir, 'bin.js'), '--port', String(port), '--no-cors'], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] })
