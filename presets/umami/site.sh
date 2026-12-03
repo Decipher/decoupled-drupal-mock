@@ -78,6 +78,13 @@ drush php-eval '
   $consumer->set("access_token_expiration", 3600);
   $consumer->save();
 '
+# Umami takes the interface language from the account before the prefix, and translates configuration into it. With no
+# language of its own, the admin account reads each prefix in its language, as a visitor does.
+drush php-eval '
+  $admin = \Drupal\user\Entity\User::load(1);
+  $admin->set("preferred_langcode", "");
+  $admin->save();
+'
 drush cache:rebuild
 
 # From the docroot: the namespaces plugin discovery reads are relative to it.

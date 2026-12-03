@@ -390,9 +390,13 @@ export const crawl = async (options: CrawlOptions): Promise<Manifest> => {
         let first = true
         let byId = false
         while (next) {
-          let page = await get(next, headers)
+          let page = await get(next, headers, ['content-language'])
           // A server's failure is tried again; one that stays, or a later page refused, would leave a type half read.
-          for (let attempt = 0; attempt < 2 && page.status >= 500; attempt++) page = await get(next, headers)
+          for (let attempt = 0; attempt < 2 && page.status >= 500; attempt++) page = await get(next, headers, ['content-language'])
+          // Drupal translates configuration into the interface language. A site that ranks the account's own language
+          // above the prefix, as Umami does, would answer the build in that language under every prefix.
+          const answered = page.headers['content-language']
+          if (page.status === 200 && answered && answered !== langcode) throw new Error(`GET ${next} answered the build in ${answered}, not ${langcode}.${headers.authorization ? ' Give the account the build reads as no preferred language, and build again.' : ''}`)
           // Drupal Canvas replaces the config entity query with one that cannot take JSON:API's offset, so a type past one
           // page is read in order of its id. Nothing readable so far means nothing the crawl could read of the rest.
           if (page.status >= 500 && !first && !byId && /array_slice/.test(JSON.stringify(page.body))) {
