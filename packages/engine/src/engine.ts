@@ -238,7 +238,7 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
     const byId = new Map(texts.map((resource) => [resource.id, resource]))
     const translated = resources.map((resource) => {
       const text = byId.get(resource.id)
-      return text ? { ...resource, ...(text.attributes ? { attributes: text.attributes } : {}) } : resource
+      return text?.attributes ? { ...resource, attributes: text.attributes } : resource
     })
     bySpoken.set(spoken, { texts, resources: translated })
     return translated

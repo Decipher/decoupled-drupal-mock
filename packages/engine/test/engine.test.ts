@@ -504,6 +504,25 @@ describe('the interface language', () => {
     expect(first(await response.json() as Document).attributes!.label).toBe('Cooking time')
   })
 
+  it('keeps the prefix\'s text for configuration the account\'s language has no copy of', async () => {
+    const block = { ...nodeTypes[1]!, type: 'block_content_type--block_content_type', id: 'bt-basic', links: { self: { href: 'https://drupal.test/jsonapi/block_content_type/block_content_type/bt-basic' } }, attributes: { label: 'Basic block' } }
+    const extra = { ...nodeTypes[1]!, id: 'nt-page', links: { self: { href: 'https://drupal.test/es/jsonapi/node_type/node_type/nt-page' } }, attributes: { ...nodeTypes[1]!.attributes, name: 'Página' } }
+    const drupal = createDrupal({
+      ...dump,
+      manifest: { ...dump.manifest, negotiation: { interface: ['language-user', 'language-url'] } },
+      filters: { 'node_type--node_type': { config: true }, 'block_content_type--block_content_type': { config: true } },
+      resources: {
+        en: { ...dump.resources.en, ...labelled('', 'Cooking time', 'Recipe'), 'block_content_type--block_content_type': [block], 'user--user': [english, admin, spanish] },
+        es: { 'node_type--node_type': [...labelled('/es', 'Tiempo de cocción', 'Receta')['node_type--node_type'], extra] },
+      },
+    }, { baseUrl: 'https://drupal.test' })
+    // Spanish has no block types, so a Spanish account reads them as English holds them.
+    expect(first((await read(drupal, '/jsonapi/block_content_type/block_content_type', 'gregorio')).body).attributes!.label).toBe('Basic block')
+    // English has no copy of the Spanish-only node type, so an English account reads its Spanish text.
+    const types = (await read(drupal, '/es/jsonapi/node_type/node_type', 'umami')).body.data as Resource[]
+    expect(types.map((type) => type.attributes!.name)).toEqual(['Recipe', 'Página'])
+  })
+
   it('follows the prefix when the site ranks it above the account, or the dump does not say', async () => {
     for (const drupal of [site(['language-url', 'language-user', 'language-selected']), site()]) {
       const { language, body } = await read(drupal, '/es/jsonapi/field_config/field_config', 'umami')

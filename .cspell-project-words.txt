@@ -76,6 +76,7 @@ oauth
 pathauto
 phantom
 phantoms
+Página
 Pinia
 PKCE
 profundo

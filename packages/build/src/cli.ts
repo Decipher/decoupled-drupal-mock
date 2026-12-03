@@ -5,6 +5,7 @@ import { composerPatches, drupalModules } from './composer.ts'
 import { fromEnvironment } from './config.ts'
 import type { ComposerJson } from './composer.ts'
 import { crawl } from './crawl.ts'
+import { negotiationOf } from './negotiation.ts'
 
 /**
  * `node --experimental-strip-types cli.ts <config.json>`: the crawl options as JSON, with each `${NAME}` read from the
@@ -59,14 +60,7 @@ const phantomData = config.drush
     }
   : undefined
 
-// The methods the site detects the interface language by, in order of their weight. A site without the language module
-// has none, and the engine follows the URL alone.
-const negotiation = config.drush
-  ? (() => {
-      const methods = JSON.parse(drush(`$enabled = \\Drupal::config('language.types')->get('negotiation.language_interface.enabled') ?: []; asort($enabled); print json_encode(array_keys($enabled));`)) as string[]
-      return methods.length ? { interface: methods } : undefined
-    })()
-  : undefined
+const negotiation = config.drush ? negotiationOf(drush) : undefined
 
 // The build's own user, which the site has only because the build crawls as it.
 const excludeUsers = new Set(config.excludeUsers || [])
