@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -386,6 +386,16 @@ describe('the engine\'s command', () => {
     expect(await cliWith('serve', 'umami', '--port', 'none')).toEqual({ status: 1, output: '--port must be a port from 1 to 65535, not none.' })
   })
 
+  it('starts a preset in the background from the built command, which runs itself again to serve it', async () => {
+    const { port, options } = await setUp()
+    // The built command, since start runs its own script again in a new process.
+    const started = spawnSync(process.execPath, [cli, 'start', 'umami', ...options, '--ready-timeout', '20'], { cwd: root, encoding: 'utf8', timeout: 30000 })
+    expect(started.stderr).toBe('')
+    expect(started.status).toBe(0)
+    expect(started.stdout.split('\n')[0]).toMatch(new RegExp(`^umami from Drupal .+, listening on http://127\\.0\\.0\\.1:${port}$`))
+    expect((await fetch(`http://127.0.0.1:${port}/jsonapi`)).status).toBe(200)
+  }, 30000)
+
   it('prints its usage for --help or -h and exits 0, before it serves anything', async () => {
     const commandLines = [['--help'], ['-h'], ['serve', '--help'], ['serve', 'umami', '--help'], ['start', 'umami', '-h'], ['status', '--help'], ['stop', '-h']]
     for (const argv of commandLines) {
@@ -412,10 +422,15 @@ describe('the engine\'s command', () => {
     ]
     for (const [argv, option] of refusals) {
       printed = []
+      logged = []
       expect(await cliWith(...argv)).toEqual({ status: 1, output: `Unknown option ${option}. Run decoupled-drupal-mock --help for usage.` })
+      // On standard error, so a script that pipes the usage never reads it.
+      expect(logged).toEqual([])
     }
     // An argument past the preset is not one it knows either.
     printed = []
+    logged = []
     expect(await cliWith('serve', 'umami', 'extra')).toMatchObject({ status: 1, output: expect.stringMatching(/^Usage: /) })
+    expect(logged).toEqual([])
   })
 })
