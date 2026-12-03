@@ -148,6 +148,31 @@ describe('the cache headers on an extension\'s answer', () => {
     expect(mock.handle('GET', `${BASE}/aged`, { authorization }).headers['cache-control']).toBe(PRIVATE)
   })
 
+  it('gives the site\'s pair to an answer that replaces the engine\'s, and keeps an edited one as it was', () => {
+    const bare = { 'content-type': 'application/vnd.api+json', vary: '', expires: '' }
+    const locked: Dump = { ...dump, recorded: { ...dump.recorded, 'GET /jsonapi/decoupled/none': { status: 200, headers: { ...bare, 'cache-control': '' }, body: {} } } }
+    const mocked = createMock(locked, {
+      baseUrl: BASE,
+      extensions: [{
+        name: 'replacing',
+        answer: (request, next) => {
+          const stock = next()
+          if (request.headers['x-edit']) return { ...stock, body: { edited: true } }
+          return request.query.replace ? { body: { replaced: true } } : stock
+        },
+      }],
+    })
+    expect(cacheOf(mocked.handle('GET', `${BASE}/jsonapi?replace=1`).headers)).toEqual({ 'cache-control': PUBLIC, vary: 'Cookie, X-Consumer-ID', expires: EXPIRES })
+    const authorization = `Bearer ${mocked.tokenFor('umami').access}`
+    expect(cacheOf(mocked.handle('GET', `${BASE}/jsonapi?replace=1`, { authorization }).headers)).toEqual({ 'cache-control': PRIVATE, vary: 'X-Consumer-ID', expires: EXPIRES })
+    // An edit of the site's own answer, asked for by header as a query would name another recording, keeps the headers it has, and the ones its route left out stay out.
+    const edited = mocked.handle('GET', `${BASE}/jsonapi/decoupled/none`, { 'x-edit': '1' })
+    expect(edited.body).toEqual({ edited: true })
+    expect(cacheOf(edited.headers)).toEqual({ 'cache-control': undefined, vary: undefined, expires: undefined })
+    // Nothing the mock marks its own answers with reaches the caller.
+    expect(Object.getOwnPropertySymbols(mocked.handle('GET', `${BASE}/jsonapi`))).toEqual([])
+  })
+
   it('answers a signed-in logout privately through the mock too', () => {
     const login = mock.handle('POST', `${BASE}/user/login?_format=json`, { 'content-type': 'application/json' }, JSON.stringify({ name: 'umami', pass: 'secret' }))
     const cookie = login.headers['set-cookie']!.split(';')[0]!
