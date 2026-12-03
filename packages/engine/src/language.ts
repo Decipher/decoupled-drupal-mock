@@ -1,3 +1,5 @@
+import { hasOwn } from './own.js'
+
 /** The path's first segment, decoded as Drupal decodes it, so `/%65s` is Spanish. PHP's urldecode() leaves what it cannot read as it is. */
 const firstSegment = (path: string): string => {
   const segment = path.slice(1).split('/')[0]!
@@ -24,7 +26,7 @@ const firstSegment = (path: string): string => {
 export const interfaceLanguage = (languages: Record<string, string>, defaultLanguage: string, methods: string[] | undefined, path: string, preferred?: string): string => {
   const segment = firstSegment(path)
   for (const method of methods || ['language-url']) {
-    if (method === 'language-user' && preferred && Object.hasOwn(languages, preferred)) return preferred
+    if (method === 'language-user' && preferred && hasOwn(languages, preferred)) return preferred
     const prefixed = method === 'language-url' ? Object.entries(languages).find(([, prefix]) => prefix === segment)?.[0] : undefined
     if (prefixed) return prefixed
   }
