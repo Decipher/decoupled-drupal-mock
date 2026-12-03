@@ -618,4 +618,27 @@ describe('a language with a prefix', () => {
   it('fails the build when the index links outside its own language, rather than record one language as another', async () => {
     await expect(build(cached(true), { languages: { en: '', es: 'es' } })).rejects.toThrow(/\/es\/jsonapi links node--a to \/jsonapi\/node\/a/)
   })
+
+  /**
+   * Umami's interface language follows the account's own language before the prefix, and so does every configuration
+   * translation. A visitor reads `/es` in Spanish. An account that prefers English reads it in English.
+   */
+  const preferring = (langcode: string | undefined) => (path: string, admin: boolean): Answer | undefined => {
+    for (const lang of ['', '/es']) {
+      const language = (admin && langcode) || (lang ? 'es' : 'en')
+      const headers = { 'content-language': language }
+      if (path === `${lang}/jsonapi`) return { headers, body: { links: { 'field_config--field_config': { href: `${lang}/jsonapi/field_config/field_config` } } } }
+      if (path === `${lang}/jsonapi/field_config/field_config${LIMIT}`) return { headers, body: { data: [{ type: 'field_config--field_config', id: 'f', attributes: { label: language === 'es' ? 'Dificultad' : 'Difficulty' } }], links: {} } }
+    }
+    return undefined
+  }
+
+  it('records a language\'s configuration in that language when the build\'s account has no language of its own', async () => {
+    const { out } = await build(preferring(undefined), { languages: { en: '', es: 'es' } })
+    expect((read(out, 'resources/es/field_config--field_config.json.gz') as Array<{ attributes: { label: string } }>)[0]!.attributes.label).toBe('Dificultad')
+  })
+
+  it('fails the build when Drupal answers the build\'s account in another language, rather than record one as the other', async () => {
+    await expect(build(preferring('en'), { languages: { en: '', es: 'es' } })).rejects.toThrow(/\/es\/jsonapi\/field_config\/field_config\?page%5Blimit%5D=50 answered the build in en, not es/)
+  })
 })
