@@ -156,11 +156,15 @@ const compile = (pattern: string): { method: string, match: RegExp, names: strin
   return { method: method.toUpperCase(), match: new RegExp(`^${source}$`), names }
 }
 
-const settled = (answer: ExtensionAnswer | undefined, name: string): Answered => {
+/** Marks the engine's own answer, which a spread of it keeps, so an edit of it is still the engine's. */
+const ENGINE = Symbol('engine')
+type Marked = Answered & { [ENGINE]?: true }
+
+const settled = (answer: ExtensionAnswer | undefined, name: string): Marked => {
   if (!answer || typeof (answer as { then?: unknown }).then === 'function') throw new Error(`The extension ${name} must answer synchronously, with an object.`)
   const body = answer.body
   const headers = { ...(body !== undefined && typeof body !== 'string' ? { 'content-type': 'application/json' } : {}), ...answer.headers }
-  return { status: answer.status ?? 200, headers, body }
+  return { status: answer.status ?? 200, headers, body, ...((answer as Marked)[ENGINE] ? { [ENGINE]: true } : {}) }
 }
 
 type Layer = Pick<Extension, 'name' | 'routes' | 'answer' | 'onWrite'>
@@ -235,22 +239,24 @@ export const extend = (drupal: Drupal, extensions: Extension[] = [], clock?: Moc
       return undefined
     }
     let fromStore = false
-    const stock = (): Answered => {
+    const stock = (): Marked => {
       const own = routed()
       if (own) return own
       fromStore = true
-      return drupal.handle(method, input, headers, body)
+      return { ...drupal.handle(method, input, headers, body), [ENGINE]: true }
     }
     const chain = layers().reduceRight<() => Answered>((next, layer) => (layer.answer ? () => settled(layer.answer!(request({}), next), layer.name || 'answer') : next), stock)
     // Drupal names the language on every response, so an extension's own answer carries it as the stock site's do.
     // Asked before the answer, as a logout ends the session it was asked with.
     const shareable = cacheable(upper, headers)
-    const answered = { ...chain() }
+    const answered: Marked = { ...chain() }
+    const engines = answered[ENGINE] === true
+    delete answered[ENGINE]
     const others = Object.entries(answered.headers).filter(([name]) => name.toLowerCase() !== 'content-language')
     answered.headers = { ...Object.fromEntries(others), 'content-language': answeredIn(drupal.manifest.languages, drupal.manifest.defaultLanguage, url.pathname) }
     // And the cache headers, which keep what the extension set unless it lets a private request be shared.
-    // An answer that came from the engine has its own already, so only an extension's own answer is given the defaults.
-    Object.assign(answered, withCache(drupal.manifest.cache, shareable, answered, !fromStore))
+    // The engine's own answer, or an edit of it, has its own already. An answer that replaces it is given the defaults.
+    Object.assign(answered, withCache(drupal.manifest.cache, shareable, answered, !engines))
     const errors = fromStore ? notify(upper, route, path, answered) : []
     requests.push({ method: upper, path, search: url.search, headers, ...(body !== undefined ? { body } : {}), status: answered.status, ...(errors.length ? { errors } : {}) })
     return answered
