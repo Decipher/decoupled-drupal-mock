@@ -61,7 +61,7 @@ export interface Args {
 }
 
 /**
- * Reads a command's arguments. An option's value is the argument after it, unless that starts with `--`.
+ * Reads a command's arguments. An option's value is the argument after it, unless that starts with `--` or is `-h`.
  *
  * @param argv - The arguments.
  * @param spec - The options the command takes.
@@ -94,7 +94,8 @@ export const parseArgs = (argv: string[], spec: OptionSpec, hint?: string): Args
       continue
     }
     const next = argv[index + 1]
-    if (next === undefined || next.startsWith('--')) {
+    // `-h` asks for help, so it is never an option's value and the loop reads it next.
+    if (next === undefined || next.startsWith('--') || next === '-h') {
       error ??= spec.values[name]
       continue
     }

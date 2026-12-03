@@ -231,7 +231,7 @@ describe('a preset package\'s options', () => {
 
   it('prints its usage for --help or -h, wherever it comes, and serves nothing', async () => {
     const port = String(await freePort())
-    const commandLines = [['--help'], ['-h'], ['serve', '--help'], ['--port', port, '-h'], ['start', '--port', port, '--help'], ['status', '-h'], ['stop', '--help'], ['--prot', '1', '--help']]
+    const commandLines = [['--help'], ['-h'], ['serve', '--help'], ['--port', port, '-h'], ['start', '--port', port, '--help'], ['status', '-h'], ['stop', '--help'], ['--prot', '1', '--help'], ['--port', '-h'], ['--host', '-h'], ['start', '--pid-file', '-h']]
     for (const argv of commandLines) {
       printed = []
       logged = []
