@@ -504,6 +504,15 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
     // Decoupled Router answers for the paths the build recorded, and as itself for the rest, under any language's prefix.
     if (language(path).rest === '/router/translate-path') {
       const asked = String((query.path as string | undefined) ?? '')
+      // It drops a language's prefix from `path` and resolves the rest in the router's own language. Its 404 names the
+      // path as it was asked, so only another answer is the same.
+      const other = language(asked)
+      if (other.prefix) {
+        const params = new URLSearchParams(search)
+        params.set('path', other.rest)
+        const answer = recorded(lookup, path, params.toString())
+        if (answer && answer.status !== 404) return { status: answer.status, headers: answer.headers, body: relink(answer.body) }
+      }
       return { status: 404, headers: { 'content-type': 'application/json' }, body: { message: `Unable to resolve path ${asked}.`, details: 'None of the available methods were able to find a match for this path.' } }
     }
 
