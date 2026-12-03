@@ -18,7 +18,7 @@ To try the mock without installing anything, serve the Umami preset with one com
 npx decoupled-drupal-mock-umami@alpha --port 3005
 ```
 
-Point your frontend's Drupal URL at `http://127.0.0.1:3005`, as [Running a frontend against the mock](#running-a-frontend-against-the-mock) shows. Every preset package has a command like this, named after the package, and it takes the same options as `decoupled-drupal-mock serve`. Without `--port`, every preset listens on 3005, so give each its own port to run two at once.
+Point your frontend's Drupal URL at `http://127.0.0.1:3005`, as [Running a frontend against the mock](#running-a-frontend-against-the-mock) shows. Every preset package has a command like this, named after the package, and it takes the same options as `decoupled-drupal-mock serve`. `--help` lists them. Without `--port`, every preset listens on 3005, so give each its own port to run two at once.
 
 The engine and its presets are published to npm as prereleases, under the `alpha` tag:
 
