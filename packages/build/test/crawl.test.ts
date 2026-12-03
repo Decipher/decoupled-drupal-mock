@@ -641,4 +641,10 @@ describe('a language with a prefix', () => {
   it('fails the build when Drupal answers the build\'s account in another language, rather than record one as the other', async () => {
     await expect(build(preferring('en'), { languages: { en: '', es: 'es' } })).rejects.toThrow(/\/es\/jsonapi\/field_config\/field_config\?page%5Blimit%5D=50 answered the build in en, not es/)
   })
+
+  it('says what to change when Drupal answers a visitor\'s read in another language', async () => {
+    // A site that detects a visitor's language before the URL, such as from the browser, answers /es in English.
+    const browser = (path: string, admin: boolean) => (admin ? preferring(undefined)(path, true) : preferring('en')(path, true))
+    await expect(build(browser, { languages: { en: '', es: 'es' } })).rejects.toThrow(/answered the build in en, not es\. Put URL detection first in the site's language detection, and build again\./)
+  })
 })
