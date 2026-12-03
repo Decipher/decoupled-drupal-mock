@@ -1,13 +1,13 @@
 [
   {
     "name": "engine",
-    "path": "packages/engine/dist/{engine,store,identity,writes,filter,query,own,hash,clone}.js",
+    "path": "packages/engine/dist/{engine,store,identity,writes,filter,query,own,hash,clone,cache,language}.js",
     "limit": "40 KB"
   },
   { "name": "CommonJS entry for Jest and Cypress", "path": "packages/engine/dist/runner.cjs", "limit": "60 KB" },
   {
     "name": "entry points, the loader, the server and the CLI",
-    "path": "packages/engine/dist/{index,load,serve,serve-command,daemon,cli}.js",
+    "path": "packages/engine/dist/{index,load,serve,serve-command,daemon,cli,banner,args}.js",
     "limit": "20 KB"
   }
 ]

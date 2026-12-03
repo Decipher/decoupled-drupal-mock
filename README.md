@@ -18,7 +18,7 @@ To try the mock without installing anything, serve the Umami preset with one com
 npx decoupled-drupal-mock-umami@alpha --port 3005
 ```
 
-Every preset package has a command like this, named after the package, and it takes the same options as `decoupled-drupal-mock serve`. Without `--port`, every preset listens on 3005, so give each its own port to run two at once.
+Point your frontend's Drupal URL at `http://127.0.0.1:3005`, as [Running a frontend against the mock](#running-a-frontend-against-the-mock) shows. Every preset package has a command like this, named after the package, and it takes the same options as `decoupled-drupal-mock serve`. `--help` lists them. Without `--port`, every preset listens on 3005, so give each its own port to run two at once.
 
 The engine and its presets are published to npm as prereleases, under the `alpha` tag:
 
@@ -37,7 +37,7 @@ With Yarn, `yarn add --dev decoupled-drupal-mock@alpha decoupled-drupal-mock-uma
 
 ## Packages
 
-- `decoupled-drupal-mock`, the engine. `createDrupal(dump, { baseUrl })` serves the JSON:API index, individual and related resources, and collections with Drupal's filter, sort, page, sparse fieldset and include rules, under each language prefix. Anonymous requests see only what Drupal shows a visitor, with the same resources left out. Signed-in requests see the rest. Router lookups, menus and views are answered from what the build recorded.
+- `decoupled-drupal-mock`, the engine. `createDrupal(dump, { baseUrl })` serves the JSON:API index, individual and related resources, and collections with Drupal's filter, sort, page, sparse fieldset and include rules, under each language prefix. Anonymous requests see only what Drupal shows a visitor, with the same resources left out. Signed-in requests see the rest. Router lookups, menus and views are answered from what the build recorded, under each language prefix too. Every answer has the site's cache headers and a `content-language` header.
 - `decoupled-drupal-mock-umami`, the Umami preset. It holds Drupal's demo site in English and Spanish, recorded from a real Drupal 11.4.11 install. Its README lists the accounts and OAuth clients it holds.
 - `decoupled-drupal-mock-dashi`, `decoupled-drupal-mock-haven` and `decoupled-drupal-mock-mercury`, Drupal CMS 2.2.9 with its Dashi, Haven and Mercury Demo site templates, recorded with Drupal Canvas and Canvas Headless. They answer Canvas Headless's content API and its draft preview too, and each README walks through the preview. Dashi holds Umami's recipes and articles in English and Spanish, Haven a climate non-profit's blog and projects, and Mercury Demo a page for each of Mercury's components.
 - `packages/build`, the crawler that records a preset from a running Drupal. It is part of this repository and is not published.
@@ -53,7 +53,7 @@ The engine runs on Node, including under a test runner's jsdom environment, and 
 | `decoupled-drupal-mock/axios`           | `axiosAdapter` and `axiosVerbs`                                                       |
 | `decoupled-drupal-mock/testing`         | `startMock` and `withDrupal`, for Vitest, Playwright and other ESM runners            |
 | `decoupled-drupal-mock/jest`            | `loadPreset`, `listen`, `spawnMock`, `globalSetup` and the axios helpers, in CommonJS |
-| `decoupled-drupal-mock/cypress`         | `spawnMock` and `cypressTasks`, in CommonJS                                           |
+| `decoupled-drupal-mock/cypress`         | `spawnMock`, `cypressTasks` and `listen`, in CommonJS                                 |
 | `decoupled-drupal-mock/recorded-writes` | Helpers for replaying recorded writes                                                 |
 | `decoupled-drupal-mock/cli`             | `presetCommand`, the command a preset package runs, and `serveCommand`                |
 
@@ -85,7 +85,7 @@ End-to-end suites and browsers need a server:
 npx decoupled-drupal-mock-umami@alpha --port 3005
 ```
 
-A script can run it in the background instead. `start` returns once the server answers HTTP, so the next command can use the server, and `stop` returns once the port is free:
+A script can run it in the background instead. `start` returns once the server answers HTTP, so the next command can use the server, and `stop` returns once the port is free. `--yes` stops npx asking before it downloads the package, a question that would hold up a script:
 
 ```sh
 npx --yes decoupled-drupal-mock-umami@alpha start --port 3005
@@ -121,7 +121,7 @@ export default {
 npx decoupled-drupal-mock serve umami --control --extension ./next.mjs
 ```
 
-`--control` adds the routes a test uses to reset the mock, sign in and turn on scenarios. Never use it on a shared or public port. See [Extensions](docs/extensions.md). `examples/nextjs` runs a real Next.js site with next-drupal against one.
+`--control` adds the routes a test uses to reset the mock, sign in, turn on scenarios and delay answers, as [Test runners](docs/test-runners.md) describes. Never use it on a shared or public port. See [Extensions](docs/extensions.md). `examples/nextjs` runs a real Next.js site with next-drupal against one.
 
 ## Writes and sign-in
 
@@ -148,15 +148,19 @@ umami from Drupal 11.4.11, listening on http://127.0.0.1:3005
   Accounts          editor, author, reader
 ```
 
+The OAuth token endpoint takes a POST. A GET, as a browser sends when you open the link, answers 405.
+
 - Druxt 0.x on Nuxt 2: `druxt.baseUrl: 'http://127.0.0.1:3005'`, or `BASE_URL=http://127.0.0.1:3005` where the site reads it from the environment.
 - Next.js with next-drupal: `NEXT_PUBLIC_DRUPAL_BASE_URL=http://127.0.0.1:3005` and `NEXT_IMAGE_DOMAIN=127.0.0.1`.
 - Any other client: its base URL.
 
 The images and other files the content links to are included in the preset and served from `/sites/default/files/`. A request for an image style returns the original image. CORS is enabled so a browser-side client can call the server. It allows any origin, without credentials, so a browser on another origin can send a token but not a session cookie. With `--cors-credentials`, the server answers CORS as a Drupal does with `supportsCredentials` on: it names the request's origin and allows credentials. It names only a loopback origin, such as `http://localhost:3000`, unless `--cors-origin <origin>` lists the origins to name, once for each, as Drupal's `allowedOrigins` does. Any other origin, and a sandboxed frame's `null`, doesn't get one back. A browser then sends the mock's session cookie on a request made with `credentials: 'include'`, which `fetch` needs for the sign-in and every request after it. The cookie is `SameSite=Lax` as Drupal's is, so the frontend and the server need the same host name, such as `127.0.0.1` on two ports. Turn CORS off with `--no-cors`. In a devpod or a container, start the server with `--host 0.0.0.0` and forward the port.
 
+A visitor's read from the Umami preset says `max-age=300, public`, so a browser may keep it for five minutes, as it would from the real site. A test that changes an answer while a page is open, such as by turning on a scenario, should ask without the cache, such as with `cache: 'no-store'` on `fetch` or a reload that bypasses it. A token alone isn't enough, because the answer varies by `Cookie` and `X-Consumer-ID` and not by `Authorization`, so a browser can still give back the visitor's copy.
+
 ## Fidelity
 
-Each preset includes an oracle: a list of real client requests, with the answers a real Drupal gave. It covers reads as well as writes and sign-in, errors included. The fidelity tests send each request to the engine and compare its answer with Drupal's. For Drupal's themed HTML pages they compare the status and headers, not the markup. All 167 of the Umami preset's read entries match, of which 11 are 404s, 3 are 403s and 9 are 400s, and so do all 52 write steps. The Dashi, Haven and Mercury presets each have an oracle of their own. The oracle covers Umami's request list, not every request a client could make.
+Each preset includes an oracle: a list of real client requests, with the answers a real Drupal gave. It covers reads as well as writes and sign-in, errors included. The fidelity tests send each request to the engine and compare its answer with Drupal's. For Drupal's themed HTML pages they compare the status and headers, not the markup. All 176 of the Umami preset's read entries match, of which 12 are 404s, 9 are 400s, 3 are 403s and 1 is a 500, and so do all 52 write steps. The Dashi, Haven and Mercury presets each have an oracle of their own. The oracle covers Umami's request list, not every request a client could make.
 
 ## Building a preset
 

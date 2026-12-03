@@ -16,7 +16,19 @@ const drupal = createDrupal(umami(), { baseUrl: 'https://drupal.test' });
 const response = await drupal.fetch('https://drupal.test/jsonapi/node/recipe?page[limit]=5');
 ```
 
-To serve a preset over HTTP for a browser or an end-to-end suite, run its package's command, such as `npx decoupled-drupal-mock-umami@alpha --port 3005`.
+To serve a preset over HTTP for a browser or an end-to-end suite, run its package's command, then point the frontend's Drupal URL at `http://127.0.0.1:3005`:
+
+```sh
+npx decoupled-drupal-mock-umami@alpha --port 3005
+```
+
+A script can run it in the background. `start` returns once the server answers, and `stop` ends it. `status` says whether one runs on the port. `--yes` stops npx asking before it downloads the package, a question that would hold up a script:
+
+```sh
+npx --yes decoupled-drupal-mock-umami@alpha start --port 3005
+npx --yes decoupled-drupal-mock-umami@alpha status --port 3005
+npx --yes decoupled-drupal-mock-umami@alpha stop --port 3005
+```
 
 The [repository](https://github.com/Decipher/decoupled-drupal-mock) documents how to use the mock from Jest, Vitest, Playwright and Cypress, as an HTTP server, and with extensions and overlays.
 
