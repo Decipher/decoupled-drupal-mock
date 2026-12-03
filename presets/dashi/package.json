@@ -1,6 +1,6 @@
 {
   "name": "decoupled-drupal-mock-dashi",
-  "version": "1.0.0-alpha.4",
+  "version": "1.0.0-alpha.5",
   "description": "Drupal CMS's Dashi site template, with Drupal Canvas and Canvas Headless, as decoupled-drupal-mock fixtures: Umami's recipes and articles in English and Spanish, built from a real Drupal CMS 2.2.9 install.",
   "keywords": [
     "drupal",
@@ -30,7 +30,7 @@
     "dump"
   ],
   "peerDependencies": {
-    "decoupled-drupal-mock": "^1.0.0-alpha.4"
+    "decoupled-drupal-mock": "^1.0.0-alpha.5"
   },
   "license": "GPL-2.0-or-later",
   "engines": {

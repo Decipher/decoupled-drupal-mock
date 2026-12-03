@@ -1,5 +1,38 @@
 # decoupled-drupal-mock
 
+## 1.0.0-alpha.5
+
+### Minor Changes
+
+- c6bc566: The HTTP server can wait before it answers, so a test can keep a request in flight. `listen()` takes a `delay`: one number of milliseconds for every answer, or a delay for each path. The control routes are never delayed. A client's `delay(ms, path)` sets one over the control routes, so a server from `spawnMock` or `globalSetup` can be slowed too. A path takes the paths under it, with or without a language prefix. `reset()` puts back the delay the server started with, and closing the server answers any request still waiting. In Cypress the task is `drupal:delay`.
+- 3662d03: Every answer has the cache headers the recorded site sends: `Cache-Control`, `Vary` and `Expires`. A visitor's GET or HEAD is answered with the site's browser and proxy cache maximum age (`system.performance:cache.page.max_age`), such as `max-age=300, public`. It varies by `Cookie`, which core adds, and by `X-Consumer-ID`, which the Consumers module adds. A JSON:API 400 or 404 for a visitor is answered the same way. A request with a token or a signed-in session, a write, the session token and a server error are answered with `must-revalidate, no-cache, private`. A path no route takes varies by `X-Consumer-ID` alone, as the recorded sites' exception page does. A preset built before this sends none, until it is rebuilt.
+
+  A test that compares an answer's headers whole now also sees `Cache-Control`, `Vary`, `Expires` and `content-language`, so its expected headers need them too.
+
+  An extension's own answer gets these headers as well. A `Cache-Control` the extension sets is kept for a visitor's GET or HEAD. On a request with a token or a session, a write, or an answer of 500 or more, it is kept only when it says `no-store` or `private`, and otherwise the answer gets the site's private headers.
+
+- 5158910: `listen` is exported from `decoupled-drupal-mock/jest` and `decoupled-drupal-mock/cypress` too, which are the same CommonJS entry. A CommonJS suite can serve over real HTTP from its own process. A suite that used `spawnMock` only to get a server, or an `import()` of `decoupled-drupal-mock/serve`, can call `listen` directly. An extension added with `use()` then runs in the test's process, so it can close over a test's own state, and a Jest spy works as one. With `rebase: true`, `listen(drupal, 0)` sets the engine's base URL to the port it bound. A suite can then make the engine first and listen second, with every link naming the server's own URL. The `Drupal` type gains `rebase(url)`, which sets the base URL by itself.
+- 88e8944: `serve` and `start` list what a preset answers under the line that says where it listens. The JSON:API index comes first, under each language. Then come Decoupled Router, the main menu, the OAuth token endpoint and the accounts it signs in, for a preset that has them. The links name the base URL, so `--base-url` shows in them. `--quiet` prints the first line alone, which stays as it was. `start` now returns that output too, as `said`, and `serveCommand` returns a function that closes its server.
+
+### Patch Changes
+
+- 9f5a20a: On the Dashi, Haven and Mercury presets, a configuration type answers any `page[offset]` with Drupal's 500, as Drupal Canvas 1.12.0 does. Canvas's config entity query can't take the offset JSON:API gives it. It throws a `TypeError` from `array_slice()`, so on those sites following `links.next` past the first page of components, view displays or image styles fails. An explicit `page[offset]=0` answers 500 too. The first page asked for without `page[offset]`, and a page of content, still answer as before. Umami has no Canvas and pages its configuration as it did.
+- 3985dbb: Every answer has a `content-language` header, as Drupal's `FinishResponseSubscriber` sends one. Drupal names the negotiated interface language there, which for a visitor is the language of the URL prefix, or the default language when there is none. The header follows the request's prefix, not the content, so an unprefixed router lookup for a Spanish path answers `content-language: en`. An encoded prefix such as `/%65s` counts as `/es`, because Drupal decodes the path before it reads the prefix. An extension's own answer gets the header too, and any `content-language` it sets is replaced. A client that reads the header on an unprefixed request now finds the site's default language. Under a prefix it names that prefix's language instead.
+
+  One limit is known. Umami's interface language negotiation ranks an account's preferred language above the URL prefix. For a signed-in account with a preferred language, real Drupal names that language in `content-language` under every prefix, and translates configuration into it. The mock follows the prefix only. The Umami preset's editor and author accounts prefer English, and so does its reader.
+
+- cf2e6cf: Decoupled Router answers under each language's prefix, as Decoupled Router 2.0.7 does on the recorded sites. In alpha.4 every lookup under a prefix was an HTML 404. Now a path the build recorded answers 200 in the prefix's language. On Umami `/es/router/translate-path?path=/recipes/borscht-con-costillas-de-cerdo` gives the Spanish recipe, and on Dashi `/es/router/translate-path?path=/recipes` gives the Spanish recipes page. A path the build has no record of gets Decoupled Router's JSON 404 under a prefix too.
+
+  The language comes from the router's own URL, never from `path`. Under its own language's prefix a path answers the same with that prefix or without it, so `/es/router/translate-path?path=/es/recipes` also gives the Spanish recipes page. On Umami the unprefixed `/router/translate-path?path=/es/recipes` gives the English recipes page, and `/en/router/translate-path?path=/es/recipes` is a 404.
+
+  A prefixed lookup never falls back to the unprefixed answer. An overlay recorded before alpha.5 holds only unprefixed lookups, so under a prefix the preset's stock answer applies, not the overlay's. Record the overlay again with the preset's current `oracle.txt` to cover the prefixed lookups.
+
+- 5313fd9: A preset package's command answers `--help` and `-h` with its usage and exits, where it used to start a server on port 3005. The usage names the package's command and its default port. It also describes the `start`, `status` and `stop` commands. The engine's `decoupled-drupal-mock` command answers `--help` the same way, with or without a command. An option a command does not take now stops it with a message that names the option, where it used to be ignored. `serve`, `start`, `status` and `stop` take the same options as before, and one parser reads them for the engine's command and every preset's.
+
+  A script that passed an option a command doesn't take now stops where it used to run. `serve` refuses `--pid-file` and `--ready-timeout`, which belong to `start`, `status` and `stop`. Give a value after a space, as `--port 3006`, because `--port=3006` is refused. An option given without its value, such as `--port` at the end of a line, stops with what it needs, where it used to fall back to its default.
+
+  `presetCommand` gives back the function that closes the server when it serves, as `serveCommand` does.
+
 ## 1.0.0-alpha.4
 
 ### Minor Changes
