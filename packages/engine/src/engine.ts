@@ -15,6 +15,7 @@ import { relinker } from './origins.js'
 import { CANVAS_BAD_REQUEST, CANVAS_NOT_FOUND } from './format.js'
 import { checkPath } from './paths.js'
 import { answeredIn } from './language.js'
+import { withCache } from './cache.js'
 import type { PathError, Schema } from './paths.js'
 import { CanvasPreview } from './canvas.js'
 
@@ -38,8 +39,13 @@ export interface Drupal {
   tokenFor: (name: string, scopes?: string[]) => Token
   /** Drops every write and every token, back to the preset as built. */
   reset: () => void
+  /** Names another origin in every link from now on: a server's, once it knows the port it bound. */
+  rebase: (baseUrl: string) => void
   readonly manifest: Dump['manifest']
 }
+
+/** Each engine's answer to whether the page cache may keep a request, for the answers an extension gives in its place. */
+export const cacheableRequests = new WeakMap<Drupal, (method: string, headers: Record<string, string>) => boolean>()
 
 /** The entity types JSON:API writes; a config entity type answers 405. */
 const CONTENT_TYPES = new Set(['node', 'taxonomy_term', 'media', 'block_content', 'contact_message', 'menu_link_content', 'comment', 'user', 'file', 'path_alias', 'shortcut'])
@@ -72,7 +78,7 @@ const STATUS_TEXT: Record<number, string> = { 200: 'OK', 201: 'Created', 204: 'N
  * @param options - The origin and base path to answer for.
  */
 export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal => {
-  const baseUrl = withoutTrailingSlashes(options.baseUrl || 'https://drupal.invalid')
+  let baseUrl = withoutTrailingSlashes(options.baseUrl || 'https://drupal.invalid')
   // A trailing slash on the base path would make every route an HTML 404.
   const basePath = withoutTrailingSlashes(options.basePath || '/jsonapi') || '/jsonapi'
   const placeholder = withoutTrailingSlashes(dump.manifest.origin)
@@ -180,7 +186,12 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
   })
   /** The resource types the index lists, which answer with an empty collection when the dump holds none. */
   const listed = new Set(Object.keys(dump.index[dump.manifest.defaultLanguage]?.links || {}).filter((key) => key !== 'self'))
-  const html404 = (path: string) => ({ status: 404, headers: { 'content-type': 'text/html; charset=UTF-8' }, body: `<!DOCTYPE html><html><body><h1>Page not found</h1><p>The requested page "${path}" could not be found.</p></body></html>` })
+  // Drupal answers a path no route takes, or a route the user may not reach, from its exception page: kept as any
+  // visitor's answer is, but varied by consumer alone. A dump without the site's cache headers sends none.
+  const { cache } = dump.manifest
+  const fromExceptionPage = cache ? { vary: cache.private.vary ?? '' } : {}
+  const neverCached = cache ? { 'cache-control': cache.private['cache-control']! } : {}
+  const html404 = (path: string) => ({ status: 404, headers: { 'content-type': 'text/html; charset=UTF-8', ...fromExceptionPage }, body: `<!DOCTYPE html><html><body><h1>Page not found</h1><p>The requested page "${path}" could not be found.</p></body></html>` })
   const prefixes = Object.entries(languages).filter(([, prefix]) => prefix).sort((a, b) => b[1].length - a[1].length)
 
   /** The language and the path after its prefix. */
@@ -192,7 +203,7 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
   }
 
   /** Every absolute link in the dump points at the placeholder; the server's base URL takes its place. */
-  const served = relinker(placeholder, baseUrl)
+  let served = relinker(placeholder, baseUrl)
   const relink = <T>(value: T): T => JSON.parse(served(JSON.stringify(value))) as T
 
   /** A type's resources in a language: a resource with no translation there is listed in its default language, as Drupal lists it. */
@@ -343,10 +354,21 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
   const typePath = (type: string): string => type.replace('--', '/')
 
   // Drupal names the language it answered in on every response: the prefix's, or the default language without one.
+  // It sets the cache headers on every response too, by whether its page cache may keep the request.
   const handle: Drupal['handle'] = (method, input, requestHeaders = {}, requestBody) => {
+    // Asked before the answer, as a logout ends the session it was asked with.
+    const cacheable = pageCacheable(method, requestHeaders)
     const answer = respond(method, input, requestHeaders, requestBody)
     const langcode = answeredIn(languages, dump.manifest.defaultLanguage, new URL(input, baseUrl).pathname)
-    return { ...answer, headers: { ...answer.headers, 'content-language': langcode } }
+    return withCache(cache, cacheable, { ...answer, headers: { ...answer.headers, 'content-language': langcode } })
+  }
+
+  /** Whether Drupal's page cache may keep a request: a GET or HEAD with no token and no signed-in session. */
+  const pageCacheable = (method: string, requestHeaders: Record<string, string>): boolean => {
+    const upper = method.toUpperCase()
+    if (upper !== 'GET' && upper !== 'HEAD') return false
+    if (Object.keys(requestHeaders).some((name) => name.toLowerCase() === 'authorization')) return false
+    return !identity.cookieSession(requestHeaders).user
   }
 
   const respond: Drupal['handle'] = (method, input, requestHeaders = {}, requestBody) => {
@@ -380,11 +402,14 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
     }
     if (path === '/oauth/userinfo') {
       const claims = identity.userinfo(session, baseUrl, prefix0 || defaultPrefix)
-      return claims ? { status: 200, headers: { 'content-type': 'application/json; charset=UTF-8' }, body: claims } : html(403, 'Access denied')
+      if (claims) return { status: 200, headers: { 'content-type': 'application/json; charset=UTF-8' }, body: claims }
+      const refused = html(403, 'Access denied')
+      return { ...refused, headers: { ...refused.headers, ...fromExceptionPage } }
     }
     if (path === '/oauth/authorize') {
       const answer = identity.authorize(query, session)
-      return answer.location ? { status: 302, headers: { location: answer.location }, body: '' } : html(answer.status, answer.status === 403 ? 'Access denied' : 'Bad Request')
+      const page = answer.location ? { status: 302, headers: { location: answer.location }, body: '' } : html(answer.status, answer.status === 403 ? 'Access denied' : 'Bad Request')
+      return { ...page, headers: { ...page.headers, ...neverCached } }
     }
     if (path === `${prefix0}/user/login` || path === '/user/login') {
       if (upper !== 'POST' || query._format !== 'json') return html(upper === 'POST' ? 400 : 200, 'Log in')
@@ -403,7 +428,7 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
       identity.logout(requestHeaders)
       return { status: upper === 'POST' && query._format === 'json' ? 204 : 303, headers: upper === 'POST' && query._format === 'json' ? {} : { location: `${baseUrl}${prefix0 || '/'}` }, body: '' }
     }
-    if (path === '/session/token') return { status: 200, headers: { 'content-type': 'text/plain; charset=UTF-8' }, body: identity.csrf(requestHeaders) }
+    if (path === '/session/token') return { status: 200, headers: { 'content-type': 'text/plain; charset=UTF-8', ...neverCached }, body: identity.csrf(requestHeaders) }
     void lang0
 
     // Canvas Headless's draft preview: an assertion for an editor's cookie session, and the renewal that redirects.
@@ -675,7 +700,8 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
       const created = writes.create(session, entityType, bundle, attributes, relationships as Record<string, NonNullable<Resource['relationships']>[string]>)
       const revision = (created.attributes as Record<string, unknown>).drupal_internal__vid ?? (created.attributes as Record<string, unknown>).drupal_internal__revision_id
       // Drupal names the prefix the request came through, and the new resource is in the default language whichever it was.
-      const own = `${baseUrl}${prefix || defaultPrefix}${basePath}/${typePath(type)}/${created.id}`
+      // It is stored under the dump's placeholder origin, as the dump's own are, so a later rebase names the new one.
+      const own = `${placeholder}${prefix || defaultPrefix}${basePath}/${typePath(type)}/${created.id}`
       const moderated = 'moderation_state' in (created.attributes || {})
       created.links = { self: { href: revision !== undefined ? `${own}?resourceVersion=id%3A${revision}` : own }, ...(moderated ? { 'working-copy': { href: `${own}?resourceVersion=rel%3Aworking-copy` } } : {}) }
       // Every relationship carries its related and self links, as a stored resource does. Contact Storage's answer to a
@@ -683,7 +709,7 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
       const version = revision !== undefined ? `?resourceVersion=id%3A${revision}` : ''
       if (entityType !== 'contact_message') for (const [name, relationship] of Object.entries(created.relationships || {})) relationship.links = { related: { href: `${own}/${name}${version}` }, self: { href: `${own}/relationships/${name}${version}` } }
       if (entityType !== 'contact_message') store.add(dump.manifest.defaultLanguage, type, created)
-      return { status: 201, headers: { ...headers, location: created.links.self!.href }, body: relink({ jsonapi: JSONAPI, data: created, links: { self: { href: `${baseUrl}${prefix}${rest}` } } }) }
+      return { status: 201, headers: { ...headers, location: served(created.links.self!.href) }, body: relink({ jsonapi: JSONAPI, data: created, links: { self: { href: `${baseUrl}${prefix}${rest}` } } }) }
     }
 
     if (!id) return { status: 405, headers, body: error(JSONAPI, 405, 'Method Not Allowed', `No route found for "${upper} ${path}": Method Not Allowed (Allow: ${allow}, HEAD)`, via) }
@@ -737,7 +763,8 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
       if ('changed' in merged) updated.attributes.changed = stampOf()
       if ('revision_timestamp' in merged) updated.attributes.revision_timestamp = stampOf()
       if (updated.relationships.revision_uid && session.user) updated.relationships.revision_uid = { ...updated.relationships.revision_uid, data: { type: 'user--user', id: session.user.id, meta: { drupal_internal__target_id: session.uid } } }
-      if (updated.links?.self && revisionKey) updated.links = { ...updated.links, self: { href: `${own}?resourceVersion=id%3A${updated.attributes[revisionKey]}` } }
+      // The stored link is under the placeholder origin, as the dump's are.
+      if (updated.links?.self && revisionKey) updated.links = { ...updated.links, self: { href: `${placeholder}${defaultPrefix}${basePath}/${typePath(type)}/${id}?resourceVersion=id%3A${updated.attributes[revisionKey]}` } }
       // Every relationship's links name the revision too.
       if (revisionKey) {
         const version = `resourceVersion=id%3A${updated.attributes[revisionKey]}`
@@ -763,5 +790,7 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
     return new Response(request.method === 'HEAD' || status === 204 || status === 304 ? null : text, { status, statusText: STATUS_TEXT[status] ?? '', headers })
   }
 
-  return { fetch, handle, manifest: dump.manifest, tokenFor: (name, scopes) => identity.tokenFor(name, scopes), reset: () => { store.reset(); identity.reset(); canvas.reset() } }
+  const drupal: Drupal = { fetch, handle, manifest: dump.manifest, tokenFor: (name, scopes) => identity.tokenFor(name, scopes), reset: () => { store.reset(); identity.reset(); canvas.reset() }, rebase: (url) => { baseUrl = withoutTrailingSlashes(url); served = relinker(placeholder, baseUrl) } }
+  cacheableRequests.set(drupal, pageCacheable)
+  return drupal
 }

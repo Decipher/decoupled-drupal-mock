@@ -143,6 +143,66 @@ describe('the crawl', () => {
     expect(routes['GET /jsonapi/node/secret']!.headers).toEqual({ 'content-type': 'application/vnd.api+json' })
   })
 
+  it('records the site\'s cache headers, keeps them on an oracle read, and on a route only where it sends its own', async () => {
+    const shared = { 'cache-control': 'max-age=300, public', vary: 'Cookie, X-Consumer-ID', expires: 'Sun, 19 Nov 1978 05:00:00 GMT' }
+    const kept = { 'cache-control': 'must-revalidate, no-cache, private', vary: 'X-Consumer-ID', expires: 'Sun, 19 Nov 1978 05:00:00 GMT' }
+    const stock = site({ admin: [], visitor: [] })
+    const oracleOut = mkdtempSync(join(tmpdir(), 'oracle-'))
+    const { manifest, out } = await build((path, admin) => {
+      if (path === '/jsonapi') return { ...stock(path, admin)!, headers: shared }
+      if (path === '/session/token') return { headers: { 'content-type': 'text/plain', ...kept }, body: 't', raw: true }
+      if (path === '/jsonapi/node/secret' || path === '/jsonapi/node/secret?filter=1') return { status: 403, headers: { ...shared, vary: 'Cookie, X-Consumer-ID, Authorization' }, body: {} }
+      return stock(path, admin)
+    }, { oracleOut, oracle: ['/jsonapi/node/secret?filter=1'] })
+    expect(manifest.cache).toEqual({ public: shared, private: kept })
+    const entries = read(oracleOut, 'reads.json.gz') as Array<{ request: string, headers: Record<string, string> }>
+    expect(entries[0]!.headers).toMatchObject({ ...shared, vary: 'Cookie, X-Consumer-ID, Authorization' })
+    const routes = read(out, 'recorded/routes.json.gz') as Record<string, { headers: Record<string, string> }>
+    expect(routes['GET /jsonapi/node/secret']!.headers).toEqual({ 'content-type': 'application/vnd.api+json', vary: 'Cookie, X-Consumer-ID, Authorization' })
+  })
+
+  it('records a refusal answered apart from the site against the pair the engine replays it with', async () => {
+    const shared = { 'cache-control': 'max-age=300, public', vary: 'Cookie, X-Consumer-ID', expires: 'Sun, 19 Nov 1978 05:00:00 GMT' }
+    const kept = { 'cache-control': 'must-revalidate, no-cache, private', vary: 'X-Consumer-ID', expires: 'Sun, 19 Nov 1978 05:00:00 GMT' }
+    const stock = site({ admin: [], visitor: [] })
+    const oracleOut = mkdtempSync(join(tmpdir(), 'oracle-'))
+    const { out } = await build((path, admin) => {
+      if (path === '/jsonapi') return { ...stock(path, admin)!, headers: shared }
+      if (path === '/session/token') return { headers: { 'content-type': 'text/plain', ...kept }, body: 't', raw: true }
+      // A route of its own that sends no Vary or Expires, asked with no query.
+      if (path === '/jsonapi/node/locked') return { status: 403, headers: { 'cache-control': 'no-store, private' }, body: {} }
+      // One that sends the site's private pair exactly, which the replay would take for a public answer without it.
+      if (path === '/jsonapi/node/closed') return { status: 403, headers: kept, body: {} }
+      return stock(path, admin)
+    }, { oracleOut, oracle: ['/jsonapi/node/locked', '/jsonapi/node/closed'] })
+    const routes = read(out, 'recorded/routes.json.gz') as Record<string, { headers: Record<string, string> }>
+    expect(routes['GET /jsonapi/node/locked']!.headers).toEqual({ 'content-type': 'application/vnd.api+json', 'cache-control': 'no-store, private', vary: '', expires: '' })
+    expect(routes['GET /jsonapi/node/closed']!.headers).toEqual({ 'content-type': 'application/vnd.api+json', 'cache-control': kept['cache-control'] })
+  })
+
+  it('records a Vary a site without Consumers leaves off its private answers as nothing to keep', async () => {
+    const shared = { 'cache-control': 'max-age=300, public', vary: 'Cookie' }
+    const kept = { 'cache-control': 'must-revalidate, no-cache, private' }
+    const stock = site({ admin: [], visitor: [] })
+    const oracleOut = mkdtempSync(join(tmpdir(), 'oracle-'))
+    const { out } = await build((path, admin) => {
+      if (path === '/jsonapi') return { ...stock(path, admin)!, headers: shared }
+      if (path === '/session/token') return { headers: { 'content-type': 'text/plain', ...kept }, body: 't', raw: true }
+      if (path === '/jsonapi/node/closed') return { status: 403, headers: kept, body: {} }
+      return stock(path, admin)
+    }, { oracleOut, oracle: ['/jsonapi/node/closed'] })
+    const routes = read(out, 'recorded/routes.json.gz') as Record<string, { headers: Record<string, string> }>
+    expect(routes['GET /jsonapi/node/closed']!.headers).toEqual({ 'content-type': 'application/vnd.api+json', 'cache-control': kept['cache-control'] })
+  })
+
+  it('records no cache headers from a site that sends no Cache-Control', async () => {
+    const oracleOut = mkdtempSync(join(tmpdir(), 'oracle-'))
+    const { manifest, out } = await build(site({ admin: [], visitor: [] }, (path) => (path.startsWith('/jsonapi/node/secret') ? { status: 403, headers: { vary: 'Authorization' }, body: {} } : undefined)), { oracleOut, oracle: ['/jsonapi/node/secret?filter=1'] })
+    expect(manifest.cache).toBeUndefined()
+    const routes = read(out, 'recorded/routes.json.gz') as Record<string, { headers: Record<string, string> }>
+    expect(routes['GET /jsonapi/node/secret']!.headers).toEqual({ 'content-type': 'application/vnd.api+json' })
+  })
+
   it('names the dump\'s format in its manifest', async () => {
     const { manifest } = await build(site({ admin: [], visitor: [] }))
     expect(manifest.format).toBe(1)
@@ -557,5 +617,28 @@ describe('a language with a prefix', () => {
 
   it('fails the build when the index links outside its own language, rather than record one language as another', async () => {
     await expect(build(cached(true), { languages: { en: '', es: 'es' } })).rejects.toThrow(/\/es\/jsonapi links node--a to \/jsonapi\/node\/a/)
+  })
+
+  /**
+   * Umami's interface language follows the account's own language before the prefix, and so does every configuration
+   * translation. A visitor reads `/es` in Spanish. An account that prefers English reads it in English.
+   */
+  const preferring = (langcode: string | undefined) => (path: string, admin: boolean): Answer | undefined => {
+    for (const lang of ['', '/es']) {
+      const language = (admin && langcode) || (lang ? 'es' : 'en')
+      const headers = { 'content-language': language }
+      if (path === `${lang}/jsonapi`) return { headers, body: { links: { 'field_config--field_config': { href: `${lang}/jsonapi/field_config/field_config` } } } }
+      if (path === `${lang}/jsonapi/field_config/field_config${LIMIT}`) return { headers, body: { data: [{ type: 'field_config--field_config', id: 'f', attributes: { label: language === 'es' ? 'Dificultad' : 'Difficulty' } }], links: {} } }
+    }
+    return undefined
+  }
+
+  it('records a language\'s configuration in that language when the build\'s account has no language of its own', async () => {
+    const { out } = await build(preferring(undefined), { languages: { en: '', es: 'es' } })
+    expect((read(out, 'resources/es/field_config--field_config.json.gz') as Array<{ attributes: { label: string } }>)[0]!.attributes.label).toBe('Dificultad')
+  })
+
+  it('fails the build when Drupal answers the build\'s account in another language, rather than record one as the other', async () => {
+    await expect(build(preferring('en'), { languages: { en: '', es: 'es' } })).rejects.toThrow(/\/es\/jsonapi\/field_config\/field_config\?page%5Blimit%5D=50 answered the build in en, not es/)
   })
 })

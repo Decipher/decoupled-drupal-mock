@@ -18,6 +18,7 @@ dbaeumer
 ddev
 decoupled
 devpod
+Dificultad
 drupalcms
 Drupical
 drush
@@ -53,6 +54,7 @@ lndo
 lstart
 lychee
 markdownlint
+maxage
 mediterráneo
 metas
 metatag
