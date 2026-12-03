@@ -134,6 +134,9 @@ en/jsonapi
 /en/jsonapi/node/article/{node--article:0}?include=uid
 /en/jsonapi/node/article/{node--article:0}/field_media_image
 /es/jsonapi/node/recipe/{node--recipe:0}
+/es/jsonapi/field_config/field_config?filter%5Bentity_type%5D=node
+/es/jsonapi/view/view?filter%5Bdrupal_internal__id%5D=frontpage
+/es/jsonapi/block/block?filter%5Btheme%5D=umami&fields%5Bblock--block%5D=settings
 /en/jsonapi/media/image/{media--image:0}
 /en/jsonapi/block/block/{block--block:0}?fields%5Bblock--block%5D=plugin%2Cregion%2Csettings%2Ctheme
 /en/jsonapi/view/view/{view--view:0}
