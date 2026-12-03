@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { gunzipSync } from 'node:zlib'
 import { afterEach, describe, expect, it } from 'vitest'
 import { crawl, passwordGrantInstalled } from '../src/crawl'
+import type { Manifest } from 'decoupled-drupal-mock'
 
 type Answer = { status?: number, body: unknown, headers?: Record<string, string>, raw?: true }
 
@@ -636,6 +637,14 @@ describe('a language with a prefix', () => {
   it('records a language\'s configuration in that language when the build\'s account has no language of its own', async () => {
     const { out } = await build(preferring(undefined), { languages: { en: '', es: 'es' } })
     expect((read(out, 'resources/es/field_config--field_config.json.gz') as Array<{ attributes: { label: string } }>)[0]!.attributes.label).toBe('Dificultad')
+  })
+
+  it('records how the site detects the interface language, so the engine answers a signed-in account as it does', async () => {
+    const interfaceOrder = ['language-user-admin', 'language-user', 'language-url', 'language-selected']
+    const { manifest, out } = await build(preferring(undefined), { languages: { en: '', es: 'es' }, negotiation: { interface: interfaceOrder } })
+    expect(manifest.negotiation).toEqual({ interface: interfaceOrder })
+    expect((JSON.parse(readFileSync(join(out, 'manifest.json'), 'utf8')) as Manifest).negotiation).toEqual({ interface: interfaceOrder })
+    expect((await build(preferring(undefined), { languages: { en: '', es: 'es' } })).manifest).not.toHaveProperty('negotiation')
   })
 
   it('fails the build when Drupal answers the build\'s account in another language, rather than record one as the other', async () => {

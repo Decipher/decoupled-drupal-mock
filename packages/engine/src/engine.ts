@@ -14,7 +14,7 @@ import { withoutTrailingSlashes } from './slashes.js'
 import { relinker } from './origins.js'
 import { CANVAS_BAD_REQUEST, CANVAS_NOT_FOUND } from './format.js'
 import { checkPath } from './paths.js'
-import { answeredIn } from './language.js'
+import { interfaceLanguage } from './language.js'
 import { withCache } from './cache.js'
 import type { PathError, Schema } from './paths.js'
 import { CanvasPreview } from './canvas.js'
@@ -46,6 +46,9 @@ export interface Drupal {
 
 /** Each engine's answer to whether the page cache may keep a request, for the answers an extension gives in its place. */
 export const cacheableRequests = new WeakMap<Drupal, (method: string, headers: Record<string, string>) => boolean>()
+
+/** Each engine's answer to which language a request is answered in, for the answers an extension gives in its place. */
+export const answerLanguages = new WeakMap<Drupal, (path: string, headers: Record<string, string>) => string>()
 
 /** The entity types JSON:API writes; a config entity type answers 405. */
 const CONTENT_TYPES = new Set(['node', 'taxonomy_term', 'media', 'block_content', 'contact_message', 'menu_link_content', 'comment', 'user', 'file', 'path_alias', 'shortcut'])
@@ -206,10 +209,45 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
   let served = relinker(placeholder, baseUrl)
   const relink = <T>(value: T): T => JSON.parse(served(JSON.stringify(value))) as T
 
+  /**
+   * The language the request is answered in: the interface language, which the site may detect from the account
+   * before the URL. Set per request, as `viewer` is.
+   */
+  let spoken = dump.manifest.defaultLanguage
+  const spokenIn = (path: string, requestHeaders: Record<string, string>): string => {
+    const session = identity.session(requestHeaders)
+    const preferred = 'invalid' in session ? undefined : (session.user?.attributes as { preferred_langcode?: string } | undefined)?.preferred_langcode
+    return interfaceLanguage(languages, dump.manifest.defaultLanguage, dump.manifest.negotiation?.interface, path, preferred || undefined, dump.manifest.negotiation?.selected)
+  }
+  /** The configuration entity types, whose text Drupal translates into the interface language. */
+  const configTypes = new Set(Object.entries(dump.filters || {}).filter(([, filters]) => filters.config).map(([type]) => type))
+  const spokenCache = new WeakMap<Resource[], Map<string, { texts: Resource[], resources: Resource[] }>>()
+  /**
+   * A type's resources in a language, as the request reads them. Configuration keeps the language's links and takes
+   * its text from the interface language, as Drupal answers an account that reads one language under another's prefix.
+   */
+  const held = (langcode: string, type: string): Resource[] | undefined => {
+    const resources = store.get(langcode, type)
+    if (!resources || spoken === langcode || !configTypes.has(type)) return resources
+    const texts = store.get(spoken, type)
+    if (!texts) return resources
+    let bySpoken = spokenCache.get(resources)
+    if (!bySpoken) spokenCache.set(resources, bySpoken = new Map())
+    const cached = bySpoken.get(spoken)
+    if (cached?.texts === texts) return cached.resources
+    const byId = new Map(texts.map((resource) => [resource.id, resource]))
+    const translated = resources.map((resource) => {
+      const text = byId.get(resource.id)
+      return text?.attributes ? { ...resource, attributes: text.attributes } : resource
+    })
+    bySpoken.set(spoken, { texts, resources: translated })
+    return translated
+  }
+
   /** A type's resources in a language: a resource with no translation there is listed in its default language, as Drupal lists it. */
   const resourcesOf = (langcode: string, type: string): Resource[] | undefined => {
-    const translated = store.get(langcode, type)
-    const defaults = store.get(dump.manifest.defaultLanguage, type)
+    const translated = held(langcode, type)
+    const defaults = held(dump.manifest.defaultLanguage, type)
     if (!translated) return defaults ?? (listed.has(type) ? [] : undefined)
     if (!defaults || langcode === dump.manifest.defaultLanguage) return translated
     const byId = new Map(translated.map((resource) => [resource.id, resource]))
@@ -220,8 +258,8 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
 
   /** A resource in a language, or its default translation, as Drupal falls back. */
   const find = (langcode: string, identifier: ResourceIdentifier): Resource | undefined =>
-    store.get(langcode, identifier.type)?.find((resource) => resource.id === identifier.id)
-    ?? store.get(dump.manifest.defaultLanguage, identifier.type)?.find((resource) => resource.id === identifier.id)
+    held(langcode, identifier.type)?.find((resource) => resource.id === identifier.id)
+    ?? held(dump.manifest.defaultLanguage, identifier.type)?.find((resource) => resource.id === identifier.id)
 
   const typeOf = (entityType: string, bundle: string): string => `${entityType}--${bundle}`
 
@@ -353,13 +391,15 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
   const stampOf = (now = new Date()): string => now.toISOString().replace(/\.\d{3}Z$/, '+00:00')
   const typePath = (type: string): string => type.replace('--', '/')
 
-  // Drupal names the language it answered in on every response: the prefix's, or the default language without one.
+  // Drupal names the language it answered in on every response: the interface language, which follows the prefix
+  // unless the site ranks a signed-in account's own language above it.
   // It sets the cache headers on every response too, by whether its page cache may keep the request.
   const handle: Drupal['handle'] = (method, input, requestHeaders = {}, requestBody) => {
     // Asked before the answer, as a logout ends the session it was asked with.
     const cacheable = pageCacheable(method, requestHeaders)
+    const langcode = spokenIn(new URL(input, baseUrl).pathname, requestHeaders)
+    spoken = langcode
     const answer = respond(method, input, requestHeaders, requestBody)
-    const langcode = answeredIn(languages, dump.manifest.defaultLanguage, new URL(input, baseUrl).pathname)
     return withCache(cache, cacheable, { ...answer, headers: { ...answer.headers, 'content-language': langcode } })
   }
 
@@ -792,5 +832,6 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
 
   const drupal: Drupal = { fetch, handle, manifest: dump.manifest, tokenFor: (name, scopes) => identity.tokenFor(name, scopes), reset: () => { store.reset(); identity.reset(); canvas.reset() }, rebase: (url) => { baseUrl = withoutTrailingSlashes(url); served = relinker(placeholder, baseUrl) } }
   cacheableRequests.set(drupal, pageCacheable)
+  answerLanguages.set(drupal, spokenIn)
   return drupal
 }

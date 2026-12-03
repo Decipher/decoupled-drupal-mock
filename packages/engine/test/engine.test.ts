@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createDrupal, parseQuery } from '../src'
 import type { Document, Resource } from '../src'
-import { dump, ORIGIN } from './dump'
+import { admin, dump, fieldConfigs, nodeTypes, ORIGIN, recipes, user } from './dump'
 
 const drupal = createDrupal(dump, { baseUrl: 'https://drupal.test' })
 const get = async (path: string): Promise<{ status: number, body: Document, headers: Headers }> => {
@@ -424,5 +424,121 @@ describe('what the second review found', () => {
   it('drops a key deeper than any Drupal reads instead of recursing out of the stack', () => {
     expect(parseQuery(`a${'['.repeat(50000)}=1`)).toEqual({})
     expect(parseQuery('filter[x][condition][value][]=1')).toEqual({ filter: { x: { condition: { value: ['1'] } } } })
+  })
+})
+
+/**
+ * Umami detects the interface language from the account's own language before the URL prefix, and Drupal translates
+ * configuration into the interface language and names it in `content-language`. Content follows the prefix.
+ */
+describe('the interface language', () => {
+  const spanish = { ...user, id: 'u-es', attributes: { ...user.attributes, name: 'gregorio', drupal_internal__uid: 5, preferred_langcode: 'es' } }
+  const english = { ...user, attributes: { ...user.attributes, preferred_langcode: 'en' } }
+  const none = { ...user, id: 'u-none', attributes: { ...user.attributes, name: 'nobody', drupal_internal__uid: 6, preferred_langcode: '' } }
+  const french = { ...user, id: 'u-fr', attributes: { ...user.attributes, name: 'amelie', drupal_internal__uid: 7, preferred_langcode: 'fr' } }
+  const labelled = (prefix: string, label: string, name: string) => ({
+    'field_config--field_config': [{ ...fieldConfigs[1]!, links: { self: { href: `${ORIGIN}${prefix}/jsonapi/field_config/field_config/fc-time` } }, attributes: { ...fieldConfigs[1]!.attributes, label } }],
+    'node_type--node_type': [{ ...nodeTypes[1]!, links: { self: { href: `${ORIGIN}${prefix}/jsonapi/node_type/node_type/nt-recipe` } }, attributes: { ...nodeTypes[1]!.attributes, name } }],
+  })
+  const recipe = { ...recipes[0]!, relationships: { ...recipes[0]!.relationships, node_type: { data: { type: 'node_type--node_type', id: 'nt-recipe' } } } }
+  const site = (methods?: string[], selected?: string) => createDrupal({
+    ...dump,
+    manifest: { ...dump.manifest, ...(methods ? { negotiation: { interface: methods, ...(selected ? { selected } : {}) } } : {}) },
+    filters: { 'field_config--field_config': { config: true }, 'node_type--node_type': { config: true } },
+    resources: {
+      en: { ...dump.resources.en, ...labelled('', 'Cooking time', 'Recipe'), 'node--recipe': [recipe], 'user--user': [english, admin, spanish, none, french] },
+      es: { ...labelled('/es', 'Tiempo de cocción', 'Receta'), 'node--recipe': [{ ...recipe, attributes: { ...recipe.attributes, langcode: 'es', title: 'Quiche mediterráneo profundo' } }] },
+    },
+  }, { baseUrl: 'https://drupal.test' })
+  const umami = site(['language-user', 'language-url', 'language-selected'])
+  const read = async (drupal: ReturnType<typeof createDrupal>, path: string, name?: string) => {
+    const response = await drupal.fetch(`https://drupal.test${path}`, { headers: name ? { authorization: `Bearer ${drupal.tokenFor(name).access}` } : {} })
+    return { language: response.headers.get('content-language'), body: await response.json() as Document }
+  }
+  const first = (document: Document): Resource => (Array.isArray(document.data) ? document.data[0] : document.data) as Resource
+
+  it('answers a visitor in the language of the prefix', async () => {
+    const { language, body } = await read(umami, '/es/jsonapi/field_config/field_config')
+    expect(language).toBe('es')
+    expect(first(body).attributes!.label).toBe('Tiempo de cocción')
+  })
+
+  it('answers configuration in the account\'s language under another prefix, with the prefix\'s links', async () => {
+    const { language, body } = await read(umami, '/es/jsonapi/field_config/field_config', 'umami')
+    expect(language).toBe('en')
+    expect(first(body).attributes!.label).toBe('Cooking time')
+    expect(first(body).links!.self).toEqual({ href: 'https://drupal.test/es/jsonapi/field_config/field_config/fc-time' })
+    expect(first((await read(umami, '/es/jsonapi/node_type/node_type/nt-recipe', 'umami')).body).attributes!.name).toBe('Recipe')
+    // Drupal filters configuration by its own text, which is English here.
+    expect((await read(umami, '/es/jsonapi/node_type/node_type?filter[name]=Recipe', 'umami')).body.data).toHaveLength(1)
+  })
+
+  it('keeps content in the language of the prefix, and includes configuration in the account\'s', async () => {
+    const { language, body } = await read(umami, '/es/jsonapi/node/recipe/r-1?include=node_type', 'umami')
+    expect(language).toBe('en')
+    expect(first(body).attributes!.title).toBe('Quiche mediterráneo profundo')
+    expect(body.included![0]!.attributes!.name).toBe('Recipe')
+    expect(first((await read(umami, '/es/jsonapi/node/recipe/r-1/node_type', 'umami')).body).attributes!.name).toBe('Recipe')
+  })
+
+  it('answers an account that prefers another language in it, under the default language\'s path', async () => {
+    const { language, body } = await read(umami, '/jsonapi/field_config/field_config', 'gregorio')
+    expect(language).toBe('es')
+    expect(first(body).attributes!.label).toBe('Tiempo de cocción')
+    expect(first(body).links!.self).toEqual({ href: 'https://drupal.test/jsonapi/field_config/field_config/fc-time' })
+  })
+
+  it('answers in the prefix\'s language for an account with no language, or one the site does not have', async () => {
+    for (const name of ['nobody', 'amelie']) {
+      const { language, body } = await read(umami, '/es/jsonapi/field_config/field_config', name)
+      expect(language, name).toBe('es')
+      expect(first(body).attributes!.label, name).toBe('Tiempo de cocción')
+    }
+  })
+
+  it('answers a cookie session as it answers a token', async () => {
+    const login = await umami.fetch('https://drupal.test/user/login?_format=json', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'umami', pass: 'secret' }) })
+    const cookie = login.headers.get('set-cookie')!.split(';')[0]!
+    const response = await umami.fetch('https://drupal.test/es/jsonapi/field_config/field_config', { headers: { cookie } })
+    expect(response.headers.get('content-language')).toBe('en')
+    expect(first(await response.json() as Document).attributes!.label).toBe('Cooking time')
+  })
+
+  it('keeps the prefix\'s text for configuration the account\'s language has no copy of', async () => {
+    const block = { ...nodeTypes[1]!, type: 'block_content_type--block_content_type', id: 'bt-basic', links: { self: { href: 'https://drupal.test/jsonapi/block_content_type/block_content_type/bt-basic' } }, attributes: { label: 'Basic block' } }
+    const extra = { ...nodeTypes[1]!, id: 'nt-page', links: { self: { href: 'https://drupal.test/es/jsonapi/node_type/node_type/nt-page' } }, attributes: { ...nodeTypes[1]!.attributes, name: 'Página' } }
+    const drupal = createDrupal({
+      ...dump,
+      manifest: { ...dump.manifest, negotiation: { interface: ['language-user', 'language-url'] } },
+      filters: { 'node_type--node_type': { config: true }, 'block_content_type--block_content_type': { config: true } },
+      resources: {
+        en: { ...dump.resources.en, ...labelled('', 'Cooking time', 'Recipe'), 'block_content_type--block_content_type': [block], 'user--user': [english, admin, spanish] },
+        es: { 'node_type--node_type': [...labelled('/es', 'Tiempo de cocción', 'Receta')['node_type--node_type'], extra] },
+      },
+    }, { baseUrl: 'https://drupal.test' })
+    // Spanish has no block types, so a Spanish account reads them as English holds them.
+    expect(first((await read(drupal, '/jsonapi/block_content_type/block_content_type', 'gregorio')).body).attributes!.label).toBe('Basic block')
+    // English has no copy of the Spanish-only node type, so an English account reads its Spanish text.
+    const types = (await read(drupal, '/es/jsonapi/node_type/node_type', 'umami')).body.data as Resource[]
+    expect(types.map((type) => type.attributes!.name)).toEqual(['Recipe', 'Página'])
+  })
+
+  it('answers in the selected language where the site ranks it first, and passes over one it does not have', async () => {
+    const selected = await read(site(['language-selected', 'language-user', 'language-url'], 'es'), '/jsonapi/field_config/field_config', 'umami')
+    expect(selected.language).toBe('es')
+    expect(first(selected.body).attributes!.label).toBe('Tiempo de cocción')
+    // Drupal finds no language for the method, and the next one decides.
+    expect((await read(site(['language-selected', 'language-url'], 'fr'), '/es/jsonapi/field_config/field_config')).language).toBe('es')
+    // Ranked last, it answers only what no method before it does.
+    expect((await read(site(['language-url', 'language-selected'], 'es'), '/jsonapi/field_config/field_config')).language).toBe('es')
+    expect((await read(site(['language-user', 'language-url', 'language-selected'], 'es'), '/jsonapi/field_config/field_config', 'umami')).language).toBe('en')
+  })
+
+  it('follows the prefix when the site ranks it above the account, or the dump does not say', async () => {
+    for (const drupal of [site(['language-url', 'language-user', 'language-selected']), site()]) {
+      const { language, body } = await read(drupal, '/es/jsonapi/field_config/field_config', 'umami')
+      expect(language).toBe('es')
+      expect(first(body).attributes!.label).toBe('Tiempo de cocción')
+    }
   })
 })

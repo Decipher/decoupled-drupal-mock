@@ -32,6 +32,16 @@ describe('an extension', () => {
     expect((await mock.fetch(`${BASE}/%65s/api/hello`)).headers.get('content-language')).toBe('es')
   })
 
+  it('answers in the account\'s own language where the site ranks it above the prefix, as the stock site does', async () => {
+    const users = dump.resources.en!['user--user']!.map((user) => (user.attributes!.name === 'umami' ? { ...user, attributes: { ...user.attributes, preferred_langcode: 'en' } } : user))
+    const ranked = { ...dump, manifest: { ...dump.manifest, negotiation: { interface: ['language-user', 'language-url'] } }, resources: { ...dump.resources, en: { ...dump.resources.en, 'user--user': users } } }
+    const mock = createMock(ranked, { baseUrl: BASE, extensions: [{ routes: { 'GET /api/hello': () => ({ body: {} }) } }] })
+    const headers = { authorization: `Bearer ${mock.tokenFor('umami').access}` }
+    expect((await mock.fetch(`${BASE}/es/api/hello`, { headers })).headers.get('content-language')).toBe('en')
+    expect((await mock.fetch(`${BASE}/es/jsonapi`, { headers })).headers.get('content-language')).toBe('en')
+    expect((await mock.fetch(`${BASE}/es/api/hello`)).headers.get('content-language')).toBe('es')
+  })
+
   it('leaves the stock site alone', async () => {
     const mock = createMock(dump, { baseUrl: BASE, extensions: [{ routes: { 'GET /other': () => ({ body: {} }) } }] })
     expect(((await json(await mock.fetch(`${BASE}/jsonapi/node/page/p-1`))).data as { id: string }).id).toBe('p-1')

@@ -15,13 +15,21 @@
       "simple_oauth": "6.1.4"
     }
   },
-  "built": "2026-12-02T23:02:08.696Z",
+  "built": "2026-12-03T05:49:42.663Z",
   "origin": "https://drupal.invalid",
   "languages": {
     "en": "en",
     "es": "es"
   },
   "defaultLanguage": "en",
+  "negotiation": {
+    "interface": [
+      "language-user-admin",
+      "language-user",
+      "language-url",
+      "language-selected"
+    ]
+  },
   "files": {
     "index/en.json": "a1b07de2311b6c09dec36f347c80d5fe49abfa2b116b3fc5a25e6e84c0bb6544",
     "resources/en/base_field_override--base_field_override.json.gz": "94f86581d7cd671332f4404d09cbacc7fe9d0722b72d952d666439ead6f775b1",
@@ -55,7 +63,7 @@
     "resources/en/taxonomy_term--recipe_category.json.gz": "8625a04dcbd73eff0dcaeeaa9a5423c74956ef0346ffcc16f428ad4abc5406a9",
     "resources/en/taxonomy_term--tags.json.gz": "7602439a9ae8265d798d74922385a51697bd6d1a3321348a50e69a97214454b4",
     "resources/en/taxonomy_vocabulary--taxonomy_vocabulary.json.gz": "94d48995f864119e270bb9762bda4652a43c2756a89e12034ca6a9e5f23c096b",
-    "resources/en/user--user.json.gz": "610044b63eb3b72edddcf3cdfb0e9053f5fdbc06c1eab483a52a5d0efbdf3873",
+    "resources/en/user--user.json.gz": "8e1ee8de24db3d9f5edac7117df36130be863e2851591a2e5adbf38970a1f161",
     "resources/en/user_role--user_role.json.gz": "23368f5095eeb7eef333d468fc5a3ba41ccbe48f40625cba373fe54b12e647ba",
     "resources/en/view--view.json.gz": "87600b7dad1d63463fddcd2e04be5a2821eb951a6a5d9fd71c1b52bd433fe0bb",
     "resources/en/workflow--workflow.json.gz": "f99609289ea594624f415bcafa779f5cdbad2b0b814cf65209f23639823caaf2",
@@ -93,12 +101,12 @@
     "resources/es/taxonomy_term--recipe_category.json.gz": "f38dda0d0827d48f4648101fcd91ad653e57f712569cd51272497afa63166b0d",
     "resources/es/taxonomy_term--tags.json.gz": "9ea6f76ae06a1f7a435a01e2b0b1b8c7ebea59711b15c631533731e26292a796",
     "resources/es/taxonomy_vocabulary--taxonomy_vocabulary.json.gz": "10693a6cf5d6507ae88d857d5458d5752dc820f07e0e84423d099b9945177970",
-    "resources/es/user--user.json.gz": "ae1f31ab0655720286888c5988a5ddfcff4c734f15d7815351dbe834915e64ac",
+    "resources/es/user--user.json.gz": "82d8fb12747e959ea459a5f05d269b3bd0e472160747826b2147e7ce2453b3ec",
     "resources/es/user_role--user_role.json.gz": "6f76ef3a7bb3766f02841b0609132b59bfcad16f9e4f63c8d2d9ae5851ed2d21",
     "resources/es/view--view.json.gz": "6fd4215b77125bf9a10d124fa76700d9dc94f006d1eaaa53d1e983c000b4a971",
     "resources/es/workflow--workflow.json.gz": "d2e334603e5b77285f240d3b1aeb9e1a2774543c69d10ea90a515adeffd8e07f",
     "access/es.json.gz": "cce066e79393d3ae20a74e82d1a7aed019dafe095650d369b2d2b8cf6e4e7457",
-    "recorded/routes.json.gz": "5ed34ae06de6462b2458e58954fe5b9b3f0c40461d01d910c3af03ee7a2fcfd7",
+    "recorded/routes.json.gz": "9c4a72f5d5c91d050b29bd2e40d8205ff79f8d8c481e601d5f366de62b10f8c8",
     "files/mediterranean-quiche-umami.jpg": "095b9d287d4c5d1cef61884d3a87a531980a8b97ca94e334a78e8063cbfba3b8",
     "files/vegan-chocolate-nut-brownies.jpg": "5463b279a7907aeb42a59c129da8be7fc5650af62f4fc664346c12124d6c8861",
     "files/veggie-pasta-bake-umami.jpg": "3c6c7188276deb374286b9a896ff868955bc0b5eb6fe5a92bb89f45818b7ba52",
@@ -135,7 +143,7 @@
     }
   },
   "oracle": {
-    "reads.json.gz": "bccebde681b548ee47d8cab8beebfc97bea146d6d434ff9d29b0b2da518482aa",
-    "writes.json.gz": "18575ba792bf0145426c1f60edd0a0628ce7af20848ef4f0bea2b58f1766ebe4"
+    "reads.json.gz": "693dcf2f98cae1faf25a521f2f5886bc0ffbe35198908f62453ecf1a7119fea6",
+    "writes.json.gz": "57fc25e8e4db5493b240f629132cd5d36899a9367b4615d48e39273ed5f86f12"
   }
 }
