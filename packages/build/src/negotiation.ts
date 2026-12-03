@@ -1,7 +1,10 @@
 import type { Manifest } from 'decoupled-drupal-mock'
 
-/** The PHP that prints the enabled interface detection methods, lightest weight first, as a JSON list. */
-export const NEGOTIATION_SCRIPT = `$enabled = \\Drupal::config('language.types')->get('negotiation.language_interface.enabled') ?: []; asort($enabled); print json_encode(array_keys($enabled));`
+/**
+ * The PHP that prints the enabled interface detection methods, lightest weight first, and the language
+ * `language-selected` gives, as JSON.
+ */
+export const NEGOTIATION_SCRIPT = `$enabled = \\Drupal::config('language.types')->get('negotiation.language_interface.enabled') ?: []; asort($enabled); print json_encode(['methods' => array_keys($enabled), 'selected' => \\Drupal::config('language.negotiation')->get('selected_langcode')]);`
 
 /**
  * The methods the site detects the interface language by, in the order it tries them. A site without the language
@@ -11,6 +14,8 @@ export const NEGOTIATION_SCRIPT = `$enabled = \\Drupal::config('language.types')
  * @returns The negotiation for the manifest, or nothing when the site enables no method.
  */
 export const negotiationOf = (drush: (script: string) => string): Manifest['negotiation'] => {
-  const methods = JSON.parse(drush(NEGOTIATION_SCRIPT)) as string[]
-  return methods.length ? { interface: methods } : undefined
+  const { methods, selected } = JSON.parse(drush(NEGOTIATION_SCRIPT)) as { methods: string[], selected?: string | null }
+  if (!methods.length) return undefined
+  // `site_default` names no language, so Drupal passes over the method, as the engine does without one.
+  return { interface: methods, ...(selected && selected !== 'site_default' ? { selected } : {}) }
 }

@@ -441,9 +441,9 @@ describe('the interface language', () => {
     'node_type--node_type': [{ ...nodeTypes[1]!, links: { self: { href: `${ORIGIN}${prefix}/jsonapi/node_type/node_type/nt-recipe` } }, attributes: { ...nodeTypes[1]!.attributes, name } }],
   })
   const recipe = { ...recipes[0]!, relationships: { ...recipes[0]!.relationships, node_type: { data: { type: 'node_type--node_type', id: 'nt-recipe' } } } }
-  const site = (methods?: string[]) => createDrupal({
+  const site = (methods?: string[], selected?: string) => createDrupal({
     ...dump,
-    manifest: { ...dump.manifest, ...(methods ? { negotiation: { interface: methods } } : {}) },
+    manifest: { ...dump.manifest, ...(methods ? { negotiation: { interface: methods, ...(selected ? { selected } : {}) } } : {}) },
     filters: { 'field_config--field_config': { config: true }, 'node_type--node_type': { config: true } },
     resources: {
       en: { ...dump.resources.en, ...labelled('', 'Cooking time', 'Recipe'), 'node--recipe': [recipe], 'user--user': [english, admin, spanish, none, french] },
@@ -521,6 +521,17 @@ describe('the interface language', () => {
     // English has no copy of the Spanish-only node type, so an English account reads its Spanish text.
     const types = (await read(drupal, '/es/jsonapi/node_type/node_type', 'umami')).body.data as Resource[]
     expect(types.map((type) => type.attributes!.name)).toEqual(['Recipe', 'Página'])
+  })
+
+  it('answers in the selected language where the site ranks it first, and passes over one it does not have', async () => {
+    const selected = await read(site(['language-selected', 'language-user', 'language-url'], 'es'), '/jsonapi/field_config/field_config', 'umami')
+    expect(selected.language).toBe('es')
+    expect(first(selected.body).attributes!.label).toBe('Tiempo de cocción')
+    // Drupal finds no language for the method, and the next one decides.
+    expect((await read(site(['language-selected', 'language-url'], 'fr'), '/es/jsonapi/field_config/field_config')).language).toBe('es')
+    // Ranked last, it answers only what no method before it does.
+    expect((await read(site(['language-url', 'language-selected'], 'es'), '/jsonapi/field_config/field_config')).language).toBe('es')
+    expect((await read(site(['language-user', 'language-url', 'language-selected'], 'es'), '/jsonapi/field_config/field_config', 'umami')).language).toBe('en')
   })
 
   it('follows the prefix when the site ranks it above the account, or the dump does not say', async () => {

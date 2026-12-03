@@ -217,7 +217,7 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
   const spokenIn = (path: string, requestHeaders: Record<string, string>): string => {
     const session = identity.session(requestHeaders)
     const preferred = 'invalid' in session ? undefined : (session.user?.attributes as { preferred_langcode?: string } | undefined)?.preferred_langcode
-    return interfaceLanguage(languages, dump.manifest.defaultLanguage, dump.manifest.negotiation?.interface, path, preferred || undefined)
+    return interfaceLanguage(languages, dump.manifest.defaultLanguage, dump.manifest.negotiation?.interface, path, preferred || undefined, dump.manifest.negotiation?.selected)
   }
   /** The configuration entity types, whose text Drupal translates into the interface language. */
   const configTypes = new Set(Object.entries(dump.filters || {}).filter(([, filters]) => filters.config).map(([type]) => type))
