@@ -68,4 +68,10 @@ describe('the pending changesets', () => {
       expect(packages.get(name), `${name} is private`).toBe(false)
     }
   })
+
+  // In pre mode changeset version moves each pending changeset to .changeset/pre/ under its own name, without checking
+  // for a file already there, so a name an earlier prerelease used would overwrite that release's record.
+  it.each(pending)('$file has a name no earlier prerelease used', ({ file }) => {
+    expect(existsSync(join(root, '.changeset', 'pre', file)), `.changeset/pre/${file} exists`).toBe(false)
+  })
 })
