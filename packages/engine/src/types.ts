@@ -38,6 +38,12 @@ export interface Manifest {
   languages: Record<string, string>
   /** The default langcode. */
   defaultLanguage: string
+  /**
+   * How the site detects a request's language, from its `language.types` configuration: the methods it detects the
+   * interface language by, in order, such as `language-user` and `language-url`. A dump built before it has none, and
+   * is answered in the language of the URL's prefix.
+   */
+  negotiation?: { interface: string[] }
   files: Record<string, string>
   /** The hash of each recording of the oracle, kept beside the dump and not in it. */
   oracle?: Record<string, string>

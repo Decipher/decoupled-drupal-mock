@@ -1,5 +1,6 @@
 actionlint
 altcha
+amelie
 Artículos
 bearer
 berro
@@ -7,6 +8,7 @@ Borscht
 cacheinfo
 cerdo
 checklistapi
+cocción
 codeql
 commitlint
 Compose
@@ -30,6 +32,7 @@ fid
 fieldset
 fieldsets
 filemime
+frontpage
 gitleaks
 graphql
 gunzip
@@ -77,6 +80,7 @@ Pinia
 PKCE
 profundo
 Quiche
+Receta
 Recetas
 relinker
 rels
@@ -87,6 +91,7 @@ Simple OAuth
 Sopa
 sparse
 tid
+Tiempo
 titel
 tsconfig
 uid

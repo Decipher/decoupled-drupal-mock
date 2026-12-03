@@ -50,8 +50,11 @@ export const resolve = <T>(value: T, answers: Answer[], resource: (type: string,
   return value
 }
 
-/** The headers a recorded answer keeps: the ones a client reads. */
-export const KEPT_HEADERS = ['content-type', 'location', 'www-authenticate']
+/**
+ * The headers a recorded answer keeps: the ones a client reads. A recording made before `content-language` was kept
+ * has none, and a replay checks the language only where it was recorded.
+ */
+export const KEPT_HEADERS = ['content-type', 'location', 'www-authenticate', 'content-language']
 
 /**
  * An answer with its volatile values replaced, so a replay compares what Drupal decided and not what it generated:
