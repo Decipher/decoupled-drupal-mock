@@ -60,7 +60,12 @@ Add a changeset with `yarn changeset`. The engine and the presets are versioned 
 
 ## Releases
 
-The maintainer cuts releases from `1.0.x`: `yarn changeset version` writes the versions and changelogs, and `yarn changeset publish` publishes the engine and every preset.
+The maintainer cuts releases from `1.0.x`, in this order:
+
+1. `yarn changeset version` writes the versions and changelogs.
+2. `yarn install --mode=update-lockfile` brings `yarn.lock` up to date. Changesets doesn't, and each preset's peer range on the engine is in the lock file, so without this the pipeline's `yarn install --immutable` fails on the version commit.
+3. Commit the result.
+4. `yarn changeset publish` publishes the engine and every preset.
 
 ## Licence
 
