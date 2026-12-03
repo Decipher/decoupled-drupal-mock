@@ -140,6 +140,30 @@ describe('serving', () => {
     }
   })
 
+  it('answers at once a request that reaches the server after it starts to close', async () => {
+    const { url, close } = await listen(createDrupal(dump, { baseUrl: 'http://127.0.0.1' }), 0, '127.0.0.1', { delay: 60000 })
+    // A connection kept alive by its first answer, which close() gives while the request waits.
+    const socket = connect(Number(new URL(url).port), '127.0.0.1')
+    let reply = ''
+    socket.on('data', (chunk) => { reply += chunk.toString() })
+    const answered = (count: number) => vi.waitFor(() => expect(reply.split('HTTP/1.1 200').length - 1).toBe(count), { timeout: 5000 })
+    const request = (connection: string) => `GET /jsonapi HTTP/1.1\r\nHost: x\r\nConnection: ${connection}\r\n\r\n`
+    try {
+      socket.write(request('keep-alive'))
+      await new Promise((resolve) => setTimeout(resolve, 200))
+      const started = performance.now()
+      const closed = close()
+      await answered(1)
+      // The server is closing, so this one must not wait out its delay.
+      socket.write(request('close'))
+      await answered(2)
+      await closed
+      expect(performance.now() - started).toBeLessThan(5000)
+    } finally {
+      socket.destroy()
+    }
+  })
+
   it('sets and clears a delay over the control route, which reset() puts back', async () => {
     const { url, close } = await listen(createDrupal(dump, { baseUrl: 'http://127.0.0.1' }), 0, '127.0.0.1', { control: true, delay: { '/jsonapi/node/article': 200 } })
     try {

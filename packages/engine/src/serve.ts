@@ -170,6 +170,8 @@ export const listen = (drupal: Drupal, port = 0, host = '127.0.0.1', options: Li
   const waiting = new Map<NodeJS.Timeout, () => void>()
   // Set when the server binds its port, before any request comes in.
   let origin = ''
+  // Set when close() starts. A request that comes in after it is answered at once, or the server waits out its delay.
+  let closing = false
   const server = createServer((request, response) => {
     let ms = 0
     try {
@@ -179,7 +181,7 @@ export const listen = (drupal: Drupal, port = 0, host = '127.0.0.1', options: Li
     } catch {
       // A target no URL can be made of is not delayed, and the engine answers it.
     }
-    if (!ms) return answer(request, response)
+    if (!ms || closing) return answer(request, response)
     const run = (): void => {
       waiting.delete(timer)
       answer(request, response)
@@ -244,6 +246,7 @@ export const listen = (drupal: Drupal, port = 0, host = '127.0.0.1', options: Li
     origin = `http://${urlHost(host)}:${(server.address() as AddressInfo).port}`
     if (options.rebase) drupal.rebase(origin)
     const close = (): Promise<void> => new Promise((done) => {
+      closing = true
       server.close(() => done())
       for (const [timer, run] of waiting) {
         clearTimeout(timer)
