@@ -93,7 +93,7 @@ Released Drupal CMS packages need these changes to run Canvas Headless. `site.sh
 - **SEO Checklist and Checklist API are uninstalled.** With them installed, every request with a Canvas preview token answers 500.
 - **`staged_config_update` and `staged_language_config_override` are not recorded.** Canvas refuses any query of these configuration types, so Drupal answers them 500. `build.json` lists them in `skipTypes`, and the mock answers them as an empty collection.
 
-Canvas 1.12.0 also refuses JSON:API's `page[offset]` on a configuration type. Any `page[offset]`, `0` included, answers Drupal's 500, so a client can't follow `links.next` past the first page of components. The mock answers it the same way. The build reads such a type by id instead and keeps it in Drupal's order, so the dump still holds every component.
+Canvas 1.12.0 also refuses JSON:API's `page[offset]` on a configuration type. Any `page[offset]`, `0` included, answers Drupal's 500, so a client can't follow `links.next` past the first page of components. The mock answers it the same way for each type the build read. The build reads such a type by id instead and keeps it in Drupal's order, so the dump still holds every component. A type in `skipTypes` answers an empty collection instead, as the list above says.
 
 ## A site with more
 
