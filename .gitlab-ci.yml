@@ -23,7 +23,7 @@ default:
     - 'section_end() { printf "\e[0Ksection_end:%s:%s\r\e[0K\n" "$(date +%s)" "$1"; }'
 
 .node:
-  image: node:24
+  image: node:24.23.0
   interruptible: true
   cache:
     key:
@@ -105,7 +105,7 @@ lint:size:
 
 lint:yaml:
   stage: lint
-  image: python:3.12-slim
+  image: python:3.15-slim
   interruptible: true
   variables:
     ACTIONLINT_VERSION: '1.7.12'
@@ -174,7 +174,7 @@ lint:prose:
 # sites are allowed to fail, as a site being down for an hour is not this change's fault.
 .lychee:
   stage: lint
-  image: alpine:3.21
+  image: alpine:3.25
   interruptible: true
   variables:
     LYCHEE_VERSION: '0.18.1'
@@ -205,7 +205,7 @@ lint:links:
 
 secret-detection:
   stage: lint
-  image: alpine:3.21
+  image: alpine:3.25
   interruptible: true
   variables:
     # The whole history: a secret committed and later removed is still published.
@@ -319,7 +319,7 @@ test:pack:
 
 test:e2e:
   extends: .node
-  image: mcr.microsoft.com/playwright:v1.64.1-noble
+  image: mcr.microsoft.com/playwright:v1.65.2-noble
   stage: test
   needs: []
   before_script:

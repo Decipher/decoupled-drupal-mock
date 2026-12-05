@@ -24,7 +24,7 @@ jobs:
           fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version: 24.23.0
       - run: corepack enable
       - run: yarn install --immutable
       - run: '[ -d packages/engine ] && yarn workspace decoupled-drupal-mock build || echo "no engine to build"'
@@ -65,7 +65,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version: 24.23.0
       - run: corepack enable
       - run: yarn install --immutable
       - run: yarn workspace decoupled-drupal-mock build
@@ -76,6 +76,6 @@ jobs:
       - run: yarn workspace example-cypress test
       - uses: actions/setup-node@v4
         with:
-          node-version: 16
+          node-version: 16.20.2
       - run: node ../../node_modules/jest/bin/jest.js
         working-directory: examples/jest
