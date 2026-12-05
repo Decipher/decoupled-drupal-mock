@@ -63,11 +63,11 @@
   },
   "license": "GPL-2.0-or-later",
   "engines": {
-    "node": ">=16"
+    "node": ">=16.20.2"
   },
   "devDependencies": {
-    "esbuild": "^0.25.0",
-    "typescript": "^5.9.0"
+    "esbuild": "^0.28.2",
+    "typescript": "^5.9.3"
   },
   "bin": "dist/cli.js",
   "repository": {
