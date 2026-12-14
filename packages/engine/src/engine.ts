@@ -504,9 +504,23 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
     // Decoupled Router answers for the paths the build recorded, and as itself for the rest, under any language's prefix.
     if (language(path).rest === '/router/translate-path') {
       const asked = String((query.path as string | undefined) ?? '')
-      // It drops a language's prefix from `path` and resolves the rest in the router's own language. Its 404 names the
-      // path as it was asked, so only another answer is the same.
+      // A path under another language's prefix resolves as its own router answers it when that answer names its
+      // language: an entity from Decoupled Router 2.1.0, or a view where Druxt adds one. The answer is in the router's
+      // language.
       const other = language(asked)
+      if (other.prefix) {
+        const own = recorded(lookup, `${other.prefix}/router/translate-path`, search)
+        const found = own?.body as { entity?: { langcode?: string }, view?: { langcode?: string } } | null | undefined
+        if (own && own.status === 200 && found && typeof found === 'object' && (found.entity?.langcode || found.view?.langcode)) {
+          const routerLanguage = language(path).langcode
+          const body = relink(own.body) as { isHomePath?: boolean }
+          // Another language's front page is not the home path in the router's language.
+          if (body.isHomePath && routerLanguage !== other.langcode) body.isHomePath = false
+          return { status: own.status, headers: { ...own.headers, 'content-language': routerLanguage }, body }
+        }
+      }
+      // Anything else, such as a stock view, drops the prefix and resolves the rest in the router's own language. Its 404
+      // names the path as it was asked, so only another answer is the same.
       if (other.prefix) {
         const params = new URLSearchParams(search)
         params.set('path', other.rest)

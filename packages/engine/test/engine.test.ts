@@ -189,18 +189,28 @@ describe('recorded routes', () => {
     expect((await get('/router/translate-path?path=%2Fnope')).status).toBe(404)
   })
 
-  it('answers a path under another language\'s prefix as Decoupled Router does: without the prefix, in the router\'s language', async () => {
+  it('answers a path under another language\'s prefix as Decoupled Router does: in the path\'s language when the answer names one, otherwise without the prefix', async () => {
     const about = dump.recorded['GET /router/translate-path?path=%2Fabout-umami']!
-    const sobre = { ...about, body: { ...(about.body as object), label: 'Sobre Umami' } }
-    const router = createDrupal({ ...dump, recorded: { ...dump.recorded, 'GET /es/router/translate-path?path=%2Fsobre-umami': sobre } }, { baseUrl: 'https://drupal.test' })
+    const entity = (about.body as { entity: object }).entity
+    const sobre = { ...about, headers: { ...about.headers, 'content-language': 'es' }, body: { ...(about.body as object), entity: { ...entity, langcode: 'es' }, label: 'Sobre Umami' } }
+    const recetas = { ...about, body: { resolved: 'https://drupal.invalid/es/recetas', isHomePath: false, view: { view_id: 'recipes' }, label: 'Recetas' } }
+    const recetasDruxt = { ...recetas, body: { ...recetas.body, isHomePath: true, view: { view_id: 'recipes', langcode: 'es' } } }
+    const router = createDrupal({ ...dump, recorded: { ...dump.recorded, 'GET /es/router/translate-path?path=%2Fes%2Fsobre-umami': sobre, 'GET /es/router/translate-path?path=%2Fes%2Frecetas': recetas, 'GET /es/router/translate-path?path=%2Fes%2Frecipes': recetasDruxt } }, { baseUrl: 'https://drupal.test' })
     const lookup = async (path: string) => {
       const response = await router.fetch(`https://drupal.test${path}`)
-      return { status: response.status, body: await response.json() as { label?: string, message?: string } }
+      return { status: response.status, language: response.headers.get('content-language'), body: await response.json() as { label?: string, message?: string, isHomePath?: boolean } }
     }
     expect(await lookup('/router/translate-path?path=%2Fes%2Fabout-umami')).toMatchObject({ status: 200, body: { label: 'About Umami' } })
     expect(await lookup('/es/router/translate-path?path=/es/sobre-umami')).toMatchObject({ status: 200, body: { label: 'Sobre Umami' } })
-    // The rest resolves in the router's language, so a Spanish alias is not found in English.
-    expect(await lookup('/router/translate-path?path=/es/sobre-umami')).toMatchObject({ status: 404, body: { message: 'Unable to resolve path /es/sobre-umami.' } })
+    // An answer that names its language, as an entity's does, resolves in the language of the path's prefix. The answer
+    // is in the router's language.
+    expect(await lookup('/router/translate-path?path=/es/sobre-umami')).toMatchObject({ status: 200, language: 'en', body: { label: 'Sobre Umami' } })
+    // A stock view's answer does not. The rest resolves in the router's language, where a Spanish view path is not found.
+    expect(await lookup('/router/translate-path?path=/es/recetas')).toMatchObject({ status: 404, body: { message: 'Unable to resolve path /es/recetas.' } })
+    // A view whose answer names its language, as Druxt's patch for views adds, follows the path as an entity does.
+    // It is the front page in Spanish only, so it is not the home path under the English router.
+    expect(await lookup('/router/translate-path?path=/es/recipes')).toMatchObject({ status: 200, language: 'en', body: { label: 'Recetas', isHomePath: false } })
+    expect(await lookup('/es/router/translate-path?path=/es/recipes')).toMatchObject({ status: 200, body: { isHomePath: true } })
     // The prefix is matched with its case, as Drupal matches it.
     expect(await lookup('/router/translate-path?path=/ES/about-umami')).toMatchObject({ status: 404, body: { message: 'Unable to resolve path /ES/about-umami.' } })
     expect((await lookup('/router/translate-path?path=/es-about-umami')).status).toBe(404)
