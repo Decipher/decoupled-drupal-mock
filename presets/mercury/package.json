@@ -1,7 +1,7 @@
 {
   "name": "decoupled-drupal-mock-mercury",
   "version": "1.0.0-alpha.4",
-  "description": "Drupal CMS's Mercury Demo site template, with Drupal Canvas and Canvas Headless, as decoupled-drupal-mock fixtures: Mercury's own component pages, built from a real Drupal CMS 2.2.9 install.",
+  "description": "Drupal CMS's Mercury Demo site template, with Drupal Canvas and Canvas Headless, as decoupled-drupal-mock fixtures: Mercury's own component pages, built from a real Drupal CMS 2.3.0 install.",
   "keywords": [
     "drupal",
     "decoupled",

@@ -5,6 +5,8 @@ install:
   # JSON:API and Image are on an Umami site already. They are listed so the recipe may act on their configuration.
   - jsonapi
   - image
+  # Drupal 11.5 moved the body field's type out of Text into its own module.
+  - text_with_summary
   - druxt
   - simple_oauth
   - decoupled_settings

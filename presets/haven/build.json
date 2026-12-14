@@ -1,6 +1,6 @@
 {
   "site": {
-    "cms": "2.2.9",
+    "cms": "2.3.0",
     "template": "haven",
     "version": "1.1.1",
     "name": "Haven"

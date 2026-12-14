@@ -1,6 +1,6 @@
 {
   "site": {
-    "core": "11.4.11"
+    "core": "11.5.0"
   },
   "baseUrl": "${DECOUPLED_DRUPAL_MOCK_BASE_URL}",
   "out": "presets/umami/dump",
