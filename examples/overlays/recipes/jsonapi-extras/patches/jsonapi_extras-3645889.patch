@@ -1,0 +1,10 @@
+--- a/src/EventSubscriber/ConfigSubscriber.php
++++ b/src/EventSubscriber/ConfigSubscriber.php
+@@ -66,6 +66,7 @@
+       // @see \Drupal\jsonapi_extras\JsonapiExtrasServiceProvider::alter()
+       if ($event->isChanged('path_prefix')) {
+         $this->drupalKernel->rebuildContainer();
++        $container = $this->drupalKernel->getContainer();
+         // Because \Drupal\jsonapi\Routing\Routes::routes() uses a container
+         // parameter, we need to ensure that it uses the freshly rebuilt
+         // container. Due to that, it's impossible to use an injected route

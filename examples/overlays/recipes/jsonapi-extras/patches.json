@@ -1,0 +1,5 @@
+{
+  "drupal/jsonapi_extras": {
+    "#3645889 Get the container again after the rebuild, so the module installs on Drupal 11.5": "patches/jsonapi_extras-3645889.patch"
+  }
+}
