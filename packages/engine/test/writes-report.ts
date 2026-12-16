@@ -9,6 +9,7 @@ import type { Answer, RecordedWrite } from '../dist/recorded-writes.js'
 import { loadDump } from '../dist/load.js'
 import { diff } from './diff.ts'
 import { oracleDir } from './oracle-dir.ts'
+import { comparable } from './comparable.ts'
 
 const dir = process.argv[2]!
 const dump = loadDump(dir)
@@ -41,12 +42,14 @@ for (const script of scripts) {
     else if (resolved.json !== undefined) { headers['content-type'] = 'application/json'; body = JSON.stringify(resolved.json) }
     else if (resolved.body !== undefined) { headers['content-type'] = 'application/vnd.api+json'; body = JSON.stringify(resolved.body) }
     const answer = drupal.handle(resolved.method, `${dump.manifest.origin}${resolved.path}`, headers, body)
-    const kept = Object.fromEntries(KEPT_HEADERS.map((name) => [name, Object.entries(answer.headers).find(([key]) => key.toLowerCase() === name)?.[1]]).filter(([, value]) => value).map(([name, value]) => [name, name === 'content-type' ? String(value).split(';')[0]!.trim() : String(value)]))
+    const expected = script.answers[index]!
+    // The language Drupal answered in, wherever the recording kept it.
+    const keep = KEPT_HEADERS.filter((name) => name !== 'content-language' || name in expected.headers)
+    const kept = Object.fromEntries(keep.map((name) => [name, Object.entries(answer.headers).find(([key]) => key.toLowerCase() === name)?.[1]]).filter(([, value]) => value).map(([name, value]) => [name, name === 'content-type' ? String(value).split(';')[0]!.trim() : String(value)]))
     const got: Answer = { status: answer.status, headers: kept, body: answer.body }
     answers.push(got)
-    const expected = script.answers[index]!
     if ((typeof expected.body === 'string' && String(expected.headers['content-type']).includes('html')) || resolved.path === '/session/token') shallow++
-    const d = got.status !== expected.status ? `status engine ${got.status} | drupal ${expected.status}` : diff(volatile(got.headers), volatile(expected.headers), 'headers') || ((typeof expected.body === 'string' && String(expected.headers['content-type']).includes('html')) || resolved.path === '/session/token' ? undefined : diff(volatile(got.body), volatile(expected.body)))
+    const d = got.status !== expected.status ? `status engine ${got.status} | drupal ${expected.status}` : diff(volatile(got.headers), volatile(expected.headers), 'headers') || ((typeof expected.body === 'string' && String(expected.headers['content-type']).includes('html')) || resolved.path === '/session/token' ? undefined : diff(volatile(comparable(got.body)), volatile(comparable(expected.body))))
     if (d) console.log(`  step ${index + 1} ${resolved.method} ${resolved.path.slice(0, 70)}: ${d}`)
     else ok++
   })

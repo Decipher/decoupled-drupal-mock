@@ -22,4 +22,11 @@ export default tseslint.config(
       'jsdoc/tag-lines': 'off',
     },
   },
+  {
+    // The engine runs on Node 16.0, and Object.hasOwn arrived in 16.9.
+    files: ['packages/engine/src/**/*.ts'],
+    rules: {
+      'no-restricted-properties': ['error', { object: 'Object', property: 'hasOwn', message: 'Node 16.0 has no Object.hasOwn. Use hasOwn from ./own.js.' }],
+    },
+  },
 )

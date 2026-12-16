@@ -160,7 +160,7 @@ A visitor's read from the Umami preset says `max-age=300, public`, so a browser 
 
 ## Fidelity
 
-Each preset includes an oracle: a list of real client requests, with the answers a real Drupal gave. It covers reads as well as writes and sign-in, errors included. The fidelity tests send each request to the engine and compare its answer with Drupal's. For Drupal's themed HTML pages they compare the status and headers, not the markup. All 176 of the Umami preset's read entries match, of which 12 are 404s, 9 are 400s, 3 are 403s and 1 is a 500, and so do all 52 write steps. The Dashi, Haven and Mercury presets each have an oracle of their own. The oracle covers Umami's request list, not every request a client could make.
+Each preset includes an oracle: a list of real client requests, with the answers a real Drupal gave. It covers reads as well as writes and sign-in, errors included. The fidelity tests send each request to the engine and compare its answer with Drupal's. For Drupal's themed HTML pages they compare the status and headers, not the markup. All 176 of the Umami preset's read entries match, of which 12 are 404s, 9 are 400s, 3 are 403s and 1 is a 500, and so do all 57 write steps. The Dashi, Haven and Mercury presets each have an oracle of their own. The oracle covers Umami's request list, not every request a client could make.
 
 ## Building a preset
 

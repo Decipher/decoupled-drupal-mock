@@ -10,6 +10,7 @@ import { KEPT_HEADERS, resolve, volatile } from '../src/recorded-writes'
 import type { Answer, RecordedWrite } from '../src/recorded-writes'
 import { loadDump, loadOverlay } from '../src/load'
 import { oracleDir } from './oracle-dir.ts'
+import { comparable } from './comparable.ts'
 
 const isThemedOrToken = (answer: Answer, path: string): boolean => (typeof answer.body === 'string' && String(answer.headers['content-type']).includes('html')) || path === '/session/token'
 
@@ -48,15 +49,18 @@ const replay = (drupal: Pick<Drupal, 'handle'>, dump: Dump, script: RecordedWrit
     else if (resolved.json !== undefined) { headers['content-type'] = 'application/json'; body = JSON.stringify(resolved.json) }
     else if (resolved.body !== undefined) { headers['content-type'] = 'application/vnd.api+json'; body = JSON.stringify(resolved.body) }
     const answer = drupal.handle(resolved.method, `${dump.manifest.origin}${resolved.path}`, headers, body)
-    const kept = Object.fromEntries(KEPT_HEADERS.map((name) => [name, Object.entries(answer.headers).find(([key]) => key.toLowerCase() === name)?.[1]]).filter(([, value]) => value).map(([name, value]) => [name, name === 'content-type' ? String(value).split(';')[0]!.trim() : String(value)]))
+    const expected = script.answers[index]!
+    // The language Drupal answered in, wherever the recording kept it.
+    const keep = KEPT_HEADERS.filter((name) => name !== 'content-language' || name in expected.headers)
+    const kept = Object.fromEntries(keep.map((name) => [name, Object.entries(answer.headers).find(([key]) => key.toLowerCase() === name)?.[1]]).filter(([, value]) => value).map(([name, value]) => [name, name === 'content-type' ? String(value).split(';')[0]!.trim() : String(value)]))
     const got: Answer = { status: answer.status, headers: kept, body: answer.body }
     answers.push(got)
-    const expected = script.answers[index]!
     const label = `step ${index + 1}: ${resolved.method} ${resolved.path}`
     expect(got.status, label).toBe(expected.status)
     expect(volatile(got.headers), label).toEqual(volatile(expected.headers))
     // A themed page of Drupal's is not the mock's to copy, and a session token is new each time: both are compared by status and type.
-    if (!isThemedOrToken(expected, resolved.path)) expect(volatile(got.body), label).toEqual(volatile(expected.body))
+    // Drupal keys an omitted resource's link with a random salt, so the omitted links are compared as a list.
+    if (!isThemedOrToken(expected, resolved.path)) expect(volatile(comparable(got.body)), label).toEqual(volatile(comparable(expected.body)))
   })
 }
 

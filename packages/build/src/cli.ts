@@ -5,6 +5,7 @@ import { composerPatches, drupalModules } from './composer.ts'
 import { fromEnvironment } from './config.ts'
 import type { ComposerJson } from './composer.ts'
 import { crawl } from './crawl.ts'
+import { negotiationOf } from './negotiation.ts'
 
 /**
  * `node --experimental-strip-types cli.ts <config.json>`: the crawl options as JSON, with each `${NAME}` read from the
@@ -59,6 +60,8 @@ const phantomData = config.drush
     }
   : undefined
 
+const negotiation = config.drush ? negotiationOf(drush) : undefined
+
 // The build's own user, which the site has only because the build crawls as it.
 const excludeUsers = new Set(config.excludeUsers || [])
 const exclude = excludeUsers.size
@@ -93,5 +96,5 @@ const drupal = composer
       ...(config.patched ? { patches: composerPatches(config.composerDir!, composer.json) } : {}),
     }
   : config.drupal
-const manifest = await crawl({ ...config, drupal, ...(oracle ? { oracle } : {}), ...(scripts ? { writes: scripts } : {}), ...(phantomData ? { phantomData } : {}), ...(exclude ? { exclude } : {}) })
+const manifest = await crawl({ ...config, drupal, ...(oracle ? { oracle } : {}), ...(scripts ? { writes: scripts } : {}), ...(phantomData ? { phantomData } : {}), ...(exclude ? { exclude } : {}), ...(negotiation ? { negotiation } : {}) })
 console.log(`built ${manifest.preset} from Drupal ${manifest.drupal.core}: ${Object.keys(manifest.files).length} files`)

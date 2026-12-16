@@ -46,6 +46,11 @@ export interface CrawlOptions {
    * the dump can place it in a collection and report it omitted as Drupal does. The CLI reads it through drush.
    */
   phantomData?: (entityType: string, uuid: string) => Promise<Record<string, unknown> | undefined>
+  /**
+   * How the site detects the interface language, from its `language.types` configuration, which JSON:API does not
+   * serve. The CLI reads it through drush. The engine answers a signed-in account by it.
+   */
+  negotiation?: Manifest['negotiation']
   log?: (line: string) => void
 }
 
@@ -683,6 +688,7 @@ export const crawl = async (options: CrawlOptions): Promise<Manifest> => {
     origin,
     languages: options.languages,
     defaultLanguage: options.defaultLanguage,
+    ...(options.negotiation ? { negotiation: options.negotiation } : {}),
     files,
     ...(cache ? { cache } : {}),
     ...(Object.keys(oracleFiles).length ? { oracle: oracleFiles } : {}),

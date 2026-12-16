@@ -509,5 +509,32 @@
         "path": "/session/token"
       }
     ]
+  },
+  {
+    "name": "the editor reads configuration in its own language under the Spanish prefix, and content in Spanish",
+    "as": "editor",
+    "steps": [
+      {
+        "method": "GET",
+        "path": "/es/jsonapi/field_config/field_config?filter%5Bentity_type%5D=node"
+      },
+      {
+        "method": "GET",
+        "path": "/es/jsonapi/view/view?filter%5Bdrupal_internal__id%5D=frontpage"
+      },
+      {
+        "method": "GET",
+        "path": "/es/jsonapi/block/block?filter%5Btheme%5D=umami&fields%5Bblock--block%5D=settings"
+      },
+      {
+        "method": "GET",
+        "path": "/es/jsonapi/node/recipe/{node--recipe:0}?include=node_type"
+      },
+      {
+        "method": "GET",
+        "path": "/es/jsonapi/field_config/field_config?filter%5Bentity_type%5D=node",
+        "as": "anonymous"
+      }
+    ]
   }
 ]
