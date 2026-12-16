@@ -58,6 +58,22 @@ const JSONAPI_DEFAULT = { version: '1.0', meta: { links: { self: { href: 'http:/
 /** Drupal's page size, and its cap. */
 const PAGE_LIMIT = 50
 
+/**
+ * Whether a Drupal release has the fix for SA-CORE-2026-020: 10.6.24, 11.4.15, 11.5.1, 12.0.1 and later. From those,
+ * JSON:API names no omitted resource unless the site turns on `jsonapi.debug`. A sorted or filtered collection leaves
+ * out what the user may not view before it pages, and so does any collection of configuration.
+ */
+const omitsQuietly = (core: string): boolean => {
+  const [major = 0, minor = 0, patch = 0] = core.split(/[.-]/).map((part) => Number.parseInt(part, 10) || 0)
+  // The first fixed release of each minor that had one, and the minor after which every release is fixed.
+  const fixed: Record<number, { first: Record<number, number>, after: number }> = { 10: { first: { 6: 24 }, after: 6 }, 11: { first: { 4: 15, 5: 1 }, after: 5 }, 12: { first: { 0: 1 }, after: 0 } }
+  const line = fixed[major]
+  if (!line) return major > 12
+  if (minor > line.after) return true
+  const first = line.first[minor]
+  return first !== undefined && patch >= first
+}
+
 const INFO: Record<number, string> = { 400: 'https://www.w3.org/Protocols/rfc2616/rfc2616-sec10.html#sec10.4.1', 403: 'https://www.w3.org/Protocols/rfc2616/rfc2616-sec10.html#sec10.4.4', 404: 'https://www.w3.org/Protocols/rfc2616/rfc2616-sec10.html#sec10.4.5', 405: 'https://www.w3.org/Protocols/rfc2616/rfc2616-sec10.html#sec10.4.6', 500: 'https://www.w3.org/Protocols/rfc2616/rfc2616-sec10.html#sec10.5.1' }
 
 /** Whether a PATCH leaves a value as it was. */
@@ -221,6 +237,7 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
   }
   /** The configuration entity types, whose text Drupal translates into the interface language. */
   const configTypes = new Set(Object.entries(dump.filters || {}).filter(([, filters]) => filters.config).map(([type]) => type))
+  const quiet = omitsQuietly(dump.manifest.drupal.core)
   const spokenCache = new WeakMap<Resource[], Map<string, { texts: Resource[], resources: Resource[] }>>()
   /**
    * A type's resources in a language, as the request reads them. Configuration keeps the language's links and takes
@@ -592,12 +609,12 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
         const data = Array.isArray(relationship.data) ? targets.map((target) => sparse(target, fields, langcode, all)) : targets[0] ? sparse(targets[0], fields, langcode, all) : null
         const document: Document = { jsonapi: JSONAPI, data, links: { self: { href: self } } }
         if (includes.length) withIncluded(document, include(langcode, targets, includes, fields, all, omitted))
-        if (omitted.length) document.meta = { omitted: omission(prefix, omitted) }
+        if (omitted.length && !quiet) document.meta = { omitted: omission(prefix, omitted) }
         return { status: 200, headers, body: relink(document) }
       }
       const document: Document = { jsonapi: JSONAPI, data: sparse(resource, fields, langcode, all), links: { self: { href: self } } }
       if (includes.length) withIncluded(document, include(langcode, [resource], includes, fields, all, omitted))
-      if (omitted.length) document.meta = { omitted: omission(prefix, omitted) }
+      if (omitted.length && !quiet) document.meta = { omitted: omission(prefix, omitted) }
       return { status: 200, headers, body: relink(document) }
     }
 
@@ -674,14 +691,27 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
     const page = (query.page || {}) as Record<string, unknown>
     const offset = Math.max(0, Number(page.offset) || 0)
     const limit = Math.min(PAGE_LIMIT, Math.max(1, Number(page.limit) || PAGE_LIMIT))
-    // Drupal pages before it checks access, so a resource the user may not read takes its place in the page and is
-    // reported as omitted rather than served.
+    const readable = (resource: Resource): boolean => !isPhantom(langcode, resource) && (all || visible(langcode, resource))
+    // A release with the fix for SA-CORE-2026-020 leaves out what the user may not view before it pages, for
+    // configuration and for a list that is filtered, or sorted by anything but its ID or UUID.
+    const byIdOnly = sort.every((item) => /^-?(id|drupal_internal__(?!vid$|revision_id$)\w+)$/.test(item))
+    if (quiet && (configTypes.has(type) || Object.keys(filter.conditions).length > 0 || !byIdOnly)) matched = matched.filter(readable)
+    // Configuration a visitor may see only the label of, as of a media type, counts only while the filter and the sort
+    // name nothing but its label and UUID.
+    if (quiet && !all && configTypes.has(type)) {
+      const hidden = accessOf(langcode, type)?.hidden || []
+      const shown = [...fieldsOf(langcode, type)].filter((name) => name !== 'id' && name !== 'type' && !hidden.includes(name))
+      const named = [...Object.values(filter.conditions).map((condition) => condition.path), ...sort.map((item) => item.replace(/^-/, ''))].map((path) => path.split('.')[0]!)
+      if (hidden.length && shown.length === 1 && named.some((name) => name !== 'id' && name !== shown[0])) matched = []
+    }
+    // Otherwise Drupal pages before it checks access, so a resource the user may not read takes its place in the page.
+    // An older release reports it as omitted rather than served.
     const page_ = matched.slice(offset, offset + limit)
-    const slice = page_.filter((resource) => !isPhantom(langcode, resource) && (all || visible(langcode, resource)))
+    const slice = page_.filter(readable)
     const omitted = page_.filter((resource) => !slice.includes(resource))
     const document: Document = { jsonapi: JSONAPI, data: slice.map((resource) => sparse(resource, fields, langcode, all)), links: { self: { href: self } } }
     if (includes.length) withIncluded(document, include(langcode, slice, includes, fields, all, omitted))
-    if (omitted.length) document.meta = { omitted: omission(prefix, omitted) }
+    if (omitted.length && !quiet) document.meta = { omitted: omission(prefix, omitted) }
     // Drupal keeps the request's parameters in their order, with page[offset] and page[limit] in page's place.
     const pageLink = (newOffset: number): { href: string } => ({ href: `${baseUrl}${prefix}${rest}?${pagedSearch(search, newOffset, limit)}` })
     if (offset + limit < matched.length) document.links!.next = pageLink(offset + limit)

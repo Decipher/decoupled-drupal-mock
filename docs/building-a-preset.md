@@ -77,7 +77,7 @@ A build of a site with a change the preset lacks becomes an overlay of that pres
 
 ## Building without administrator access
 
-Without `auth`, the build records what a visitor sees. When a visitor cannot read a type, Drupal leaves its resources out and lists them in `meta.omitted`. The mock answers that type with an empty list and no `meta.omitted`, and the build log names the type.
+Without `auth`, the build records what a visitor sees. When a visitor cannot read a type, Drupal leaves its resources out. A release before the fix for [SA-CORE-2026-020](https://www.drupal.org/sa-core-2026-020) also lists them in `meta.omitted`. The mock answers that type with an empty list and no `meta.omitted`, and the build log names the type.
 
 ## Fixing a build that fails
 

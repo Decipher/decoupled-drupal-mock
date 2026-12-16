@@ -317,6 +317,41 @@ describe('what the anonymous user may reach', () => {
     expect((await get(drupal, '/jsonapi/node/recipe/r-2')).status).toBe(403)
 
   })
+
+  describe('from the fix for SA-CORE-2026-020', () => {
+    const on = (core: string) => createDrupal({ ...dump, manifest: { ...dump.manifest, drupal: { ...dump.manifest.drupal, core } }, access: { en: { 'node--recipe': { phantom: ['r-2'] } } } }, { baseUrl: 'https://drupal.test' })
+    const ids = (body: { data: Array<{ id: string }> }) => body.data.map((resource) => resource.id)
+
+    it('names no omitted resource, though one still takes a place in a list that is not sorted', async () => {
+      const { body } = await get(on('11.5.1'), '/jsonapi/node/recipe?page[limit]=2')
+      expect(ids(body)).toEqual(['r-1'])
+      expect(body.meta).toBeUndefined()
+    })
+
+    it('leaves a resource the user may not view out of a sorted list before it pages', async () => {
+      // By title the phantom r-2, Borscht, comes first.
+      expect(ids((await get(on('11.5.0'), '/jsonapi/node/recipe?sort=title&page[limit]=1')).body)).toEqual([])
+      expect(ids((await get(on('11.5.1'), '/jsonapi/node/recipe?sort=title&page[limit]=1')).body)).toEqual(['r-1'])
+      // A list sorted by its ID pages before it checks access, as before.
+      expect(ids((await get(on('11.5.1'), '/jsonapi/node/recipe?sort=drupal_internal__nid&page[limit]=2')).body)).toEqual(['r-1'])
+    })
+
+    it('lists configuration a visitor may see only the label of while the filter names only its label', async () => {
+      const shown = Object.keys(nodeTypes[0]!.attributes!).filter((name) => name !== 'name')
+      const labels = (core: string) => createDrupal({ ...dump, manifest: { ...dump.manifest, drupal: { ...dump.manifest.drupal, core } }, filters: { 'node_type--node_type': { config: true } }, access: { en: { 'node_type--node_type': { hidden: shown } } } }, { baseUrl: 'https://drupal.test' })
+      expect((await get(labels('11.5.1'), '/jsonapi/node_type/node_type?filter[drupal_internal__type]=recipe')).body.data).toEqual([])
+      expect((await get(labels('11.5.1'), '/jsonapi/node_type/node_type?sort=-drupal_internal__type')).body.data).toEqual([])
+      expect((await get(labels('11.5.1'), '/jsonapi/node_type/node_type?filter[name]=Recipe')).body.data).toHaveLength(1)
+      expect((await get(labels('11.5.1'), '/jsonapi/node_type/node_type')).body.data.length).toBeGreaterThan(1)
+      expect((await get(labels('11.5.0'), '/jsonapi/node_type/node_type?filter[drupal_internal__type]=recipe')).body.data.length).toBeGreaterThan(0)
+    })
+
+    it('holds for each release line that has the fix, and not before it', async () => {
+      const quiet = async (core: string) => (await get(on(core), '/jsonapi/node/recipe')).body.meta === undefined
+      for (const core of ['10.6.24', '11.4.15', '11.5.1', '11.6.0', '12.0.1', '12.1.0', '13.0.0']) expect(await quiet(core), core).toBe(true)
+      for (const core of ['10.6.23', '11.3.9', '11.4.14', '11.5.0', '12.0.0']) expect(await quiet(core), core).toBe(false)
+    })
+  })
 })
 
 describe('a sort over translations', () => {
