@@ -161,9 +161,16 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
     return false
   }
 
+  /** An access list's ids as a set, built once, since a list can be checked against every resource of a type. */
+  const idSets = new WeakMap<string[], Set<string>>()
+  const idSet = (ids: string[]): Set<string> => {
+    let set = idSets.get(ids)
+    if (!set) idSets.set(ids, set = new Set(ids))
+    return set
+  }
   const visible = (langcode: string, resource: Resource): boolean => {
     const access = accessOf(langcode, resource.type)
-    return !access?.visible || access.visible.includes(resource.id)
+    return !access?.visible || idSet(access.visible).has(resource.id)
   }
   /** Who the request being answered is, as far as reading users goes. `handle` runs synchronously, so one is held. */
   let viewer: { id?: string | undefined, administersUsers: boolean } = { administersUsers: false }
@@ -194,7 +201,10 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
     return out
   }
   /** A resource no user reads: in the dump with its data so it filters and sorts as Drupal's, never served. */
-  const isPhantom = (langcode: string, resource: Resource): boolean => !!accessOf(langcode, resource.type)?.phantom?.includes(resource.id)
+  const isPhantom = (langcode: string, resource: Resource): boolean => {
+    const phantom = accessOf(langcode, resource.type)?.phantom
+    return !!phantom && idSet(phantom).has(resource.id)
+  }
   const individualHref = (prefix: string, resource: Resource): string => `${baseUrl}${prefix}${basePath}/${resource.type.replace('--', '/')}/${resource.id}`
   const omission = (prefix: string, resources: Resource[]) => ({
     detail: 'Some resources have been omitted because of insufficient authorization.',
@@ -238,6 +248,8 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
   /** The configuration entity types, whose text Drupal translates into the interface language. */
   const configTypes = new Set(Object.entries(dump.filters || {}).filter(([, filters]) => filters.config).map(([type]) => type))
   const quiet = omitsQuietly(dump.manifest.drupal.core)
+  /** Whether a type is configuration: as the filter probes found it, or by its entity type for a dump built without them. */
+  const isConfig = (type: string): boolean => (dump.filters ? configTypes.has(type) : !CONTENT_TYPES.has(type.split('--')[0]!))
   const spokenCache = new WeakMap<Resource[], Map<string, { texts: Resource[], resources: Resource[] }>>()
   /**
    * A type's resources in a language, as the request reads them. Configuration keeps the language's links and takes
@@ -695,10 +707,10 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
     // A release with the fix for SA-CORE-2026-020 leaves out what the user may not view before it pages, for
     // configuration and for a list that is filtered, or sorted by anything but its ID or UUID.
     const byIdOnly = sort.every((item) => /^-?(id|drupal_internal__(?!vid$|revision_id$)\w+)$/.test(item))
-    if (quiet && (configTypes.has(type) || Object.keys(filter.conditions).length > 0 || !byIdOnly)) matched = matched.filter(readable)
+    if (quiet && (isConfig(type) || Object.keys(filter.conditions).length > 0 || !byIdOnly)) matched = matched.filter(readable)
     // Configuration a visitor may see only the label of, as of a media type, counts only while the filter and the sort
     // name nothing but its label and UUID.
-    if (quiet && !all && configTypes.has(type)) {
+    if (quiet && !all && isConfig(type)) {
       const hidden = accessOf(langcode, type)?.hidden || []
       const shown = [...fieldsOf(langcode, type)].filter((name) => name !== 'id' && name !== 'type' && !hidden.includes(name))
       const named = [...Object.values(filter.conditions).map((condition) => condition.path), ...sort.map((item) => item.replace(/^-/, ''))].map((path) => path.split('.')[0]!)

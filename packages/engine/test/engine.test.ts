@@ -346,6 +346,11 @@ describe('what the anonymous user may reach', () => {
       expect((await get(labels('11.5.0'), '/jsonapi/node_type/node_type?filter[drupal_internal__type]=recipe')).body.data.length).toBeGreaterThan(0)
     })
 
+    it('takes a type as configuration by its entity type in a dump built without the filter probes', async () => {
+      const site = createDrupal({ ...dump, manifest: { ...dump.manifest, drupal: { ...dump.manifest.drupal, core: '11.5.1' } }, access: { en: { 'node_type--node_type': { visible: ['nt-recipe'] } } } }, { baseUrl: 'https://drupal.test' })
+      expect(ids((await get(site, '/jsonapi/node_type/node_type?page[limit]=1')).body)).toEqual(['nt-recipe'])
+    })
+
     it('holds for each release line that has the fix, and not before it', async () => {
       const quiet = async (core: string) => (await get(on(core), '/jsonapi/node/recipe')).body.meta === undefined
       for (const core of ['10.6.24', '11.4.15', '11.5.1', '11.6.0', '12.0.1', '12.1.0', '13.0.0']) expect(await quiet(core), core).toBe(true)
