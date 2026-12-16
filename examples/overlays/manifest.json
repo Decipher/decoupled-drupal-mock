@@ -1,9 +1,9 @@
 {
-  "contact-storage.json.gz": "13c42b113b30b02032ea930b30df1509149a168af632498bb1f437fba108668f",
-  "jsonapi-extras.json.gz": "adc5f7d066de1a3be41c53be9cd2181eaf902d38119d77593b4d252772fce7d2",
-  "language-routing-patches.json.gz": "b72f55e7b9cb3f7a0f5d25dfc4f693eedb70eeaff86a6789499affd80fdc8ebf",
-  "oracle/contact-storage.json.gz": "a6db5a14244406fc985e8d4297c8336943fc224370f98c185aa66b9ca3641196",
-  "oracle/contact-storage.writes.json.gz": "a78f3c19c53e952c1daadbf6c575e1a5aa369e470af41a3d688fbe8a7a8ab559",
-  "oracle/jsonapi-extras.json.gz": "1e80d471f920d9f5feb76d9bd2c43ee498bf23e44010b4a0abca43de7391de5a",
-  "oracle/language-routing-patches.json.gz": "8a517d75bf110084d53294665199e963adf7c4d73371c0a7afe05b1a024f71bd"
+  "contact-storage.json.gz": "e3303eec9c9a14e86c85404732cd2fab95ab391337bb2b06c93e6c491934390b",
+  "jsonapi-extras.json.gz": "8c25996b4b3e86f4a4b7df55d23d04196676344651b412c080d5226b4ff3ed41",
+  "language-routing-patches.json.gz": "aaffc7fdf2081e3ab595ad42fef5675d1c7ae9d1e6dc5ca8918deb756c2d15f1",
+  "oracle/contact-storage.json.gz": "a489109e14e2b718d0a3713603025906abc076904b521ba69a0ee73cfd3b6f11",
+  "oracle/contact-storage.writes.json.gz": "e4712383320d0a941cff058ae2b27bd1cbd5042d2ee50db89eed9a9231747d3f",
+  "oracle/jsonapi-extras.json.gz": "f69184b8b11c2d1039c6c8792f0fe0e884acc48b3e1649c4db98f0fea2c26423",
+  "oracle/language-routing-patches.json.gz": "f5a455aff5de7bb309783a4ab57dcd8420eb76bae0fd358acc213e479809f8c3"
 }

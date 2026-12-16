@@ -3,7 +3,7 @@
   "format": 1,
   "drupal": {
     "profile": "mercury_demo",
-    "core": "11.5.0",
+    "core": "11.5.1",
     "modules": {
       "automatic_updates": "4.1.0",
       "autosave_form": "1.12.0",
@@ -20,9 +20,9 @@
       "dashboard": "2.3.0",
       "decoupled_router": "2.1.0",
       "decoupled_settings": "1.0.0-beta2",
-      "drupal_cms_helper": "2.3.0",
-      "drupal_cms_installer": "2.3.0",
-      "drupical": "1.0.2",
+      "drupal_cms_helper": "2.3.1",
+      "drupal_cms_installer": "2.3.1",
+      "drupical": "1.0.3",
       "druxt": "1.3.1",
       "easy_breadcrumb": "2.0.13",
       "easy_email": "3.0.10",
@@ -36,7 +36,7 @@
       "jquery_ui": "1.8.0",
       "jquery_ui_resizable": "2.1.0",
       "jsonapi_menu_items": "1.2.9",
-      "jsonapi_resources": "1.9.0",
+      "jsonapi_resources": "1.10.0",
       "jsonapi_views": "1.2.0",
       "klaro": "3.1.2",
       "klaro_js": "3.1.0",
@@ -64,7 +64,7 @@
       "site_template_helper": "2.0.2",
       "svg_image": "3.2.5",
       "symfony_mailer_lite": "2.0.5",
-      "tagify": "2.0.6",
+      "tagify": "2.0.7",
       "token": "1.18.0",
       "token_or": "2.3.5",
       "trash": "3.1.4",
@@ -72,7 +72,7 @@
       "yoast_seo": "2.2.0"
     }
   },
-  "built": "2026-12-14T11:59:21.368Z",
+  "built": "2026-12-16T22:45:48.993Z",
   "origin": "https://drupal.invalid",
   "languages": {
     "en": ""
@@ -90,11 +90,11 @@
     "resources/en/crop_type--crop_type.json.gz": "2a56152f231b44ac4eaf8f9cb5e7422103b19e428c93528138c23150dc48fe6d",
     "resources/en/dashboard--dashboard.json.gz": "7f5a935596bccc6a8a34cec9ed45d30d34a59be1caeb1f8a7ff39d09a863c309",
     "resources/en/date_format--date_format.json.gz": "a605aa76f1adad12e2e50067642d7d2f17c8bce22cf91903a840c1de88e3ae71",
-    "resources/en/easy_email--default.json.gz": "e67feabd7c9ae4be965a4af90f54b1178e0ac8ef0e931abdeaf39a1853b65ec3",
+    "resources/en/easy_email--default.json.gz": "846a357d6c072ce13593fb2842ddfb8be95f84574f10ee8445cc83b6ba2ea6a2",
     "resources/en/easy_email_override--easy_email_override.json.gz": "57a4f038e75383680b8599c2a467e29fc05c788d5d6e616a82064480dababa36",
     "resources/en/easy_email_type--easy_email_type.json.gz": "e713990450de8f490f58911fa93dadd85b70c296d511ae8a177bbba773cb209f",
     "resources/en/eca--eca.json.gz": "02bdb5a325d07b6137beeca1761135b6deacca833b6648f10c45e3921249bcf8",
-    "resources/en/editor--editor.json.gz": "e85a7c6d03eee6cc674261a4560940fbea39dd17c6fd4d64aab83c9382bf71ca",
+    "resources/en/editor--editor.json.gz": "0395760b841a73fde908aad97cca8516d529cf211453bf88e0117f01201ad675",
     "resources/en/entity_form_display--entity_form_display.json.gz": "972e7493148a47afe7aa1962fd560dbd6e8d6974ad165612eca45bbb49f98078",
     "resources/en/entity_form_mode--entity_form_mode.json.gz": "bbfb6b69b66e662ba4c0c28edca048929e24f535b1d569cdb2b0082f4ceb54e4",
     "resources/en/entity_view_display--entity_view_display.json.gz": "061b07e98b16a18ab24c7816f3298b53dcda3fefe3e70ba824f833bc4f67889e",
@@ -102,7 +102,7 @@
     "resources/en/field_config--field_config.json.gz": "9b47e98246db9d29240b07492a0ef6e31815ab723695da8c79e2e70e3dc16857",
     "resources/en/field_storage_config--field_storage_config.json.gz": "77b51ea968474461801bae6d4131fd54f58ed2409930f2b86911390054fc0cc1",
     "resources/en/file--file.json.gz": "554406efa9adabbdd3600ac6e2f8e923a9787af8f32961aca54813793fa62d3d",
-    "resources/en/filter_format--filter_format.json.gz": "20bca8b3fdc67ae8044362e3b0fc32b3c8019e5f51e423f3e547dd31f4855ce9",
+    "resources/en/filter_format--filter_format.json.gz": "12bd70db04086fcb48a4f87cc73dd4cd551989cc7bb0d764234cd8ed669fde62",
     "resources/en/folder--folder.json.gz": "020eb58a5a6c3c73cd7976bf6acae1147f13e2084680e589c04b24a6f23aff90",
     "resources/en/image_style--image_style.json.gz": "d37a5a5b90d410449bec04eeaf27e4cd433b3228501e0f2b0a00fc87653b8cc7",
     "resources/en/js_component--js_component.json.gz": "1a3376eaa7baa9925819100d80753e459f1805113f459ce963ba010c899e8b9f",
@@ -127,13 +127,13 @@
     "resources/en/simple_sitemap_type--simple_sitemap_type.json.gz": "f496819641645c158c9b5a6b122519d9fdde4e023ca996ed6daab7816ace428d",
     "resources/en/symfony_mailer_lite_transport--symfony_mailer_lite_transport.json.gz": "3b83fcd8eb14ee8903a934fc000eb08d94d93611a313344be2ed7299d23a6d97",
     "resources/en/taxonomy_vocabulary--taxonomy_vocabulary.json.gz": "7e0d50bd2252ea423ba5c9309c210ce3e80df6b77b271b40a34040c469ce68cb",
-    "resources/en/user--user.json.gz": "954123bda4e6f916eabf451b3eb7f7f68b5c1465bdf3ee480d516a2264b9636c",
+    "resources/en/user--user.json.gz": "45270887ff96a4be65ffadcd93aa13ca761499e2668f438060d860d956edf299",
     "resources/en/user_role--user_role.json.gz": "24f70f2553738b9e7bb0f4d96f0a30033e5f818527fa3a82e8ea119a03e576dd",
     "resources/en/view--view.json.gz": "1e43d88ff206cb0e0c12defc76bf11b93ef78d6a6f395e0393638a2c0a29a92c",
     "resources/en/workflow--workflow.json.gz": "6d1f79cd142bf0680a8b93ca3b17caefb76fed1b13f8c16270f7a150b13b99a9",
-    "access/en.json.gz": "404c0c83cf939a232eb548c365d3dbb44193de5e1d93778872a395403b2d56f6",
-    "filters.json.gz": "5b0aa087ae944026b533682d775eb6b101da41c1ee27887ad7d8126c2347c37c",
-    "recorded/routes.json.gz": "1bb70d5457b31b6492a363b3af88c7d271481e9d99949b1f49eaf5aef8130b9e",
+    "access/en.json.gz": "a83c116cc2ef1f15a784f9679a99ed3ac6193fd2f3be85126213f31b249d2556",
+    "filters.json.gz": "bd84b4d6bf8b8b1f8df4ca900c689c8d26608cef76ac482b18b73f1c22f85ea3",
+    "recorded/routes.json.gz": "f1c4e284bfd60e740c3a8dbe694649c4f8065acba0f74318688d1d89b1d5f366",
     "files/login-wallpaper.png": "54332ee6319ad13d167201acd484f5656679cf6a462cbe6b5d6da301c3602f7f",
     "files/avatars/default-avatar.svg": "c55e779964208bd6a80b27f8b3dd8251c4140a2358283fbed1f7bce8a75c764c",
     "files/2026-04/Hero.jpg": "481d8f9107324aafb8bba26a4c738d0536fdaa205c38afc863769b26b98c2b20",
@@ -160,6 +160,6 @@
     }
   },
   "oracle": {
-    "reads.json.gz": "01cb54a7e34fe029a4101edd0dce221a945703f4ae378f7dbe6e3a97e7541514"
+    "reads.json.gz": "5d0768040edaf9cf8483b496baaad0005b0451fe3258f34837e6405fe83aa824"
   }
 }

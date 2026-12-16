@@ -38,7 +38,7 @@ With Yarn, `yarn add --dev decoupled-drupal-mock@alpha decoupled-drupal-mock-uma
 ## Packages
 
 - `decoupled-drupal-mock`, the engine. `createDrupal(dump, { baseUrl })` serves the JSON:API index, individual and related resources, and collections with Drupal's filter, sort, page, sparse fieldset and include rules, under each language prefix. Anonymous requests see only what Drupal shows a visitor, with the same resources left out. Signed-in requests see the rest. Router lookups, menus and views are answered from what the build recorded, under each language prefix too. Every answer has the site's cache headers and a `content-language` header.
-- `decoupled-drupal-mock-umami`, the Umami preset. It holds Drupal's demo site in English and Spanish, recorded from a real Drupal 11.5.0 install. Its README lists the accounts and OAuth clients it holds.
+- `decoupled-drupal-mock-umami`, the Umami preset. It holds Drupal's demo site in English and Spanish, recorded from a real Drupal 11.5.1 install. Its README lists the accounts and OAuth clients it holds.
 - `decoupled-drupal-mock-dashi`, `decoupled-drupal-mock-haven` and `decoupled-drupal-mock-mercury`, Drupal CMS 2.3.0 with its Dashi, Haven and Mercury Demo site templates, recorded with Drupal Canvas and Canvas Headless. They answer Canvas Headless's content API and its draft preview too, and each README walks through the preview. Dashi holds Umami's recipes and articles in English and Spanish, Haven a climate non-profit's blog and projects, and Mercury Demo a page for each of Mercury's components.
 - `packages/build`, the crawler that records a preset from a running Drupal. It is part of this repository and is not published.
 
@@ -138,7 +138,7 @@ npx decoupled-drupal-mock-umami@alpha --port 3005
 It says where it listens, then lists the URLs to start from and the accounts it signs in. `--quiet` prints the first line alone:
 
 ```text
-umami from Drupal 11.5.0, listening on http://127.0.0.1:3005
+umami from Drupal 11.5.1, listening on http://127.0.0.1:3005
 
   JSON:API (en)     http://127.0.0.1:3005/en/jsonapi
   JSON:API (es)     http://127.0.0.1:3005/es/jsonapi

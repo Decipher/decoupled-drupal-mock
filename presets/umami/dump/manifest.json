@@ -3,19 +3,19 @@
   "format": 1,
   "drupal": {
     "profile": "demo_umami",
-    "core": "11.5.0",
+    "core": "11.5.1",
     "modules": {
       "consumers": "1.24.0",
       "decoupled_router": "2.1.0",
       "decoupled_settings": "1.0.0-beta2",
       "druxt": "1.3.1",
       "jsonapi_menu_items": "1.2.9",
-      "jsonapi_resources": "1.9.0",
+      "jsonapi_resources": "1.10.0",
       "jsonapi_views": "1.2.0",
       "simple_oauth": "6.1.5"
     }
   },
-  "built": "2026-12-14T11:23:00.376Z",
+  "built": "2026-12-16T21:41:30.480Z",
   "origin": "https://drupal.invalid",
   "languages": {
     "en": "en",
@@ -33,7 +33,7 @@
   "files": {
     "index/en.json": "870571efe507e91008b17fb475c90494b4859f79f8fa7a2c80d1700f3cac1c5b",
     "resources/en/base_field_override--base_field_override.json.gz": "94f86581d7cd671332f4404d09cbacc7fe9d0722b72d952d666439ead6f775b1",
-    "resources/en/block--block.json.gz": "805c4ce51fab1ac8db5fbcbe242cfa67f5eea791d18dbc957b5ad492715cac98",
+    "resources/en/block--block.json.gz": "0c6142611ba9fa86a61ee9293f625cc541ceddfd162d002728f954dfdaa4da37",
     "resources/en/block_content--banner_block.json.gz": "632e38955a2dac44c5d64ed406f85df83caee9f20b3c9203c1f780571783cbb2",
     "resources/en/block_content--disclaimer_block.json.gz": "53d32225dc5cacbf63b312eccba306763f6ba612f6b6bd0d4e032c17dc1b0156",
     "resources/en/block_content--footer_promo_block.json.gz": "66db2e91c6d885390fd7860dd63fc389c7ef81135afc4cab6eaa965fd5acd9b8",
@@ -63,15 +63,15 @@
     "resources/en/taxonomy_term--recipe_category.json.gz": "8625a04dcbd73eff0dcaeeaa9a5423c74956ef0346ffcc16f428ad4abc5406a9",
     "resources/en/taxonomy_term--tags.json.gz": "7602439a9ae8265d798d74922385a51697bd6d1a3321348a50e69a97214454b4",
     "resources/en/taxonomy_vocabulary--taxonomy_vocabulary.json.gz": "94d48995f864119e270bb9762bda4652a43c2756a89e12034ca6a9e5f23c096b",
-    "resources/en/user--user.json.gz": "a7687e58bf139639afecc3362f21adb9fe622573694fce4d5610de20440674e0",
+    "resources/en/user--user.json.gz": "fb1079185495a52465b70902a8f7ed6e74d623fe17a5280de186e8c3f2209781",
     "resources/en/user_role--user_role.json.gz": "23368f5095eeb7eef333d468fc5a3ba41ccbe48f40625cba373fe54b12e647ba",
     "resources/en/view--view.json.gz": "7f5e78ba662dfb0fdb2409a566325becd66d8118e5444004dee9177a102fb689",
     "resources/en/workflow--workflow.json.gz": "f99609289ea594624f415bcafa779f5cdbad2b0b814cf65209f23639823caaf2",
-    "access/en.json.gz": "cce066e79393d3ae20a74e82d1a7aed019dafe095650d369b2d2b8cf6e4e7457",
-    "filters.json.gz": "a74d457ceed713f05270f87f6b81e387484611bc616c79ef8d04bd0cdb6f14c0",
+    "access/en.json.gz": "b5d41a5355b21ac8a9e733b021c8fc4cf6c25eb6db88b813b0a8f6f63964c083",
+    "filters.json.gz": "a568c38d6a81bd7002963bf57d0f2d2ef4800b9e0bdb0e333dc55ae338fcbe79",
     "index/es.json": "76b2c398707f3c91db85fcdb63d481731ae274557707fb79d5b29af6391b9112",
     "resources/es/base_field_override--base_field_override.json.gz": "73e34c767735fc2d925d688ab0270c86e03eadc95eb87a7844142ff307d806e1",
-    "resources/es/block--block.json.gz": "da39c78f07318a3ef139c20c6d4748d848a101474faf46d4484fd47dc8af7061",
+    "resources/es/block--block.json.gz": "ac0896a962cef3a5cec8d752b7cef74bcf4bf02d163d1e61b31841a08802c4f8",
     "resources/es/block_content--banner_block.json.gz": "56a8bc56101207a861a57c7a8e46bf4532864affab6a17a9904effaaf8042f03",
     "resources/es/block_content--disclaimer_block.json.gz": "7c246b5d5f11cd46e9ae1ce8abb513b956e439d25611db575a429cc6ff1d0e9f",
     "resources/es/block_content--footer_promo_block.json.gz": "6e900b5b42b2229eaa2fd54da1143eaa7348aecb3bd310d085dd962afdf64fb7",
@@ -101,12 +101,12 @@
     "resources/es/taxonomy_term--recipe_category.json.gz": "f38dda0d0827d48f4648101fcd91ad653e57f712569cd51272497afa63166b0d",
     "resources/es/taxonomy_term--tags.json.gz": "9ea6f76ae06a1f7a435a01e2b0b1b8c7ebea59711b15c631533731e26292a796",
     "resources/es/taxonomy_vocabulary--taxonomy_vocabulary.json.gz": "10693a6cf5d6507ae88d857d5458d5752dc820f07e0e84423d099b9945177970",
-    "resources/es/user--user.json.gz": "3699ec711e87be466504d68ac277103621cb783d3041897394158445dfb5731c",
+    "resources/es/user--user.json.gz": "f0073c31ab29b0789c7755616c393a294e97173e464e49d5415da064f357d597",
     "resources/es/user_role--user_role.json.gz": "6f76ef3a7bb3766f02841b0609132b59bfcad16f9e4f63c8d2d9ae5851ed2d21",
     "resources/es/view--view.json.gz": "d30279724f1938b4018d242feda0fe7550245380e70e58a4106cd59c1234e45a",
     "resources/es/workflow--workflow.json.gz": "d2e334603e5b77285f240d3b1aeb9e1a2774543c69d10ea90a515adeffd8e07f",
-    "access/es.json.gz": "cce066e79393d3ae20a74e82d1a7aed019dafe095650d369b2d2b8cf6e4e7457",
-    "recorded/routes.json.gz": "d6a7320a8a13ff677ed9e192dd3cbbdd518e5bd8464d4093d9812620c4ea9694",
+    "access/es.json.gz": "b5d41a5355b21ac8a9e733b021c8fc4cf6c25eb6db88b813b0a8f6f63964c083",
+    "recorded/routes.json.gz": "257635634e01998f09405bf5c896fcf9cc8867d7ed800d1ba659d9f1812c37e8",
     "files/mediterranean-quiche-umami.jpg": "095b9d287d4c5d1cef61884d3a87a531980a8b97ca94e334a78e8063cbfba3b8",
     "files/vegan-chocolate-nut-brownies.jpg": "5463b279a7907aeb42a59c129da8be7fc5650af62f4fc664346c12124d6c8861",
     "files/veggie-pasta-bake-umami.jpg": "3c6c7188276deb374286b9a896ff868955bc0b5eb6fe5a92bb89f45818b7ba52",
@@ -143,7 +143,7 @@
     }
   },
   "oracle": {
-    "reads.json.gz": "70c66d136dd2c0a8ea22a3bc45fa5e54e404fbbe58e03d185b5ef6c6237d6d01",
-    "writes.json.gz": "243924168ef042c37f4ec28cc9ba8cc3b75289605e61a78a18f65d140e88ad77"
+    "reads.json.gz": "cd31a8ea9eb462312da7dd33565c27664bf9ae573b045151e57f07ad96e61db8",
+    "writes.json.gz": "3e2581001e09ffba53e84a4baf29fd3771b0b7f235c5d15f6023187cb45960f0"
   }
 }
