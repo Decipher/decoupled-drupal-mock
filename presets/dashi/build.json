@@ -1,6 +1,6 @@
 {
   "site": {
-    "cms": "2.2.9",
+    "cms": "2.3.0",
     "template": "dashi",
     "version": "1.0.1",
     "name": "Dashi",

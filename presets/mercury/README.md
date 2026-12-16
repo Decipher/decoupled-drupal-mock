@@ -1,6 +1,6 @@
 # decoupled-drupal-mock-mercury
 
-Drupal CMS's Mercury Demo site template as fixtures for `decoupled-drupal-mock`, with Drupal Canvas and its headless content API. The template is the Mercury theme's own showcase. Its Canvas pages place Mercury's components, its cards, sections, headings, buttons and calls to action among them, and the media they show. A frontend that renders Mercury's components has every one of them to test against. It was recorded from a Drupal CMS 2.2.9 install of Mercury Demo 1.1.1, with Mercury 1.0.5, on Drupal 11.4.13. Canvas Headless, Decoupled Router, JSON:API Menu Items, JSON:API Views and Decoupled Settings are on the site, all from released versions.
+Drupal CMS's Mercury Demo site template as fixtures for `decoupled-drupal-mock`, with Drupal Canvas and its headless content API. The template is the Mercury theme's own showcase. Its Canvas pages place Mercury's components, its cards, sections, headings, buttons and calls to action among them, and the media they show. A frontend that renders Mercury's components has every one of them to test against. It was recorded from a Drupal CMS 2.3.0 install of Mercury Demo 1.1.1, with Mercury 1.0.6, on Drupal 11.5.0. Canvas Headless, Decoupled Router, JSON:API Menu Items, JSON:API Views and Decoupled Settings are on the site, all from released versions.
 
 The site also has the shared recipe and content in `packages/build/drupal-cms/` applied, so it differs from a plain Mercury Demo install. The recipe enables Canvas Headless and the Druxt module, and grants visitors `access druxt resources` and `read decoupled settings`, so a visitor can read configuration such as displays. It also turns off JSON:API's read-only mode. The content adds one Canvas page, `/canvas-external`, built from components the frontend renders, and `content.php` here adds an unpublished draft of the Home page. Everything else is Mercury Demo's own.
 
@@ -88,12 +88,10 @@ The password grant is not installed. In a test, `tokenFor('editor')` returns a t
 
 Released Drupal CMS packages need these changes to run Canvas Headless. `site.sh` and the recipe make them:
 
-- **Canvas is held at 1.12.0.** Composer picks Canvas 1.13.0, whose Canvas Headless needs a newer Custom Elements than the recipe allows, so the site does not install. 1.12.0 is the release the other Drupal CMS presets were recorded with.
-- **Custom Elements is held at 3.4.1.** Canvas Headless 1.12.0 cannot be enabled with 3.5.0, which Composer picks.
 - **SEO Checklist and Checklist API are uninstalled.** With them installed, every request with a Canvas preview token answers 500.
 - **`staged_config_update` and `staged_language_config_override` are not recorded.** Canvas refuses any query of these configuration types, so Drupal answers them 500. `build.json` lists them in `skipTypes`, and the mock answers them as an empty collection.
 
-Canvas 1.12.0 also refuses JSON:API's `page[offset]` on a configuration type. Any `page[offset]`, `0` included, answers Drupal's 500, so a client can't follow `links.next` past the first page of components. The mock answers it the same way for each type the build read. The build reads such a type by id instead and keeps it in Drupal's order, so the dump still holds every component. A type in `skipTypes` answers an empty collection instead, as the list above says.
+Canvas 1.14.1 also refuses JSON:API's `page[offset]` on a configuration type. Any `page[offset]`, `0` included, answers Drupal's 500, so a client can't follow `links.next` past the first page of components. The mock answers it the same way for each type the build read. The build reads such a type by id instead and keeps it in Drupal's order, so the dump still holds every component. A type in `skipTypes` answers an empty collection instead, as the list above says.
 
 ## A site with more
 

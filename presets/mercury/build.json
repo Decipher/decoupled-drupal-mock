@@ -1,10 +1,9 @@
 {
   "site": {
-    "cms": "2.2.9",
+    "cms": "2.3.0",
     "template": "mercury_demo",
     "version": "1.1.1",
-    "name": "Mercury Demo",
-    "require": ["drupal/canvas:1.12.0"]
+    "name": "Mercury Demo"
   },
   "baseUrl": "${DECOUPLED_DRUPAL_MOCK_BASE_URL}",
   "out": "presets/mercury/dump",
