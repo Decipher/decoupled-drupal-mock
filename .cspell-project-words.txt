@@ -89,6 +89,7 @@ resourceVersion
 s3cret
 SESS
 Simple OAuth
+sobre
 Sopa
 sparse
 tid

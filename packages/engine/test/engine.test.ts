@@ -189,6 +189,23 @@ describe('recorded routes', () => {
     expect((await get('/router/translate-path?path=%2Fnope')).status).toBe(404)
   })
 
+  it('answers a path under another language\'s prefix as Decoupled Router does: without the prefix, in the router\'s language', async () => {
+    const about = dump.recorded['GET /router/translate-path?path=%2Fabout-umami']!
+    const sobre = { ...about, body: { ...(about.body as object), label: 'Sobre Umami' } }
+    const router = createDrupal({ ...dump, recorded: { ...dump.recorded, 'GET /es/router/translate-path?path=%2Fsobre-umami': sobre } }, { baseUrl: 'https://drupal.test' })
+    const lookup = async (path: string) => {
+      const response = await router.fetch(`https://drupal.test${path}`)
+      return { status: response.status, body: await response.json() as { label?: string, message?: string } }
+    }
+    expect(await lookup('/router/translate-path?path=%2Fes%2Fabout-umami')).toMatchObject({ status: 200, body: { label: 'About Umami' } })
+    expect(await lookup('/es/router/translate-path?path=/es/sobre-umami')).toMatchObject({ status: 200, body: { label: 'Sobre Umami' } })
+    // The rest resolves in the router's language, so a Spanish alias is not found in English.
+    expect(await lookup('/router/translate-path?path=/es/sobre-umami')).toMatchObject({ status: 404, body: { message: 'Unable to resolve path /es/sobre-umami.' } })
+    // The prefix is matched with its case, as Drupal matches it.
+    expect(await lookup('/router/translate-path?path=/ES/about-umami')).toMatchObject({ status: 404, body: { message: 'Unable to resolve path /ES/about-umami.' } })
+    expect((await lookup('/router/translate-path?path=/es-about-umami')).status).toBe(404)
+  })
+
   it('answers Decoupled Router under a language prefix as Drupal does a path it cannot resolve: in JSON', async () => {
     const route = await get('/es/router/translate-path?path=%2Fnope')
     expect(route.status).toBe(404)

@@ -158,6 +158,12 @@ en/jsonapi
 /es/router/translate-path?path=/
 /en/router/translate-path?path=/node/1
 /es/router/translate-path?path=/nowhere
+/en/router/translate-path?path=/es/recipes
+/en/router/translate-path?path=/es
+/en/router/translate-path?path=/es/recipes/borscht-con-costillas-de-cerdo
+/es/router/translate-path?path=/en/recipes/borscht-with-pork-ribs
+/es/router/translate-path?path=/en/recipes
+/router/translate-path?path=/ES/recipes
 /en/jsonapi/node/article?filter%5Buid.name%5D=admin
 /en/jsonapi/node/article?filter%5Buid%5D=x
 /en/jsonapi/node/article?filter%5Buid.nope%5D=x
