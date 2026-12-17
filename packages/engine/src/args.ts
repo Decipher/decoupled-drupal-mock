@@ -11,7 +11,7 @@ export interface OptionSpec {
 }
 
 /** The options `serve` takes after the preset, which a preset package's own command takes too. */
-export const serveOptions = '[--port 3005] [--host 127.0.0.1] [--base-url <url>] [--quiet] [--no-cors] [--cors-credentials [--cors-origin <origin>]] [--control] [--extension <file>] [--overlay <file>]'
+export const serveOptions = '[--port 3005] [--host 127.0.0.1] [--base-url <url>] [--quiet] [--no-cors] [--cors-credentials [--cors-origin <origin>]] [--control] [--jsonapi-debug] [--extension <file>] [--overlay <file>]'
 
 /** The options `start`, `status` and `stop` take, beside the ones `serve` takes. */
 export const daemonOptions = '[--pid-file <file>] [--ready-timeout 30]'
@@ -26,7 +26,7 @@ export const serveSpec: OptionSpec = {
     'extension': '--extension names a file: --extension ./my-extension.mjs',
     'overlay': '--overlay names an overlay file: --overlay ./overlays/my-patch.json.gz',
   },
-  flags: ['quiet', 'no-cors', 'cors-credentials', 'control'],
+  flags: ['quiet', 'no-cors', 'cors-credentials', 'control', 'jsonapi-debug'],
 }
 
 /**

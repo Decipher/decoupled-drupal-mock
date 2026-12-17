@@ -51,6 +51,11 @@ drush() { php -d memory_limit=-1 vendor/bin/drush.php "$@"; }
 drush site:install "$site/recipes/$template" --yes --db-url="sqlite://localhost/$site/site.sqlite" \
   --account-name=admin --account-pass="$(openssl rand -hex 12)" --site-name="$name"
 drush recipe "$site/recipes/drupal-cms-recipe" --yes
+
+# JSON:API names what it omits only in debug mode from the fix for SA-CORE-2026-020. The build reads the omissions to
+# learn which resources take a place in a page without being served, and the oracle records the answers with them.
+printf 'parameters:\n  jsonapi.debug: true\n' > web/sites/default/services.yml
+drush cache:rebuild
 # SEO Checklist's permission callback throws inside Canvas Headless's preview permission check, so every request with a
 # preview token answers 500 while it is installed.
 drush pm:uninstall --yes seo_checklist checklistapi

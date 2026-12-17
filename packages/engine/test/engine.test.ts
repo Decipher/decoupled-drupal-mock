@@ -317,6 +317,69 @@ describe('what the anonymous user may reach', () => {
     expect((await get(drupal, '/jsonapi/node/recipe/r-2')).status).toBe(403)
 
   })
+
+  describe('from the fix for SA-CORE-2026-020', () => {
+    const on = (core: string) => createDrupal({ ...dump, manifest: { ...dump.manifest, drupal: { ...dump.manifest.drupal, core } }, access: { en: { 'node--recipe': { phantom: ['r-2'] } } } }, { baseUrl: 'https://drupal.test' })
+    const ids = (body: { data: Array<{ id: string }> }) => body.data.map((resource) => resource.id)
+
+    it('names no omitted resource, though one still takes a place in a list that is not sorted', async () => {
+      const { body } = await get(on('11.5.1'), '/jsonapi/node/recipe?page[limit]=2')
+      expect(ids(body)).toEqual(['r-1'])
+      expect(body.meta).toBeUndefined()
+    })
+
+    it('leaves a resource the user may not view out of a sorted list before it pages', async () => {
+      // By title the phantom r-2, Borscht, comes first.
+      expect(ids((await get(on('11.5.0'), '/jsonapi/node/recipe?sort=title&page[limit]=1')).body)).toEqual([])
+      expect(ids((await get(on('11.5.1'), '/jsonapi/node/recipe?sort=title&page[limit]=1')).body)).toEqual(['r-1'])
+      // A list sorted by its ID pages before it checks access, as before.
+      expect(ids((await get(on('11.5.1'), '/jsonapi/node/recipe?sort=drupal_internal__nid&page[limit]=2')).body)).toEqual(['r-1'])
+    })
+
+    it('lists configuration a visitor may see only the label of while the filter names only its label', async () => {
+      const shown = Object.keys(nodeTypes[0]!.attributes!).filter((name) => name !== 'name')
+      const labels = (core: string) => createDrupal({ ...dump, manifest: { ...dump.manifest, drupal: { ...dump.manifest.drupal, core } }, filters: { 'node_type--node_type': { config: true } }, access: { en: { 'node_type--node_type': { hidden: shown } } } }, { baseUrl: 'https://drupal.test' })
+      expect((await get(labels('11.5.1'), '/jsonapi/node_type/node_type?filter[drupal_internal__type]=recipe')).body.data).toEqual([])
+      expect((await get(labels('11.5.1'), '/jsonapi/node_type/node_type?sort=-drupal_internal__type')).body.data).toEqual([])
+      expect((await get(labels('11.5.1'), '/jsonapi/node_type/node_type?filter[name]=Recipe')).body.data).toHaveLength(1)
+      expect((await get(labels('11.5.1'), '/jsonapi/node_type/node_type')).body.data.length).toBeGreaterThan(1)
+      expect((await get(labels('11.5.0'), '/jsonapi/node_type/node_type?filter[drupal_internal__type]=recipe')).body.data.length).toBeGreaterThan(0)
+    })
+
+    it('takes a type as configuration by its entity type in a dump built without the filter probes', async () => {
+      const site = createDrupal({ ...dump, manifest: { ...dump.manifest, drupal: { ...dump.manifest.drupal, core: '11.5.1' } }, access: { en: { 'node_type--node_type': { visible: ['nt-recipe'] } } } }, { baseUrl: 'https://drupal.test' })
+      expect(ids((await get(site, '/jsonapi/node_type/node_type?page[limit]=1')).body)).toEqual(['nt-recipe'])
+    })
+
+    it('names what it omits again on a site that turns on jsonapi.debug, leaving out the same resources', async () => {
+      const debug = createDrupal({ ...dump, manifest: { ...dump.manifest, drupal: { ...dump.manifest.drupal, core: '11.5.1' } }, access: { en: { 'node--recipe': { phantom: ['r-2'] } } } }, { baseUrl: 'https://drupal.test', jsonapi: { debug: true } })
+      const { body } = await get(debug, '/jsonapi/node/recipe?page[limit]=2')
+      expect(ids(body)).toEqual(['r-1'])
+      expect(Object.values((body.meta!.omitted as { links: Record<string, { href: string }> }).links).map((link) => link.href)).toContain('https://drupal.test/jsonapi/node/recipe/r-2')
+      // A sorted list still leaves it out before it pages, so there is nothing to name.
+      expect((await get(debug, '/jsonapi/node/recipe?sort=title&page[limit]=1')).body.meta).toBeUndefined()
+    })
+
+    it('keeps the place of configuration it reads into a visitor\'s page and only then refuses', async () => {
+      const site = (access: Record<string, unknown>, debug = false) => createDrupal({ ...dump, manifest: { ...dump.manifest, drupal: { ...dump.manifest.drupal, core: '11.5.1' } }, access: { en: { 'node_type--node_type': access } } }, { baseUrl: 'https://drupal.test', jsonapi: { debug } })
+      // As Umami's block list holds a place for a Views block no user may view.
+      const late = await get(site({ visible: ['nt-recipe'], omitted: ['nt-page'] }), '/jsonapi/node_type/node_type?page[limit]=1')
+      expect(ids(late.body)).toEqual([])
+      expect((late.body as { links?: { next?: unknown } }).links?.next).toBeDefined()
+      const named = (await get(site({ visible: ['nt-recipe'], omitted: ['nt-page'] }, true), '/jsonapi/node_type/node_type?page[limit]=1')).body.meta!.omitted as { links: Record<string, { href: string }> }
+      expect(Object.values(named.links).map((link) => link.href)).toContain('https://drupal.test/jsonapi/node_type/node_type/nt-page')
+      // The administrator's permission lets every entity through to the page, even one no user may view.
+      const admin = site({ phantom: ['nt-page'] })
+      const response = await admin.fetch('https://drupal.test/jsonapi/node_type/node_type?page%5Blimit%5D=1', { headers: { authorization: `Bearer ${admin.tokenFor('admin').access}` } })
+      expect(((await response.json()) as { data: unknown[] }).data).toEqual([])
+    })
+
+    it('holds for each release line that has the fix, and not before it', async () => {
+      const quiet = async (core: string) => (await get(on(core), '/jsonapi/node/recipe')).body.meta === undefined
+      for (const core of ['10.6.24', '11.4.15', '11.5.1', '11.6.0', '12.0.1', '12.1.0', '13.0.0']) expect(await quiet(core), core).toBe(true)
+      for (const core of ['10.6.23', '11.3.9', '11.4.14', '11.5.0', '12.0.0']) expect(await quiet(core), core).toBe(false)
+    })
+  })
 })
 
 describe('a sort over translations', () => {

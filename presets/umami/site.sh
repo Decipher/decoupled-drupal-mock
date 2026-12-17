@@ -41,6 +41,11 @@ drush() { vendor/bin/drush "$@"; }
 drush site:install demo_umami --yes --db-url="sqlite://localhost/$site/site.sqlite" --account-pass="$(openssl rand -hex 12)" --site-name='Druxt examples'
 drush recipe "$site/recipes/umami-recipe" --yes
 
+# JSON:API names what it omits only in debug mode from the fix for SA-CORE-2026-020. The build reads the omissions to
+# learn which resources take a place in a page without being served, and the oracle records the answers with them.
+printf 'parameters:\n  jsonapi.debug: true\n' > web/sites/default/services.yml
+drush cache:rebuild
+
 # The image styles' derivatives, so a frontend links to files that exist without an image style token.
 drush php-eval '
   $styles = \Drupal\image\Entity\ImageStyle::loadMultiple(["druxt_card_4_3", "druxt_thumb_4_3"]);

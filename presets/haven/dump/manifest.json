@@ -3,7 +3,7 @@
   "format": 1,
   "drupal": {
     "profile": "haven",
-    "core": "11.5.0",
+    "core": "11.5.1",
     "modules": {
       "altcha": "1.2.2",
       "automatic_updates": "4.1.0",
@@ -22,9 +22,9 @@
       "dashboard": "2.3.0",
       "decoupled_router": "2.1.0",
       "decoupled_settings": "1.0.0-beta2",
-      "drupal_cms_helper": "2.3.0",
-      "drupal_cms_installer": "2.3.0",
-      "drupical": "1.0.2",
+      "drupal_cms_helper": "2.3.1",
+      "drupal_cms_installer": "2.3.1",
+      "drupical": "1.0.3",
       "druxt": "1.3.1",
       "easy_breadcrumb": "2.0.13",
       "easy_email": "3.0.10",
@@ -40,7 +40,7 @@
       "jquery_ui": "1.8.0",
       "jquery_ui_resizable": "2.1.0",
       "jsonapi_menu_items": "1.2.9",
-      "jsonapi_resources": "1.9.0",
+      "jsonapi_resources": "1.10.0",
       "jsonapi_views": "1.2.0",
       "klaro": "3.1.2",
       "klaro_js": "3.1.0",
@@ -69,7 +69,7 @@
       "site_template_helper": "2.0.2",
       "svg_image": "3.2.5",
       "symfony_mailer_lite": "2.0.5",
-      "tagify": "2.0.6",
+      "tagify": "2.0.7",
       "token": "1.18.0",
       "token_or": "2.3.5",
       "trash": "3.1.4",
@@ -78,9 +78,10 @@
       "views_infinite_scroll": "2.0.4",
       "webform": "6.3.2",
       "yoast_seo": "2.2.0"
-    }
+    },
+    "jsonapiDebug": true
   },
-  "built": "2026-12-14T11:49:59.618Z",
+  "built": "2026-12-17T03:08:08.376Z",
   "origin": "https://drupal.invalid",
   "languages": {
     "en": ""
@@ -99,11 +100,11 @@
     "resources/en/crop_type--crop_type.json.gz": "be3e6a85906e7680caffcf79e2b4d89133b4cc7ad4e165601a4a97a2bcdcee62",
     "resources/en/dashboard--dashboard.json.gz": "528d75bc20612c5e3d617baa80852d2dc4caef86905f2d1027e7e7e8c0bee0ac",
     "resources/en/date_format--date_format.json.gz": "35920db9b43e9a8854c2a1e77ec7aa5bc626a579e1a342e865e0e17ad52f38d9",
-    "resources/en/easy_email--default.json.gz": "5352cf68abda61ace2119965c278207231db778c3c74914b2c466f168245c43f",
+    "resources/en/easy_email--default.json.gz": "28ac3b1f999ffd62c7762c2975f37c51fa6d7665c2b3e011c4767ef8000a61be",
     "resources/en/easy_email_override--easy_email_override.json.gz": "1e6fcf8ca271cde382cb3f38680b23dd493470b42805d0c3c3905efc813eff0d",
     "resources/en/easy_email_type--easy_email_type.json.gz": "28bb78c2b101143cd1d9b51006ec7548da93393ce864650b9f404d0fa9f7ee47",
     "resources/en/eca--eca.json.gz": "ec9c4211f8dc5f581634aae4cae77ed9ee21845c1e868c82d03cac6ef82840d5",
-    "resources/en/editor--editor.json.gz": "cfe26b322a0b1d117268a33a99799f255299606748590188dbb3d0729802d265",
+    "resources/en/editor--editor.json.gz": "bc4381020fe629a5870500c45cbc9b42ae9ac5409518097c80fddc22e9f0eaac",
     "resources/en/entity_form_display--entity_form_display.json.gz": "19f9399fe1d47b0994d5434fa550ba59a7ec76b163b70470a8a3b0a2a994dbc9",
     "resources/en/entity_form_mode--entity_form_mode.json.gz": "3a0f0e36f3ad49a68866ca93b3f357dbdb27d72e918a88cfb6ac9354791defa8",
     "resources/en/entity_view_display--entity_view_display.json.gz": "2803959783d387a370f4d591e2b875c138ed5c45c40e0179462a0ec4e8fe638d",
@@ -140,14 +141,14 @@
     "resources/en/symfony_mailer_lite_transport--symfony_mailer_lite_transport.json.gz": "b9dfb4b148baa273d86447da6f706c995d6fd37f19788df27c59a80ec4ee6d26",
     "resources/en/taxonomy_term--tags.json.gz": "d17dc8709bd1effc5ec13ff4c0c35f2db7039939c28833439516bf572f45ff70",
     "resources/en/taxonomy_vocabulary--taxonomy_vocabulary.json.gz": "929b72f432810c5da8d6e262767d1cc0db942c7368f2a1ee4d97ddc9906b66e4",
-    "resources/en/user--user.json.gz": "c1d8926719e5f2e0a7649c39902a483755cb9043064d84c53cfc25dac699ff34",
+    "resources/en/user--user.json.gz": "2445edb31ab541bbed3cf767aff9167c511907edbf52768c824f413da1e2cf6f",
     "resources/en/user_role--user_role.json.gz": "acf0e450e604a11c0c365006926b5e4144a2ec4d18fca9a0a14816e716abdc18",
     "resources/en/view--view.json.gz": "4496fb82256040d50c53c7db7db4f69fe8d357868b3f5739e9e06a19fa0f0dbe",
     "resources/en/webform--webform.json.gz": "ce07b58286cfe80fde59775c09f6e109c2d1a509124f580ff758ba8aa7f059ff",
     "resources/en/workflow--workflow.json.gz": "dcbfe89f88ab6d1d9c3dea6d7ec1f5d3757f18a1d005b6bd7b3205a69b073f65",
-    "access/en.json.gz": "8d21624c5cc220e14c879864f6261e85e23af387a6eb375e14354d6efd40d506",
-    "filters.json.gz": "a792fcbe96dacb4260c426765e7aea64fd103248b711859b95aead926f58cde1",
-    "recorded/routes.json.gz": "f9132ca884bb7ec42cfb43b75a715686c2a1547cae63a729c80a8c075bc44627",
+    "access/en.json.gz": "3f14b40609b8a6473c79a9eeada850bb4281243600f63989bd542602aa89c16c",
+    "filters.json.gz": "dc41a0bd4f9f66787f319881df4bb2bee0f2ed3f3d4329cee1734ac0790af8c0",
+    "recorded/routes.json.gz": "d1b0210d7d9121972c10268f11f34ab373f6a4c90fd9a6962774ffd583075a7c",
     "files/login-wallpaper.png": "54332ee6319ad13d167201acd484f5656679cf6a462cbe6b5d6da301c3602f7f",
     "files/avatars/default-avatar.svg": "c55e779964208bd6a80b27f8b3dd8251c4140a2358283fbed1f7bce8a75c764c",
     "files/2026-03/matt-palmer-kbTp7dBzHyY-unsplash.avif": "efb07e457dfb73a485d2cd4dcee92aac15c72d25f139be591908b1135484fbf5",
@@ -187,6 +188,6 @@
     }
   },
   "oracle": {
-    "reads.json.gz": "6d5fdc9dae3c1a4e1b4441e9dc8f9e08871b5b27dc1679ddbd5a9c1323817a11"
+    "reads.json.gz": "93d537e5295d6d27b84ff2abe7c62231e2a92d8054d2ba86cd676e67311906eb"
   }
 }
