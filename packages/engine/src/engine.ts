@@ -53,7 +53,7 @@ export interface Drupal {
 export const cacheableRequests = new WeakMap<Drupal, (method: string, headers: Record<string, string>) => boolean>()
 
 /** Each engine's answer to which language a request is answered in, for the answers an extension gives in its place. */
-export const answerLanguages = new WeakMap<Drupal, (path: string, headers: Record<string, string>) => string>()
+export const answerLanguages = new WeakMap<Drupal, (url: URL, headers: Record<string, string>) => string>()
 
 /** The entity types JSON:API writes; a config entity type answers 405. */
 const CONTENT_TYPES = new Set(['node', 'taxonomy_term', 'media', 'block_content', 'contact_message', 'menu_link_content', 'comment', 'user', 'file', 'path_alias', 'shortcut'])
@@ -250,6 +250,11 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
     const preferred = 'invalid' in session ? undefined : (session.user?.attributes as { preferred_langcode?: string } | undefined)?.preferred_langcode
     return interfaceLanguage(languages, dump.manifest.defaultLanguage, dump.manifest.negotiation?.interface, path, preferred || undefined, dump.manifest.negotiation?.selected)
   }
+  /** The language a request is answered in. Canvas's content API answers in the language of the page it is asked for, by the prefix of its requestUri. */
+  const answersIn = (url: URL, requestHeaders: Record<string, string>): string => {
+    const page = url.pathname === '/canvas/content-api' ? url.searchParams.get('requestUri') : null
+    return spokenIn(page?.startsWith('/') ? page : url.pathname, requestHeaders)
+  }
   /** The configuration entity types, whose text Drupal translates into the interface language. */
   const configTypes = new Set(Object.entries(dump.filters || {}).filter(([, filters]) => filters.config).map(([type]) => type))
   const quiet = omitsQuietly(dump.manifest.drupal.core)
@@ -433,10 +438,7 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
   const handle: Drupal['handle'] = (method, input, requestHeaders = {}, requestBody) => {
     // Asked before the answer, as a logout ends the session it was asked with.
     const cacheable = pageCacheable(method, requestHeaders)
-    // Canvas's content API answers in the language of the page it is asked for, by the prefix of its requestUri.
-    const url = new URL(input, baseUrl)
-    const page = url.pathname === '/canvas/content-api' ? url.searchParams.get('requestUri') : null
-    const langcode = spokenIn(page?.startsWith('/') ? page : url.pathname, requestHeaders)
+    const langcode = answersIn(new URL(input, baseUrl), requestHeaders)
     spoken = langcode
     const answer = respond(method, input, requestHeaders, requestBody)
     return withCache(cache, cacheable, { ...answer, headers: { ...answer.headers, 'content-language': langcode } })
@@ -912,6 +914,6 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
 
   const drupal: Drupal = { fetch, handle, manifest: dump.manifest, tokenFor: (name, scopes) => identity.tokenFor(name, scopes), reset: () => { store.reset(); identity.reset(); canvas.reset() }, rebase: (url) => { baseUrl = withoutTrailingSlashes(url); served = relinker(placeholder, baseUrl) } }
   cacheableRequests.set(drupal, pageCacheable)
-  answerLanguages.set(drupal, spokenIn)
+  answerLanguages.set(drupal, answersIn)
   return drupal
 }
