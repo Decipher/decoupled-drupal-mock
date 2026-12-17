@@ -335,6 +335,21 @@ describe('a preset package\'s options', () => {
     }
   })
 
+  it('names what JSON:API omits with --jsonapi-debug, as a site with jsonapi.debug on does', async () => {
+    const omitted = async (...flags: string[]): Promise<unknown> => {
+      const port = await freePort()
+      const close = await serveCommand(umami, ['--port', String(port), '--quiet', ...flags])
+      try {
+        // Umami's block list holds a place for a Views block no user may view.
+        return ((await (await fetch(`http://127.0.0.1:${port}/en/jsonapi/block/block`)).json()) as { meta?: { omitted?: unknown } }).meta?.omitted
+      } finally {
+        await close()
+      }
+    }
+    expect(await omitted()).toBeUndefined()
+    expect(await omitted('--jsonapi-debug')).toBeDefined()
+  })
+
   it('reads its options the same way when serveCommand and daemonCommand are called alone', async () => {
     expect(await run(async () => {
       await serveCommand(umami, ['--help'])

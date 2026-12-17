@@ -71,9 +71,10 @@
       "trash": "3.1.4",
       "view_password": "6.0.5",
       "yoast_seo": "2.2.0"
-    }
+    },
+    "jsonapiDebug": true
   },
-  "built": "2026-12-16T22:02:28.914Z",
+  "built": "2026-12-17T02:55:57.301Z",
   "origin": "https://drupal.invalid",
   "languages": {
     "en": "",
@@ -110,7 +111,7 @@
     "resources/en/field_config--field_config.json.gz": "2725c283001bce5b2353c515480d4b0ea3f3d3c2ea833188559547f712238893",
     "resources/en/field_storage_config--field_storage_config.json.gz": "8ab47de3d5339c86c0b8d68a1d4f9f71805c7cde07a2422c53d7128533407fb2",
     "resources/en/file--file.json.gz": "69916aa9fc2cdd2d21fb5e505ae6850f1890f48cbfd469aeffbe192fcd97c420",
-    "resources/en/filter_format--filter_format.json.gz": "822f8362aa6037c4b0d5dd2667c965916af485b1f56a86ca4644ca68cea6ff73",
+    "resources/en/filter_format--filter_format.json.gz": "038a97cb51d754986bab61764527f0e236b1d344c3f2bde278854f69978b1653",
     "resources/en/folder--folder.json.gz": "b165b1693e709da55b9a7d61e8c6584f72cce2bf326ab7d4db1f3e531f4d4c99",
     "resources/en/image_style--image_style.json.gz": "4af8f9b21d6a37f27b392796579131ab07181855a4dca62d4dd462d69f4372bc",
     "resources/en/js_component--js_component.json.gz": "33222f7e3181e436d6d023be70bd61075ab0a0ab7f913b926bf2af59d350a5d5",
@@ -139,11 +140,11 @@
     "resources/en/taxonomy_term--recipe_category.json.gz": "06529d25e7dd47d5029dc3d7aa070d596f8add395e2b729f7774430cccb8715e",
     "resources/en/taxonomy_term--tags.json.gz": "93ccc55f6c08e154ae1af7b58a4abe98706c5e1f6839ccf128087b6ea1ba440d",
     "resources/en/taxonomy_vocabulary--taxonomy_vocabulary.json.gz": "91b769637d4cbd7440e11330eec53e4d63eefbf013a96754e78ae87b4facc8f9",
-    "resources/en/user--user.json.gz": "e797eb0a7ea5987334066cf99ca768cbd10fc0c4f1a255787c7895b9f873064b",
+    "resources/en/user--user.json.gz": "5c412bb79000d1401d18094d127f8117e1740408e0a546f182e048ce457f9ef1",
     "resources/en/user_role--user_role.json.gz": "bf6dcdb9c0584a0d9e50b67f8098f4cb944c901258dac0e4f10dd46612252014",
     "resources/en/view--view.json.gz": "abd6146d7e470cef789e45fa8a2bfafa4ff58f9706dc8f12b463b8a1a1f61b67",
     "resources/en/workflow--workflow.json.gz": "40321a2894da33f30998c8fe3718c9783411d0450b71470c2993693c450ebd91",
-    "access/en.json.gz": "1046aa5fc7153a09e66a7b0753f3899d563655bd690f5462dcd654f4307640a0",
+    "access/en.json.gz": "430e049033c1cee32b8c9f146309a9f8b9b5f42dd052c43b1d5b1b18dd66a9d9",
     "filters.json.gz": "4149f44b77afba88f6f611602efa04beb0c58189703393edab2e18b4e889ed0d",
     "index/es.json": "34d2486488b6b86dac6ca3f49032182b5f02d247860a6c6e2a1583c2a7fc91c7",
     "resources/es/asset_library--asset_library.json.gz": "431a78fc25009b4035d56a2ad4ad0133b032ab2bb15585c253ac334b6ab57e5d",
@@ -169,7 +170,7 @@
     "resources/es/field_config--field_config.json.gz": "44699edd4e15898a4a8cb3c3f1b42a4e68246976357081447e6422e824684c9d",
     "resources/es/field_storage_config--field_storage_config.json.gz": "2dc953c5d05e41829a97b0eda2710386bae6bb631ac157ce987ea85c814042ba",
     "resources/es/file--file.json.gz": "450e3f9d5b908972f907c53a68e79a9b75bc5027f18b7b1be0ba863915107804",
-    "resources/es/filter_format--filter_format.json.gz": "2016ddf14aa3a39074ea09edc2e5a527dd82b37be28377950faa5f07daeeb166",
+    "resources/es/filter_format--filter_format.json.gz": "7bf5578d5367b09f11ecf20193766ce4a180547af13104120c9a0f6a8eec086b",
     "resources/es/folder--folder.json.gz": "b0b6df17109574bf7292f120b355bfadbc1641bd17c33554118d07e4a9921e01",
     "resources/es/image_style--image_style.json.gz": "11826855c7e3a3ba50c68f00d3771dc5e92dc70dbb1142523c4bd3af1abe83fb",
     "resources/es/js_component--js_component.json.gz": "7c207595bf93ed4e4cc5ba8b7cfd30ebec61ed9dbc3bf27b8cdf153325fe2dbe",
@@ -198,12 +199,12 @@
     "resources/es/taxonomy_term--recipe_category.json.gz": "5baca4e4c9bc0ab42af2bd95d9e5a4f0faed88629f1eceebe81ca200eea09262",
     "resources/es/taxonomy_term--tags.json.gz": "64dd1260375d8b6784b59d06eda4059368d7f617df2e16e06ce767732d7a2f8a",
     "resources/es/taxonomy_vocabulary--taxonomy_vocabulary.json.gz": "640c0e84235a682d3ff9cd3b25d0a202713434741ffd4a798ed1e1b595afcec0",
-    "resources/es/user--user.json.gz": "90564bbbcf8bd400aace157e1af200399614cbaa3c0ed184d63098c12fbae6c7",
+    "resources/es/user--user.json.gz": "4d7084ca869740cc7a5eeb05f53972238eafd168d53785941f55aa406e653869",
     "resources/es/user_role--user_role.json.gz": "7495dc47e37eb243a6fa2e064faca68d7a397b1301a9f43ced80f295beaf67dc",
     "resources/es/view--view.json.gz": "5997a79b60ad4a737a3980008c7904a41fe01961c868cd39d250db82093180b6",
     "resources/es/workflow--workflow.json.gz": "bb15f395305fb1fddd774f359dcc2a5767e46019742bad45787ea4151aae66e7",
-    "access/es.json.gz": "1046aa5fc7153a09e66a7b0753f3899d563655bd690f5462dcd654f4307640a0",
-    "recorded/routes.json.gz": "45954b08d157ce10cbc7ee119da3edc56065577e55780df167bf95f8370fc806",
+    "access/es.json.gz": "424309df86fc613231e61c76699249e5c0defc73627db13b0531030c077fb006",
+    "recorded/routes.json.gz": "6dadbece9c78193196a81291a7854c928d48e98cba353cdece30be16508ea981",
     "files/login-wallpaper.png": "54332ee6319ad13d167201acd484f5656679cf6a462cbe6b5d6da301c3602f7f",
     "files/avatars/default-avatar.svg": "c55e779964208bd6a80b27f8b3dd8251c4140a2358283fbed1f7bce8a75c764c",
     "files/chili-sauce-umami.jpg": "5072a11bd95bc8f294d97cb9e41ba6c99484f256494549875b90ce4eaf73de8b",
@@ -263,6 +264,6 @@
     }
   },
   "oracle": {
-    "reads.json.gz": "f0d64b29701e8c31decb93c2705661dba422c6e5566acc43b54201242480bdcb"
+    "reads.json.gz": "808c7fe1fb33563adf5a91375521a04cadfa22056aa3561adc42c2714dc5956e"
   }
 }

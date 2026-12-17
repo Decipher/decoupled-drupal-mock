@@ -70,9 +70,10 @@
       "trash": "3.1.4",
       "view_password": "6.0.5",
       "yoast_seo": "2.2.0"
-    }
+    },
+    "jsonapiDebug": true
   },
-  "built": "2026-12-16T22:45:48.993Z",
+  "built": "2026-12-17T03:13:43.031Z",
   "origin": "https://drupal.invalid",
   "languages": {
     "en": ""
@@ -102,7 +103,7 @@
     "resources/en/field_config--field_config.json.gz": "9b47e98246db9d29240b07492a0ef6e31815ab723695da8c79e2e70e3dc16857",
     "resources/en/field_storage_config--field_storage_config.json.gz": "77b51ea968474461801bae6d4131fd54f58ed2409930f2b86911390054fc0cc1",
     "resources/en/file--file.json.gz": "554406efa9adabbdd3600ac6e2f8e923a9787af8f32961aca54813793fa62d3d",
-    "resources/en/filter_format--filter_format.json.gz": "12bd70db04086fcb48a4f87cc73dd4cd551989cc7bb0d764234cd8ed669fde62",
+    "resources/en/filter_format--filter_format.json.gz": "20bca8b3fdc67ae8044362e3b0fc32b3c8019e5f51e423f3e547dd31f4855ce9",
     "resources/en/folder--folder.json.gz": "020eb58a5a6c3c73cd7976bf6acae1147f13e2084680e589c04b24a6f23aff90",
     "resources/en/image_style--image_style.json.gz": "d37a5a5b90d410449bec04eeaf27e4cd433b3228501e0f2b0a00fc87653b8cc7",
     "resources/en/js_component--js_component.json.gz": "1a3376eaa7baa9925819100d80753e459f1805113f459ce963ba010c899e8b9f",
@@ -127,13 +128,13 @@
     "resources/en/simple_sitemap_type--simple_sitemap_type.json.gz": "f496819641645c158c9b5a6b122519d9fdde4e023ca996ed6daab7816ace428d",
     "resources/en/symfony_mailer_lite_transport--symfony_mailer_lite_transport.json.gz": "3b83fcd8eb14ee8903a934fc000eb08d94d93611a313344be2ed7299d23a6d97",
     "resources/en/taxonomy_vocabulary--taxonomy_vocabulary.json.gz": "7e0d50bd2252ea423ba5c9309c210ce3e80df6b77b271b40a34040c469ce68cb",
-    "resources/en/user--user.json.gz": "45270887ff96a4be65ffadcd93aa13ca761499e2668f438060d860d956edf299",
+    "resources/en/user--user.json.gz": "0dde0498c02938af6397c71b1f3193825ad41b4e817d4ca6016d207ee0c5b98e",
     "resources/en/user_role--user_role.json.gz": "24f70f2553738b9e7bb0f4d96f0a30033e5f818527fa3a82e8ea119a03e576dd",
     "resources/en/view--view.json.gz": "1e43d88ff206cb0e0c12defc76bf11b93ef78d6a6f395e0393638a2c0a29a92c",
     "resources/en/workflow--workflow.json.gz": "6d1f79cd142bf0680a8b93ca3b17caefb76fed1b13f8c16270f7a150b13b99a9",
-    "access/en.json.gz": "a83c116cc2ef1f15a784f9679a99ed3ac6193fd2f3be85126213f31b249d2556",
+    "access/en.json.gz": "3e8d9fa54cd478e5c5574ae3a0f13d1d9480635699dca90101d9183be7fe8ecf",
     "filters.json.gz": "bd84b4d6bf8b8b1f8df4ca900c689c8d26608cef76ac482b18b73f1c22f85ea3",
-    "recorded/routes.json.gz": "f1c4e284bfd60e740c3a8dbe694649c4f8065acba0f74318688d1d89b1d5f366",
+    "recorded/routes.json.gz": "997930fc21dd5d98646b7378687605667eb15eaf8d564a73a90d0b13e6b21330",
     "files/login-wallpaper.png": "54332ee6319ad13d167201acd484f5656679cf6a462cbe6b5d6da301c3602f7f",
     "files/avatars/default-avatar.svg": "c55e779964208bd6a80b27f8b3dd8251c4140a2358283fbed1f7bce8a75c764c",
     "files/2026-04/Hero.jpg": "481d8f9107324aafb8bba26a4c738d0536fdaa205c38afc863769b26b98c2b20",
@@ -160,6 +161,6 @@
     }
   },
   "oracle": {
-    "reads.json.gz": "5d0768040edaf9cf8483b496baaad0005b0451fe3258f34837e6405fe83aa824"
+    "reads.json.gz": "0de49994393349af8c34f524fb104bfdae15fb7ab3ae785cb5a5efdb167b8f67"
   }
 }

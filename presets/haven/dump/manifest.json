@@ -78,9 +78,10 @@
       "views_infinite_scroll": "2.0.4",
       "webform": "6.3.2",
       "yoast_seo": "2.2.0"
-    }
+    },
+    "jsonapiDebug": true
   },
-  "built": "2026-12-16T22:31:18.303Z",
+  "built": "2026-12-17T03:08:08.376Z",
   "origin": "https://drupal.invalid",
   "languages": {
     "en": ""
@@ -111,7 +112,7 @@
     "resources/en/field_config--field_config.json.gz": "e2f1d68ba797dbcbd4b1e211db5e167e70ee828cdeffd87f8f38141e7f4eddec",
     "resources/en/field_storage_config--field_storage_config.json.gz": "4d858283bf2c60b12f1125a5335d01d3ce2e0dd78b415e649ab6b9633fd671ef",
     "resources/en/file--file.json.gz": "c12aa72088eb29466683c696d5e2e32ee6233b6aceb315fca35317353f08904b",
-    "resources/en/filter_format--filter_format.json.gz": "f2f7150ae7b16fcea74ee62c68a71c400537402061586e86a13f95c1b4f800fa",
+    "resources/en/filter_format--filter_format.json.gz": "66c843e5f324bac0667bb9743a22fb17bc2cfd54c4518843fca185a59aa8701b",
     "resources/en/folder--folder.json.gz": "6504bc7365d9b6229c285b371a086fe90762abf7a949db8ac9897f361cf587ea",
     "resources/en/image_style--image_style.json.gz": "9258898fe1c60808df934ac893269089358a3dd4e2a3286d90edcea62f02c712",
     "resources/en/js_component--js_component.json.gz": "90bf8fafa13958f0d40801e7051deb96af4ccfdba7cab856905a294a73de5f97",
@@ -140,14 +141,14 @@
     "resources/en/symfony_mailer_lite_transport--symfony_mailer_lite_transport.json.gz": "b9dfb4b148baa273d86447da6f706c995d6fd37f19788df27c59a80ec4ee6d26",
     "resources/en/taxonomy_term--tags.json.gz": "d17dc8709bd1effc5ec13ff4c0c35f2db7039939c28833439516bf572f45ff70",
     "resources/en/taxonomy_vocabulary--taxonomy_vocabulary.json.gz": "929b72f432810c5da8d6e262767d1cc0db942c7368f2a1ee4d97ddc9906b66e4",
-    "resources/en/user--user.json.gz": "7ad16b9eb4acb167ccf8d3c11c783f489f9f72b78d443c3ddd8adace8ff90c3d",
+    "resources/en/user--user.json.gz": "2445edb31ab541bbed3cf767aff9167c511907edbf52768c824f413da1e2cf6f",
     "resources/en/user_role--user_role.json.gz": "acf0e450e604a11c0c365006926b5e4144a2ec4d18fca9a0a14816e716abdc18",
     "resources/en/view--view.json.gz": "4496fb82256040d50c53c7db7db4f69fe8d357868b3f5739e9e06a19fa0f0dbe",
     "resources/en/webform--webform.json.gz": "ce07b58286cfe80fde59775c09f6e109c2d1a509124f580ff758ba8aa7f059ff",
     "resources/en/workflow--workflow.json.gz": "dcbfe89f88ab6d1d9c3dea6d7ec1f5d3757f18a1d005b6bd7b3205a69b073f65",
-    "access/en.json.gz": "d37caf06ca185e8cbdb80c266e8df0a4afe958dcf34f6c84190a57c375dc04a6",
+    "access/en.json.gz": "3f14b40609b8a6473c79a9eeada850bb4281243600f63989bd542602aa89c16c",
     "filters.json.gz": "dc41a0bd4f9f66787f319881df4bb2bee0f2ed3f3d4329cee1734ac0790af8c0",
-    "recorded/routes.json.gz": "2a99d311b4582fc64e9e1b2dd832ab9704d5cd6fe4dadbd5e202abdaa884df65",
+    "recorded/routes.json.gz": "d1b0210d7d9121972c10268f11f34ab373f6a4c90fd9a6962774ffd583075a7c",
     "files/login-wallpaper.png": "54332ee6319ad13d167201acd484f5656679cf6a462cbe6b5d6da301c3602f7f",
     "files/avatars/default-avatar.svg": "c55e779964208bd6a80b27f8b3dd8251c4140a2358283fbed1f7bce8a75c764c",
     "files/2026-03/matt-palmer-kbTp7dBzHyY-unsplash.avif": "efb07e457dfb73a485d2cd4dcee92aac15c72d25f139be591908b1135484fbf5",
@@ -187,6 +188,6 @@
     }
   },
   "oracle": {
-    "reads.json.gz": "1b01e9016108138d18ae133d139a01e7aa1cfb61ddd41383765164f34a2fb83a"
+    "reads.json.gz": "93d537e5295d6d27b84ff2abe7c62231e2a92d8054d2ba86cd676e67311906eb"
   }
 }
