@@ -433,7 +433,10 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
   const handle: Drupal['handle'] = (method, input, requestHeaders = {}, requestBody) => {
     // Asked before the answer, as a logout ends the session it was asked with.
     const cacheable = pageCacheable(method, requestHeaders)
-    const langcode = spokenIn(new URL(input, baseUrl).pathname, requestHeaders)
+    // Canvas's content API answers in the language of the page it is asked for, by the prefix of its requestUri.
+    const url = new URL(input, baseUrl)
+    const page = url.pathname === '/canvas/content-api' ? url.searchParams.get('requestUri') : null
+    const langcode = spokenIn(page?.startsWith('/') ? page : url.pathname, requestHeaders)
     spoken = langcode
     const answer = respond(method, input, requestHeaders, requestBody)
     return withCache(cache, cacheable, { ...answer, headers: { ...answer.headers, 'content-language': langcode } })

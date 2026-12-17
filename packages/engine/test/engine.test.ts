@@ -274,6 +274,18 @@ describe('Canvas Headless\'s content API', () => {
     expect(JSON.parse(answer.text)).toEqual(problem.body)
   })
 
+  it('answers in the language of the page it is asked for, by the prefix of its requestUri', async () => {
+    const spanish = { ...page, headers: { ...page.headers, 'content-language': 'es' } }
+    const site = createDrupal({ ...dump, recorded: { ...dump.recorded, 'GET /canvas/content-api?requestUri=%2Fes%2Fhome': spanish, 'GET /canvas/content-api?requestUri=%2Fdecoupled-drupal-mock%2Fnot-found': problem } }, { baseUrl: 'https://drupal.test' })
+    const language = async (path: string) => (await site.fetch(`https://drupal.test${path}`)).headers.get('content-language')
+    expect(await language('/canvas/content-api?requestUri=/es/home')).toBe('es')
+    // A page Canvas does not know is answered in its prefix's language too, and a prefix the site has no language for
+    // in the default language.
+    expect(await language('/canvas/content-api?requestUri=/es/nope')).toBe('es')
+    expect(await language('/canvas/content-api?requestUri=/nope')).toBe('en')
+    expect(await language('/canvas/content-api?requestUri=/fr/home')).toBe('en')
+  })
+
   it('has no content API on a site the build found without Canvas', async () => {
     expect((await ask(drupal, '/canvas/content-api?requestUri=/nope')).type).toContain('text/html')
   })
