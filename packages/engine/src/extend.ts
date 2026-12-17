@@ -249,7 +249,7 @@ export const extend = (drupal: Drupal, extensions: Extension[] = [], clock?: Moc
     // Drupal names the language on every response, so an extension's own answer carries it as the stock site's do.
     // Asked before the answer, as a logout ends the session it was asked with.
     const shareable = cacheable(upper, headers)
-    const language = languageOf(url.pathname, headers)
+    const language = languageOf(url, headers)
     const answered: Marked = { ...chain() }
     const engines = answered[ENGINE] === true
     delete answered[ENGINE]

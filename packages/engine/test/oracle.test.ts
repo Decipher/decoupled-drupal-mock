@@ -19,28 +19,46 @@ import { oracleDir } from './oracle-dir.ts'
 const dir = process.env.DECOUPLED_DRUPAL_MOCK_DUMP || fileURLToPath(new URL('../../../presets/umami/dump', import.meta.url))
 const available = !!dir && existsSync(join(oracleDir(dir), 'reads.json.gz'))
 
+type OracleEntry = { request: string, status: number, headers?: Record<string, string>, body: unknown }
+const readsOf = (dumpDir: string): OracleEntry[] => JSON.parse(gunzipSync(readFileSync(join(oracleDir(dumpDir), 'reads.json.gz'))).toString('utf8')) as OracleEntry[]
+
+/** The engine's answer to an oracle entry, against Drupal's real one. */
+const expectAnswer = (drupal: ReturnType<typeof createDrupal>, entry: OracleEntry): void => {
+  const answer = drupal.handle('GET', entry.request)
+  expect(answer.status).toBe(entry.status)
+  // The language Drupal answered in, wherever the recording kept it.
+  const language = entry.headers?.['content-language']
+  if (language) expect(answer.headers['content-language']).toBe(language)
+  // How long a cache may keep it, and what it varies by. Drupal can name a field twice, as its exception page names the
+  // consumer, so the fields are compared as a set.
+  for (const name of ['cache-control', 'expires']) if (entry.headers?.[name]) expect(answer.headers[name]).toBe(entry.headers[name])
+  const fields = (vary?: string) => [...new Set((vary || '').split(',').map((field) => field.trim().toLowerCase()).filter(Boolean))].sort()
+  // A read the build kept the cache headers of sent no Vary when it has none, and the engine sends none either.
+  if (entry.headers?.['cache-control']) expect(fields(answer.headers.vary)).toEqual(fields(entry.headers.vary))
+  // Drupal's HTML pages are themed; the engine's are not. The status is what a client reads.
+  if (typeof entry.body !== 'string') expect(comparable(answer.body)).toEqual(comparable(entry.body))
+}
+
 describe.skipIf(!available)('the engine against the oracle', () => {
   // The body runs even when skipped, so nothing is read without a build.
   const dump = available ? loadDump(dir!) : undefined
   // The build records with jsonapi.debug on, so the answers name what they omit, and the engine replays them the same.
   const drupal = dump ? createDrupal(dump, { baseUrl: dump.manifest.origin, jsonapi: { debug: !!dump.manifest.drupal.jsonapiDebug } }) : undefined
-  const entries = available ? JSON.parse(gunzipSync(readFileSync(join(oracleDir(dir!), 'reads.json.gz'))).toString('utf8')) as Array<{ request: string, status: number, headers?: Record<string, string>, body: unknown }> : []
+  const entries = available ? readsOf(dir!) : []
 
-  it.each(entries.map((entry) => [entry.request, entry] as const))('%s', (_request, entry) => {
-    const answer = drupal!.handle('GET', entry.request)
-    expect(answer.status).toBe(entry.status)
-    // The language Drupal answered in, wherever the recording kept it.
-    const language = entry.headers?.['content-language']
-    if (language) expect(answer.headers['content-language']).toBe(language)
-    // How long a cache may keep it, and what it varies by. Drupal can name a field twice, as its exception page names the
-    // consumer, so the fields are compared as a set.
-    for (const name of ['cache-control', 'expires']) if (entry.headers?.[name]) expect(answer.headers[name]).toBe(entry.headers[name])
-    const fields = (vary?: string) => [...new Set((vary || '').split(',').map((field) => field.trim().toLowerCase()).filter(Boolean))].sort()
-    // A read the build kept the cache headers of sent no Vary when it has none, and the engine sends none either.
-    if (entry.headers?.['cache-control']) expect(fields(answer.headers.vary)).toEqual(fields(entry.headers.vary))
-    // Drupal's HTML pages are themed; the engine's are not. The status is what a client reads.
-    if (typeof entry.body !== 'string') expect(comparable(answer.body)).toEqual(comparable(entry.body))
-  })
+  it.each(entries.map((entry) => [entry.request, entry] as const))('%s', (_request, entry) => expectAnswer(drupal!, entry))
+})
+
+// Every other preset's recordings too, so each preset checks the engine, not Umami's alone.
+const presetsDir = fileURLToPath(new URL('../../../presets', import.meta.url))
+const otherPresets = process.env.DECOUPLED_DRUPAL_MOCK_DUMP ? [] : readdirSync(presetsDir).filter((name) => name !== 'umami' && existsSync(join(presetsDir, name, 'oracle', 'reads.json.gz')))
+
+describe.each(otherPresets)('the engine against the %s oracle', (name) => {
+  const presetDump = join(presetsDir, name, 'dump')
+  const dump = loadDump(presetDump)
+  const drupal = createDrupal(dump, { baseUrl: dump.manifest.origin, jsonapi: { debug: !!dump.manifest.drupal.jsonapiDebug } })
+
+  it.each(readsOf(presetDump).map((entry) => [entry.request, entry] as const))('%s', (_request, entry) => expectAnswer(drupal, entry))
 })
 
 describe.skipIf(!available)('the public files of a build', () => {
