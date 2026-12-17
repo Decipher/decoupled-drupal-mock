@@ -96,5 +96,13 @@ const drupal = composer
       ...(config.patched ? { patches: composerPatches(config.composerDir!, composer.json) } : {}),
     }
   : config.drupal
+// From the fix for SA-CORE-2026-020 JSON:API names what it omits only in debug mode. Without the omissions the build
+// cannot learn what takes a place in a page without being served, so a site that has the parameter must turn it on.
+const debug = config.drush ? drush(`$c = \\Drupal::getContainer(); print $c->hasParameter('jsonapi.debug') ? json_encode((bool) $c->getParameter('jsonapi.debug')) : 'null';`) : 'null'
+if (debug === 'false') {
+  console.error('The site has jsonapi.debug off, so JSON:API names nothing it omits. Set it to true in the site\'s services.yml, rebuild its caches, and build again.')
+  process.exit(1)
+}
+if (debug === 'true') Object.assign(drupal, { jsonapiDebug: true })
 const manifest = await crawl({ ...config, drupal, ...(oracle ? { oracle } : {}), ...(scripts ? { writes: scripts } : {}), ...(phantomData ? { phantomData } : {}), ...(exclude ? { exclude } : {}), ...(negotiation ? { negotiation } : {}) })
 console.log(`built ${manifest.preset} from Drupal ${manifest.drupal.core}: ${Object.keys(manifest.files).length} files`)

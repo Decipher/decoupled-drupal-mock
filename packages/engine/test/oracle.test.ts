@@ -22,7 +22,8 @@ const available = !!dir && existsSync(join(oracleDir(dir), 'reads.json.gz'))
 describe.skipIf(!available)('the engine against the oracle', () => {
   // The body runs even when skipped, so nothing is read without a build.
   const dump = available ? loadDump(dir!) : undefined
-  const drupal = dump ? createDrupal(dump, { baseUrl: dump.manifest.origin }) : undefined
+  // The build records with jsonapi.debug on, so the answers name what they omit, and the engine replays them the same.
+  const drupal = dump ? createDrupal(dump, { baseUrl: dump.manifest.origin, jsonapi: { debug: !!dump.manifest.drupal.jsonapiDebug } }) : undefined
   const entries = available ? JSON.parse(gunzipSync(readFileSync(join(oracleDir(dir!), 'reads.json.gz'))).toString('utf8')) as Array<{ request: string, status: number, headers?: Record<string, string>, body: unknown }> : []
 
   it.each(entries.map((entry) => [entry.request, entry] as const))('%s', (_request, entry) => {
@@ -87,7 +88,7 @@ describe.skipIf(!!process.env.DECOUPLED_DRUPAL_MOCK_DUMP)('the example overlays'
 
 describe.skipIf(!overlays.length).each(overlays)('the %s overlay', (name) => {
   const dump = loadDump(dir!)
-  const mock = createMock(dump, { baseUrl: dump.manifest.origin, extensions: [loadOverlay(dir!, overlayFile(name))] })
+  const mock = createMock(dump, { baseUrl: dump.manifest.origin, jsonapi: { debug: !!dump.manifest.drupal.jsonapiDebug }, extensions: [loadOverlay(dir!, overlayFile(name))] })
   const entries = JSON.parse(gunzipSync(readFileSync(join(overlaysDir, 'oracle', `${name}.json.gz`))).toString('utf8')) as Array<{ request: string, status: number, body: unknown }>
 
   it.each(entries.map((entry) => [entry.request, entry] as const))('%s', (_request, entry) => {

@@ -79,6 +79,8 @@ beforeAll(() => server.listen());
 afterAll(() => server.close());
 ```
 
+Drupal 11.5.1, and the other releases that fix [SA-CORE-2026-020](https://www.drupal.org/sa-core-2026-020), name what a document leaves out in `meta.omitted` only on a site with `jsonapi.debug` turned on. Pass `jsonapi: { debug: true }`, or `--jsonapi-debug` to `serve`, to answer as such a site does.
+
 End-to-end suites and browsers need a server:
 
 ```sh

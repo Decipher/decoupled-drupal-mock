@@ -28,6 +28,11 @@ export interface DrupalOptions {
   identities?: Identities
   /** The time, for a token's expiry. A test moves it on through `createMock`'s `advanceTime`. */
   now?: () => number
+  /**
+   * JSON:API's own settings. `debug` answers as a site that turns on `jsonapi.debug`: from the fix for SA-CORE-2026-020
+   * Drupal names the resources it leaves out of a document only then. Off by default, as it is in Drupal.
+   */
+  jsonapi?: { debug?: boolean }
 }
 
 export interface Drupal {
@@ -248,6 +253,8 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
   /** The configuration entity types, whose text Drupal translates into the interface language. */
   const configTypes = new Set(Object.entries(dump.filters || {}).filter(([, filters]) => filters.config).map(([type]) => type))
   const quiet = omitsQuietly(dump.manifest.drupal.core)
+  /** Whether a document names what it omits: always before the fix for SA-CORE-2026-020, and after it in debug mode. */
+  const namesOmissions = !quiet || !!options.jsonapi?.debug
   /** Whether a type is configuration: as the filter probes found it, or by its entity type for a dump built without them. */
   const isConfig = (type: string): boolean => (dump.filters ? configTypes.has(type) : !CONTENT_TYPES.has(type.split('--')[0]!))
   const spokenCache = new WeakMap<Resource[], Map<string, { texts: Resource[], resources: Resource[] }>>()
@@ -621,12 +628,12 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
         const data = Array.isArray(relationship.data) ? targets.map((target) => sparse(target, fields, langcode, all)) : targets[0] ? sparse(targets[0], fields, langcode, all) : null
         const document: Document = { jsonapi: JSONAPI, data, links: { self: { href: self } } }
         if (includes.length) withIncluded(document, include(langcode, targets, includes, fields, all, omitted))
-        if (omitted.length && !quiet) document.meta = { omitted: omission(prefix, omitted) }
+        if (omitted.length && namesOmissions) document.meta = { omitted: omission(prefix, omitted) }
         return { status: 200, headers, body: relink(document) }
       }
       const document: Document = { jsonapi: JSONAPI, data: sparse(resource, fields, langcode, all), links: { self: { href: self } } }
       if (includes.length) withIncluded(document, include(langcode, [resource], includes, fields, all, omitted))
-      if (omitted.length && !quiet) document.meta = { omitted: omission(prefix, omitted) }
+      if (omitted.length && namesOmissions) document.meta = { omitted: omission(prefix, omitted) }
       return { status: 200, headers, body: relink(document) }
     }
 
@@ -704,10 +711,15 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
     const offset = Math.max(0, Number(page.offset) || 0)
     const limit = Math.min(PAGE_LIMIT, Math.max(1, Number(page.limit) || PAGE_LIMIT))
     const readable = (resource: Resource): boolean => !isPhantom(langcode, resource) && (all || visible(langcode, resource))
-    // A release with the fix for SA-CORE-2026-020 leaves out what the user may not view before it pages, for
-    // configuration and for a list that is filtered, or sorted by anything but its ID or UUID.
+    // A release with the fix for SA-CORE-2026-020 leaves out what the user may not view before it pages, for a list
+    // that is filtered, or sorted by anything but its ID or UUID.
     const byIdOnly = sort.every((item) => /^-?(id|drupal_internal__(?!vid$|revision_id$)\w+)$/.test(item))
-    if (quiet && (isConfig(type) || Object.keys(filter.conditions).length > 0 || !byIdOnly)) matched = matched.filter(readable)
+    if (quiet && isConfig(type)) {
+      // For configuration it asks each entity's access first, and keeps what passes that and is refused only once read.
+      // The administrator's permission lets every one through.
+      const late = idSet(accessOf(langcode, type)?.omitted || [])
+      if (!all) matched = matched.filter((resource) => readable(resource) || late.has(resource.id))
+    } else if (quiet && (Object.keys(filter.conditions).length > 0 || !byIdOnly)) matched = matched.filter(readable)
     // Configuration a visitor may see only the label of, as of a media type, counts only while the filter and the sort
     // name nothing but its label and UUID.
     if (quiet && !all && isConfig(type)) {
@@ -723,7 +735,7 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
     const omitted = page_.filter((resource) => !slice.includes(resource))
     const document: Document = { jsonapi: JSONAPI, data: slice.map((resource) => sparse(resource, fields, langcode, all)), links: { self: { href: self } } }
     if (includes.length) withIncluded(document, include(langcode, slice, includes, fields, all, omitted))
-    if (omitted.length && !quiet) document.meta = { omitted: omission(prefix, omitted) }
+    if (omitted.length && namesOmissions) document.meta = { omitted: omission(prefix, omitted) }
     // Drupal keeps the request's parameters in their order, with page[offset] and page[limit] in page's place.
     const pageLink = (newOffset: number): { href: string } => ({ href: `${baseUrl}${prefix}${rest}?${pagedSearch(search, newOffset, limit)}` })
     if (offset + limit < matched.length) document.links!.next = pageLink(offset + limit)

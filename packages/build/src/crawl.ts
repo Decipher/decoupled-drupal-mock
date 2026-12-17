@@ -377,9 +377,11 @@ export const crawl = async (options: CrawlOptions): Promise<Manifest> => {
       }
       write(`index/${langcode}.json`, index.body)
       all[langcode] = {}
-      const access: Record<string, { visible?: string[], hidden?: string[], forbidden?: true, phantom?: string[], unfilterable?: true }> = {}
+      const access: Record<string, { visible?: string[], hidden?: string[], forbidden?: true, phantom?: string[], unfilterable?: true, omitted?: string[] }> = {}
       /** What Drupal reported as omitted on the administrator's crawl: resources no user reads. */
       const phantom: Record<string, string[]> = {}
+      /** What Drupal reported as omitted on the visitor's crawl: resources it reads into a page and does not serve. */
+      const visitorOmitted: Record<string, string[]> = {}
       /** The attribute and relationship names a set of resources carries. */
       const fieldNames = (resources: Resource[]): Set<string> => new Set(resources.flatMap((resource) => [...Object.keys(resource.attributes || {}), ...Object.keys(resource.relationships || {})]))
       /** Whether a visitor's filter that holds for every resource answers nothing: JSON:API's query guard, for a type no module lets a visitor filter. */
@@ -418,10 +420,9 @@ export const crawl = async (options: CrawlOptions): Promise<Manifest> => {
           first = false
           const document = page.body as Document
           resources.push(...(document.data as Resource[]))
-          if (headers.authorization) {
-            const left = (document.meta?.omitted as { links?: Record<string, { href: string }> } | undefined)?.links || {}
-            for (const [key, item] of Object.entries(left)) if (key !== 'help' && item?.href) (phantom[href] = phantom[href] || []).push(item.href.split('/').pop()!)
-          }
+          const left = (document.meta?.omitted as { links?: Record<string, { href: string }> } | undefined)?.links || {}
+          const omittedFrom = headers.authorization ? phantom : visitorOmitted
+          for (const [key, item] of Object.entries(left)) if (key !== 'help' && item?.href) (omittedFrom[href] = omittedFrom[href] || []).push(item.href.split('/').pop()!)
           const link = document.links?.next
           next = link ? pathOf(link.href) : undefined
           if (byId) {
@@ -454,7 +455,7 @@ export const crawl = async (options: CrawlOptions): Promise<Manifest> => {
           const anonymous = await collect(link.href, {})
           if (typeof anonymous === 'number') access[type] = { forbidden: true }
           else {
-            const entry: { visible?: string[], hidden?: string[], unfilterable?: true } = {}
+            const entry: { visible?: string[], hidden?: string[], unfilterable?: true, omitted?: string[] } = {}
             const seenByVisitor = anonymous.filter((resource) => !excluded(resource))
             const ids = new Set(seenByVisitor.map((resource) => resource.id))
             if (full.some((resource) => !ids.has(resource.id))) entry.visible = [...ids]
@@ -463,6 +464,8 @@ export const crawl = async (options: CrawlOptions): Promise<Manifest> => {
             const hidden = [...fieldNames(full)].filter((name) => !seen.has(name))
             if (hidden.length && seenByVisitor.length) entry.hidden = hidden
             if (seenByVisitor.length && await unfilterable(link.href)) entry.unfilterable = true
+            const left = [...new Set(visitorOmitted[link.href] || [])]
+            if (left.length) entry.omitted = left
             if (Object.keys(entry).length) access[type] = entry
           }
           const ids = [...new Set(phantom[link.href] || [])]

@@ -71,7 +71,7 @@ describe.skipIf(!available)('the engine against the recorded scripts', () => {
   const scripts = available ? readScripts(join(oracleDir(dir), 'writes.json.gz')) : []
 
   it.each(scripts.map((script) => [script.name, script] as const))('%s', (_name, script) => {
-    replay(createDrupal(dump!, { baseUrl: dump!.manifest.origin }), dump!, script)
+    replay(createDrupal(dump!, { baseUrl: dump!.manifest.origin, jsonapi: { debug: !!dump!.manifest.drupal.jsonapiDebug } }), dump!, script)
   })
 })
 
@@ -87,6 +87,6 @@ describe.skipIf(!withWrites.length).each(withWrites)('the %s overlay against its
   const scripts = readScripts(join(overlaysDir, 'oracle', `${name}.writes.json.gz`))
 
   it.each(scripts.map((script) => [script.name, script] as const))('%s', (_name, script) => {
-    replay(createMock(dump, { baseUrl: dump.manifest.origin, extensions: [loadOverlay(dir, join(overlaysDir, `${name}.json.gz`))] }), dump, script)
+    replay(createMock(dump, { baseUrl: dump.manifest.origin, jsonapi: { debug: !!dump.manifest.drupal.jsonapiDebug }, extensions: [loadOverlay(dir, join(overlaysDir, `${name}.json.gz`))] }), dump, script)
   })
 })

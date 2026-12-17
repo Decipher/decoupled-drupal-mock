@@ -10,7 +10,7 @@ import { oracleDir } from './oracle-dir.ts'
 
 const dir = process.argv[2]!
 const dump = loadDump(dir)
-const drupal = createDrupal(dump, { baseUrl: dump.manifest.origin })
+const drupal = createDrupal(dump, { baseUrl: dump.manifest.origin, jsonapi: { debug: !!dump.manifest.drupal.jsonapiDebug } })
 const entries = JSON.parse(gunzipSync(readFileSync(join(oracleDir(dir), 'reads.json.gz'))).toString('utf8')) as Array<{ request: string, status: number, body: unknown }>
 
 /** The first path where two values differ, with both sides. */

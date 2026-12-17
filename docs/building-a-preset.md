@@ -57,7 +57,7 @@ A preset in this repository is a package under `presets/`, with the dump in `dum
 
 ## Modules and settings on the site
 
-Only JSON:API is required. Everything else widens what the build records:
+Only JSON:API is required, with its debug mode on a release that fixes SA-CORE-2026-020. Everything else widens what the build records:
 
 | On the site                                                            | What it adds                                                                                                                                           |
 | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -67,6 +67,7 @@ Only JSON:API is required. Everything else widens what the build records:
 | Canvas Headless                                                        | The site data, and the content API for each path the router is asked about and each page and node. With `canvasPreview`, the drafts an editor previews |
 | Core's linkset endpoint, turned on at `/admin/config/services/linkset` | Menu linksets                                                                                                                                          |
 | `jsonapi.settings:read_only` set to `false`                            | Writes, for `writesFile`                                                                                                                               |
+| `jsonapi.debug` set to `true` in the site's `services.yml`             | What JSON:API leaves out of a page, from the releases that fix SA-CORE-2026-020. With `drush`, the build stops on those releases when it is off        |
 | The Simple OAuth Password Grant module                                 | The password grant, for an identity with a password                                                                                                    |
 
 To read as an administrator, `auth` needs a Simple OAuth 6 consumer with the client credentials grant and a secret, whose user has the administrator role. Its scope must grant the administrator role by role, as a token holds only the roles that the user and the scope both give. The site also needs an OAuth keypair in `simple_oauth.settings`.

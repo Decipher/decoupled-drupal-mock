@@ -22,7 +22,8 @@ export { serveOptions }
  * `supportsCredentials` does, so a browser on another origin can send the session cookie. It names only a loopback
  * origin, unless `--cors-origin` lists the origins to name, once for each. `--extension` loads a module whose default
  * export is an extension, and can be given more than once. `--overlay` adds a recorded overlay, such as your site's
- * patch or module, by its file, and can too. Once it listens it prints where, and the URLs and accounts it serves
+ * patch or module, by its file, and can too. `--jsonapi-debug` answers as a site with `jsonapi.debug` on, naming what
+ * JSON:API leaves out of a document. Once it listens it prints where, and the URLs and accounts it serves
  * unless `--quiet` is given. `--help` prints the options and ends the process with status 0. A mistake, an option it
  * does not take among them, is printed and ends the process with status 1.
  *
@@ -89,7 +90,7 @@ export const serveCommand = async (target: string, rest: string[]): Promise<() =
     console.error('--cors-origin lists the origins CORS with credentials names, so it needs --cors-credentials and CORS on.')
     process.exit(1)
   }
-  const drupal = createMock(dump, { baseUrl, extensions })
+  const drupal = createMock(dump, { baseUrl, extensions, jsonapi: { debug: args.flag('jsonapi-debug') } })
   const { url, close } = await listen(drupal, port, host, { files: dir, cors: !args.flag('no-cors'), credentials: args.flag('cors-credentials'), origins, control: args.flag('control') }).catch((error: NodeJS.ErrnoException) => {
     console.error(error.code === 'EADDRINUSE' ? `Port ${port} is in use: name another with --port.` : error.message)
     process.exit(1)

@@ -30,7 +30,14 @@ export interface Manifest {
   /** The dump's layout, which an engine checks it can read. A manifest without one is format 1. */
   format?: number
   /** What the build recorded: Drupal's version, every contributed module's, and any patch that no release of a module holds. */
-  drupal: { core: string, profile: string, modules: Record<string, string>, patches?: Record<string, string[]> }
+  drupal: {
+    core: string
+    profile: string
+    modules: Record<string, string>
+    patches?: Record<string, string[]>
+    /** Whether the site turned on JSON:API's `jsonapi.debug`, so its recorded answers name what they omit. */
+    jsonapiDebug?: true
+  }
   built: string
   /** The origin every absolute URL in the dump was rewritten to. */
   origin: string
@@ -78,6 +85,11 @@ export interface Dump {
     forbidden?: true
     /** Resources Drupal reports as omitted to every user, so no view holds their data: they take a place in a collection and are reported, never served. */
     phantom?: string[]
+    /**
+     * Resources Drupal reads into a visitor's page and then leaves out, so they hold their place in it. A list of
+     * configuration leaves out the rest before it pages. Learned only from a site that names its omissions.
+     */
+    omitted?: string[]
     /**
      * A type no module lets a visitor filter, so JSON:API answers any filtered collection of it with nothing. A content
      * entity type is filterable only where a module implements `hook_jsonapi_ENTITY_TYPE_filter_access()`.
