@@ -18,6 +18,7 @@ import { interfaceLanguage } from './language.js'
 import { withCache } from './cache.js'
 import type { PathError, Schema } from './paths.js'
 import { CanvasPreview } from './canvas.js'
+import { createRoutes } from './routes.js'
 
 export interface DrupalOptions {
   /** The origin the server answers for, written into every link. Default `https://drupal.invalid`. */
@@ -113,6 +114,8 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
   const identity = new Identity(dump, identities, () => store.get(dump.manifest.defaultLanguage, 'user--user') || [], rolesByUuid, options.now)
   const canvas = new CanvasPreview(dump, identity, options.now)
   const writes = new Writes(store, identity, dump.manifest.defaultLanguage)
+  // Each type's path, as the index gives it: a module may serve a type at a path that is not its name.
+  const routes = createRoutes(dump.index[dump.manifest.defaultLanguage])
   // The `jsonapi` object as the dump's Drupal writes it: the version it speaks.
   const JSONAPI = (dump.index[dump.manifest.defaultLanguage]?.jsonapi || JSONAPI_DEFAULT) as NonNullable<Document['jsonapi']>
   /** Whether the anonymous user may read a resource, and whether it may list a type at all. */
@@ -210,7 +213,7 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
     const phantom = accessOf(langcode, resource.type)?.phantom
     return !!phantom && idSet(phantom).has(resource.id)
   }
-  const individualHref = (prefix: string, resource: Resource): string => `${baseUrl}${prefix}${basePath}/${resource.type.replace('--', '/')}/${resource.id}`
+  const individualHref = (prefix: string, resource: Resource): string => `${baseUrl}${prefix}${basePath}/${routes.pathOf(resource.type)}/${resource.id}`
   const omission = (prefix: string, resources: Resource[]) => ({
     detail: 'Some resources have been omitted because of insufficient authorization.',
     links: {
@@ -301,8 +304,6 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
   const find = (langcode: string, identifier: ResourceIdentifier): Resource | undefined =>
     held(langcode, identifier.type)?.find((resource) => resource.id === identifier.id)
     ?? held(dump.manifest.defaultLanguage, identifier.type)?.find((resource) => resource.id === identifier.id)
-
-  const typeOf = (entityType: string, bundle: string): string => `${entityType}--${bundle}`
 
   /** Sparse fieldsets applied to a resource, after the user's field access. */
   const sparse = (resource: Resource, fields: Record<string, unknown> | undefined, langcode = dump.manifest.defaultLanguage, all = true): Resource => {
@@ -430,7 +431,7 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
   }
 
   const stampOf = (now = new Date()): string => now.toISOString().replace(/\.\d{3}Z$/, '+00:00')
-  const typePath = (type: string): string => type.replace('--', '/')
+  const typePath = (type: string): string => routes.pathOf(type)
 
   // Drupal names the language it answered in on every response: the interface language, which follows the prefix
   // unless the site ranks a signed-in account's own language above it.
@@ -593,11 +594,13 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
     if (segments[0] === 'menu_items') {
       return { status: 404, headers, body: error(JSONAPI, 404, 'Not Found', `The "menu" parameter was not converted for the path "${basePath}/menu_items/{menu}" (route name: "jsonapi_menu_items.menu")`, via) }
     }
-    const [entityType, bundle, id, related, relationName] = segments
     // A path no JSON:API route answers is Drupal's HTML 404, as is a type the index does not list.
-    // Five segments are a relationship route, `.../relationships/{field}`; more than that is no route.
-    if (!entityType || !bundle || segments.length > 5 || (segments.length === 5 && segments[3] !== 'relationships')) return html404(path)
-    const type = typeOf(entityType, bundle)
+    const route = routes.match(segments)
+    if (!route) return html404(path)
+    const { type } = route
+    // Past the type's own path: an id, then a field for what it relates to, or `relationships` and a field. More is no route.
+    const [id, related, relationName, ...beyond] = segments.slice(route.length)
+    if (beyond.length || (relationName && related !== 'relationships')) return html404(path)
     const collection = resourcesOf(langcode, type)
     if (!collection) return html404(path)
     if (!all && forbidden(langcode, type)) return { status: 403, headers, body: error(JSONAPI, 403, 'Forbidden', 'The current user is not allowed to GET the selected resource.', via) }
@@ -607,7 +610,7 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
     // One resource, or its related resources.
     if (id) {
       const resource = find(langcode, { type, id })
-      if (!resource) return { status: 404, headers, body: error(JSONAPI, 404, 'Not Found', `The "entity" parameter was not converted for the path "${basePath}/${entityType}/${bundle}/{entity}" (route name: "jsonapi.${type}.individual")`, via) }
+      if (!resource) return { status: 404, headers, body: error(JSONAPI, 404, 'Not Found', `The "entity" parameter was not converted for the path "${basePath}/${typePath(type)}/{entity}" (route name: "jsonapi.${type}.individual")`, via) }
       if (isPhantom(langcode, resource) || (!all && !visible(langcode, resource))) return { status: 403, headers, body: error(JSONAPI, 403, 'Forbidden', 'The current user is not allowed to GET the selected resource.', via) }
       const omitted: Resource[] = []
       // A relationship's identifiers, with the related and self links Drupal writes.
@@ -756,9 +759,13 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
     const headers = { 'content-type': 'application/vnd.api+json' }
     const forbidden = (detail: string, pointer?: string) => ({ status: 403, headers, body: error(JSONAPI, 403, 'Forbidden', detail, via, pointer ? { pointer } : undefined) })
     const segments = rest.slice(basePath.length + 1).split('/').filter(Boolean)
-    const [entityType, bundle, id, relation, name] = segments
-    if (!entityType || !bundle || segments.length > 5) return html404(path)
-    const type = `${entityType}--${bundle}`
+    const route = routes.match(segments)
+    if (!route || segments.length - route.length > 3) return html404(path)
+    const { type } = route
+    const [id, relation, name] = segments.slice(route.length)
+    // A write is checked by the entity type and bundle in the type's name. A type a module renames, as Commerce API
+    // does, names neither, so it is no entity type the mock writes.
+    const [entityType = '', bundle = entityType] = type.split('--')
     if (!listed.has(type) && !store.get(dump.manifest.defaultLanguage, type)) return html404(path)
     const allow = CONTENT_TYPES.has(entityType) ? (id ? 'GET, PATCH, DELETE' : 'GET, POST') : 'GET'
     if (!CONTENT_TYPES.has(entityType)) return { status: 405, headers, body: error(JSONAPI, 405, 'Method Not Allowed', `No route found for "${upper} ${via}": Method Not Allowed (Allow: ${allow}, HEAD)`, via) }
@@ -776,7 +783,7 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
     // A relationship of a resource: /relationships/<name>.
     if (id && relation === 'relationships' && name) {
       const resource = find(langcode, { type, id })
-      if (!resource) return { status: 404, headers, body: error(JSONAPI, 404, 'Not Found', `The "entity" parameter was not converted for the path "${basePath}/${entityType}/${bundle}/{entity}/relationships/${name}" (route name: "jsonapi.${type}.${name}.relationship.${upper.toLowerCase()}")`, via) }
+      if (!resource) return { status: 404, headers, body: error(JSONAPI, 404, 'Not Found', `The "entity" parameter was not converted for the path "${basePath}/${typePath(type)}/{entity}/relationships/${name}" (route name: "jsonapi.${type}.${name}.relationship.${upper.toLowerCase()}")`, via) }
       const relationship = member(resource.relationships, name)
       if (!relationship) return html404(path)
       const may = writes.canUpdate(session, resource)
@@ -836,7 +843,7 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
 
     if (!id) return { status: 405, headers, body: error(JSONAPI, 405, 'Method Not Allowed', `No route found for "${upper} ${path}": Method Not Allowed (Allow: ${allow}, HEAD)`, via) }
     const resource = find(langcode, { type, id })
-    if (!resource || (!all && !visible(langcode, resource) && upper !== 'DELETE')) return { status: 404, headers, body: error(JSONAPI, 404, 'Not Found', `The "entity" parameter was not converted for the path "${basePath}/${entityType}/${bundle}/{entity}" (route name: "jsonapi.${type}.individual.${upper.toLowerCase()}")`, via) }
+    if (!resource || (!all && !visible(langcode, resource) && upper !== 'DELETE')) return { status: 404, headers, body: error(JSONAPI, 404, 'Not Found', `The "entity" parameter was not converted for the path "${basePath}/${typePath(type)}/{entity}" (route name: "jsonapi.${type}.individual.${upper.toLowerCase()}")`, via) }
 
     if (upper === 'DELETE') {
       const may = writes.canDelete(session, resource)
