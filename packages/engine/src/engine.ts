@@ -760,15 +760,20 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
     const forbidden = (detail: string, pointer?: string) => ({ status: 403, headers, body: error(JSONAPI, 403, 'Forbidden', detail, via, pointer ? { pointer } : undefined) })
     const segments = rest.slice(basePath.length + 1).split('/').filter(Boolean)
     const route = routes.match(segments)
-    if (!route || segments.length - route.length > 3) return html404(path)
+    if (!route) return html404(path)
     const { type } = route
-    const [id, relation, name] = segments.slice(route.length)
+    // As for a read: past an id, only `relationships` takes a field after it.
+    const [id, relation, name, ...beyond] = segments.slice(route.length)
+    if (beyond.length || (name && relation !== 'relationships')) return html404(path)
     // A write is checked by the entity type and bundle in the type's name. A type a module renames, as Commerce API
     // does, names neither, so it is no entity type the mock writes.
-    const [entityType = '', bundle = entityType] = type.split('--')
+    const [entityType = '', bundle = ''] = type.split('--')
+    const writable = Boolean(bundle) && CONTENT_TYPES.has(entityType)
     if (!listed.has(type) && !store.get(dump.manifest.defaultLanguage, type)) return html404(path)
-    const allow = CONTENT_TYPES.has(entityType) ? (id ? 'GET, PATCH, DELETE' : 'GET, POST') : 'GET'
-    if (!CONTENT_TYPES.has(entityType)) return { status: 405, headers, body: error(JSONAPI, 405, 'Method Not Allowed', `No route found for "${upper} ${via}": Method Not Allowed (Allow: ${allow}, HEAD)`, via) }
+    // A relationship the resource does not have is no route, whatever the type.
+    if (!writable && name && !member(find(langcode, { type, id: id! })?.relationships, name)) return html404(path)
+    const allow = writable ? (id ? 'GET, PATCH, DELETE' : 'GET, POST') : 'GET'
+    if (!writable) return { status: 405, headers, body: error(JSONAPI, 405, 'Method Not Allowed', `No route found for "${upper} ${via}": Method Not Allowed (Allow: ${allow}, HEAD)`, via) }
     let document: { data?: Record<string, unknown> | Array<Record<string, unknown>> | null } = {}
     // A DELETE on a relationship names the members to remove in its body.
     if (requestBody) {

@@ -121,6 +121,15 @@ describe('a type with no bundle in its name', () => {
     const response = await drupal.fetch('https://drupal.test/jsonapi/currencies', { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/vnd.api+json' }, body: JSON.stringify({ data: { type: 'currency', attributes: { name: 'Euro' } } }) })
     expect(response.status).toBe(405)
   })
+
+  // Drupal 11.5.1 with Commerce API 1.0.0-rc8 answers each of these the same way.
+  it('answers a write to a path that is no route with a 404', async () => {
+    const token = drupal.tokenFor('admin').access
+    const post = async (path: string) => (await drupal.fetch(`https://drupal.test/jsonapi/${path}`, { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/vnd.api+json' }, body: '{"data":{"type":"currency"}}' })).status
+    expect(await post('currencies/cur-1')).toBe(405)
+    expect(await post('currencies/cur-1/not-a-relationship/extra')).toBe(404)
+    expect(await post('currencies/cur-1/relationships/extra')).toBe(404)
+  })
 })
 
 describe('the paths read from an index', () => {
