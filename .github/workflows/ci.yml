@@ -48,7 +48,7 @@ jobs:
       - run: '[ -d packages ] && yarn test:coverage || echo "nothing to test"'
       # A fork's pull request has no token, so it runs the floor above and uploads nothing.
       - name: Upload coverage report to Codecov
-        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7
+        uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7
         if: ${{ env.CODECOV_TOKEN != '' }}
         with:
           files: ./coverage/lcov.info
