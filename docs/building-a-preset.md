@@ -36,7 +36,8 @@ The build writes the dump to `out`, and its recordings beside it in `<out>.oracl
 | `oracleFile`, `writesFile`  | The requests to record with Drupal's answers, and the write and sign-in scripts, as in `presets/umami/oracle.txt` and `presets/umami/writes.json`. A script or step `as` `anonymous` runs as a visitor and doesn't get a token, though a step's own `bearer` is still sent                                                        |
 | `identities`                | The accounts and OAuth consumers the mock signs in. The build creates them on the site first, through drush                                                                                                                                                                                                                       |
 | `drush`                     | `{ bin, cwd }`. Reads, through `drush php-eval`, the configuration entities JSON:API leaves out for every user, such as a block whose visibility denies every request. It also reads the order the site detects the interface language in, so a signed-in account is answered in its own language where the site ranks that first |
-| `excludeUsers`, `skipTypes` | Users to leave out of the dump, such as the build's own account. Types that the site lists in its index but answers with an error                                                                                                                                                                                                 |
+| `excludeUsers`, `skipTypes` | Users to leave out of the dump, such as the build's own account. Types to leave out, such as orders. A type that the site lists in its index and answers with an error goes here too                                                                                                                                              |
+| `routes`                    | Paths to record as a visitor gets them, besides the ones the build finds. Name a route that a module adds and nothing on the site lists, such as Commerce API's `/jsonapi/carts?include=order_items`                                                                                                                              |
 | `composerDir`, `patched`    | The site's Composer directory, so the manifest names what the site really runs from its lock file. With `patched`, its patches too                                                                                                                                                                                                |
 | `canvasPreview`             | `{ account }`, an account of `identities` with a password. On a site with Canvas Headless, the build signs it in, redeems a preview assertion and records the drafts the content API answers its token, so the mock gives Canvas's draft preview                                                                                  |
 
@@ -82,7 +83,7 @@ Without `auth`, the build records what a visitor sees. When a visitor cannot rea
 
 ## Fixing a build that fails
 
-- **`skipTypes`:** skips types that the site lists in its index but answers with an error.
+- **`skipTypes`:** skips types that the site lists in its index but answers with an error. The mock answers a skipped type as an empty collection.
 - **Configuration types with more than one page:** with Drupal Canvas installed, core's configuration entity query is replaced by one that refuses JSON:API's page offset. Any `page[offset]` answers 500. So the build reads such a type in order of its id after the first page. The build leaves the type out when a visitor can't read anything on its first page.
 
 ## Try it on Drupal CMS

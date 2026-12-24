@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { gunzipSync } from 'node:zlib'
 import { afterEach, describe, expect, it } from 'vitest'
 import { crawl, passwordGrantInstalled } from '../src/crawl'
-import type { Manifest } from 'decoupled-drupal-mock'
+import type { Manifest, Recorded } from 'decoupled-drupal-mock'
 
 type Answer = { status?: number, body: unknown, headers?: Record<string, string>, raw?: true }
 
@@ -156,6 +156,57 @@ describe('the crawl', () => {
     }, { phantomData: async (type, uuid) => { asked.push([type, uuid]); return { label: 'Closed' } } })
     expect(asked).toEqual([['store-type', 's-2']])
     expect(read(out, 'resources/en/store-type.json.gz')).toContainEqual({ type: 'store-type', id: 's-2', attributes: { label: 'Closed' } })
+  })
+
+  it('records an index link that answers one resource, or none, as a route and not as a type', async () => {
+    const answer = { data: null, links: { self: { href: '/jsonapi/current-store' } } }
+    const { out } = await build((path, admin) => {
+      if (path === '/jsonapi') return { body: { links: { 'current-store': { href: '/jsonapi/current-store' }, currency: { href: '/jsonapi/currencies' } } } }
+      if (path.split('?')[0] === '/jsonapi/current-store') return { body: admin ? { ...answer, data: { type: 'store--online', id: 's-1' } } : answer }
+      return path === `/jsonapi/currencies${LIMIT}` ? { body: { data: [{ type: 'currency', id: 'usd' }], links: {} } } : undefined
+    }, {})
+    expect((read(out, 'recorded/routes.json.gz') as Record<string, Recorded>)['GET /jsonapi/current-store']).toMatchObject({ status: 200, body: { data: null } })
+    expect(existsSync(join(out, 'resources/en/current-store.json.gz'))).toBe(false)
+    expect(read(out, 'resources/en/currency.json.gz')).toHaveLength(1)
+  })
+
+  it('keeps the place of content omitted for every user, whose data nothing gives', async () => {
+    const omitted = { omitted: { links: { help: { href: 'h' }, 'item--1': { href: '/jsonapi/block_content/image/b-2' } } } }
+    const { out } = await build((path) => {
+      if (path === '/jsonapi') return { body: { links: { 'block_content--image': { href: '/jsonapi/block_content/image' } } } }
+      return path === `/jsonapi/block_content/image${LIMIT}` ? { body: { data: [{ type: 'block_content--image', id: 'b-1' }], links: {}, meta: omitted } } : undefined
+    }, {})
+    expect(read(out, 'resources/en/block_content--image.json.gz')).toEqual([{ type: 'block_content--image', id: 'b-1' }, { type: 'block_content--image', id: 'b-2' }])
+    expect((read(out, 'access/en.json.gz') as Record<string, unknown>)['block_content--image']).toMatchObject({ phantom: ['b-2'], omitted: ['b-2'] })
+  })
+
+  it('keeps a public file by its own name, as the server decodes the request for it, and writes none outside the dump', async () => {
+    const file = (id: string, url: string) => ({ type: 'file--file', id, attributes: { uri: { url: `/sites/default/files/${url}` } } })
+    const { out } = await build((path) => {
+      if (path === '/jsonapi') return { body: { links: { 'file--file': { href: '/jsonapi/file/file' } } } }
+      if (path === `/jsonapi/file/file${LIMIT}`) return { body: { data: [file('f-1', '2022-03/%28Level%29%20Lamp%20%26%20Shade.jpg'), file('f-2', '..%2F..%2Foutside.jpg')], links: {} } }
+      return path.startsWith('/sites/default/files/') ? { body: 'image', raw: true } : undefined
+    }, {})
+    expect(readFileSync(join(out, 'files/2022-03/(Level) Lamp & Shade.jpg'), 'utf8')).toBe('image')
+    expect(Object.keys((read(out, 'manifest.json') as Manifest).files).filter((name) => name.startsWith('files/'))).toEqual(['files/2022-03/(Level) Lamp & Shade.jpg'])
+  })
+
+  it('records the routes the build names, as a visitor gets them, by their query in its sorted form', async () => {
+    const { out } = await build((path, admin) => {
+      if (path === '/jsonapi') return { body: { links: {} } }
+      if (path === '/jsonapi/carts?include=order_items&fields%5Border--default%5D=state') return { body: { data: [], meta: { admin } } }
+      return undefined
+    }, { routes: ['/jsonapi/carts?include=order_items&fields%5Border--default%5D=state'] })
+    expect((read(out, 'recorded/routes.json.gz') as Record<string, Recorded>)['GET /jsonapi/carts?fields%5Border--default%5D=state&include=order_items']).toMatchObject({ status: 200, body: { data: [], meta: { admin: false } } })
+  })
+
+  it('asks the router for the system path of every alias, as a module can hide the id that would name it', async () => {
+    const { out } = await build((path) => {
+      if (path === '/jsonapi') return { body: { links: { 'path_alias--path_alias': { href: '/jsonapi/path_alias/path_alias' } } } }
+      if (path === `/jsonapi/path_alias/path_alias${LIMIT}`) return { body: { data: [{ type: 'path_alias--path_alias', id: 'a-1', attributes: { path: '/product/1', alias: '/products/stool' } }], links: {} } }
+      return path === '/router/translate-path?path=%2Fproduct%2F1' ? { body: { resolved: '/products/stool' } } : undefined
+    }, {})
+    expect((read(out, 'recorded/routes.json.gz') as Record<string, Recorded>)['GET /router/translate-path?path=%2Fproduct%2F1']).toMatchObject({ status: 200, body: { resolved: '/products/stool' } })
   })
 
   it('keeps the language Drupal answered in on an oracle read, and leaves it off a refusal the engine replays', async () => {
