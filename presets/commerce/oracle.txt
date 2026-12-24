@@ -1,0 +1,98 @@
+# The oracle query list: each line a request, recorded with Drupal's answer at build. {type:n} is the nth resource of that type in the build.
+/jsonapi
+# The catalogue, as a storefront lists it: each product type with its variations, images, collections and brand.
+/jsonapi/products/physical?include=variations%2Cimages%2Cproduct_collections%2Cproduct_brand&page%5Blimit%5D=50&page%5Boffset%5D=0
+/jsonapi/products/media?include=variations%2Cimages%2Cproduct_collections%2Cproduct_brand&page%5Blimit%5D=50&page%5Boffset%5D=0
+/jsonapi/products/physical?page%5Blimit%5D=5
+/jsonapi/products/physical?page%5Blimit%5D=5&page%5Boffset%5D=5
+/jsonapi/products/physical?page%5Blimit%5D=1
+/jsonapi/products/physical?sort=title&page%5Blimit%5D=4
+/jsonapi/products/physical?sort=-title&fields%5Bproduct--physical%5D=title%2Cpath
+/jsonapi/products/physical?filter%5Bstatus%5D=1&page%5Blimit%5D=3
+/jsonapi/products/physical?filter%5Btitle%5D%5Boperator%5D=CONTAINS&filter%5Btitle%5D%5Bvalue%5D=Chair
+/jsonapi/products/physical?filter%5Bproduct_collections.id%5D={taxonomy_term--product_collections:0}
+/jsonapi/products/physical?filter%5Bproduct_brand.name%5D=Modern%20Furnishings&include=product_brand
+/jsonapi/products/physical?filter%5Bvariations.sku%5D%5Boperator%5D=IS%20NOT%20NULL&page%5Blimit%5D=2
+/jsonapi/products/physical?filter%5Bsku%5D%5Bcondition%5D%5Bpath%5D=variations.sku&filter%5Bsku%5D%5Bcondition%5D%5Boperator%5D=IS%20NOT%20NULL&page%5Blimit%5D=2
+/jsonapi/products/physical?page%5Blimit%5D=2&filter%5Btitle%5D%5Boperator%5D=LIKE&filter%5Btitle%5D%5Bvalue%5D=Chair
+/jsonapi/products/physical?filter%5Bno_such_field%5D=1
+/jsonapi/products/default
+# A product, its variations and what it relates to.
+/jsonapi/products/physical/{product--physical:0}
+/jsonapi/products/physical/{product--physical:0}?include=variations%2Cimages%2Cproduct_collections%2Cproduct_brand
+/jsonapi/products/physical/{product--physical:1}?include=variations%2Cstores
+/jsonapi/products/physical/{product--physical:0}/variations
+/jsonapi/products/physical/{product--physical:0}/images
+/jsonapi/products/physical/{product--physical:0}/relationships/variations
+/jsonapi/products/physical/{product--physical:0}/relationships/images
+/jsonapi/products/media/{product--media:0}?include=variations%2Cimages
+/jsonapi/products/physical/missing
+/jsonapi/product-variations/physical?page%5Blimit%5D=5
+/jsonapi/product-variations/physical/{product-variation--physical:0}
+/jsonapi/product-variations/physical/{product-variation--physical:0}?include=product_id
+/jsonapi/product-variations/media-physical?page%5Blimit%5D=3
+/jsonapi/product-variations/media-license-download?page%5Blimit%5D=3
+# Commerce's configuration, which a visitor may not read, by the types that have no bundle in their name.
+/jsonapi/currencies
+/jsonapi/currencies/{currency:0}
+/jsonapi/product-types
+/jsonapi/product-types/{product-type:0}
+/jsonapi/product-variation-types
+/jsonapi/product-attributes
+/jsonapi/stores/online
+/jsonapi/stores/online/{store--online:0}
+/jsonapi/store-types
+/jsonapi/current-store
+# The path a type would have by its name, where Commerce API gives it another.
+/jsonapi/product/physical
+/jsonapi/commerce_product/physical
+/jsonapi/currency/currency
+# A visitor with no cart.
+/jsonapi/carts
+/jsonapi/carts?include=order_items
+# Collections and brands.
+/jsonapi/taxonomy_term/product_collections?fields%5Btaxonomy_term--product_collections%5D=name%2Cparent&page%5Blimit%5D=50&page%5Boffset%5D=0
+/jsonapi/taxonomy_term/product_collections?sort=name
+/jsonapi/taxonomy_term/product_collections/{taxonomy_term--product_collections:0}?include=parent
+/jsonapi/taxonomy_term/product_brands?sort=name
+/jsonapi/taxonomy_vocabulary/taxonomy_vocabulary
+# The landing page, whose layout names the blocks it holds, and the blog.
+/jsonapi/node/cklb_landing_page
+/jsonapi/node/cklb_landing_page/{node--cklb_landing_page:0}
+/jsonapi/node/article?sort=-created&page%5Blimit%5D=3
+/jsonapi/node/article/{node--article:0}
+/jsonapi/node/page
+/jsonapi/block_content/cklb_hero
+/jsonapi/block_content/cklb_hero/{block_content--cklb_hero:0}
+/jsonapi/block_content/cklb_products
+/jsonapi/block_content/cklb_text
+/jsonapi/block_content/cklb_title
+/jsonapi/block_content/cklb_image
+/jsonapi/block_content/cklb_button
+/jsonapi/block_content/basic
+/jsonapi/media/image?include=field_media_image
+/jsonapi/file/file?page%5Blimit%5D=3
+/jsonapi/file/file/{file--file:0}
+# What the Druxt modules read.
+/jsonapi/block/block?filter%5Btheme%5D=belgrade&filter%5Bstatus%5D=1
+/jsonapi/menu/menu
+/jsonapi/menu_items/main
+/jsonapi/menu_items/footer
+/jsonapi/menu_items/account
+/jsonapi/menu_items/no-such-menu
+/jsonapi/view/view?filter%5Bstatus%5D=1&fields%5Bview--view%5D=label
+/jsonapi/node_type/node_type
+/jsonapi/field_config/field_config?filter%5Bentity_type%5D=commerce_product&filter%5Bbundle%5D=physical
+/jsonapi/field_storage_config/field_storage_config?filter%5Bentity_type%5D=commerce_product
+/jsonapi/entity_view_display/entity_view_display?filter%5BtargetEntityType%5D=commerce_product
+/jsonapi/entity_view_display/entity_view_display?filter%5Bdrupal_internal__id%5D=commerce_product.physical.default
+/jsonapi/entity_form_display/entity_form_display?filter%5Bdrupal_internal__id%5D=commerce_product.physical.default
+/jsonapi/user_role/user_role
+/jsonapi/user/user
+/jsonapi/decoupled/settings
+/router/translate-path?path=%2F
+/router/translate-path?path=%2Fnode%2F1
+/router/translate-path?path=%2Fproduct%2F1
+/router/translate-path?path=%2Fproducts
+/router/translate-path?path=%2Fblog
+/router/translate-path?path=%2Fno-such-page

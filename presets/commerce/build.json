@@ -1,0 +1,87 @@
+{
+  "site": {
+    "repository": "https://github.com/druxt/commerce.demo.druxtjs.org.git",
+    "commit": "6e8019e782f6e2fa4af1ef28bbbe10b1000c11c5",
+    "name": "Druxt Store",
+    "slogan": "Drupal Commerce Kickstart, served by Nuxt via Druxt"
+  },
+  "baseUrl": "${DECOUPLED_DRUPAL_MOCK_BASE_URL}",
+  "out": "presets/commerce/dump",
+  "oracleOut": "presets/commerce/oracle",
+  "preset": "commerce",
+  "languages": {
+    "en": ""
+  },
+  "defaultLanguage": "en",
+  "drupal": {
+    "profile": "commerce_kickstart"
+  },
+  "composerDir": "${DECOUPLED_DRUPAL_MOCK_SITE}",
+  "drush": {
+    "bin": "${DECOUPLED_DRUPAL_MOCK_SITE}/vendor/bin/drush",
+    "cwd": "${DECOUPLED_DRUPAL_MOCK_SITE}"
+  },
+  "auth": {
+    "tokenUrl": "${DECOUPLED_DRUPAL_MOCK_BASE_URL}/oauth/token",
+    "clientId": "build",
+    "clientSecret": "${DECOUPLED_DRUPAL_MOCK_CLIENT_SECRET}",
+    "scope": "build"
+  },
+  "oracleFile": "presets/commerce/oracle.txt",
+  "skipTypes": [
+    "order--default",
+    "order-item--default",
+    "order-item--digital-license-product",
+    "order-item--physical-product",
+    "order-type",
+    "order-item-type",
+    "checkout-flow",
+    "number-pattern",
+    "payment--payment-default",
+    "payment--payment-manual",
+    "payment-gateway",
+    "payment-method--credit-card",
+    "payment-method--paypal",
+    "license--file",
+    "license--role",
+    "promotion",
+    "promotion-coupon",
+    "shipment--default",
+    "shipment-type",
+    "shipping-method",
+    "package-type",
+    "tax-type",
+    "profile--customer",
+    "profile--shipping",
+    "mailer_policy--mailer_policy",
+    "mailer_transport--mailer_transport",
+    "advancedqueue_queue--advancedqueue_queue",
+    "recipe_tracker_log--recipe_tracker_log",
+    "search_api_server--search_api_server",
+    "search_api_task--search_api_task",
+    "config_split--config_split"
+  ],
+  "identities": {
+    "accounts": [
+      {
+        "name": "reader",
+        "password": "reader",
+        "roles": []
+      }
+    ],
+    "consumers": [
+      {
+        "clientId": "decoupled-drupal-mock-reader",
+        "secret": "decoupled-drupal-mock-reader",
+        "confidential": true,
+        "grants": ["client_credentials"],
+        "scopes": {
+          "reader": "authenticated"
+        },
+        "user": "reader"
+      }
+    ]
+  },
+  "patched": true,
+  "routes": ["/jsonapi/carts", "/jsonapi/carts?include=order_items"]
+}

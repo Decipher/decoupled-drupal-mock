@@ -1,0 +1,1 @@
+{"accounts":[{"name":"reader","password":"reader","roles":[]}],"consumers":[{"clientId":"decoupled-drupal-mock-reader","secret":"decoupled-drupal-mock-reader","confidential":true,"grants":["client_credentials"],"scopes":{"reader":"authenticated"},"user":"reader"}],"passwordGrant":false}
