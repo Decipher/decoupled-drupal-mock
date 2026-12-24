@@ -672,16 +672,16 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
     }
 
     // A collection.
+    // Drupal names the request in the sorted form here, as it names a collection's self link.
+    const refuse = (problem: PathError) => ({ status: problem.status, headers, body: error(JSONAPI, problem.status, STATUS_TEXT[problem.status]!, problem.detail, self) })
     let filter
     try {
       filter = parseFilter(query.filter)
     } catch (err) {
-      if (err instanceof FilterError) return { status: 400, headers, body: error(JSONAPI, 400, 'Bad Request', err.message, via, { parameter: 'filter' }) }
+      if (err instanceof FilterError) return refuse({ status: 400, detail: err.message })
       throw err
     }
     const sort = typeof query.sort === 'string' ? query.sort.split(',').map((item) => item.trim()).filter(Boolean) : []
-    // Drupal names the request in the sorted form here, as it names a collection's self link.
-    const refuse = (problem: PathError) => ({ status: problem.status, headers, body: error(JSONAPI, problem.status, STATUS_TEXT[problem.status]!, problem.detail, self) })
     if (dump.filters) {
       // Drupal resolves the filter's paths in the order the query names them, then the sort's.
       const schema = pathSchema(langcode, all)
@@ -753,6 +753,10 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
       // The administrator's permission lets every one through.
       const late = idSet(accessOf(langcode, type)?.omitted || [])
       if (!all) matched = matched.filter((resource) => readable(resource) || late.has(resource.id))
+    } else if (!all && dump.manifest.drupal.jsonapiDebug && accessOf(langcode, type)?.visible && !accessOf(langcode, type)?.omitted?.length) {
+      // The build could read what Drupal names as omitted, and Drupal named nothing. So the entity type's query leaves
+      // out what the visitor may not view, as Entity API's query access handler does for Commerce's stores.
+      matched = matched.filter(readable)
     } else if (quiet && (Object.keys(filter.conditions).length > 0 || !byIdOnly)) matched = matched.filter(readable)
     // Configuration a visitor may see only the label of, as of a media type, counts only while the filter and the sort
     // name nothing but its label and UUID.

@@ -30,10 +30,13 @@ export const parseFilter = (filter: unknown): Filter => {
       out.groups[name] = { conjunction, memberOf: String(group.memberOf || '@root') }
       continue
     }
-    const condition = (entry.condition && typeof entry.condition === 'object' ? entry.condition : entry) as Record<string, unknown>
+    // The short form is a condition by its value and takes its path from its name. The long form names its own path.
+    const long = entry.condition && typeof entry.condition === 'object'
+    const condition = (long ? entry.condition : entry) as Record<string, unknown>
+    if (long ? condition.path === undefined : condition.value === undefined) throw new FilterError('You must provide a valid filter condition. Check that you have set the required keys for your filter.')
     const path = String(condition.path ?? name)
     const operator = String(condition.operator ?? '=').toUpperCase().replace(/\s+/g, ' ')
-    if (!OPERATORS.has(operator)) throw new FilterError(`The "${operator}" operator is not allowed. Allowed operators are: ${[...OPERATORS].join(', ')}.`)
+    if (!OPERATORS.has(operator)) throw new FilterError(`The '${String(condition.operator)}' operator is not allowed in a filter parameter.`)
     const value = condition.value
     if (value === undefined && !['IS NULL', 'IS NOT NULL'].includes(operator)) throw new FilterError(`Filter parameter is invalid: the condition "${name}" needs a value.`)
     out.conditions[name] = { path, operator, value: value === undefined ? null : value, memberOf: String(condition.memberOf || '@root') }
