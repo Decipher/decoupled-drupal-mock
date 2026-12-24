@@ -113,6 +113,18 @@ describe('a collection', () => {
     }
   })
 
+  it('reads a filter with a value of its own as the short form, whatever else it carries, and its group from inside', async () => {
+    const q = async (query: string) => ids((await get(`/jsonapi/node/recipe?${query}`)).body)
+    expect(await q('filter[title][value]=Borscht&filter[title][condition][value]=x')).toEqual(['r-2'])
+    expect(await q('filter[title][value]=Borscht&filter[title][condition][path]=title&filter[title][condition][value]=x')).toEqual(['r-2'])
+    expect(await q('filter[title][value]=Borscht&filter[title][group][conjunction]=OR')).toEqual(['r-2'])
+    const either = (first: string, second = first) => `filter[or][group][conjunction]=OR&filter[a][path]=title&filter[a][value]=Borscht&filter[a]${first}=or&filter[b][path]=title&filter[b][operator]=<>&filter[b][value]=Borscht&filter[b]${second}=or`
+    expect(await q(either('[condition][memberOf]'))).toEqual(['r-1', 'r-2', 'r-3'])
+    expect(await q(either('[group][memberOf]'))).toEqual(['r-1', 'r-2', 'r-3'])
+    // One beside the value is ignored, so the second condition stands outside the group and both must hold.
+    expect(await q(either('[condition][memberOf]', '[memberOf]'))).toEqual([])
+  })
+
   it('refuses an operator that is not allowed with the 400 Drupal gives', async () => {
     const { status, body } = await get('/jsonapi/node/recipe?filter[t][condition][path]=title&filter[t][condition][operator]=LIKE&filter[t][condition][value]=x')
     expect(status).toBe(400)

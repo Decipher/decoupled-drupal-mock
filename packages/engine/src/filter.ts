@@ -11,7 +11,8 @@ const OPERATORS = new Set(['=', '<>', '>', '>=', '<', '<=', 'STARTS_WITH', 'CONT
 
 /**
  * Drupal's filter forms: `filter[path]=value`, `filter[name][value]=v` with `[path]` and `[operator]`,
- * `filter[name][condition][path|operator|value|memberOf]`, and `filter[name][group][conjunction]`.
+ * `filter[name][condition][path|operator|value|memberOf]`, and `filter[name][group][conjunction]`. The short form names
+ * its group as the long one does, in `[condition][memberOf]`: Drupal ignores a `[memberOf]` beside the value.
  */
 export const parseFilter = (filter: unknown): Filter => {
   const out: Filter = { conditions: {}, groups: {} }
@@ -22,8 +23,11 @@ export const parseFilter = (filter: unknown): Filter => {
       continue
     }
     const entry = raw as Record<string, unknown>
-    if (entry.group && typeof entry.group === 'object') {
-      const group = entry.group as Record<string, unknown>
+    const inner = (key: string): Record<string, unknown> | undefined => (entry[key] && typeof entry[key] === 'object' ? entry[key] as Record<string, unknown> : undefined)
+    const group = inner('group')
+    // A value of its own makes an entry the short form, whatever else it carries.
+    const short = entry.value !== undefined
+    if (group && !short) {
       const conjunction = String(group.conjunction || 'AND').toUpperCase()
       if (conjunction !== 'AND' && conjunction !== 'OR') throw new FilterError(`The conjunction of group "${name}" must be AND or OR.`)
       if (name === '@root') throw new FilterError('Filter parameter is invalid: "@root" is the root group, not a name a group may take.')
@@ -31,15 +35,15 @@ export const parseFilter = (filter: unknown): Filter => {
       continue
     }
     // The short form is a condition by its value and takes its path from its name. The long form names its own path.
-    const long = entry.condition && typeof entry.condition === 'object'
-    const condition = (long ? entry.condition : entry) as Record<string, unknown>
-    if (long ? condition.path === undefined : condition.value === undefined) throw new FilterError('You must provide a valid filter condition. Check that you have set the required keys for your filter.')
+    const long = short ? undefined : inner('condition')
+    const condition = long || entry
+    if (long ? long.path === undefined : !short) throw new FilterError('You must provide a valid filter condition. Check that you have set the required keys for your filter.')
     const path = String(condition.path ?? name)
     const operator = String(condition.operator ?? '=').toUpperCase().replace(/\s+/g, ' ')
     if (!OPERATORS.has(operator)) throw new FilterError(`The '${String(condition.operator)}' operator is not allowed in a filter parameter.`)
     const value = condition.value
     if (value === undefined && !['IS NULL', 'IS NOT NULL'].includes(operator)) throw new FilterError(`Filter parameter is invalid: the condition "${name}" needs a value.`)
-    out.conditions[name] = { path, operator, value: value === undefined ? null : value, memberOf: String(condition.memberOf || '@root') }
+    out.conditions[name] = { path, operator, value: value === undefined ? null : value, memberOf: String(inner('condition')?.memberOf || group?.memberOf || '@root') }
   }
   return out
 }

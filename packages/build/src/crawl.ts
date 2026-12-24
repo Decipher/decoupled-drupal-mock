@@ -195,8 +195,12 @@ export const crawl = async (options: CrawlOptions): Promise<Manifest> => {
   const excluded = (resource: Resource): boolean => excludedIds.has(`${resource.type}:${resource.id}`) || !!options.exclude?.(resource)
   /** A recorded JSON:API document without the excluded resources, such as the build's own user in a "who's new" view. */
   const scrub = (entry: Recorded): Recorded => {
-    const body = entry.body as { data?: Resource[], included?: Resource[], meta?: { count?: number } } | null
-    if (!options.exclude || !body || typeof body !== 'object' || !Array.isArray(body.data)) return entry
+    const body = entry.body as { data?: Resource[] | Resource | null, included?: Resource[], meta?: { count?: number } } | null
+    if (!options.exclude || !body || typeof body !== 'object') return entry
+    // One resource is read as a list of one. Any other body, such as a menu's linkset, is no JSON:API document.
+    const single = !Array.isArray(body.data)
+    if (single && !(body.data as Resource | null | undefined)?.type) return entry
+    const data = [body.data as Resource[] | Resource].flat()
     // A kept resource names no excluded one in its relationships either.
     const gone = (identifier: { type: string, id: string }): boolean => excludedIds.has(`${identifier.type}:${identifier.id}`)
     const unlinked = (resource: Resource): Resource => {
@@ -208,9 +212,11 @@ export const crawl = async (options: CrawlOptions): Promise<Manifest> => {
       }))
       return { ...resource, relationships }
     }
-    const kept = body.data.filter((resource) => !excluded(resource)).map(unlinked)
-    const meta = body.meta && typeof body.meta.count === 'number' ? { ...body.meta, count: body.meta.count - (body.data.length - kept.length) } : body.meta
-    return { ...entry, body: { ...body, data: kept, ...(body.included ? { included: body.included.filter((resource) => !excluded(resource)).map(unlinked) } : {}), ...(meta ? { meta } : {}) } }
+    const kept = data.filter((resource) => !excluded(resource)).map(unlinked)
+    // What a document includes belongs to its one resource, so it goes with it.
+    if (single && !kept.length) return { ...entry, body: { ...body, data: null, ...(body.included ? { included: [] } : {}) } }
+    const meta = body.meta && typeof body.meta.count === 'number' ? { ...body.meta, count: body.meta.count - (data.length - kept.length) } : body.meta
+    return { ...entry, body: { ...body, data: single ? kept[0] : kept, ...(body.included ? { included: body.included.filter((resource) => !excluded(resource)).map(unlinked) } : {}), ...(meta ? { meta } : {}) } }
   }
   /** Records a GET under its key, with a `#` marker for one asked with credentials a visitor's request does not carry. */
   const record = async (path: string, headers: Record<string, string> = {}, marker = ''): Promise<Recorded> => {
@@ -424,9 +430,12 @@ export const crawl = async (options: CrawlOptions): Promise<Manifest> => {
           }
           if (page.status >= 500 || (!first && page.status !== 200)) throw new Error(`GET ${next} answered ${page.status}: the build would hold part of ${href}.`)
           if (page.status !== 200) return page.status
-          first = false
           const document = page.body as Document
-          if (!Array.isArray(document.data)) return SINGLE
+          if (!Array.isArray(document.data)) {
+            if (!first) throw new Error(`GET ${next} answered no list: the build would hold part of ${href}.`)
+            return SINGLE
+          }
+          first = false
           resources.push(...(document.data as Resource[]))
           const left = (document.meta?.omitted as { links?: Record<string, { href: string }> } | undefined)?.links || {}
           const omittedFrom = headers.authorization ? phantom : visitorOmitted
@@ -445,6 +454,8 @@ export const crawl = async (options: CrawlOptions): Promise<Manifest> => {
         }
         return resources
       }
+      /** The index's links that answer one resource, recorded once every type is read, so what is excluded is known. */
+      const singles: string[] = []
       for (const [type, link] of Object.entries(links)) {
         if (type === 'self' || !link || skipped(type) || options.skipTypes?.includes(type)) continue
         const collected = await collect(link.href, authorized())
@@ -452,7 +463,7 @@ export const crawl = async (options: CrawlOptions): Promise<Manifest> => {
         if (collected === 401 && token) throw new Error(`GET ${link.href} answered 401 with the build's token: the build would leave ${type} out.`)
         // One resource, or none, is a route's answer and no type's: the engine would answer a type with a list.
         if (collected === SINGLE) {
-          await record(pathOf(link.href))
+          singles.push(pathOf(link.href))
           continue
         }
         if (typeof collected === 'number') {
@@ -514,6 +525,7 @@ export const crawl = async (options: CrawlOptions): Promise<Manifest> => {
           log(`  ${type}: refuses page[offset], answering ${refusal.status}`)
         } else if (refusal.status >= 500) log(`  ${type}: page[offset] answered ${refusal.status} without a JSON:API error, so nothing is recorded`)
       }
+      for (const path of singles) await record(path)
       if (Object.keys(access).length) write(`access/${langcode}.json.gz`, access)
       if (langcode === options.defaultLanguage) write('filters.json.gz', filters)
       log(`${langcode}: ${Object.keys(all[langcode]!).length} types, ${Object.values(all[langcode]!).reduce((n, list) => n + list.length, 0)} resources, ${Object.keys(access).length} types with limited access`)
@@ -612,7 +624,8 @@ export const crawl = async (options: CrawlOptions): Promise<Manifest> => {
     for (const url of publicFiles) {
       // Drupal writes a name into a URL encoded, and the server looks for the name itself.
       const name = decodeURIComponent(url.slice('/sites/default/files/'.length))
-      if (name.split('/').includes('..')) { log(`  file ${url}: outside the public files, left out`); continue }
+      // Windows takes a backslash for a separator too.
+      if (name.split(/[\\/]/).includes('..')) { log(`  file ${url}: outside the public files, left out`); continue }
       let response: Response
       try {
         response = await fetch(`${base}${url}`)

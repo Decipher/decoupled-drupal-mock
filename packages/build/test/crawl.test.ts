@@ -170,6 +170,32 @@ describe('the crawl', () => {
     expect(read(out, 'resources/en/currency.json.gz')).toHaveLength(1)
   })
 
+  it('leaves an excluded resource out of a route that answers one resource, with what that resource includes', async () => {
+    const build_ = user('b', 'build')
+    const shop = { type: 'shop--online', id: 's-1', relationships: { uid: { data: { type: 'user--user', id: 'b' } } } }
+    const answers: Record<string, unknown> = {
+      '/jsonapi/a-shop': { data: shop, included: [build_, user('a', 'a')] },
+      '/jsonapi/me': { data: build_, included: [{ type: 'file--file', id: 'f-1' }] },
+    }
+    const { out } = await build((path) => {
+      if (path === '/jsonapi') return { body: { links: { 'a-shop': { href: '/jsonapi/a-shop' }, me: { href: '/jsonapi/me' }, 'user--user': { href: '/jsonapi/user/user' } } } }
+      if (path === `/jsonapi/user/user${LIMIT}`) return { body: { data: [user('a', 'a'), build_], links: {} } }
+      const answer = answers[path.split('?')[0]!]
+      return answer ? { body: answer } : undefined
+    }, { exclude: (resource) => (resource.attributes as { name?: string } | undefined)?.name === 'build' })
+    const routes = read(out, 'recorded/routes.json.gz') as Record<string, Recorded>
+    expect(routes['GET /jsonapi/a-shop']!.body).toEqual({ data: { ...shop, relationships: { uid: { data: null } } }, included: [user('a', 'a')] })
+    expect(routes['GET /jsonapi/me']!.body).toEqual({ data: null, included: [] })
+  })
+
+  it('stops when a later page of a type answers one resource, rather than keep half the type', async () => {
+    await expect(build((path) => {
+      if (path === '/jsonapi') return { body: { links: { currency: { href: '/jsonapi/currencies' } } } }
+      if (path === `/jsonapi/currencies${LIMIT}`) return { body: { data: [{ type: 'currency', id: 'usd' }], links: { next: { href: '/jsonapi/currencies?page%5Boffset%5D=50' } } } }
+      return path === '/jsonapi/currencies?page%5Boffset%5D=50' ? { body: { data: { type: 'currency', id: 'eur' } } } : undefined
+    })).rejects.toThrow('answered no list: the build would hold part of /jsonapi/currencies.')
+  })
+
   it('keeps the place of content omitted for every user, whose data nothing gives', async () => {
     const omitted = { omitted: { links: { help: { href: 'h' }, 'item--1': { href: '/jsonapi/block_content/image/b-2' } } } }
     const { out } = await build((path) => {
@@ -184,7 +210,7 @@ describe('the crawl', () => {
     const file = (id: string, url: string) => ({ type: 'file--file', id, attributes: { uri: { url: `/sites/default/files/${url}` } } })
     const { out } = await build((path) => {
       if (path === '/jsonapi') return { body: { links: { 'file--file': { href: '/jsonapi/file/file' } } } }
-      if (path === `/jsonapi/file/file${LIMIT}`) return { body: { data: [file('f-1', '2022-03/%28Level%29%20Lamp%20%26%20Shade.jpg'), file('f-2', '..%2F..%2Foutside.jpg')], links: {} } }
+      if (path === `/jsonapi/file/file${LIMIT}`) return { body: { data: [file('f-1', '2022-03/%28Level%29%20Lamp%20%26%20Shade.jpg'), file('f-2', '..%2F..%2Foutside.jpg'), file('f-3', '..%5C..%5Coutside.jpg')], links: {} } }
       return path.startsWith('/sites/default/files/') ? { body: 'image', raw: true } : undefined
     }, {})
     expect(readFileSync(join(out, 'files/2022-03/(Level) Lamp & Shade.jpg'), 'utf8')).toBe('image')
