@@ -135,6 +135,29 @@ describe('the crawl', () => {
     expect(JSON.stringify(entries)).not.toContain('a-real-csrf-token')
   })
 
+  it('resolves an oracle request by a type a module names, with hyphens or with no bundle', async () => {
+    const oracleOut = mkdtempSync(join(tmpdir(), 'oracle-'))
+    const collections: Record<string, unknown[]> = { '/jsonapi/product-variations/physical': [{ type: 'product-variation--physical', id: 'v-1' }], '/jsonapi/currencies': [{ type: 'currency', id: 'usd' }] }
+    await build((path) => {
+      if (path === '/jsonapi') return { body: { links: { 'product-variation--physical': { href: '/jsonapi/product-variations/physical' }, currency: { href: '/jsonapi/currencies' } } } }
+      const data = collections[path.split('?')[0]!]
+      return data ? { body: { data, links: {} } } : { body: {} }
+    }, { oracleOut, oracle: ['/jsonapi/product-variations/physical/{product-variation--physical:0}', '/jsonapi/currencies/{currency:0}', '/jsonapi/currencies/{currency:1}'] })
+    const entries = read(oracleOut, 'reads.json.gz') as Array<{ request: string }>
+    expect(entries.map((entry) => entry.request)).toEqual(['/jsonapi/product-variations/physical/v-1', '/jsonapi/currencies/usd', '/jsonapi/currencies/missing-currency-1'])
+  })
+
+  it('asks for a phantom by its resource type, as a module may name one apart from its entity type', async () => {
+    const asked: string[][] = []
+    const { out } = await build((path, admin) => {
+      if (path === '/jsonapi') return { body: { links: { 'store-type': { href: '/jsonapi/store-types' } } } }
+      if (path !== `/jsonapi/store-types${LIMIT}`) return undefined
+      return { body: { data: [{ type: 'store-type', id: 's-1', attributes: { label: 'Online' } }], links: {}, ...(admin ? { meta: { omitted: { links: { 'item--1': { href: '/jsonapi/store-types/s-2' } } } } } : {}) } }
+    }, { phantomData: async (type, uuid) => { asked.push([type, uuid]); return { label: 'Closed' } } })
+    expect(asked).toEqual([['store-type', 's-2']])
+    expect(read(out, 'resources/en/store-type.json.gz')).toContainEqual({ type: 'store-type', id: 's-2', attributes: { label: 'Closed' } })
+  })
+
   it('keeps the language Drupal answered in on an oracle read, and leaves it off a refusal the engine replays', async () => {
     const oracleOut = mkdtempSync(join(tmpdir(), 'oracle-'))
     const { out } = await build(site({ admin: [], visitor: [] }, (path) => (path === '/jsonapi/node/secret' ? { status: 403, headers: { 'content-language': 'en' }, body: {} } : path === '/es/jsonapi' ? { headers: { 'content-language': 'es' }, body: {} } : undefined)), { oracleOut, oracle: ['/es/jsonapi', '/jsonapi/node/secret'] })

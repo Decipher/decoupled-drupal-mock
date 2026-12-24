@@ -45,7 +45,7 @@ export interface CrawlOptions {
    * Reads a resource no user may read through JSON:API, such as a block whose visibility denies every request, so
    * the dump can place it in a collection and report it omitted as Drupal does. The CLI reads it through drush.
    */
-  phantomData?: (entityType: string, uuid: string) => Promise<Record<string, unknown> | undefined>
+  phantomData?: (type: string, uuid: string) => Promise<Record<string, unknown> | undefined>
   /**
    * How the site detects the interface language, from its `language.types` configuration, which JSON:API does not
    * serve. The CLI reads it through drush. The engine answers a signed-in account by it.
@@ -473,7 +473,7 @@ export const crawl = async (options: CrawlOptions): Promise<Manifest> => {
             access[type] = { ...access[type], phantom: ids }
             // With its data in the dump, a phantom filters and sorts as Drupal's does, and is never served.
             for (const id of ids) {
-              const attributes = await options.phantomData?.(type.split('--')[0]!, id)
+              const attributes = await options.phantomData?.(type, id)
               if (attributes) full.push({ type, id, attributes })
               else log(`  ${type}: ${id} is omitted for every user and has no data; it matches only an unfiltered query`)
             }
@@ -558,13 +558,13 @@ export const crawl = async (options: CrawlOptions): Promise<Manifest> => {
     // path, in the reads and in the writes alike.
     const isSessionToken = (request: string): boolean => request.split('?')[0] === '/session/token'
 
+    // `{type:n}` is the nth resource of that type in the default language's dump.
+    const resourceId = (type: string, index: number): string | undefined => all[options.defaultLanguage]?.[type]?.[index]?.id
     // The oracle: real queries with Drupal's real answers, for the engine's tests.
     if (options.oracle?.length) {
       const entries: Array<{ request: string, status: number, headers: Record<string, string>, body: unknown }> = []
-      // `{type:n}` is the nth resource of that type in the default language's dump.
-      const resolve = (request: string): string => request.replace(/\{([a-z0-9_]+--[a-z0-9_]+):(\d+)\}/g, (_whole, type: string, n: string) => all[options.defaultLanguage]?.[type]?.[Number(n)]?.id || `missing-${type}-${n}`)
       for (const request of options.oracle) {
-        const resolved = resolve(request)
+        const resolved = resolve(request, [], resourceId)
         // Drupal names the language it answered in, and how long a cache may keep the answer, which the oracle holds the
         // engine to.
         const entry = await get(resolved, {}, ['content-language', ...CACHED])
@@ -619,7 +619,6 @@ export const crawl = async (options: CrawlOptions): Promise<Manifest> => {
         return granted.access_token
       }
       const recorded: RecordedWrite[] = []
-      const resourceId = (type: string, index: number) => all[options.defaultLanguage]?.[type]?.[index]?.id
       /** What a script left in the Drupal, deleted before the next one reads it. A refusal stops the build: the site would keep it. */
       const clean = async (created: string[]): Promise<void> => {
         for (const path of created) {
