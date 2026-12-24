@@ -31,6 +31,11 @@ if [ -e "$site" ] && [ -n "$(ls -A "$site")" ] && [ ! -f "$site/$marker" ]; then
   echo "$site holds something other than a site this script built. Name an empty or new directory." >&2
   exit 1
 fi
+# A site still being served may be one a crawl or a storefront reads. Its process id alone could be another program's by now.
+if [ -f "$site/server.pid" ] && ps -o args= -p "$(cat "$site/server.pid")" 2> /dev/null | grep -qF "$(cd "$site" && pwd)/.devtools/router.php"; then
+  echo "$site is still served, by process $(cat "$site/server.pid"). Stop it first, or name another directory." >&2
+  exit 1
+fi
 # Drupal takes the write permission off sites/default once it is installed.
 if [ -d "$site/web/sites/default" ]; then chmod u+w "$site/web/sites/default"; fi
 rm -rf "$site"
@@ -50,7 +55,7 @@ composer install --no-interaction --no-progress --quiet
 # that did not read it would stop instead of writing to another site.
 cat > web/sites/default/settings.local.php << PHP
 <?php
-\$databases['default']['default'] = ['driver' => 'sqlite', 'database' => '$site/site.sqlite'];
+\$databases['default']['default'] = ['driver' => 'sqlite', 'database' => $(php -r 'var_export($argv[1]);' "$site/site.sqlite")];
 \$settings['hash_salt'] = '$(openssl rand -hex 32)';
 PHP
 # JSON:API names what it omits only in debug mode from the fix for SA-CORE-2026-020. The build reads the omissions to
