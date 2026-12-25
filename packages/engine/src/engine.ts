@@ -480,6 +480,8 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
     const sent = url.search.replace(/^\?/, '')
     const search = language(path).rest === '/router/translate-path' ? lookupQuery(sent) : sent
     const query = parseQuery(search)
+    // Decoupled Router's 404 names the path as it was asked, whatever the lookup made of it.
+    const unresolved = () => `Unable to resolve path ${String((parseQuery(sent).path as string | undefined) ?? '')}.`
     const upper = method.toUpperCase()
     const headers = { 'content-type': 'application/vnd.api+json' }
     const html = (status: number, title: string) => ({ status, headers: { 'content-type': 'text/html; charset=UTF-8' }, body: `<!DOCTYPE html><html><body><h1>${title}</h1></body></html>` })
@@ -555,6 +557,7 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
         const recordedPath = new URL(document.links.self.href, baseUrl).pathname
         document.links.self.href = `${baseUrl}${recordedPath}${search ? `?${selfSearch(search)}` : ''}`
       }
+      if (search !== sent && hit.status === 404 && body && typeof body === 'object' && 'message' in body) body.message = unresolved()
       return { status: hit.status, headers: hit.headers, body }
     }
     // Canvas Headless answers a path it does not know as it answered the path no site has, when the build recorded that,
@@ -591,7 +594,7 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
         const answer = recorded(lookup, path, params.toString())
         if (answer && answer.status !== 404) return { status: answer.status, headers: answer.headers, body: relink(answer.body) }
       }
-      return { status: 404, headers: { 'content-type': 'application/json' }, body: { message: `Unable to resolve path ${String((parseQuery(sent).path as string | undefined) ?? '')}.`, details: 'None of the available methods were able to find a match for this path.' } }
+      return { status: 404, headers: { 'content-type': 'application/json' }, body: { message: unresolved(), details: 'None of the available methods were able to find a match for this path.' } }
     }
 
     const { langcode, prefix, rest } = language(path)

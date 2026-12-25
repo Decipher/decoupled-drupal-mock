@@ -212,6 +212,14 @@ describe('recorded routes', () => {
     expect(await get('/router/translate-path?path=%2Fnope%3Fpage%3D1')).toMatchObject({ status: 404, body: { message: 'Unable to resolve path /nope?page=1.' } })
   })
 
+  it('names a path as it was asked when its 404 was recorded, and leaves the recording as it is', async () => {
+    const recorded = { status: 404, headers: { 'content-type': 'application/json' }, body: { message: 'Unable to resolve path /nope.', details: 'Recorded.' } }
+    const router = createDrupal({ ...dump, recorded: { ...dump.recorded, 'GET /router/translate-path?path=%2Fnope': recorded } }, { baseUrl: 'https://drupal.test' })
+    const lookup = (path: string) => router.handle('GET', `https://drupal.test/router/translate-path?path=${path}`)
+    expect(await lookup('%2Fnope%3Fpage%3D1')).toMatchObject({ status: 404, body: { message: 'Unable to resolve path /nope?page=1.', details: 'Recorded.' } })
+    expect(await lookup('%2Fnope')).toMatchObject({ status: 404, body: recorded.body })
+  })
+
   it('answers a path under another language\'s prefix as Decoupled Router does: in the path\'s language when the answer names one, otherwise without the prefix', async () => {
     const about = dump.recorded['GET /router/translate-path?path=%2Fabout-umami']!
     const entity = (about.body as { entity: object }).entity
