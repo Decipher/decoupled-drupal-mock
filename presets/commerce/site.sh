@@ -32,7 +32,7 @@ if [ -e "$site" ] && [ -n "$(ls -A "$site")" ] && [ ! -f "$site/$marker" ]; then
   exit 1
 fi
 # A site still being served may be one a crawl or a storefront reads. Its process id alone could be another program's by now.
-if [ -f "$site/server.pid" ] && ps -o args= -p "$(cat "$site/server.pid")" 2> /dev/null | grep -qF "$(cd "$site" && pwd)/.devtools/router.php"; then
+if [ -f "$site/server.pid" ] && ps -o args= -p "$(cat "$site/server.pid")" 2> /dev/null | grep -qF "$(cd "$site" && pwd -P)/.devtools/router.php"; then
   echo "$site is still served, by process $(cat "$site/server.pid"). Stop it first, or name another directory." >&2
   exit 1
 fi
@@ -41,7 +41,8 @@ if [ -d "$site/web/sites/default" ]; then chmod u+w "$site/web/sites/default"; f
 rm -rf "$site"
 mkdir -p "$site"
 touch "$site/$marker"
-site=$(cd "$site" && pwd)
+# The real path, so a rebuild through a link to the directory still finds the server that holds it.
+site=$(cd "$site" && pwd -P)
 cd "$site"
 
 # The demo's Drupal is one directory of its repository.
@@ -119,6 +120,8 @@ drush cache:rebuild
 # as most of Kickstart's product images do, which core's router answers 404. Its path is whole, as it changes directory.
 php -d memory_limit=512M -S "127.0.0.1:$port" -t web "$site/.devtools/router.php" > "$site/server.log" 2>&1 &
 server=$!
+# Nothing else knows the server's process id until it is written down, so a script that ends before then stops the server.
+trap 'kill "$server" 2> /dev/null || true; wait "$server" 2> /dev/null || true' EXIT
 # The install takes minutes, and something else may have taken the port meanwhile. Another listener would answer a
 # connection too, so the server's own log line says the port is its own. PHP writes it only once the bind succeeds.
 started="Development Server (http://127.0.0.1:$port) started"
@@ -129,10 +132,8 @@ for _ in $(seq 50); do
 done
 if ! kill -0 "$server" 2> /dev/null || ! grep -qF "$started" "$site/server.log"; then
   echo "The server did not start on 127.0.0.1:$port. $site/server.log says why." >&2
-  # A server that runs but does not answer would keep the port, and nothing else knows its process id.
-  kill "$server" 2> /dev/null || true
-  wait "$server" 2> /dev/null || true
   exit 1
 fi
 echo "$server" > "$site/server.pid"
+trap - EXIT
 echo "serving $site on http://127.0.0.1:$port, process $server"
