@@ -8,7 +8,8 @@
       "decoupled-drupal-mock-umami",
       "decoupled-drupal-mock-dashi",
       "decoupled-drupal-mock-haven",
-      "decoupled-drupal-mock-mercury"
+      "decoupled-drupal-mock-mercury",
+      "decoupled-drupal-mock-commerce"
     ]
   ],
   "linked": [],
