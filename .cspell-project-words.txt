@@ -33,6 +33,7 @@ ecommerce
 esbenp
 eslint
 fid
+fieldable
 fieldset
 fieldsets
 filemime
@@ -58,6 +59,7 @@ linkset
 linksets
 listhen
 lndo
+localgov
 lstart
 lychee
 markdownlint
@@ -77,6 +79,7 @@ noreply
 Nuxt
 nuxtjs
 oauth
+oembed
 pathauto
 phantom
 phantoms
@@ -96,6 +99,9 @@ Simple OAuth
 sobre
 Sopa
 sparse
+sublanding
+subsite
+subsites
 tid
 Tiempo
 titel

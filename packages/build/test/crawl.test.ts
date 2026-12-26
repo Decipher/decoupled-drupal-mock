@@ -446,6 +446,29 @@ describe('a site that gets in the way', () => {
     expect((read(out, 'resources/en/component--component.json.gz') as Array<{ attributes: { drupal_internal__id: string } }>).map((resource) => resource.attributes.drupal_internal__id)).toEqual(['block.a', 'js.m', 'sdc.z'])
   })
 
+  /** A type of three resources over two pages, whose first page is in another order for the first `unsettled` reads. */
+  const unsettledSite = (unsettled: number) => {
+    const display = (id: string) => ({ type: 'display--display', id, attributes: { label: id } })
+    let reads = 0
+    return (path: string): Answer | undefined => {
+      if (path === '/jsonapi') return { body: { links: { 'display--display': { href: '/jsonapi/display/display' } } } }
+      if (path === `/jsonapi/display/display${LIMIT}`) return { body: { data: reads++ < unsettled ? [display('c'), display('a')] : [display('a'), display('b')], links: { next: { href: '/jsonapi/display/display?page%5Boffset%5D=2&page%5Blimit%5D=50' } } } }
+      if (path.includes('page%5Boffset%5D=2')) return { body: { data: [display('c')], links: {} } }
+      return undefined
+    }
+  }
+
+  it('reads a type again when its pages repeat a resource, as they then miss another', async () => {
+    const lines: string[] = []
+    const { out } = await build(unsettledSite(1), { log: (line) => lines.push(line) })
+    expect((read(out, 'resources/en/display--display.json.gz') as Array<{ id: string }>).map((resource) => resource.id)).toEqual(['a', 'b', 'c'])
+    expect(lines).toContain('  /jsonapi/display/display: its pages repeat 1 of 3 resources, so it is read again')
+  })
+
+  it('stops when a type\'s pages go on repeating a resource, rather than leave another out', async () => {
+    await expect(build(unsettledSite(Infinity))).rejects.toThrow('/jsonapi/display/display: its pages repeat 1 of 3 resources')
+  })
+
   it('says so when it reads none of a type and cannot go past the first page', async () => {
     const lines: string[] = []
     const routes = (path: string) => {
