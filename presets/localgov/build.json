@@ -1,0 +1,75 @@
+{
+  "site": {
+    "core": "11.5.1",
+    "localgov": "4.0.6",
+    "template": "4.0.0-beta1",
+    "name": "LocalGov Drupal"
+  },
+  "baseUrl": "${DECOUPLED_DRUPAL_MOCK_BASE_URL}",
+  "out": "presets/localgov/dump",
+  "oracleOut": "presets/localgov/oracle",
+  "preset": "localgov",
+  "languages": {
+    "en": ""
+  },
+  "defaultLanguage": "en",
+  "drupal": {
+    "profile": "localgov"
+  },
+  "composerDir": "${DECOUPLED_DRUPAL_MOCK_SITE}",
+  "drush": {
+    "bin": "${DECOUPLED_DRUPAL_MOCK_SITE}/vendor/bin/drush",
+    "cwd": "${DECOUPLED_DRUPAL_MOCK_SITE}"
+  },
+  "auth": {
+    "tokenUrl": "${DECOUPLED_DRUPAL_MOCK_BASE_URL}/oauth/token",
+    "clientId": "build",
+    "clientSecret": "${DECOUPLED_DRUPAL_MOCK_CLIENT_SECRET}",
+    "scope": "build"
+  },
+  "oracleFile": "presets/localgov/oracle.txt",
+  "skipTypes": [
+    "entity_view_mode--entity_view_mode",
+    "mailer_policy--mailer_policy",
+    "mailer_transport--mailer_transport",
+    "search_api_server--search_api_server",
+    "search_api_task--search_api_task"
+  ],
+  "identities": {
+    "accounts": [
+      {
+        "name": "editor",
+        "password": "editor",
+        "roles": ["localgov_editor"]
+      },
+      {
+        "name": "reader",
+        "password": "reader",
+        "roles": []
+      }
+    ],
+    "consumers": [
+      {
+        "clientId": "decoupled-drupal-mock-editor",
+        "secret": "decoupled-drupal-mock-editor",
+        "confidential": true,
+        "grants": ["client_credentials"],
+        "scopes": {
+          "editor": "localgov_editor"
+        },
+        "user": "editor"
+      },
+      {
+        "clientId": "decoupled-drupal-mock-reader",
+        "secret": "decoupled-drupal-mock-reader",
+        "confidential": true,
+        "grants": ["client_credentials"],
+        "scopes": {
+          "reader": "authenticated"
+        },
+        "user": "reader"
+      }
+    ]
+  },
+  "patched": true
+}

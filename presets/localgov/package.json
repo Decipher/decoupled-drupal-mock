@@ -1,0 +1,48 @@
+{
+  "name": "decoupled-drupal-mock-localgov",
+  "version": "1.0.0-alpha.6",
+  "description": "LocalGov Drupal's demo council site as decoupled-drupal-mock fixtures: services, guides, step by step pages, directories, alert banners, news and events, built from a real LocalGov Drupal install.",
+  "keywords": [
+    "drupal",
+    "decoupled",
+    "jsonapi",
+    "mock",
+    "testing",
+    "fixtures",
+    "localgov",
+    "localgov-drupal",
+    "local-government",
+    "paragraphs"
+  ],
+  "type": "module",
+  "bin": "bin.js",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "import": "./index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "bin.js",
+    "index.js",
+    "index.d.ts",
+    "dump"
+  ],
+  "peerDependencies": {
+    "decoupled-drupal-mock": "^1.0.0-alpha.6"
+  },
+  "license": "GPL-2.0-or-later",
+  "engines": {
+    "node": ">=16"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Decipher/decoupled-drupal-mock.git",
+    "directory": "presets/localgov"
+  },
+  "homepage": "https://github.com/Decipher/decoupled-drupal-mock#readme",
+  "bugs": {
+    "url": "https://github.com/Decipher/decoupled-drupal-mock/issues"
+  }
+}
