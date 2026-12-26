@@ -1,6 +1,6 @@
 {
   "name": "decoupled-drupal-mock-commerce",
-  "version": "1.0.0-alpha.5",
+  "version": "1.0.0-alpha.6",
   "description": "Drupal Commerce Kickstart's demo store as decoupled-drupal-mock fixtures: a catalogue of physical and downloadable products with their variations, prices, images and collections, built from a real Drupal Commerce install.",
   "keywords": [
     "drupal",
@@ -30,7 +30,7 @@
     "dump"
   ],
   "peerDependencies": {
-    "decoupled-drupal-mock": "^1.0.0-alpha.5"
+    "decoupled-drupal-mock": "^1.0.0-alpha.6"
   },
   "license": "GPL-2.0-or-later",
   "engines": {

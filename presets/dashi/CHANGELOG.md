@@ -1,5 +1,16 @@
 # decoupled-drupal-mock-dashi
 
+## 1.0.0-alpha.6
+
+### Patch Changes
+
+- Updated dependencies [6a00e22]
+- Updated dependencies [6a00e22]
+- Updated dependencies [6a00e22]
+- Updated dependencies [921796d]
+- Updated dependencies [ac3056c]
+  - decoupled-drupal-mock@1.0.0-alpha.6
+
 ## 1.0.0-alpha.5
 
 ### Minor Changes

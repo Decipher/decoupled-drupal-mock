@@ -1,5 +1,20 @@
 # decoupled-drupal-mock
 
+## 1.0.0-alpha.6
+
+### Minor Changes
+
+- 921796d: Answer a resource type at the path Drupal serves it at, where that is not the type's name. A module can name a type and give it a path of its own, as Commerce API does: `product--physical` is at `/jsonapi/products/physical`, and `currency`, a type with no bundle in its name, is at `/jsonapi/currencies`. The engine reads each type's path from the recorded index, answers requests there, and writes the same path into the links and errors it builds. A type the index serves elsewhere is no longer answered at the path its name would make, which Drupal answers 404.
+
+### Patch Changes
+
+- 6a00e22: Refuse a malformed filter as Drupal does. The short form with no value, such as `filter[title][operator]=IS NOT NULL`, answers 400, as does a `condition` with no `path`. Both matched before. A filter with a value of its own is always the short form, whatever `condition` or `group` it also carries, and takes its group from `[condition][memberOf]`. A `[memberOf]` beside the value is ignored, as Drupal ignores it. The error for these and for an operator that is not allowed has Drupal's own text, and no `source`, which Drupal doesn't send.
+- 6a00e22: Resolve a placeholder in a recorded write or an oracle request by any resource type name Drupal gives, with hyphens or with no bundle, such as `{product-variation--default:0}` and `{currency:0}`. Only a machine name with a bundle was read before, so any other placeholder reached the server as text.
+- 6a00e22: Leave content a visitor may not view out of a collection before it pages, where the site's own query does. Commerce's stores work this way. The engine applies it to a preset recorded with `jsonapi.debug` on, for a type whose hidden resources Drupal never named as omitted. Before, such a resource could take a place in the page and be named in `meta.omitted`.
+- ac3056c: Decoupled Router's lookup finds a path whose escapes were encoded again for the query, as Drupal does: `/router/translate-path?path=%2Fes%2Ftags%2Fcocci%25C3%25B3n` answers as `path=%2Fes%2Ftags%2Fcocci%C3%B3n` does. It was a 404, so a client that sends a page's path as its URL has it could not open a page with an accent in its alias.
+
+  The lookup also leaves out a query or fragment in the path, as Drupal does: `path=%2Fblog%3Fpage%3D1` finds `/blog`. It was a 404, so the second page of a listing could not be opened by its address.
+
 ## 1.0.0-alpha.5
 
 ### Minor Changes
