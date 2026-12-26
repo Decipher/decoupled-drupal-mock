@@ -84,6 +84,8 @@ drush role:perm:add anonymous 'access druxt resources,read decoupled settings'
 drush config:set --yes system.site slogan "$slogan"
 drush config:set --yes jsonapi.settings read_only 0
 drush php:script "$here/content.php"
+# The demo's own split of the landing page: Centarro beside Druxt, with the testimonial as a band.
+drush php:script "$site/.devtools/brand-split.php"
 drush php:script "$here/photos.php"
 
 # Simple OAuth signs with a keypair outside the docroot.

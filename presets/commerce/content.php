@@ -36,28 +36,8 @@ if (!$registered) {
   throw new \Exception('No layout holds an inline block, so a visitor would read none of them.');
 }
 
-// The landing page is Kickstart's own pitch. The demo's says what the store
-// shows, credits Centarro, and leaves out the gallery of stock photographs.
-$copy = [
-  3 => ['cklb_title' => 'Decoupled, and still Drupal'],
-  10 => [
-    'cklb_text' => [
-      'value' => '<p>Everything on this page is Drupal Commerce. The catalogue, the prices, the layout of this very section are all edited in Drupal and served over JSON:API. Nuxt renders it, and Druxt is what maps one to the other.</p><p>Built on <a href="https://www.centarro.io/">Commerce Kickstart</a> by Centarro.</p>',
-      'format' => 'basic_html',
-    ],
-  ],
-  4 => ['cklb_cta' => ['uri' => 'https://druxtjs.org', 'title' => 'How Druxt works', 'options' => []]],
-];
-foreach ($copy as $id => $fields) {
-  $block = $types->getStorage('block_content')->load($id);
-  foreach ($fields as $name => $value) {
-    if (!$block || !$block->hasField($name)) {
-      throw new \Exception("Block $id has no $name: Kickstart's landing page is not the one this changes.");
-    }
-    $block->set($name, $value);
-  }
-  $block->save();
-}
+// The demo leaves Kickstart's gallery of stock photographs off its landing
+// page. Its other changes there are in its own brand-split.php.
 $pages = $types->getStorage('node')->loadByProperties(['type' => 'cklb_landing_page']);
 $page = reset($pages);
 if (!$page) {

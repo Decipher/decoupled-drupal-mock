@@ -1,7 +1,7 @@
 {
   "site": {
-    "repository": "https://github.com/druxt/commerce.demo.druxtjs.org.git",
-    "commit": "6e8019e782f6e2fa4af1ef28bbbe10b1000c11c5",
+    "repository": "https://github.com/druxt/druxt-example-commerce.git",
+    "commit": "f51aa466da74fa951afd66c7c4cf7558bb9b1b51",
     "name": "Druxt Store",
     "slogan": "Drupal Commerce Kickstart, served by Nuxt via Druxt"
   },

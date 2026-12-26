@@ -69,11 +69,11 @@ The build added `reader` to the site, and the mock signs it in. Its password, an
 
 ## How it differs from Kickstart as installed
 
-The site is the Drupal of [Druxt's Commerce demo](https://github.com/druxt/commerce.demo.druxtjs.org), at the commit `build.json` names, with that project's lock file and patches. `site.sh` leaves out the demo's accounts, order events and cache purging.
+The site is the Drupal of [Druxt's Commerce demo](https://github.com/druxt/druxt-example-commerce), at the commit `build.json` names, with that project's lock file and patches. `site.sh` leaves out the demo's accounts, order events and cache purging.
 
 - **Core and Kickstart's installer are patched.** The core patch lets JSON:API serve a page's Layout Builder layout, [#2942975](https://www.drupal.org/node/2942975). The installer's lets Kickstart's profile install on Drupal 11.5. `dump/manifest.json` names both.
 - **Commerce API, Druxt and Decoupled Settings are enabled.** A visitor may `access druxt resources` and `read decoupled settings`, and JSON:API's read-only mode is off.
-- **The landing page is the demo's.** `content.php` changes three of its blocks and takes the gallery off. It also registers which page each inline block belongs to, which Kickstart leaves out. Without that, Drupal refuses a visitor every block on the page.
+- **The landing page is the demo's.** The demo's own `brand-split.php` sets Centarro beside Druxt and shows the testimonial as a band. `content.php` takes the gallery off and registers which page each inline block belongs to, which Kickstart leaves out. Without that, Drupal refuses a visitor every block on the page.
 - **The photographs are smaller.** Kickstart's are up to 6,000 pixels wide and made up most of the package's size. `photos.php` shrinks them on the site, so the sizes Drupal gives are those of the files here.
 
 ## Rebuilding it
