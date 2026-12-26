@@ -5996,6 +5996,16 @@ __metadata:
   languageName: unknown
   linkType: soft
 
+"decoupled-drupal-mock-localgov@workspace:presets/localgov":
+  version: 0.0.0-use.local
+  resolution: "decoupled-drupal-mock-localgov@workspace:presets/localgov"
+  peerDependencies:
+    decoupled-drupal-mock: ^1.0.0-alpha.6
+  bin:
+    decoupled-drupal-mock-localgov: bin.js
+  languageName: unknown
+  linkType: soft
+
 "decoupled-drupal-mock-mercury@workspace:presets/mercury":
   version: 0.0.0-use.local
   resolution: "decoupled-drupal-mock-mercury@workspace:presets/mercury"
