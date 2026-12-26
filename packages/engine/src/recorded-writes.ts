@@ -34,7 +34,8 @@ const at = (value: unknown, path: string): unknown => path.split('.').reduce<unk
 
 /**
  * The placeholders a step may carry: `{3.data.id}` is a value of the third step's answer, and `{node--recipe:0}` the
- * id of the first resource of that type.
+ * id of the first resource of that type. A type is any name Drupal gives one, such as `product-variation--default` or
+ * `currency`.
  */
 export const resolve = <T>(value: T, answers: Answer[], resource: (type: string, index: number) => string | undefined): T => {
   if (typeof value === 'string') {
@@ -43,7 +44,7 @@ export const resolve = <T>(value: T, answers: Answer[], resource: (type: string,
       const found = at(answers[Number(step) - 1]?.body, path)
       if (found === undefined || found === null) throw new Error(`${whole} is not in the answer of step ${step}.`)
       return String(found)
-    }).replace(/\{([a-z0-9_]+--[a-z0-9_]+):(\d+)\}/g, (_whole, type: string, index: string) => resource(type, Number(index)) ?? `missing-${type}-${index}`) as T
+    }).replace(/\{([a-z][a-z0-9_-]*):(\d+)\}/g, (_whole, type: string, index: string) => resource(type, Number(index)) ?? `missing-${type}-${index}`) as T
   }
   if (Array.isArray(value)) return value.map((item) => resolve(item, answers, resource)) as T
   if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value as Record<string, unknown>).map(([key, item]) => [key, resolve(item, answers, resource)])) as T

@@ -6,6 +6,7 @@ import { fromEnvironment } from './config.ts'
 import type { ComposerJson } from './composer.ts'
 import { crawl } from './crawl.ts'
 import { negotiationOf } from './negotiation.ts'
+import { phantomReader } from './phantom.ts'
 
 /**
  * `node --experimental-strip-types cli.ts <config.json>`: the crawl options as JSON, with each `${NAME}` read from the
@@ -42,23 +43,7 @@ if (config.identities && config.drush) {
 }
 const oracle = config.oracleFile ? readFileSync(config.oracleFile, 'utf8').split('\n').map((line) => line.trim()).filter((line) => line && !line.startsWith('#')) : undefined
 
-/** A config entity's array as JSON:API's attributes: `id` is `drupal_internal__id`, `uuid` and `_core` are not attributes. */
-const attributesOf = (entity: Record<string, unknown>): Record<string, unknown> => {
-  const { uuid: _uuid, _core, id, ...rest } = entity
-  return { ...rest, ...(id !== undefined ? { drupal_internal__id: id } : {}) }
-}
-
-// Config entities only: a content entity's array holds its fields as lists of values, which is not JSON:API's shape.
-const phantomData = config.drush
-  ? async (entityType: string, uuid: string): Promise<Record<string, unknown> | undefined> => {
-      // Both reach PHP inside a string, and the UUID comes from a response: anything else is not an entity to ask for.
-      if (!/^[a-z0-9_]+$/.test(entityType) || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(uuid)) return undefined
-      const script = `$e = \\Drupal::service('entity.repository')->loadEntityByUuid('${entityType}', '${uuid}'); print json_encode($e instanceof \\Drupal\\Core\\Config\\Entity\\ConfigEntityInterface ? $e->toArray() : null);`
-      const out = execFileSync(config.drush!.bin, ['php-eval', script], { cwd: config.drush!.cwd, encoding: 'utf8' }).trim().split('\n').pop() || 'null'
-      const entity = JSON.parse(out) as Record<string, unknown> | null
-      return entity ? attributesOf(entity) : undefined
-    }
-  : undefined
+const phantomData = config.drush ? phantomReader(drush) : undefined
 
 const negotiation = config.drush ? negotiationOf(drush) : undefined
 

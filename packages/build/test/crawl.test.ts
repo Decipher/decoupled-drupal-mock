@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { gunzipSync } from 'node:zlib'
 import { afterEach, describe, expect, it } from 'vitest'
 import { crawl, passwordGrantInstalled } from '../src/crawl'
-import type { Manifest } from 'decoupled-drupal-mock'
+import type { Manifest, Recorded } from 'decoupled-drupal-mock'
 
 type Answer = { status?: number, body: unknown, headers?: Record<string, string>, raw?: true }
 
@@ -133,6 +133,106 @@ describe('the crawl', () => {
     const entries = read(oracleOut, 'reads.json.gz') as Array<{ request: string, body: unknown }>
     expect(entries.find((entry) => entry.request === '/session/token')!.body).toBe('<token>')
     expect(JSON.stringify(entries)).not.toContain('a-real-csrf-token')
+  })
+
+  it('resolves an oracle request by a type a module names, with hyphens or with no bundle', async () => {
+    const oracleOut = mkdtempSync(join(tmpdir(), 'oracle-'))
+    const collections: Record<string, unknown[]> = { '/jsonapi/product-variations/physical': [{ type: 'product-variation--physical', id: 'v-1' }], '/jsonapi/currencies': [{ type: 'currency', id: 'usd' }] }
+    await build((path) => {
+      if (path === '/jsonapi') return { body: { links: { 'product-variation--physical': { href: '/jsonapi/product-variations/physical' }, currency: { href: '/jsonapi/currencies' } } } }
+      const data = collections[path.split('?')[0]!]
+      return data ? { body: { data, links: {} } } : { body: {} }
+    }, { oracleOut, oracle: ['/jsonapi/product-variations/physical/{product-variation--physical:0}', '/jsonapi/currencies/{currency:0}', '/jsonapi/currencies/{currency:1}'] })
+    const entries = read(oracleOut, 'reads.json.gz') as Array<{ request: string }>
+    expect(entries.map((entry) => entry.request)).toEqual(['/jsonapi/product-variations/physical/v-1', '/jsonapi/currencies/usd', '/jsonapi/currencies/missing-currency-1'])
+  })
+
+  it('asks for a phantom by its resource type, as a module may name one apart from its entity type', async () => {
+    const asked: string[][] = []
+    const { out } = await build((path, admin) => {
+      if (path === '/jsonapi') return { body: { links: { 'store-type': { href: '/jsonapi/store-types' } } } }
+      if (path !== `/jsonapi/store-types${LIMIT}`) return undefined
+      return { body: { data: [{ type: 'store-type', id: 's-1', attributes: { label: 'Online' } }], links: {}, ...(admin ? { meta: { omitted: { links: { 'item--1': { href: '/jsonapi/store-types/s-2' } } } } } : {}) } }
+    }, { phantomData: async (type, uuid) => { asked.push([type, uuid]); return { label: 'Closed' } } })
+    expect(asked).toEqual([['store-type', 's-2']])
+    expect(read(out, 'resources/en/store-type.json.gz')).toContainEqual({ type: 'store-type', id: 's-2', attributes: { label: 'Closed' } })
+  })
+
+  it('records an index link that answers one resource, or none, as a route and not as a type', async () => {
+    const answer = { data: null, links: { self: { href: '/jsonapi/current-store' } } }
+    const { out } = await build((path, admin) => {
+      if (path === '/jsonapi') return { body: { links: { 'current-store': { href: '/jsonapi/current-store' }, currency: { href: '/jsonapi/currencies' } } } }
+      if (path.split('?')[0] === '/jsonapi/current-store') return { body: admin ? { ...answer, data: { type: 'store--online', id: 's-1' } } : answer }
+      return path === `/jsonapi/currencies${LIMIT}` ? { body: { data: [{ type: 'currency', id: 'usd' }], links: {} } } : undefined
+    }, {})
+    expect((read(out, 'recorded/routes.json.gz') as Record<string, Recorded>)['GET /jsonapi/current-store']).toMatchObject({ status: 200, body: { data: null } })
+    expect(existsSync(join(out, 'resources/en/current-store.json.gz'))).toBe(false)
+    expect(read(out, 'resources/en/currency.json.gz')).toHaveLength(1)
+  })
+
+  it('leaves an excluded resource out of a route that answers one resource, with what that resource includes', async () => {
+    const build_ = user('b', 'build')
+    const shop = { type: 'shop--online', id: 's-1', relationships: { uid: { data: { type: 'user--user', id: 'b' } } } }
+    const answers: Record<string, unknown> = {
+      '/jsonapi/a-shop': { data: shop, included: [build_, user('a', 'a')] },
+      '/jsonapi/me': { data: build_, included: [{ type: 'file--file', id: 'f-1' }] },
+    }
+    const { out } = await build((path) => {
+      if (path === '/jsonapi') return { body: { links: { 'a-shop': { href: '/jsonapi/a-shop' }, me: { href: '/jsonapi/me' }, 'user--user': { href: '/jsonapi/user/user' } } } }
+      if (path === `/jsonapi/user/user${LIMIT}`) return { body: { data: [user('a', 'a'), build_], links: {} } }
+      const answer = answers[path.split('?')[0]!]
+      return answer ? { body: answer } : undefined
+    }, { exclude: (resource) => (resource.attributes as { name?: string } | undefined)?.name === 'build' })
+    const routes = read(out, 'recorded/routes.json.gz') as Record<string, Recorded>
+    expect(routes['GET /jsonapi/a-shop']!.body).toEqual({ data: { ...shop, relationships: { uid: { data: null } } }, included: [user('a', 'a')] })
+    expect(routes['GET /jsonapi/me']!.body).toEqual({ data: null, included: [] })
+  })
+
+  it('stops when a later page of a type answers one resource, rather than keep half the type', async () => {
+    await expect(build((path) => {
+      if (path === '/jsonapi') return { body: { links: { currency: { href: '/jsonapi/currencies' } } } }
+      if (path === `/jsonapi/currencies${LIMIT}`) return { body: { data: [{ type: 'currency', id: 'usd' }], links: { next: { href: '/jsonapi/currencies?page%5Boffset%5D=50' } } } }
+      return path === '/jsonapi/currencies?page%5Boffset%5D=50' ? { body: { data: { type: 'currency', id: 'eur' } } } : undefined
+    })).rejects.toThrow('answered no list: the build would hold part of /jsonapi/currencies.')
+  })
+
+  it('keeps the place of content omitted for every user, whose data nothing gives', async () => {
+    const omitted = { omitted: { links: { help: { href: 'h' }, 'item--1': { href: '/jsonapi/block_content/image/b-2' } } } }
+    const { out } = await build((path) => {
+      if (path === '/jsonapi') return { body: { links: { 'block_content--image': { href: '/jsonapi/block_content/image' } } } }
+      return path === `/jsonapi/block_content/image${LIMIT}` ? { body: { data: [{ type: 'block_content--image', id: 'b-1' }], links: {}, meta: omitted } } : undefined
+    }, {})
+    expect(read(out, 'resources/en/block_content--image.json.gz')).toEqual([{ type: 'block_content--image', id: 'b-1' }, { type: 'block_content--image', id: 'b-2' }])
+    expect((read(out, 'access/en.json.gz') as Record<string, unknown>)['block_content--image']).toMatchObject({ phantom: ['b-2'], omitted: ['b-2'] })
+  })
+
+  it('keeps a public file by its own name, as the server decodes the request for it, and writes none outside the dump', async () => {
+    const file = (id: string, url: string) => ({ type: 'file--file', id, attributes: { uri: { url: `/sites/default/files/${url}` } } })
+    const { out } = await build((path) => {
+      if (path === '/jsonapi') return { body: { links: { 'file--file': { href: '/jsonapi/file/file' } } } }
+      if (path === `/jsonapi/file/file${LIMIT}`) return { body: { data: [file('f-1', '2022-03/%28Level%29%20Lamp%20%26%20Shade.jpg'), file('f-2', '..%2F..%2Foutside.jpg'), file('f-3', '..%5C..%5Coutside.jpg')], links: {} } }
+      return path.startsWith('/sites/default/files/') ? { body: 'image', raw: true } : undefined
+    }, {})
+    expect(readFileSync(join(out, 'files/2022-03/(Level) Lamp & Shade.jpg'), 'utf8')).toBe('image')
+    expect(Object.keys((read(out, 'manifest.json') as Manifest).files).filter((name) => name.startsWith('files/'))).toEqual(['files/2022-03/(Level) Lamp & Shade.jpg'])
+  })
+
+  it('records the routes the build names, as a visitor gets them, by their query in its sorted form', async () => {
+    const { out } = await build((path, admin) => {
+      if (path === '/jsonapi') return { body: { links: {} } }
+      if (path === '/jsonapi/carts?include=order_items&fields%5Border--default%5D=state') return { body: { data: [], meta: { admin } } }
+      return undefined
+    }, { routes: ['/jsonapi/carts?include=order_items&fields%5Border--default%5D=state'] })
+    expect((read(out, 'recorded/routes.json.gz') as Record<string, Recorded>)['GET /jsonapi/carts?fields%5Border--default%5D=state&include=order_items']).toMatchObject({ status: 200, body: { data: [], meta: { admin: false } } })
+  })
+
+  it('asks the router for the system path of every alias, as a module can hide the id that would name it', async () => {
+    const { out } = await build((path) => {
+      if (path === '/jsonapi') return { body: { links: { 'path_alias--path_alias': { href: '/jsonapi/path_alias/path_alias' } } } }
+      if (path === `/jsonapi/path_alias/path_alias${LIMIT}`) return { body: { data: [{ type: 'path_alias--path_alias', id: 'a-1', attributes: { path: '/product/1', alias: '/products/stool' } }], links: {} } }
+      return path === '/router/translate-path?path=%2Fproduct%2F1' ? { body: { resolved: '/products/stool' } } : undefined
+    }, {})
+    expect((read(out, 'recorded/routes.json.gz') as Record<string, Recorded>)['GET /router/translate-path?path=%2Fproduct%2F1']).toMatchObject({ status: 200, body: { resolved: '/products/stool' } })
   })
 
   it('keeps the language Drupal answered in on an oracle read, and leaves it off a refusal the engine replays', async () => {

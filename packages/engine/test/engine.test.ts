@@ -105,10 +105,31 @@ describe('a collection', () => {
     expect(await q('filter[t][value]=Borscht&filter[t][path]=title&filter[t][operator]=<>')).toEqual(['r-1', 'r-3'])
   })
 
-  it('refuses a bad operator with a 400 naming the parameter', async () => {
+  it('refuses a filter that is no condition: the short form with no value, and the long form with no path', async () => {
+    for (const query of ['filter[title][operator]=IS NOT NULL', 'filter[t][path]=title', 'filter[t][condition][operator]=IS NOT NULL']) {
+      const { status, body } = await get(`/jsonapi/node/recipe?${query}`)
+      expect(status, query).toBe(400)
+      expect(body.errors![0]!.detail, query).toBe('You must provide a valid filter condition. Check that you have set the required keys for your filter.')
+    }
+  })
+
+  it('reads a filter with a value of its own as the short form, whatever else it carries, and its group from inside', async () => {
+    const q = async (query: string) => ids((await get(`/jsonapi/node/recipe?${query}`)).body)
+    expect(await q('filter[title][value]=Borscht&filter[title][condition][value]=x')).toEqual(['r-2'])
+    expect(await q('filter[title][value]=Borscht&filter[title][condition][path]=title&filter[title][condition][value]=x')).toEqual(['r-2'])
+    expect(await q('filter[title][value]=Borscht&filter[title][group][conjunction]=OR')).toEqual(['r-2'])
+    const either = (first: string, second = first) => `filter[or][group][conjunction]=OR&filter[a][path]=title&filter[a][value]=Borscht&filter[a]${first}=or&filter[b][path]=title&filter[b][operator]=<>&filter[b][value]=Borscht&filter[b]${second}=or`
+    expect(await q(either('[condition][memberOf]'))).toEqual(['r-1', 'r-2', 'r-3'])
+    expect(await q(either('[group][memberOf]'))).toEqual(['r-1', 'r-2', 'r-3'])
+    // One beside the value is ignored, so the second condition stands outside the group and both must hold.
+    expect(await q(either('[condition][memberOf]', '[memberOf]'))).toEqual([])
+  })
+
+  it('refuses an operator that is not allowed with the 400 Drupal gives', async () => {
     const { status, body } = await get('/jsonapi/node/recipe?filter[t][condition][path]=title&filter[t][condition][operator]=LIKE&filter[t][condition][value]=x')
     expect(status).toBe(400)
-    expect(body.errors![0]!.source).toEqual({ parameter: 'filter' })
+    expect(body.errors![0]!.detail).toBe('The \'LIKE\' operator is not allowed in a filter parameter.')
+    expect(body.errors![0]!.source).toBeUndefined()
   })
 
   it('sorts, ascending and descending, by several keys', async () => {
@@ -418,6 +439,24 @@ describe('what the anonymous user may reach', () => {
       const admin = site({ phantom: ['nt-page'] })
       const response = await admin.fetch('https://drupal.test/jsonapi/node_type/node_type?page%5Blimit%5D=1', { headers: { authorization: `Bearer ${admin.tokenFor('admin').access}` } })
       expect(((await response.json()) as { data: unknown[] }).data).toEqual([])
+    })
+
+    it('leaves content out of the query where the site named none it omits, as an entity type with a query access handler does', async () => {
+      // As Commerce's stores do for a visitor without permission to view them.
+      const site = (access: Record<string, unknown>, recorded = true) => createDrupal({ ...dump, manifest: { ...dump.manifest, drupal: { ...dump.manifest.drupal, core: '11.5.1', ...(recorded ? { jsonapiDebug: true as const } : {}) } }, access: { en: { 'node--recipe': access } } }, { baseUrl: 'https://drupal.test', jsonapi: { debug: true } })
+      const queried = (await get(site({ visible: ['r-3'] }), '/jsonapi/node/recipe?page[limit]=1')).body
+      expect(ids(queried)).toEqual(['r-3'])
+      expect(queried.meta).toBeUndefined()
+      // One named shows the type is read before its access is checked, and a build that could not read the names says nothing.
+      for (const read of [site({ visible: ['r-3'], omitted: ['r-1', 'r-2'] }), site({ visible: ['r-3'] }, false)]) {
+        const { body } = await get(read, '/jsonapi/node/recipe?page[limit]=1')
+        expect(ids(body)).toEqual([])
+        expect(body.meta?.omitted).toBeDefined()
+      }
+      // A signed-in reader has the administrator's view.
+      const signed = site({ visible: ['r-3'] })
+      const response = await signed.fetch('https://drupal.test/jsonapi/node/recipe', { headers: { authorization: `Bearer ${signed.tokenFor('admin').access}` } })
+      expect(ids(await response.json() as { data: Array<{ id: string }> })).toHaveLength(3)
     })
 
     it('holds for each release line that has the fix, and not before it', async () => {

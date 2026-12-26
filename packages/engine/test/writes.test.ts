@@ -455,6 +455,13 @@ describe('the script helpers', () => {
     expect(resolve('/x/{node--article2:0}', [], () => 'found')).toBe('/x/found')
   })
 
+  it('resolves a type a module names, with hyphens or with no bundle, and says which one is missing', () => {
+    const asked: Array<[string, number]> = []
+    const found = (type: string, index: number): string | undefined => { asked.push([type, index]); return index ? undefined : type }
+    expect(resolve('/x/{product-variation--t-shirt:0}/{currency:0}/{order-item:12}', [], found)).toBe('/x/product-variation--t-shirt/currency/missing-order-item-12')
+    expect(asked).toEqual([['product-variation--t-shirt', 0], ['currency', 0], ['order-item', 12]])
+  })
+
   it('masks what Drupal generated, and not a title that looks like a uuid', () => {
     const uuid = '9af15b20-9480-459c-bce5-d00b5d41fa32'
     expect(volatile({ id: uuid, title: uuid, href: `https://host.test/${uuid}` })).toEqual({ id: '<uuid>', title: uuid, href: 'https://host.test/<uuid>' })

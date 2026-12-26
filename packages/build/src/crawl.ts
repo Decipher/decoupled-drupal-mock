@@ -28,6 +28,11 @@ export interface CrawlOptions {
   auth?: { tokenUrl: string, clientId: string, clientSecret: string, scope?: string }
   /** Resource types to leave out, such as ones the site lists in its index and cannot answer. */
   skipTypes?: string[]
+  /**
+   * Paths to record as a visitor gets them, besides the ones the crawl finds: a route a module adds, which nothing the
+   * site lists names, such as Commerce API's `/jsonapi/carts?include=order_items`.
+   */
+  routes?: string[]
   /** Resources the dump leaves out, such as the build's own user: a function of each resource. */
   exclude?: (resource: Resource) => boolean
   /** The accounts and consumers the mock signs in, written to the dump. The CLI creates them in the Drupal first. */
@@ -45,7 +50,7 @@ export interface CrawlOptions {
    * Reads a resource no user may read through JSON:API, such as a block whose visibility denies every request, so
    * the dump can place it in a collection and report it omitted as Drupal does. The CLI reads it through drush.
    */
-  phantomData?: (entityType: string, uuid: string) => Promise<Record<string, unknown> | undefined>
+  phantomData?: (type: string, uuid: string) => Promise<Record<string, unknown> | undefined>
   /**
    * How the site detects the interface language, from its `language.types` configuration, which JSON:API does not
    * serve. The CLI reads it through drush. The engine answers a signed-in account by it.
@@ -56,6 +61,8 @@ export interface CrawlOptions {
 
 /** What `collect` gives for a type it could read none of, past a page the site cannot serve. No status says that. */
 const UNREADABLE = -1
+/** What `collect` gives for an index link that is no collection, such as Commerce API's `/jsonapi/current-store`. */
+const SINGLE = -2
 /** A JSON:API filter every resource passes, as a visitor asks it to learn whether the type may be filtered at all. */
 const MATCH_ALL = 'filter%5Bdecoupled_drupal_mock%5D%5Bcondition%5D%5Bpath%5D=id&filter%5Bdecoupled_drupal_mock%5D%5Bcondition%5D%5Boperator%5D=IS%20NOT%20NULL'
 
@@ -188,8 +195,12 @@ export const crawl = async (options: CrawlOptions): Promise<Manifest> => {
   const excluded = (resource: Resource): boolean => excludedIds.has(`${resource.type}:${resource.id}`) || !!options.exclude?.(resource)
   /** A recorded JSON:API document without the excluded resources, such as the build's own user in a "who's new" view. */
   const scrub = (entry: Recorded): Recorded => {
-    const body = entry.body as { data?: Resource[], included?: Resource[], meta?: { count?: number } } | null
-    if (!options.exclude || !body || typeof body !== 'object' || !Array.isArray(body.data)) return entry
+    const body = entry.body as { data?: Resource[] | Resource | null, included?: Resource[], meta?: { count?: number } } | null
+    if (!options.exclude || !body || typeof body !== 'object') return entry
+    // One resource is read as a list of one. Any other body, such as a menu's linkset, is no JSON:API document.
+    const single = !Array.isArray(body.data)
+    if (single && !(body.data as Resource | null | undefined)?.type) return entry
+    const data = [body.data as Resource[] | Resource].flat()
     // A kept resource names no excluded one in its relationships either.
     const gone = (identifier: { type: string, id: string }): boolean => excludedIds.has(`${identifier.type}:${identifier.id}`)
     const unlinked = (resource: Resource): Resource => {
@@ -201,9 +212,11 @@ export const crawl = async (options: CrawlOptions): Promise<Manifest> => {
       }))
       return { ...resource, relationships }
     }
-    const kept = body.data.filter((resource) => !excluded(resource)).map(unlinked)
-    const meta = body.meta && typeof body.meta.count === 'number' ? { ...body.meta, count: body.meta.count - (body.data.length - kept.length) } : body.meta
-    return { ...entry, body: { ...body, data: kept, ...(body.included ? { included: body.included.filter((resource) => !excluded(resource)).map(unlinked) } : {}), ...(meta ? { meta } : {}) } }
+    const kept = data.filter((resource) => !excluded(resource)).map(unlinked)
+    // What a document includes belongs to its one resource, so it goes with it.
+    if (single && !kept.length) return { ...entry, body: { ...body, data: null, ...(body.included ? { included: [] } : {}) } }
+    const meta = body.meta && typeof body.meta.count === 'number' ? { ...body.meta, count: body.meta.count - (data.length - kept.length) } : body.meta
+    return { ...entry, body: { ...body, data: single ? kept[0] : kept, ...(body.included ? { included: body.included.filter((resource) => !excluded(resource)).map(unlinked) } : {}), ...(meta ? { meta } : {}) } }
   }
   /** Records a GET under its key, with a `#` marker for one asked with credentials a visitor's request does not carry. */
   const record = async (path: string, headers: Record<string, string> = {}, marker = ''): Promise<Recorded> => {
@@ -417,8 +430,12 @@ export const crawl = async (options: CrawlOptions): Promise<Manifest> => {
           }
           if (page.status >= 500 || (!first && page.status !== 200)) throw new Error(`GET ${next} answered ${page.status}: the build would hold part of ${href}.`)
           if (page.status !== 200) return page.status
-          first = false
           const document = page.body as Document
+          if (!Array.isArray(document.data)) {
+            if (!first) throw new Error(`GET ${next} answered no list: the build would hold part of ${href}.`)
+            return SINGLE
+          }
+          first = false
           resources.push(...(document.data as Resource[]))
           const left = (document.meta?.omitted as { links?: Record<string, { href: string }> } | undefined)?.links || {}
           const omittedFrom = headers.authorization ? phantom : visitorOmitted
@@ -437,11 +454,18 @@ export const crawl = async (options: CrawlOptions): Promise<Manifest> => {
         }
         return resources
       }
+      /** The index's links that answer one resource, recorded once every type is read, so what is excluded is known. */
+      const singles: string[] = []
       for (const [type, link] of Object.entries(links)) {
         if (type === 'self' || !link || skipped(type) || options.skipTypes?.includes(type)) continue
         const collected = await collect(link.href, authorized())
         // A token Drupal refuses, most often one that expired mid-crawl, would leave out every type read after it.
         if (collected === 401 && token) throw new Error(`GET ${link.href} answered 401 with the build's token: the build would leave ${type} out.`)
+        // One resource, or none, is a route's answer and no type's: the engine would answer a type with a list.
+        if (collected === SINGLE) {
+          singles.push(pathOf(link.href))
+          continue
+        }
         if (typeof collected === 'number') {
           log(collected === UNREADABLE ? `  ${type}: nothing readable, and a second page the site cannot serve, left out` : `  ${type}: ${collected}, left out`)
           continue
@@ -473,9 +497,10 @@ export const crawl = async (options: CrawlOptions): Promise<Manifest> => {
             access[type] = { ...access[type], phantom: ids }
             // With its data in the dump, a phantom filters and sorts as Drupal's does, and is never served.
             for (const id of ids) {
-              const attributes = await options.phantomData?.(type.split('--')[0]!, id)
-              if (attributes) full.push({ type, id, attributes })
-              else log(`  ${type}: ${id} is omitted for every user and has no data; it matches only an unfiltered query`)
+              const attributes = await options.phantomData?.(type, id)
+              // Without its data it still takes its place, and answers 403 by its id.
+              full.push({ type, id, ...(attributes ? { attributes } : {}) })
+              if (!attributes) log(`  ${type}: ${id} is omitted for every user and has no data, so no filter finds it`)
             }
           }
         }
@@ -500,6 +525,7 @@ export const crawl = async (options: CrawlOptions): Promise<Manifest> => {
           log(`  ${type}: refuses page[offset], answering ${refusal.status}`)
         } else if (refusal.status >= 500) log(`  ${type}: page[offset] answered ${refusal.status} without a JSON:API error, so nothing is recorded`)
       }
+      for (const path of singles) await record(path)
       if (Object.keys(access).length) write(`access/${langcode}.json.gz`, access)
       if (langcode === options.defaultLanguage) write('filters.json.gz', filters)
       log(`${langcode}: ${Object.keys(all[langcode]!).length} types, ${Object.values(all[langcode]!).reduce((n, list) => n + list.length, 0)} resources, ${Object.keys(access).length} types with limited access`)
@@ -513,7 +539,9 @@ export const crawl = async (options: CrawlOptions): Promise<Manifest> => {
       const terms = Object.entries(all[langcode]!).filter(([type]) => type.startsWith('taxonomy_term--')).flatMap(([, list]) => list.map((term) => `/taxonomy/term/${String((term.attributes as { drupal_internal__tid?: number } | undefined)?.drupal_internal__tid)}`))
       // A Canvas page's own path, which Canvas answers with a redirect to its alias.
       const canvasPages = (all[langcode]!['canvas_page--canvas_page'] || []).map((page) => `/page/${String((page.attributes as { drupal_internal__id?: number } | undefined)?.drupal_internal__id)}`)
-      const systemPaths = [...nodes, ...terms, ...canvasPages]
+      // The path every alias stands for, as a module can hide the id it is made from: Commerce API does a product's.
+      const aliased = (all[langcode]!['path_alias--path_alias'] || []).map((alias) => (alias.attributes as { path?: string } | undefined)?.path).filter((path): path is string => !!path)
+      const systemPaths = [...nodes, ...terms, ...canvasPages, ...aliased]
       // The pages views give: every enabled page display with a path a client can ask for, such as /recipes.
       const viewPages = (all[langcode]!['view--view'] || []).flatMap((view) => {
         const attributes = view.attributes as { status?: boolean, display?: Record<string, { display_plugin?: string, display_options?: { path?: string } }> }
@@ -554,17 +582,18 @@ export const crawl = async (options: CrawlOptions): Promise<Manifest> => {
 
       await record(`${lang}/jsonapi/decoupled/settings`)
     }
+    for (const path of options.routes || []) await record(path)
     // The session token is the whole of its answer, so no key names it for the recordings' replacer: it is masked by its
     // path, in the reads and in the writes alike.
     const isSessionToken = (request: string): boolean => request.split('?')[0] === '/session/token'
 
+    // `{type:n}` is the nth resource of that type in the default language's dump.
+    const resourceId = (type: string, index: number): string | undefined => all[options.defaultLanguage]?.[type]?.[index]?.id
     // The oracle: real queries with Drupal's real answers, for the engine's tests.
     if (options.oracle?.length) {
       const entries: Array<{ request: string, status: number, headers: Record<string, string>, body: unknown }> = []
-      // `{type:n}` is the nth resource of that type in the default language's dump.
-      const resolve = (request: string): string => request.replace(/\{([a-z0-9_]+--[a-z0-9_]+):(\d+)\}/g, (_whole, type: string, n: string) => all[options.defaultLanguage]?.[type]?.[Number(n)]?.id || `missing-${type}-${n}`)
       for (const request of options.oracle) {
-        const resolved = resolve(request)
+        const resolved = resolve(request, [], resourceId)
         // Drupal names the language it answered in, and how long a cache may keep the answer, which the oracle holds the
         // engine to.
         const entry = await get(resolved, {}, ['content-language', ...CACHED])
@@ -593,6 +622,10 @@ export const crawl = async (options: CrawlOptions): Promise<Manifest> => {
       }
     }
     for (const url of publicFiles) {
+      // Drupal writes a name into a URL encoded, and the server looks for the name itself.
+      const name = decodeURIComponent(url.slice('/sites/default/files/'.length))
+      // Windows takes a backslash for a separator too.
+      if (name.split(/[\\/]/).includes('..')) { log(`  file ${url}: outside the public files, left out`); continue }
       let response: Response
       try {
         response = await fetch(`${base}${url}`)
@@ -601,7 +634,7 @@ export const crawl = async (options: CrawlOptions): Promise<Manifest> => {
         continue
       }
       if (!response.ok) { log(`  file ${url}: ${response.status}, left out`); continue }
-      writeBytes(`files/${url.slice('/sites/default/files/'.length)}`, Buffer.from(await response.arrayBuffer()))
+      writeBytes(`files/${name}`, Buffer.from(await response.arrayBuffer()))
     }
     log(`${publicFiles.size} public files kept`)
 
@@ -619,7 +652,6 @@ export const crawl = async (options: CrawlOptions): Promise<Manifest> => {
         return granted.access_token
       }
       const recorded: RecordedWrite[] = []
-      const resourceId = (type: string, index: number) => all[options.defaultLanguage]?.[type]?.[index]?.id
       /** What a script left in the Drupal, deleted before the next one reads it. A refusal stops the build: the site would keep it. */
       const clean = async (created: string[]): Promise<void> => {
         for (const path of created) {
