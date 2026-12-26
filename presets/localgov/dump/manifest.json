@@ -140,7 +140,7 @@
     "patches": {},
     "jsonapiDebug": true
   },
-  "built": "2026-12-26T10:18:09.051Z",
+  "built": "2026-12-26T22:28:08.875Z",
   "origin": "https://drupal.invalid",
   "languages": {
     "en": ""
@@ -151,13 +151,13 @@
     "resources/en/base_field_override--base_field_override.json.gz": "e50a80359f94b32abf280d78e9d5df7d9d5c122588f288615eaca2819d5f3558",
     "resources/en/block--block.json.gz": "87ca68fbf9eca9be03ce929af8fcf9a29441e7620257bb345be3f86b521b4155",
     "resources/en/crop_type--crop_type.json.gz": "f3f3437e8080bd62276ec6d915f64392afd1aee049d887520d95951ae6db33ef",
-    "resources/en/date_format--date_format.json.gz": "24bfbaa1c452b3f0539278f367bb30137f03fb2969bb30057a1b6f4e554595f8",
+    "resources/en/date_format--date_format.json.gz": "73caabe9f31d6d36584133aa654eb5f38ff4e0a08d57194b05be327cd4c69c1f",
     "resources/en/date_recur_interpreter--date_recur_interpreter.json.gz": "04a50841e2be118d63c5e3666acba79e73c64c03c771b452c85fdf590571d80a",
     "resources/en/editor--editor.json.gz": "9001fa729e67ca5d549eb991068c98c1a0990c23972a81b2da1255b4169005f2",
     "resources/en/entity_browser--entity_browser.json.gz": "13d66dddd2801b8b92cbb1fe5cef97e13d8d24ef7a3ae03bd6a8acde39606aef",
     "resources/en/entity_form_display--entity_form_display.json.gz": "156838a05216b6de822d68a469ca76f9c3772031433f12ab88b9da851b6a6d13",
     "resources/en/entity_form_mode--entity_form_mode.json.gz": "4565a5b087784f2a19f14dd03ef16b50e5f2d8d804472e034ffe6f9ec0f219ef",
-    "resources/en/entity_view_display--entity_view_display.json.gz": "1eb1bf0ee6c4c2cb1248ecb7198c08799282e2570c996f20b2ec00b78659c398",
+    "resources/en/entity_view_display--entity_view_display.json.gz": "d3eaf61d47151d362ee7f0e17f0b322db6cd47ca89c462ac7985c02c354baa7a",
     "resources/en/facets_facet--facets_facet.json.gz": "01f01446bdb9380199cf5f37995c1ff7bd1f2d65c1328c7fa8cee6559348e4bf",
     "resources/en/field_config--field_config.json.gz": "ec895cb14c331df3acdba29ed5bcb28548b60f5fa2ab868d04f5159f39f98905",
     "resources/en/field_storage_config--field_storage_config.json.gz": "7658b640f4150072a4bcdabf09716165ce2819ef684b3aed87c574654a5502aa",
@@ -167,7 +167,7 @@
     "resources/en/geo_entity--area.json.gz": "a22a7a15b22028775e4232e74a9a106eb7bd8abcf1749142281f169a616e93c3",
     "resources/en/geo_entity_type--geo_entity_type.json.gz": "bf52c4603f40fff20cdd842e28e8c44a48cf68f110c025a978c5ab6c047acc57",
     "resources/en/geocoder_provider--geocoder_provider.json.gz": "40637ee59fd6b539bc09cb43319142bafdc39fd27e2f35f729db72aeb56c7d7f",
-    "resources/en/image_style--image_style.json.gz": "8de4134890cd9d31db6f858b1e5d1f5396f3a9edecbf16305aa175922401b4cc",
+    "resources/en/image_style--image_style.json.gz": "d869937fec09ecc2f33192ac3dddb26f1dafbbbeb4c07f70a091db1d5ccd4bb8",
     "resources/en/linkit_profile--linkit_profile.json.gz": "545d85d0adffcae2189404e29034ae9385777ceb2125bb86166fca40efbc53ce",
     "resources/en/localgov_alert_banner--localgov_alert_banner.json.gz": "7c12ece07f28edd6a791b935344bb08f3c015bf6248d40d211bde871d2c8f7d7",
     "resources/en/localgov_alert_banner_type--localgov_alert_banner_type.json.gz": "b9c43bbe075541b81d688bb07f8f275741362d58054230cdfcbd9fded070cf0c",
@@ -237,23 +237,23 @@
     "resources/en/path_alias--path_alias.json.gz": "609eb14089281e9407d27e27c0c055518773d96bfe75a56c35e739888dc4bb56",
     "resources/en/pathauto_pattern--pathauto_pattern.json.gz": "474745cda40bf4e5643c8bc378699ee5023203f7989a65a2c802b7033468371c",
     "resources/en/redirect--redirect.json.gz": "7b260e0ecae312d25177773e2821895f9ab0b057be7c5ef10dc3ee3f65478a89",
-    "resources/en/responsive_image_style--responsive_image_style.json.gz": "21af656cdd9ed2b3df8263ad3fbed458e7af791a28e7e380f929a60424397d62",
+    "resources/en/responsive_image_style--responsive_image_style.json.gz": "f62a7f594ac06ab5a7053eb5b2795af87affb435565839bb2b3d9a00aaa6014e",
     "resources/en/responsive_preview_device--responsive_preview_device.json.gz": "14a93d6212628433077cd2fbb30e0d21897b765b4566e5c6557d9fd92ec5eb92",
     "resources/en/search_api_autocomplete_search--search_api_autocomplete_search.json.gz": "38b9b9da89034fe327d80ac50756a810b9daa41a7666d44c3819897d335418f1",
     "resources/en/search_api_index--search_api_index.json.gz": "669c601d3800983d180a4307fc2094860e63802799e1b3d976f75e4eda61a03a",
     "resources/en/simple_sitemap--simple_sitemap.json.gz": "7cf1957f4490eebd2c7af865078e6551e91853cb6317bb25213faa453179aa87",
-    "resources/en/simple_sitemap_type--simple_sitemap_type.json.gz": "723586d4d95677ff205cb3cf6f91140112bd4e04fcc80cd7248ff2ab75616bbb",
+    "resources/en/simple_sitemap_type--simple_sitemap_type.json.gz": "a5651551d4305363a2bb1d681cfad1f110f2ab5d859fa6e69201e20813ac84a3",
     "resources/en/taxonomy_term--localgov_event_category.json.gz": "854b058d09ea474d59a65905e325cda7b35835483bf27d6ce88c965465c26c57",
     "resources/en/taxonomy_term--localgov_event_price.json.gz": "e777c50bc08c76d0619b90bca9d8b0ff0f5d457038d53608e5b6634d70ed7f5c",
     "resources/en/taxonomy_term--localgov_topic.json.gz": "4db3ea14d313ab54cdafe299f2341774e28a73cf3262790246bb314f62bd0aa8",
     "resources/en/taxonomy_vocabulary--taxonomy_vocabulary.json.gz": "bcfced80957e727d7734db63844283e24765c00448bf562632231cf47104e666",
-    "resources/en/user--user.json.gz": "f0fc31b50736c6d54b6ca2359cb3485c8d5d698f391ce0670205f2dd270cfaef",
-    "resources/en/user_role--user_role.json.gz": "dedcf46b8af34cfa3aa27a79d6594e6aca13ef3f4550eff726c3efc2edb6a7fb",
+    "resources/en/user--user.json.gz": "80797d7bd3c36dbf580645224843378835d1152f849cecc421c7642cabf2782b",
+    "resources/en/user_role--user_role.json.gz": "307a27f0a9544f12f06993d9b8e338d5e6caf52c77d1d173d342e1d11cb2f26d",
     "resources/en/view--view.json.gz": "23778bb15d34e019479400f4326c93bb799ad4b693fc23cf7048c057230e792a",
     "resources/en/workflow--workflow.json.gz": "b521598d7df804cfd2dcf91f436b3e3f57b8ebb2f5909c3d1d39592a5a1d1822",
     "access/en.json.gz": "698395c218b0d6ad3f0b73f09ced5cd4a0ea16ac737bf5ca780de91b4793eeda",
     "filters.json.gz": "a49e4cb231edc9ff8456a87b61d4d93a534810654198a316f85801afbb71f9f0",
-    "recorded/routes.json.gz": "87a289411edef5cafc5a6e095c11a4e8575c2f8a88b4e20fbeb3a2523f413eb0",
+    "recorded/routes.json.gz": "51959fa5c1ba1c770024526f4926d31bf6cacd5ae086314c34e7b21f92ba1a5b",
     "files/paragraphs_type_icon/localgov_image-default-icon.svg": "6a7bac4d09c2ad6c9665508bfebd9d8dbbda5e2f25cb90c0b6e159ce73defdf2",
     "files/paragraphs_type_icon/localgov_link-default-icon.svg": "11783f8b59814606a75c4830e7963b6f5004b46a228256f168ff8bcc456b3709",
     "files/paragraphs_type_icon/localgov_numbered_text-default-icon.svg": "60d48c466da0cf8f48c58274914a66ecd8b43ffd55a0e6c15b1d40311f81b390",
@@ -331,6 +331,6 @@
     }
   },
   "oracle": {
-    "reads.json.gz": "7ca6aebd00ee6ca0f23e95e648a7fd4711af264b1f23c115439f45e93ee007f8"
+    "reads.json.gz": "528b938e13c775c948d912fd986be8a6f33d980cc8f6c4c6396916f8a4ae82d0"
   }
 }

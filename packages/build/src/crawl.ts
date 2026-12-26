@@ -409,6 +409,7 @@ export const crawl = async (options: CrawlOptions): Promise<Manifest> => {
         let next: string | undefined = `${pathOf(href)}?page%5Blimit%5D=50`
         let first = true
         let byId = false
+        let reads = 1
         while (next) {
           let page = await get(next, headers, ['content-language'])
           // A server's failure is tried again; one that stays, or a later page refused, would leave a type half read.
@@ -445,6 +446,19 @@ export const crawl = async (options: CrawlOptions): Promise<Manifest> => {
           if (byId) {
             const last = (document.data as Resource[]).at(-1)?.id
             next = last === undefined ? undefined : `${pathOf(href)}?sort=id&page%5Blimit%5D=50&filter%5Bafter%5D%5Bcondition%5D%5Bpath%5D=id&filter%5Bafter%5D%5Bcondition%5D%5Boperator%5D=%3E&filter%5Bafter%5D%5Bcondition%5D%5Bvalue%5D=${encodeURIComponent(last)}`
+          }
+          // Drupal lists configuration that the request has already loaded first, so two pages of a type can be cut from
+          // two orders. A resource on both means another is on neither, and the dump would leave it out.
+          const repeated = next ? 0 : resources.length - new Set(resources.map((resource) => resource.id)).size
+          if (repeated) {
+            const found = `${pathOf(href)}: its pages repeat ${repeated} of ${resources.length} resources`
+            if (reads === 3) throw new Error(`${found}, so the build would leave others out. Build again once the site has settled.`)
+            log(`  ${found}, so it is read again`)
+            reads++
+            resources.length = 0
+            first = true
+            byId = false
+            next = `${pathOf(href)}?page%5Blimit%5D=50`
           }
         }
         // Read by uuid, kept in the order Drupal lists a configuration type unsorted: by name, as config storage lists them.
