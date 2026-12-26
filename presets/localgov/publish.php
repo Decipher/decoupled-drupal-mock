@@ -69,7 +69,9 @@ foreach ($types->getStorage('file')->loadMultiple() as $file) {
   if (str_starts_with($uri, 'public://oembed_thumbnails/')) {
     $plain = imagecreatetruecolor($image->getWidth(), $image->getHeight());
     imagefill($plain, 0, 0, imagecolorallocate($plain, 90, 98, 104));
-    imagejpeg($plain, \Drupal::service('file_system')->realpath($uri), 80);
+    if (!imagejpeg($plain, \Drupal::service('file_system')->realpath($uri), 80)) {
+      throw new \Exception("$uri was not replaced.");
+    }
     $thumbnails++;
   }
   elseif (max($image->getWidth(), $image->getHeight()) > LONGEST) {
