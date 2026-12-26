@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Stands up the site the Umami preset is built from, as presets/umami/README.md describes it.
+# Stands up the site the Umami preset is built from, as docs/presets/umami.md describes it.
 #
 # Usage: presets/umami/site.sh <site directory> <port>
 #
