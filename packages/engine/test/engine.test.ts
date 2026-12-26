@@ -189,6 +189,37 @@ describe('recorded routes', () => {
     expect((await get('/router/translate-path?path=%2Fnope')).status).toBe(404)
   })
 
+  it('finds a path whether or not its escapes were encoded again for the query, as Drupal decodes it twice', async () => {
+    const about = dump.recorded['GET /router/translate-path?path=%2Fabout-umami']!
+    const coccion = { ...about, body: { ...(about.body as object), label: 'Cocción' } }
+    const router = createDrupal({ ...dump, recorded: { ...dump.recorded, 'GET /es/router/translate-path?path=%2Fes%2Ftags%2Fcocci%C3%B3n': coccion } }, { baseUrl: 'https://drupal.test' })
+    const lookup = (path: string) => router.handle('GET', `https://drupal.test/es/router/translate-path?path=${path}`)
+    for (const path of ['/es/tags/cocción', '%2Fes%2Ftags%2Fcocci%C3%B3n', '%2Fes%2Ftags%2Fcocci%25C3%25B3n']) {
+      expect(await lookup(path)).toMatchObject({ status: 200, body: { label: 'Cocción' } })
+    }
+    // A path that is not there is named as it was asked, and a bare percent sign is no escape.
+    expect(await lookup('%2Fes%2Fnad%25C3%25B3')).toMatchObject({ status: 404, body: { message: 'Unable to resolve path /es/nad%C3%B3.' } })
+    expect(await lookup('%2Fes%2F100%25')).toMatchObject({ status: 404, body: { message: 'Unable to resolve path /es/100%.' } })
+  })
+
+  it('finds a path sent with its own query or fragment, as Drupal leaves both out', async () => {
+    const about = await get('/router/translate-path?path=%2Fabout-umami')
+    expect(about.status).toBe(200)
+    for (const suffix of ['%3Fpage%3D1', '%23team', '%3Fpage%3D1%23team']) {
+      expect(await get(`/router/translate-path?path=%2Fabout-umami${suffix}`)).toMatchObject({ status: 200, body: about.body })
+    }
+    // A path that is not there is still a 404, named as it was asked.
+    expect(await get('/router/translate-path?path=%2Fnope%3Fpage%3D1')).toMatchObject({ status: 404, body: { message: 'Unable to resolve path /nope?page=1.' } })
+  })
+
+  it('names a path as it was asked when its 404 was recorded, and leaves the recording as it is', async () => {
+    const recorded = { status: 404, headers: { 'content-type': 'application/json' }, body: { message: 'Unable to resolve path /nope.', details: 'Recorded.' } }
+    const router = createDrupal({ ...dump, recorded: { ...dump.recorded, 'GET /router/translate-path?path=%2Fnope': recorded } }, { baseUrl: 'https://drupal.test' })
+    const lookup = (path: string) => router.handle('GET', `https://drupal.test/router/translate-path?path=${path}`)
+    expect(await lookup('%2Fnope%3Fpage%3D1')).toMatchObject({ status: 404, body: { message: 'Unable to resolve path /nope?page=1.', details: 'Recorded.' } })
+    expect(await lookup('%2Fnope')).toMatchObject({ status: 404, body: recorded.body })
+  })
+
   it('answers a path under another language\'s prefix as Decoupled Router does: in the path\'s language when the answer names one, otherwise without the prefix', async () => {
     const about = dump.recorded['GET /router/translate-path?path=%2Fabout-umami']!
     const entity = (about.body as { entity: object }).entity

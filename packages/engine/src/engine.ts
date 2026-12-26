@@ -96,6 +96,28 @@ const error = (JSONAPI: NonNullable<Document['jsonapi']>, status: number, title:
 const STATUS_TEXT: Record<number, string> = { 200: 'OK', 201: 'Created', 204: 'No Content', 302: 'Found', 303: 'See Other', 400: 'Bad Request', 401: 'Unauthorized', 403: 'Forbidden', 404: 'Not Found', 405: 'Method Not Allowed', 422: 'Unprocessable Content', 500: 'Internal Server Error' }
 
 /**
+ * A path lookup's query, with its path as Drupal's router matches it.
+ *
+ * The router leaves out the path's own query and fragment, so `/blog?page=1` finds `/blog`. It also decodes the path,
+ * which PHP has already decoded once from the query string, so `/tags/cocci%C3%B3n` is found whether or not the client
+ * encoded it again for the query.
+ */
+const lookupQuery = (search: string): string => {
+  const params = new URLSearchParams(search)
+  const asked = params.get('path')
+  if (!asked || !/[%?#]/.test(asked)) return search
+  let path = asked.replace(/[?#].*$/s, '')
+  try {
+    path = decodeURIComponent(path)
+  } catch {
+    // Not an escape, such as a bare percent sign, so it is matched as it is.
+  }
+  if (path === asked) return search
+  params.set('path', path)
+  return params.toString()
+}
+
+/**
  * A Drupal JSON:API over a preset's dump.
  *
  * @param dump - The preset build.
@@ -455,8 +477,11 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
   const respond: Drupal['handle'] = (method, input, requestHeaders = {}, requestBody) => {
     const url = new URL(input, baseUrl)
     const path = withoutTrailingSlashes(url.pathname) || '/'
-    const search = url.search.replace(/^\?/, '')
+    const sent = url.search.replace(/^\?/, '')
+    const search = language(path).rest === '/router/translate-path' ? lookupQuery(sent) : sent
     const query = parseQuery(search)
+    // Decoupled Router's 404 names the path as it was asked, whatever the lookup made of it.
+    const unresolved = () => `Unable to resolve path ${String((parseQuery(sent).path as string | undefined) ?? '')}.`
     const upper = method.toUpperCase()
     const headers = { 'content-type': 'application/vnd.api+json' }
     const html = (status: number, title: string) => ({ status, headers: { 'content-type': 'text/html; charset=UTF-8' }, body: `<!DOCTYPE html><html><body><h1>${title}</h1></body></html>` })
@@ -532,6 +557,7 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
         const recordedPath = new URL(document.links.self.href, baseUrl).pathname
         document.links.self.href = `${baseUrl}${recordedPath}${search ? `?${selfSearch(search)}` : ''}`
       }
+      if (search !== sent && hit.status === 404 && body && typeof body === 'object' && 'message' in body) body.message = unresolved()
       return { status: hit.status, headers: hit.headers, body }
     }
     // Canvas Headless answers a path it does not know as it answered the path no site has, when the build recorded that,
@@ -568,7 +594,7 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
         const answer = recorded(lookup, path, params.toString())
         if (answer && answer.status !== 404) return { status: answer.status, headers: answer.headers, body: relink(answer.body) }
       }
-      return { status: 404, headers: { 'content-type': 'application/json' }, body: { message: `Unable to resolve path ${asked}.`, details: 'None of the available methods were able to find a match for this path.' } }
+      return { status: 404, headers: { 'content-type': 'application/json' }, body: { message: unresolved(), details: 'None of the available methods were able to find a match for this path.' } }
     }
 
     const { langcode, prefix, rest } = language(path)
