@@ -84,8 +84,11 @@ composer update --no-interaction --no-progress --quiet
 
 # LocalGov needs more memory to install than PHP allows by default.
 drush() { php -d memory_limit=-1 vendor/bin/drush.php "$@"; }
+# Any user of the machine can list a program's arguments, so Drush reads the database's password from the environment.
+mkdir -p drush
+printf 'command:\n  site:\n    install:\n      options:\n        db-url: ${env.DECOUPLED_DRUPAL_MOCK_DB_URL}\n' > drush/drush.yml
 drush site:install localgov --yes \
-  --db-url="$DECOUPLED_DRUPAL_MOCK_DB_URL" --account-name=admin --account-pass="$(openssl rand -hex 12)" --account-mail=admin@example.com \
+  --account-name=admin --account-pass="$(openssl rand -hex 12)" --account-mail=admin@example.com \
   --site-mail=admin@example.com --site-name="$name"
 drush pm:install --yes localgov_demo
 
