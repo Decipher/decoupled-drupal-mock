@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Stands up the site the Commerce preset is built from, as presets/commerce/README.md describes it.
+# Stands up the site the Commerce preset is built from, as docs/presets/commerce.md describes it.
 #
 # Usage: presets/commerce/site.sh <site directory> <port>
 #

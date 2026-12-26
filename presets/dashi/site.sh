@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Stands up the site the Dashi preset is built from, as presets/dashi/README.md describes it.
+# Stands up the site the Dashi preset is built from, as docs/presets/dashi.md describes it.
 #
 # Usage: presets/dashi/site.sh <site directory> <port>
 #

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Stands up the site the Mercury preset is built from, as presets/mercury/README.md describes it.
+# Stands up the site the Mercury preset is built from, as docs/presets/mercury.md describes it.
 #
 # Usage: presets/mercury/site.sh <site directory> <port>
 #
