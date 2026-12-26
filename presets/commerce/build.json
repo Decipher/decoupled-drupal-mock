@@ -1,9 +1,8 @@
 {
   "site": {
-    "repository": "https://github.com/druxt/commerce.demo.druxtjs.org.git",
-    "commit": "6e8019e782f6e2fa4af1ef28bbbe10b1000c11c5",
-    "name": "Druxt Store",
-    "slogan": "Drupal Commerce Kickstart, served by Nuxt via Druxt"
+    "core": "11.5.1",
+    "kickstart": "5.2.5",
+    "name": "Commerce Kickstart"
   },
   "baseUrl": "${DECOUPLED_DRUPAL_MOCK_BASE_URL}",
   "out": "presets/commerce/dump",
@@ -18,7 +17,7 @@
   },
   "composerDir": "${DECOUPLED_DRUPAL_MOCK_SITE}",
   "drush": {
-    "bin": "${DECOUPLED_DRUPAL_MOCK_SITE}/vendor/bin/drush",
+    "bin": "${DECOUPLED_DRUPAL_MOCK_SITE}/bin/drush",
     "cwd": "${DECOUPLED_DRUPAL_MOCK_SITE}"
   },
   "auth": {

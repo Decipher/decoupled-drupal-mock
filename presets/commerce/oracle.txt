@@ -56,7 +56,7 @@
 /jsonapi/taxonomy_term/product_collections/{taxonomy_term--product_collections:0}?include=parent
 /jsonapi/taxonomy_term/product_brands?sort=name
 /jsonapi/taxonomy_vocabulary/taxonomy_vocabulary
-# The landing page, whose layout names the blocks it holds, and the blog.
+# The landing page, the blocks Drupal refuses everyone, and the blog.
 /jsonapi/node/cklb_landing_page
 /jsonapi/node/cklb_landing_page/{node--cklb_landing_page:0}
 /jsonapi/node/article?sort=-created&page%5Blimit%5D=3
