@@ -2,7 +2,7 @@
 
 The reference for [`decoupled-drupal-mock-commerce`](../../presets/commerce/README.md). Its files, such as `build.json` and `dump/`, are in `presets/commerce/`. Commands run from the top of the repository.
 
-Drupal Commerce Kickstart's demo store as fixtures for `decoupled-drupal-mock`. The store sells furniture, clothing, prints and books. It has 31 products with their variations, prices, images, brands and collections, a Layout Builder landing page and a blog. A storefront has a real catalogue to render and test against. It was recorded from Commerce 3.4.0 with Commerce API 1.0.0-rc8, on Drupal 11.5.1.
+Drupal Commerce Kickstart's demo store as fixtures for `decoupled-drupal-mock`. The store sells furniture, clothing, prints and books. It has 31 products with their variations, prices, images, brands and collections, a landing page and a blog. A storefront has a real catalogue to render and test against. It was recorded from Commerce 3.4.0 with Commerce API 1.0.0-rc9, on Drupal 11.5.1.
 
 ```js
 import { createDrupal } from 'decoupled-drupal-mock';
@@ -41,7 +41,7 @@ Commerce API gives Commerce's resource types names and paths of their own, and t
 | `product-type`, `product-variation-type`                                                                        | `/jsonapi/product-types`, and so on             | 3, 4      |
 | `store--online`, `currency`                                                                                     | `/jsonapi/stores/online`, `/jsonapi/currencies` | 1, 1      |
 
-It also answers the landing page and its blocks, nine blog articles, media, files, menus, views, blocks, displays and fields. Decoupled Router resolves the store's path aliases, such as `/products/black-headphones`, and `/jsonapi/decoupled/settings` gives the site's name and slogan. The images are Kickstart's own, shrunk to 1,200 pixels on their longest side.
+It also answers the landing page, nine blog articles, media, files, menus, views, blocks, displays and fields. Decoupled Router resolves the store's path aliases, such as `/products/black-headphones`, and `/jsonapi/decoupled/settings` gives the site's name. The images are Kickstart's own, shrunk to 1,200 pixels on their longest side.
 
 A visitor to this site may not view stores or currencies, nor how a variation type is set up. Without a token those collections are empty. That is Drupal's answer on this site, and `tokenFor('admin')` reads them.
 
@@ -67,14 +67,20 @@ The build added `reader` to the site, and the mock signs it in. Its password, an
 | ------------------------------ | ------------------ | -------- |
 | `decoupled-drupal-mock-reader` | Client credentials | `reader` |
 
-## How it differs from Kickstart as installed
+## The site it was recorded from
 
-The site is the Drupal of [Druxt's Commerce demo](https://github.com/druxt/commerce.demo.druxtjs.org), at the commit `build.json` names, with that project's lock file and patches. `site.sh` leaves out the demo's accounts, order events and cache purging.
+[Commerce Kickstart's own project template](https://packagist.org/packages/centarro/commerce-kickstart-project), at the release `build.json` names, with its demo content unchanged. `site.sh` adds the modules a decoupled storefront reads Drupal through.
 
-- **Core and Kickstart's installer are patched.** The core patch lets JSON:API serve a page's Layout Builder layout, [#2942975](https://www.drupal.org/node/2942975). The installer's lets Kickstart's profile install on Drupal 11.5. `dump/manifest.json` names both.
-- **Commerce API, Druxt and Decoupled Settings are enabled.** A visitor may `access druxt resources` and `read decoupled settings`, and JSON:API's read-only mode is off.
-- **The landing page is the demo's.** `content.php` changes three of its blocks and takes the gallery off. It also registers which page each inline block belongs to, which Kickstart leaves out. Without that, Drupal refuses a visitor every block on the page.
+- **Commerce API, Druxt, Decoupled Settings and Simple OAuth are enabled.** They come from released versions. A visitor may `access druxt resources` and `read decoupled settings`, and JSON:API's read-only mode is off.
+- **Kickstart's installer is patched.** Without the patch it stops with an error on Drupal 11.5. It touches the install alone, and nothing the site answers.
 - **The photographs are smaller.** Kickstart's are up to 6,000 pixels wide and made up most of the package's size. `photos.php` shrinks them on the site, so the sizes Drupal gives are those of the files here.
+
+Two of Drupal's answers may surprise you, and the mock gives the same:
+
+- **The landing page has no layout.** Core's JSON:API doesn't serve Layout Builder's sections. [#2942975](https://www.drupal.org/node/2942975) is the issue for it.
+- **Nobody may read the landing page's blocks, an administrator included.** Kickstart doesn't register which page each block belongs to, so Drupal refuses them all.
+
+A site that patches core for this, or changes the content, answers differently. Record that as an [overlay](../overlays.md) of this preset, beside the frontend that needs it.
 
 ## Rebuilding it
 
