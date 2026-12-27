@@ -11,7 +11,7 @@
 
 [![Open in StackBlitz](https://developer.stackblitz.com/img/open_in_stackblitz_small.svg)](https://stackblitz.com/github/druxt/druxt-example-commerce/tree/1.0.x)
 
-The [Druxt Commerce example](https://github.com/druxt/druxt-example-commerce) is a whole storefront for Kickstart, built with [Druxt](https://druxtjs.org), Nuxt and [UnoCSS](https://unocss.dev). It opens in your browser, with nothing to install.
+The [Druxt Commerce example](https://github.com/druxt/druxt-example-commerce) is a whole storefront for Kickstart, built with [Druxt](https://druxtjs.org), Nuxt and [UnoCSS](https://unocss.dev). It opens in your browser, with nothing to install, or you can visit [the live shop](https://commerce.demo.druxtjs.org).
 
 | Home                                                                                                                                                         | A product                                                                                                                                                                  | Blog                                                                                                                                                         |
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
