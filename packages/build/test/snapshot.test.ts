@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { gunzipSync } from 'node:zlib'
 import { describe, expect, it } from 'vitest'
+import { ConfigError } from '../src/exit'
 import { createSnapshot, withdrawManifest } from '../src/write/snapshot'
 import type { SnapshotHashes, SnapshotWriter } from '../src/write/snapshot'
 import type { Manifest } from 'decoupled-drupal-mock'
@@ -159,6 +160,35 @@ describe('an earlier build', () => {
     expect(text(out, '.unfinished')).toBe('index/en.json\nold.json\n')
     build(out, ['new.json'])
     expect(filesIn(out)).toEqual(['README.md', 'manifest.json', 'new.json', 'taken.json/mine'])
+  })
+
+  it.each([
+    ['../outside.json', 'manifest.json'],
+    ['../outside.json', '.unfinished'],
+    ['files/../../outside.json', 'manifest.json'],
+    ['..', 'manifest.json'],
+    ['.', 'manifest.json'],
+    ['absolute', 'manifest.json'],
+  ])('that lists %s in its %s is refused, and nothing is removed', (listed, list) => {
+    const out = directory()
+    build(out, ['index/en.json'])
+    const outside = join(dirname(out), 'outside.json')
+    writeFileSync(outside, 'mine')
+    const file = listed === 'absolute' ? outside : listed
+    writeFileSync(join(out, list), list === '.unfinished' ? `${file}\n` : JSON.stringify({ files: { 'index/en.json': '', [file]: '' } }))
+    const before = contents(dirname(out))
+    const refusal = `lists the file ${file}, which is not in that folder`
+    expect(() => createSnapshot({ out, relink })).toThrow(ConfigError)
+    expect(() => createSnapshot({ out, relink })).toThrow(refusal)
+    expect(() => { withdrawManifest(out) }).toThrow(refusal)
+    expect(contents(dirname(out))).toEqual(before)
+  })
+
+  it('may list a file whose name starts with two dots', () => {
+    const out = directory()
+    build(out, ['..a.json'])
+    build(out, [])
+    expect(filesIn(out)).toEqual(['manifest.json'])
   })
 })
 

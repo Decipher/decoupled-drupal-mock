@@ -6,9 +6,10 @@
 
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { dirname, join, resolve } from 'node:path'
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { gzipSync } from 'node:zlib'
 import type { Manifest } from 'decoupled-drupal-mock'
+import { ConfigError } from '../exit.ts'
 import { replaceFiles, UnrestoredError } from './replace.ts'
 import type { Folder } from './replace.ts'
 
@@ -52,14 +53,23 @@ const ORACLE_FILES = ['reads.json.gz', 'writes.json.gz', 'graphql.json.gz']
 
 const sha256 = (bytes: Buffer): string => createHash('sha256').update(bytes).digest('hex')
 
-/** The files an earlier build into a folder lists, the finished and the unfinished. */
+/** Whether a listed path is below a folder. */
+const isBelow = (folder: string, file: string): boolean => {
+  const path = relative(folder, resolve(folder, file))
+  return !isAbsolute(file) && !isAbsolute(path) && path !== '' && path !== '..' && !path.startsWith(`..${sep}`)
+}
+
+/** The files an earlier build into a folder lists, the finished and the unfinished. They are removed, so none may be outside. */
 const earlierFiles = (out: string): string[] => {
   const manifest = join(out, MANIFEST)
   const unfinished = join(out, UNFINISHED)
-  return [
+  const listed = [
     ...(existsSync(manifest) ? Object.keys((JSON.parse(readFileSync(manifest, 'utf8')) as Manifest).files) : []),
     ...(existsSync(unfinished) ? readFileSync(unfinished, 'utf8').split('\n').filter(Boolean) : []),
   ]
+  const outside = listed.find((file) => !isBelow(out, file))
+  if (outside !== undefined) throw new ConfigError(`The earlier build in ${out} lists the file ${outside}, which is not in that folder. A new build removes what the earlier one lists, so it stopped before it changed anything. Check the folder's ${MANIFEST} and ${UNFINISHED}, or give another \`out\`.`)
+  return listed
 }
 
 /** The folder beside another that new files are written to first. */
@@ -89,6 +99,7 @@ export const withdrawManifest = (folder: string): void => {
  * Starts a build. Nothing in its folders changes until `finish`.
  *
  * @param options - Where the files go, and how their origin is rewritten.
+ * @throws {ConfigError} When an earlier build there lists a file outside its folder.
  */
 export const createSnapshot = (options: SnapshotOptions): SnapshotWriter => {
   const { relink } = options
