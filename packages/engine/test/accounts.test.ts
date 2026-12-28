@@ -252,6 +252,31 @@ describe('what no recording knows of', () => {
     expect(ask(drupal, `/jsonapi/node/page/${id}`, 'umami').status).toBe(403)
   })
 
+  it('is not read while it is a comment that waits for approval, except by who administers comments', () => {
+    const roles = dump.resources.en!['user_role--user_role']!.map((role) => role.id === 'role-auth' ? { ...role, attributes: { ...role.attributes, permissions: ['access content', 'access comments', 'post comments'] } } : role)
+    for (const access of [{}, { 'comment--comment': { visible: [] } }, { 'comment--comment': { forbidden: true } }] as Array<Record<string, Access>>) {
+      const drupal = on(site(access, { resources: { ...dump.resources, en: { ...dump.resources.en!, 'user_role--user_role': roles, 'comment--comment': [] } } }))
+      const post = (subject: string, more: object = {}) => ask(drupal, '/jsonapi/comment/comment', 'umami', 'POST', { data: { type: 'comment--comment', attributes: { subject }, ...more } })
+      const waiting = post('Hello').body.data as Resource
+      expect(waiting.attributes!.status).toBe(false)
+      const path = `/jsonapi/comment/comment/${waiting.id}`
+      const read = ask(drupal, path, 'umami')
+      expect([read.status, detail(read.body)]).toEqual([403, "The current user is not allowed to GET the selected resource. The 'access comments' permission is required and the comment must be published."])
+      expect(ask(drupal, path).status).toBe(403)
+      if (!access['comment--comment']?.forbidden) expect(ids(ask(drupal, '/jsonapi/comment/comment', 'umami').body)).toEqual([])
+      expect(ids(ask(drupal, '/jsonapi/comment/comment', 'admin').body)).toEqual([waiting.id])
+      // Nor is it served with a comment that names it.
+      const answer = post('Answer', { relationships: { pid: { data: { type: 'comment--comment', id: waiting.id } } } }).body.data as Resource
+      const approve = (id: string) => ask(drupal, `/jsonapi/comment/comment/${id}`, 'admin', 'PATCH', { data: { type: 'comment--comment', id, attributes: { status: true } } })
+      expect(approve(answer.id).status).toBe(200)
+      const included = () => (ask(drupal, `/jsonapi/comment/comment/${answer.id}?include=pid`, 'umami').body.included || []).map((resource) => resource.id)
+      expect(included()).toEqual([])
+      expect(approve(waiting.id).status).toBe(200)
+      expect(included()).toEqual([waiting.id])
+      expect(ask(drupal, path, 'umami').status).toBe(200)
+    }
+  })
+
   it('is answered with the fields asked for, of those the account may read', () => {
     const drupal = on(site({ 'node--page': { visible: ['p-1'], hidden: ['status'] } }))
     const page = { data: { type: 'node--page', attributes: { title: 'Mine' } } }

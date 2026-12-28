@@ -1,3 +1,4 @@
+import { hasOwn } from './own.js'
 import type { Identity, Session } from './identity.js'
 import type { Store } from './store.js'
 import type { Resource, ResourceIdentifier } from './types.js'
@@ -9,6 +10,12 @@ const attributesOf = (resource: Resource | undefined): Record<string, unknown> =
 /** The field definitions of a bundle, from the dump's `field_config` and `field_storage_config`. */
 export interface FieldDefinition { name: string, type: string, required: boolean, cardinality: number, reference?: boolean, initial?: unknown }
 
+/** What only someone who administers comments sets of a comment, whoever wrote it. */
+const COMMENT_ADMIN_FIELDS = ['uid', 'status', 'created']
+/** What Drupal sets of a comment, and nobody else does. */
+const COMMENT_SET_FIELDS = ['changed', 'thread']
+/** What a comment is on and what it answers: given when it is posted, and nobody's to change after. */
+const COMMENT_PLACE_FIELDS = ['comment_type', 'entity_id', 'entity_type', 'field_name', 'pid']
 /** A node's fields only someone who may administer nodes sets. */
 const OWNER_FIELDS = ['uid', 'revision_uid', 'created', 'status', 'promote', 'sticky', 'revision_timestamp', 'revision_log']
 
@@ -183,6 +190,7 @@ export class Writes {
     if (name === 'status' && this.workflow(entityType, bundle)) return refuse(' Cannot edit the published field of moderated entities.')
     const { admin, has } = this.identity.permissions(session)
     if (entityType === 'node' && !admin && !has('administer nodes') && OWNER_FIELDS.includes(name)) return refuse()
+    if (entityType === 'comment' && (COMMENT_SET_FIELDS.includes(name) || (COMMENT_ADMIN_FIELDS.includes(name) && !admin && !has('administer comments')))) return refuse()
     return undefined
   }
 
@@ -192,6 +200,8 @@ export class Writes {
     const { admin, has } = this.identity.permissions(session)
     if (entityType === 'node' && OWNER_FIELDS.includes(name) && !admin && !has('administer nodes')) return "The current user is not allowed to edit this relationship. The 'administer nodes' permission is required."
     if (entityType === 'user' && name === 'roles' && !admin && !has('administer users')) return 'The current user is not allowed to edit this relationship.'
+    if (entityType === 'comment' && COMMENT_PLACE_FIELDS.includes(name)) return 'The current user is not allowed to edit this relationship.'
+    if (entityType === 'comment' && COMMENT_ADMIN_FIELDS.includes(name) && !admin && !has('administer comments')) return "The current user is not allowed to edit this relationship. The 'administer comments' permission is required."
     return undefined
   }
 
@@ -215,6 +225,7 @@ export class Writes {
     const { admin, has } = this.identity.permissions(session)
     // A user's roles are the administrator's to give, or anyone could give themselves any.
     if (entityType === 'user' && name === 'roles' && !admin && !has('administer users')) return { status: 403, title: 'Forbidden', detail: 'The current user is not allowed to PATCH the selected field (roles).', pointer: '/data/attributes/roles' }
+    if (entityType === 'comment' && (COMMENT_SET_FIELDS.includes(name) || COMMENT_PLACE_FIELDS.includes(name) || (COMMENT_ADMIN_FIELDS.includes(name) && !admin && !has('administer comments')))) return { status: 403, title: 'Forbidden', detail: `The current user is not allowed to PATCH the selected field (${name}).`, pointer: `/data/${hasOwn(resource.relationships || {}, name) ? 'relationships' : 'attributes'}/${name}` }
     const owner = OWNER_FIELDS.includes(name)
     if (owner && entityType === 'node' && !admin && !has('administer nodes')) return { status: 403, title: 'Forbidden', detail: `The current user is not allowed to PATCH the selected field (${name}).`, pointer: `/data/${name === 'uid' || name === 'revision_uid' ? 'relationships' : 'attributes'}/${name}` }
     return undefined
@@ -324,7 +335,7 @@ export class Writes {
       if (identifier.meta?.drupal_internal__target_id !== undefined) return identifier
       const target = (this.store.get(this.langcode, identifier.type) || []).find((candidate) => candidate.id === identifier.id)
       const attributes = attributesOf(target)
-      const internal = attributes.drupal_internal__nid ?? attributes.drupal_internal__tid ?? attributes.drupal_internal__uid ?? attributes.drupal_internal__mid ?? attributes.drupal_internal__fid ?? attributes.drupal_internal__id
+      const internal = attributes.drupal_internal__nid ?? attributes.drupal_internal__tid ?? attributes.drupal_internal__uid ?? attributes.drupal_internal__mid ?? attributes.drupal_internal__fid ?? attributes.drupal_internal__cid ?? attributes.drupal_internal__id
       return internal === undefined ? identifier : { ...identifier, meta: { ...(identifier.meta || {}), drupal_internal__target_id: internal } }
     }
     if (Array.isArray(data)) return data.map(one) as T

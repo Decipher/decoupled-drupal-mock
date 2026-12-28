@@ -11,7 +11,8 @@
  * came, so content sorts and reads the same in every build.
  */
 
-$day = strtotime(($extra[0] ?? '') . 'T00:00:00Z');
+// An empty day is read as today, so the day is checked before it is read.
+$day = preg_match('/^\d{4}-\d\d-\d\d$/', $extra[0] ?? '') ? strtotime($extra[0] . 'T00:00:00Z') : FALSE;
 if (!$day) {
   throw new \Exception('Name the day to count from, as 2026-12-28.');
 }

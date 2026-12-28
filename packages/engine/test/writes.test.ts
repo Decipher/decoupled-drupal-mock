@@ -534,6 +534,36 @@ describe('a signed-in member\'s own content', () => {
     expect(send(d, 'umami', 'DELETE', path).status).toBe(204)
   })
 
+  it('is a comment whose author, status and place they may not set', () => {
+    const d = site()
+    const type = 'comment--comment'
+    const post = (more: object, as = 'umami') => send(d, as, 'POST', '/jsonapi/comment/comment', { type, ...more })
+    const someone = { data: { type: 'user--user', id: 'u-2' } }
+    const detail = (answer: ReturnType<typeof post>) => [answer.status, answer.body.errors?.[0]?.detail]
+    expect(detail(post({ relationships: { uid: someone } }))).toEqual([403, 'The current user is not allowed to POST the selected field (uid).'])
+    expect(detail(post({ attributes: { status: true } }))).toEqual([403, 'The current user is not allowed to POST the selected field (status).'])
+    expect(detail(post({ attributes: { changed: '2026-01-01T00:00:00+00:00' } }, 'admin'))).toEqual([403, 'The current user is not allowed to POST the selected field (changed).'])
+
+    const first = post({ attributes: { subject: 'First' } }).body.data as Resource
+    const answer = post({ attributes: { subject: 'Answer' }, relationships: { pid: { data: { type, id: first.id } } } }).body.data as Resource
+    expect(answer.relationships!.pid!.data).toEqual({ type, id: first.id, meta: { drupal_internal__target_id: 1 } })
+
+    const path = `/jsonapi/comment/comment/${answer.id}`
+    const patch = (more: object, as = 'umami') => detail(send(d, as, 'PATCH', path, { type, id: answer.id, ...more }))
+    expect(patch({ relationships: { uid: someone } })).toEqual([403, 'The current user is not allowed to PATCH the selected field (uid).'])
+    expect(patch({ attributes: { status: false } })).toEqual([403, 'The current user is not allowed to PATCH the selected field (status).'])
+    // Nobody moves a comment, not even an administrator. A field sent as it is goes through.
+    expect(patch({ relationships: { pid: { data: null } } }, 'admin')).toEqual([403, 'The current user is not allowed to PATCH the selected field (pid).'])
+    expect(patch({ attributes: { status: true }, relationships: { pid: { data: { type, id: first.id } } } })).toEqual([200, undefined])
+
+    const relate = (name: string, data: object | null, as = 'umami') => detail(send(d, as, 'PATCH', `${path}/relationships/${name}`, data as object))
+    expect(relate('uid', someone.data)).toEqual([403, "The current user is not allowed to edit this relationship. The 'administer comments' permission is required."])
+    expect(relate('pid', { type, id: answer.id }, 'admin')).toEqual([403, 'The current user is not allowed to edit this relationship.'])
+    expect(relate('uid', someone.data, 'admin')[0]).toBe(204)
+    // It has another author now, so it is no longer theirs.
+    expect(patch({ attributes: { subject: 'Mine' } })[0]).toBe(403)
+  })
+
   it('gets the defaults of the fields it does not set, except those Drupal works out', () => {
     const made = send(site(), 'admin', 'POST', '/jsonapi/node/page', { type: 'node--page', attributes: { title: 'New' } })
     expect(made.status).toBe(422)

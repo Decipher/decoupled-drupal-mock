@@ -149,7 +149,7 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
    * Who the request being answered is, as far as reading goes: `access` is what the build recorded of the account, when
    * it recorded one. `handle` runs synchronously, so one is held.
    */
-  let viewer: { id?: string | undefined, administersUsers: boolean, access?: NonNullable<Dump['access']> | undefined } = { administersUsers: false }
+  let viewer: { id?: string | undefined, administersUsers: boolean, administersComments: boolean, access?: NonNullable<Dump['access']> | undefined } = { administersUsers: false, administersComments: false }
   /** What the request's account may read of a type, or a visitor. */
   const accessOf = (langcode: string, type: string): Access | undefined => {
     const { defaultLanguage } = dump.manifest
@@ -221,12 +221,15 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
    * fixture. It is read even where the account is refused the rest of the type.
    */
   const isSince = (langcode: string, type: string, id: string): boolean => !!viewer.access && (store.isNew(id) || isFixture(langcode, type, id))
+  /** Whether a comment waits for approval, which only someone who administers comments reads, and not its author. */
+  const isPending = (resource: Resource): boolean => resource.type.startsWith('comment--') && resource.attributes?.status === false && !viewer.administersComments
   const visible = (langcode: string, resource: Resource): boolean => {
+    if (isPending(resource)) return false
     const access = accessOf(langcode, resource.type)
     return !access?.visible || idSet(access.visible).has(resource.id) || isSince(langcode, resource.type, resource.id)
   }
   /** Whether a resource another one names is served with it: its type is not refused, and it is visible. */
-  const reachable = (langcode: string, resource: Resource): boolean => isSince(langcode, resource.type, resource.id) || (visible(langcode, resource) && !forbidden(langcode, resource.type))
+  const reachable = (langcode: string, resource: Resource): boolean => !isPending(resource) && (isSince(langcode, resource.type, resource.id) || (visible(langcode, resource) && !forbidden(langcode, resource.type)))
   /** What a signed-in user reads of their own account: everything but these. */
   const OWN_ACCOUNT_HIDDEN = ['status', 'access', 'login', 'init', 'roles']
   /**
@@ -258,8 +261,9 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
     return out
   }
   /** What Drupal says when it refuses this reader a resource, as the build was told, or its answer with no reason in it. */
-  const refusalOf = (langcode: string, resource: Resource): string =>
-    Object.entries(accessOf(langcode, resource.type)?.refusals || {}).find(([, ids]) => !ids.length || idSet(ids).has(resource.id))?.[0] ?? REFUSED
+  const refusalOf = (langcode: string, resource: Resource): string => isPending(resource)
+    ? `${REFUSED} The 'access comments' permission is required and the comment must be published.`
+    : Object.entries(accessOf(langcode, resource.type)?.refusals || {}).find(([, ids]) => !ids.length || idSet(ids).has(resource.id))?.[0] ?? REFUSED
   /** A resource no user reads: in the dump with its data so it filters and sorts as Drupal's, never served. */
   const isPhantom = (langcode: string, resource: Resource): boolean => {
     const phantom = (dump.access?.[langcode]?.[resource.type] ?? dump.access?.[dump.manifest.defaultLanguage]?.[resource.type])?.phantom
@@ -539,7 +543,7 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
     if ('invalid' in resolved) return { status: 401, headers: { 'content-type': 'text/html; charset=UTF-8', 'www-authenticate': `Bearer realm="OAuth", error="access_denied", error_description="${resolved.invalid}"` }, body: '<!DOCTYPE html><html><body><h1>Unauthorized</h1></body></html>' }
     const session: Session = resolved
     const held = identity.permissions(session)
-    viewer = { id: session.user?.id, administersUsers: held.admin || held.has('administer users'), access: session.user && dump.accounts?.[session.user.id] }
+    viewer = { id: session.user?.id, administersUsers: held.admin || held.has('administer users'), administersComments: held.admin || held.has('administer comments'), access: session.user && dump.accounts?.[session.user.id] }
     // An account the build didn't record reads the whole dump, as the administrator's crawl read it.
     const all = !!session.user && !viewer.access
     const { langcode: lang0, prefix: prefix0 } = language(path)

@@ -104,7 +104,8 @@ printf 'options:\n  uri: "http://127.0.0.1:%s"\ncommand:\n  site:\n    install:\
 mkdir -p private
 chmod u+w html/sites/default
 cp html/sites/default/default.settings.php html/sites/default/settings.php
-printf "\n\$settings['file_private_path'] = '%s/private';\n" "$site" >> html/sites/default/settings.php
+# PHP writes the path, so one with an apostrophe in it is still a string.
+php -r 'printf("\n\$settings[\"file_private_path\"] = %s;\n", var_export($argv[1], TRUE));' "$site/private" >> html/sites/default/settings.php
 # Nothing the site does sends an email.
 printf "\$config['symfony_mailer.mailer_transport.sendmail']['plugin'] = 'null';\n" >> html/sites/default/settings.php
 # The demo content is a choice in the profile's installer, which reads it from this argument.
