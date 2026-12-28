@@ -149,6 +149,18 @@
         }
       }
     },
+    "politeness": {
+      "description": "How the site is spared while it is read.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "delayMs": {
+          "description": "The wait before each request but the first, in milliseconds. 0 by default.",
+          "type": "number",
+          "minimum": 0
+        }
+      }
+    },
     "skipTypes": {
       "description": "Resource types to leave out, such as `node--order`.",
       "type": "array",

@@ -4,7 +4,7 @@
  */
 
 import type { Document, Resource } from 'decoupled-drupal-mock'
-import type { SiteAnswer, SiteClient } from '../site/client.ts'
+import type { SendOptions, SiteAnswer, SiteClient } from '../site/client.ts'
 import type { RecordContext } from './context.ts'
 
 /** What `collect` gives for a type it could read none of, past a page the site cannot serve. No status says that. */
@@ -12,10 +12,14 @@ export const UNREADABLE = -1
 /** What `collect` gives for an index link that is no collection, such as Commerce API's `/jsonapi/current-store`. */
 export const SINGLE = -2
 
-/** Reads a path, and up to twice more while the server fails. */
-export const getSteady = async (client: SiteClient, path: string, headers: Record<string, string>, keep: string[]): Promise<SiteAnswer> => {
-  let answer = await client.get(path, headers, keep)
-  for (let attempt = 0; attempt < 2 && answer.status >= 500; attempt++) answer = await client.get(path, headers, keep)
+/**
+ * Reads a path, and up to twice more while the server fails. A 503 is not read again here, as the client has waited and
+ * tried again already.
+ */
+export const getSteady = async (client: SiteClient, path: string, headers: Record<string, string>, keep: string[], options?: SendOptions): Promise<SiteAnswer> => {
+  const read = (): Promise<SiteAnswer> => client.get(path, headers, keep, options)
+  let answer = await read()
+  for (let attempt = 0; attempt < 2 && answer.status >= 500 && answer.status !== 503; attempt++) answer = await read()
   return answer
 }
 

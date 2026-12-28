@@ -50,7 +50,8 @@ const recordOffset = async (context: RecordContext, type: string, href: string):
   const { client, log } = context
   const offset = `${context.pathOf(href)}?page%5Boffset%5D=0`
   // A server's failure is tried again, as a collection's page is, so only one that stays is recorded.
-  const refusal = apart(scrub(await getSteady(client, offset, {}, CACHED), context.exclusion), context.cache)
+  // That goes for a 503 too, which stops the build at any other request.
+  const refusal = apart(scrub(await getSteady(client, offset, {}, CACHED, { keepUnavailable: true }), context.exclusion), context.cache)
   if (refusal.status < 500) return
   // Only JSON:API's own error is recorded, as the engine points its via link at each request. Anything else, such
   // as a proxy's page, is not Drupal's answer.

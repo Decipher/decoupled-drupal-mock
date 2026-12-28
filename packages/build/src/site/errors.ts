@@ -27,5 +27,8 @@ export class TokenRefusedError extends StopError {
   }
 }
 
+/** A site that went on answering 429 or 503, or asked for a longer wait than the client gives it. */
+export class SiteBusyError extends StopError {}
+
 /** A request as an error names it: its method and its path, without the query. */
 export const nameOf = (method: string, url: string): string => `${method} ${new URL(url).pathname}`

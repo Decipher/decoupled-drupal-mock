@@ -36,6 +36,8 @@ export interface RecordOptions {
    * scope that gives an administrator's roles. The anonymous crawl beside it records what a visitor may read.
    */
   auth?: Credentials
+  /** How the site is spared: the wait between requests, in milliseconds. */
+  politeness?: { delayMs?: number }
   /** Resource types to leave out, such as ones the site lists in its index and cannot answer. */
   skipTypes?: string[]
   /**
@@ -119,7 +121,7 @@ export const pathsOn = (base: string): RecordContext['pathOf'] => {
 }
 
 /** What a recording's client is made with, which no config names. */
-export interface ClientSetup extends Pick<ClientOptions, 'mode'> {
+export interface ClientSetup extends Pick<ClientOptions, 'mode' | 'sleep' | 'now'> {
   /** The build's token, given as it is. It is used in place of `auth`, and cannot be renewed. */
   token?: string
 }
@@ -130,11 +132,11 @@ export interface ClientSetup extends Pick<ClientOptions, 'mode'> {
  * @param options - What to record, and where from.
  * @param setup - What its client may send, and a token to send it with.
  */
-export const createContext = async (options: RecordOptions, { mode, token }: ClientSetup): Promise<RecordContext> => {
+export const createContext = async (options: RecordOptions, { token, ...setup }: ClientSetup): Promise<RecordContext> => {
   const base = options.baseUrl.replace(/\/+$/, '')
   const origin = (options.origin || PLACEHOLDER).replace(/\/+$/, '')
   const pathOf = pathsOn(base)
-  const client = createClient(base, { mode, access: token === undefined ? options.auth : { token } })
+  const client = createClient(base, { ...setup, access: token === undefined ? options.auth : { token }, delayMs: options.politeness?.delayMs })
   // Every form the origin is written in, as a link or encoded in a query value.
   const snapshot = createSnapshot({ out: options.out, oracleOut: options.oracleOut, relink: relinker(base, origin) })
   await client.requestToken()

@@ -1,12 +1,15 @@
 /**
  * The requests a build sends to the Drupal it records. It owns `fetch`: every request goes through `send`, and nothing
  * else in the crawl calls `fetch`. It refuses what its mode does not allow, counts what it sends and holds the build's
- * token. It renews that token on a 401, and decides nothing else about an answer.
+ * token. It renews that token on a 401 and sends a request again on a 429 or a 503. It decides nothing else about an
+ * answer.
  */
 
 import { nameOf, ReadOnlyError, StopError, TokenRefusedError } from './errors.ts'
 import { createLedger } from './ledger.ts'
 import type { LedgerEntry } from './ledger.ts'
+import { createPace } from './pace.ts'
+import type { PaceOptions } from './pace.ts'
 import { createBuildToken } from './token.ts'
 import type { BuildAccess } from './token.ts'
 
@@ -16,7 +19,7 @@ import type { BuildAccess } from './token.ts'
  */
 export type ClientMode = 'read-only' | 'authoring'
 
-export interface ClientOptions {
+export interface ClientOptions extends PaceOptions {
   mode: ClientMode
   /** Where the build's token comes from. Without it the client reads as a visitor. */
   access?: BuildAccess | undefined
@@ -29,13 +32,18 @@ export interface SiteAnswer {
   body: unknown
 }
 
+export interface SendOptions {
+  /** Takes a 503 that stays for the answer, after fewer tries, where the build would stop at it. */
+  keepUnavailable?: boolean
+}
+
 export interface SiteClient {
   /** Sends a request to a full URL, such as the token endpoint a config names. Every other method here sends through it. */
-  send: (url: string, init?: RequestInit) => Promise<Response>
+  send: (url: string, init?: RequestInit, options?: SendOptions) => Promise<Response>
   /** Sends a request to a path on the site, put after the base URL as it is. */
   request: (path: string, init?: RequestInit) => Promise<Response>
   /** Reads a path on the site, with or without its leading slash. `keep` names the headers kept beyond the content type. */
-  get: (path: string, headers?: Record<string, string>, keep?: string[]) => Promise<SiteAnswer>
+  get: (path: string, headers?: Record<string, string>, keep?: string[], options?: SendOptions) => Promise<SiteAnswer>
   /** Asks for the build's token, where the client has credentials. Every request `authorized` is for comes after it. */
   requestToken: () => Promise<void>
   /** The headers of a request the build sends as itself. None without a token. */
@@ -55,10 +63,11 @@ const methodOf = (init: RequestInit | undefined): string => (init?.method ?? 'GE
  * The client for one site.
  *
  * @param base - The site's URL, with no trailing slash.
- * @param options - What it may send, and as whom it reads.
+ * @param options - What it may send, as whom it reads and how long it waits.
  */
-export const createClient = (base: string, { mode, access }: ClientOptions): SiteClient => {
+export const createClient = (base: string, { mode, access, ...paced }: ClientOptions): SiteClient => {
   const ledger = createLedger(base)
+  const pace = createPace(paced)
 
   /**
    * Stops a request the mode does not allow. The one POST a read-only client sends is its own token request. A POST to
@@ -69,35 +78,37 @@ export const createClient = (base: string, { mode, access }: ClientOptions): Sit
     throw new ReadOnlyError(`${nameOf(method, url)} was refused before it was sent: this recording only reads the site.`)
   }
 
-  // The one place a request leaves from.
-  const leave = async (url: string, init: RequestInit | undefined, own = false): Promise<Response> => {
+  // The one place a request leaves from. A refused one waits for nothing.
+  const leave = async (url: string, init: RequestInit | undefined, { keepUnavailable }: SendOptions = {}, own = false): Promise<Response> => {
     const method = methodOf(init)
     guard(method, url, own)
-    ledger.count(method, url)
-    return fetch(url, init)
+    return pace({ name: nameOf(method, url), repeatable: own || READS.has(method), keepUnavailable }, () => {
+      ledger.count(method, url)
+      return fetch(url, init)
+    })
   }
 
   // A redirect can repeat a POST elsewhere, so a read-only client follows none from the token URL.
-  const token = createBuildToken(access, (url, init) => leave(url, mode === 'read-only' ? { ...init, redirect: 'manual' } : init, true))
+  const token = createBuildToken(access, (url, init) => leave(url, mode === 'read-only' ? { ...init, redirect: 'manual' } : init, {}, true))
 
-  const send: SiteClient['send'] = async (url, init) => {
-    if (!token.carriedBy(init)) return leave(url, init)
-    const answer = await leave(url, token.current(init))
+  const send: SiteClient['send'] = async (url, init, options) => {
+    if (!token.carriedBy(init)) return leave(url, init, options)
+    const answer = await leave(url, token.current(init), options)
     if (answer.status !== 401) return answer
     await answer.body?.cancel()
     const refused = (advice: string): TokenRefusedError => new TokenRefusedError(nameOf(methodOf(init), url), advice)
     if (!token.renewable) throw refused(GIVEN)
     await token.request()
-    const again = await leave(url, token.current(init))
+    const again = await leave(url, token.current(init), options)
     if (again.status === 401) throw refused(RENEWED)
     return again
   }
 
   const request: SiteClient['request'] = (path, init) => send(`${base}${path}`, init)
 
-  const get: SiteClient['get'] = async (path, headers = {}, keep = []) => {
+  const get: SiteClient['get'] = async (path, headers = {}, keep = [], options) => {
     const url = path.startsWith('/') ? `${base}${path}` : `${base}/${path}`
-    const response = await send(url, { headers: { accept: 'application/vnd.api+json, application/json;q=0.9, */*;q=0.8', ...headers } }).catch((err: unknown) => { throw err instanceof StopError ? err : new Error(`GET ${url}: ${(err as Error).message}`) })
+    const response = await send(url, { headers: { accept: 'application/vnd.api+json, application/json;q=0.9, */*;q=0.8', ...headers } }, options).catch((err: unknown) => { throw err instanceof StopError ? err : new Error(`GET ${url}: ${(err as Error).message}`) })
     const text = await response.text()
     const type = response.headers.get('content-type') || ''
     const body: unknown = type.includes('json') ? JSON.parse(text) : text

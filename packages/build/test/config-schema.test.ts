@@ -28,6 +28,7 @@ const sample = (item: Schema): unknown => {
   if (item.enum) return item.enum[0]
   if (item.type === 'object') return Object.fromEntries([...Object.entries(item.properties || {}), ...(item.additionalProperties ? [['any', item.additionalProperties] as const] : [])].map(([key, child]) => [key, sample(child)]))
   if (item.type === 'array') return [sample(item.items!)]
+  if (item.type === 'number') return 5
   return item.type === 'boolean' ? true : 'text'
 }
 /** Every key at once. The old names come out of the properties, as a config has one name of a setting. */
@@ -62,8 +63,11 @@ describe('the shipped schema and the validator', () => {
     expect(typed.length).toBeGreaterThan(50)
     for (const { item, path } of typed) {
       expect(item.type, path).toBeDefined()
-      expect(validate(changed(holding(path), path, (holder, key) => { holder[key] = 5 }), schema), path).toEqual([expect.stringMatching(/^`(.+)` must be (an object|a list|a string|true or false), not a number\.$/)])
-      expect(validate(changed(holding(path), path, (holder, key) => { holder[key] = 5 }), schema)[0], path).toContain(`\`${path}\` `)
+      const [wrong, name] = item.type === 'number' ? ['5', 'a string'] : [5, 'a number']
+      const found = validate(changed(holding(path), path, (holder, key) => { holder[key] = wrong }), schema)
+      expect(found, path).toEqual([expect.stringMatching(/^`(.+)` must be (an object|a list|a string|a number|true or false), not (a number|a string)\.$/)])
+      expect(found[0], path).toContain(`not ${name}.`)
+      expect(found[0], path).toContain(`\`${path}\` `)
     }
   })
 
@@ -74,6 +78,13 @@ describe('the shipped schema and the validator', () => {
       const wrong = item.type === 'boolean' ? false : 'root'
       expect(validate(changed(holding(path), path, (holder, key) => { holder[key] = wrong }), schema)).toEqual([`\`${path}\` must be ${item.enum!.map((value) => JSON.stringify(value)).join(' or ')}.`])
     }
+  })
+
+  it('refuse a number below the least the schema takes', () => {
+    const least = values(schema).filter(({ item }) => item.minimum !== undefined)
+    expect(least.map(({ path }) => path)).toEqual(['politeness.delayMs'])
+    expect(validate({ ...base, politeness: { delayMs: 0 } }, schema)).toEqual([])
+    expect(validate({ ...base, politeness: { delayMs: -1 } }, schema)).toEqual(['`politeness.delayMs` must be 0 or more.'])
   })
 
   it('refuse a config without each key the schema requires', () => {
@@ -106,7 +117,7 @@ describe('the shipped schema and the validator', () => {
     // The compiler refuses this list when an option is added to the config's type and not here.
     const read: Record<keyof Config, boolean> = {
       baseUrl: true, out: true, preset: true, languages: true, defaultLanguage: true, drupal: true, origin: true, auth: true,
-      skipTypes: true, routes: true, identities: true, accountAccess: true, canvasPreview: true, oracleOut: true,
+      skipTypes: true, politeness: true, routes: true, identities: true, accountAccess: true, canvasPreview: true, oracleOut: true,
       oracleFile: true, writesFile: true, composerDir: true, patched: true, drush: true, excludeUsers: true,
       oracle: false, writes: false, exclude: false, phantomData: false, negotiation: false, log: false,
     }
@@ -148,7 +159,7 @@ describe('what a problem says', () => {
   })
 
   it('suggests nothing far off, and no key the config has already', () => {
-    expect(validate({ ...base, politeness: {}, limits: {}, files: {}, names: 'q' }, schema)).toEqual(['politeness', 'limits', 'files', 'names'].map((key) => `\`${key}\` is not a known key.`))
+    expect(validate({ ...base, replay: {}, limits: {}, files: {}, names: 'q' }, schema)).toEqual(['replay', 'limits', 'files', 'names'].map((key) => `\`${key}\` is not a known key.`))
   })
 
   it('knows no key by what every object inherits', () => {

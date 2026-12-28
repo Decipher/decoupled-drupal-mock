@@ -9,7 +9,7 @@ import type { Answer, RecordedWrite, Step, WriteScript } from 'decoupled-drupal-
 import type { RecordContext } from '../record/context.ts'
 import { isSessionToken, resourceIds } from '../record/requests.ts'
 import type { SiteClient } from '../site/client.ts'
-import { TokenRefusedError } from '../site/errors.ts'
+import { StopError } from '../site/errors.ts'
 import { stopOnFlood } from './flood.ts'
 
 /** The token a script's step is sent with: none for `anonymous`, and one from the consumer that acts as any other account. */
@@ -28,7 +28,7 @@ const tokenFor = async (client: SiteClient, identities: Identities | undefined, 
 const clean = async ({ client, log, authorized }: RecordContext, created: string[]): Promise<void> => {
   for (const path of created) {
     const response = await client.request(path, { method: 'DELETE', headers: { ...authorized() } }).catch((err: unknown) => {
-      throw err instanceof TokenRefusedError ? new TokenRefusedError(`DELETE ${path}`, err.advice, 'the script\'s content is still in the Drupal') : err
+      throw err instanceof StopError ? new StopError(`${err.message} The script's content is still in the Drupal.`) : err
     })
     log(`  cleaned up ${path}: ${response.status}`)
     if (response.status !== 204 && response.status !== 404) throw new Error(`DELETE ${path} answered ${response.status}: the script's content is still in the Drupal.`)

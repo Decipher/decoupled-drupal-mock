@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createClient } from '../src/site/client'
-import { ReadOnlyError, TokenRefusedError } from '../src/site/errors'
+import { ReadOnlyError, SiteBusyError, TokenRefusedError } from '../src/site/errors'
 import { familyOf } from '../src/site/ledger'
+import { getSteady } from '../src/record/pages'
 import { closeServers, lines, serve } from './serve'
 import type { Answer, Seen } from './serve'
 
@@ -167,6 +168,109 @@ describe('the build\'s token', () => {
   it('names what the site said when it gives none', async () => {
     const { base } = await site('{"error":"invalid_client","error_description":"Client authentication failed"}', {}, 401)
     await expect(createClient(base, { mode: 'read-only', access: credentials(base) }).requestToken()).rejects.toThrow('The token request failed: Client authentication failed.')
+  })
+})
+
+describe('the waits of a client', () => {
+  const NOW = Date.parse('2026-01-01T00:00:00Z')
+
+  /** A client whose waits are only listed, against a site that gives its answers in turn and then the last one again. */
+  const waiting = async (answers: Answer[], options: { delayMs?: number, mode?: 'read-only' | 'authoring' } = {}) => {
+    const left = [...answers]
+    const { base, seen } = await serve(() => (left.length > 1 ? left.shift() : left[0] ?? { body: { access_token: 't' } }))
+    const waits: number[] = []
+    const client = createClient(base, { mode: 'read-only', access: credentials(base), sleep: async (ms) => { waits.push(ms) }, now: () => NOW, ...options })
+    return { base, client, seen, waits }
+  }
+  const busy = (status: number, retryAfter?: string): Answer => ({ status, body: {}, ...(retryAfter === undefined ? {} : { headers: { 'retry-after': retryAfter } }) })
+
+  it('are none by default', async () => {
+    const { client, waits } = await waiting([])
+    for (const path of ['/a', '/b']) await client.get(path)
+    expect(waits).toEqual([])
+  })
+
+  it('are the delay before every request but the first, the token request among them', async () => {
+    const { client, waits } = await waiting([], { delayMs: 40 })
+    await client.requestToken()
+    for (const path of ['/a', '/b']) await client.get(path)
+    expect(waits).toEqual([40, 40])
+  })
+
+  it.each([429, 503])('double after a %i up to a limit, until the site answers', async (status) => {
+    const { client, seen, waits } = await waiting([...Array<Answer>(6).fill(busy(status)), { body: { data: [] } }])
+    expect(await client.get('/jsonapi')).toMatchObject({ status: 200, body: { data: [] } })
+    expect(waits).toEqual([500, 1000, 2000, 4000, 8000, 10000])
+    expect(lines(seen)).toEqual(Array(7).fill('GET /jsonapi'))
+    expect(client.ledger()).toEqual([{ method: 'GET', path: '/jsonapi', count: 7 }])
+  })
+
+  it('are never shorter than the delay', async () => {
+    const { client, waits } = await waiting([busy(503), busy(503), { body: {} }], { delayMs: 700 })
+    await client.get('/jsonapi')
+    expect(waits).toEqual([700, 1000])
+  })
+
+  it.each([
+    ['the seconds the site asks for', '5', 5000],
+    ['until the date the site names', 'Thu, 01 Jan 2026 00:02:00 GMT', 120000],
+    ['the client\'s own for a date in the past', 'Thu, 01 Jan 2026 00:00:00 GMT', 500],
+    ['the client\'s own for less than it', '0', 500],
+    ['the client\'s own for a header that says nothing', 'soon', 500],
+  ])('are %s', async (_, header, wait) => {
+    const { client, waits } = await waiting([busy(429, header), { body: {} }])
+    await client.get('/jsonapi')
+    expect(waits).toEqual([wait])
+  })
+
+  it('end at a site that stays busy, which is asked seven times and no more', async () => {
+    const limited = await waiting([busy(429)])
+    await expect(limited.client.get('/jsonapi?token=hush')).rejects.toThrow('GET /jsonapi was sent 7 times and still answered 429. Set a longer `politeness.delayMs`, and build again.')
+    const down = await waiting([busy(503)])
+    // The reader of collections tries a failed page again, and does not start over on this one.
+    await expect(getSteady(down.client, '/jsonapi/node/page', {}, [])).rejects.toBeInstanceOf(SiteBusyError)
+    expect(down.seen).toHaveLength(7)
+  })
+
+  it('are not begun when the site asks for more than five minutes', async () => {
+    const { client, seen, waits } = await waiting([busy(503, '301')])
+    await expect(client.get('/jsonapi')).rejects.toThrow('GET /jsonapi answered 503 and asked for a wait of 301 seconds, more than the 300 the build gives it.')
+    expect(seen).toHaveLength(1)
+    expect(waits).toEqual([])
+  })
+
+  it('end after three tries where a 503 that stays is the answer, and a 429 never is', async () => {
+    const down = await waiting([busy(503)])
+    expect((await getSteady(down.client, '/x', {}, [], { keepUnavailable: true })).status).toBe(503)
+    expect(down.waits).toEqual([500, 1000])
+    expect(down.seen).toHaveLength(3)
+    const limited = await waiting([busy(429)])
+    await expect(getSteady(limited.client, '/x', {}, [], { keepUnavailable: true })).rejects.toBeInstanceOf(SiteBusyError)
+  })
+
+  it('are for a token request too, whose body is sent again', async () => {
+    const { client, seen } = await waiting([busy(503), { body: { access_token: 't' } }])
+    await client.requestToken()
+    expect(seen).toHaveLength(2)
+    expect(seen[1]!.body).toBe(seen[0]!.body)
+  })
+
+  it('are for a write that got a 429 and not for one that got a 503, which may have been done', async () => {
+    const limited = await waiting([busy(429), { status: 201, body: {} }], { mode: 'authoring' })
+    expect((await limited.client.request('/jsonapi/node/page', { method: 'POST', body: '{}' })).status).toBe(201)
+    expect(limited.seen.map(({ body }) => body)).toEqual(['{}', '{}'])
+    const down = await waiting([busy(503)], { mode: 'authoring' })
+    expect((await down.client.request('/jsonapi/node/page', { method: 'POST', body: '{}' })).status).toBe(503)
+    expect(down.seen).toHaveLength(1)
+  })
+
+  it('are real time without a test\'s own', async () => {
+    const { base } = await site()
+    const client = createClient(base, { mode: 'read-only', delayMs: 30 })
+    await client.get('/a')
+    const start = performance.now()
+    await client.get('/b')
+    expect(performance.now() - start).toBeGreaterThanOrEqual(29)
   })
 })
 

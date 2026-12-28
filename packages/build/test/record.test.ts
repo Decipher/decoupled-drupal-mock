@@ -5,12 +5,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createContext, pathsOn } from '../src/record/context'
 import { apart } from '../src/record/cache'
 import { excluded, scrub } from '../src/record/exclude'
-import { publicFilesOf } from '../src/record/files'
+import { publicFilesOf, recordFiles } from '../src/record/files'
 import { recordSite } from '../src/record/index'
 import { indexOrder, linksOf } from '../src/record/indexes'
 import { getSteady } from '../src/record/pages'
 import { askedAs, recordRequests, withoutToken } from '../src/record/requests'
 import { routerPaths } from '../src/record/routes'
+import { SiteBusyError } from '../src/site/errors'
 import type { Resource } from 'decoupled-drupal-mock'
 import type { RecordContext, RecordOptions } from '../src/record/context'
 import type { SiteAnswer, SiteClient } from '../src/site/client'
@@ -121,6 +122,24 @@ describe('the public files', () => {
   it('are the ones below Drupal\'s public directory, once each', () => {
     const file = (url?: string): Resource => resource('file--file', 'f', { uri: { url } })
     expect([...publicFilesOf([file('/sites/default/files/a.png'), file('/system/files/b.png'), file('/sites/default/files/a.png'), file()])]).toEqual(['/sites/default/files/a.png'])
+  })
+})
+
+describe('a public file that fails', () => {
+  const languages = { en: { resources: { 'file--file': ['a', 'b'].map((id) => resource('file--file', id, { uri: { url: `/sites/default/files/${id}.png` } })) } } } as unknown as RecordContext['languages']
+  const recording = (failure: Error) => {
+    const lines: string[] = []
+    const client = { request: () => Promise.reject(failure) } as unknown as SiteClient
+    return { lines, done: recordFiles({ client, languages, log: (line) => lines.push(line), snapshot: undefined as never }) }
+  }
+
+  it('is left out and logged, and stops the build when the client says so', async () => {
+    const broken = recording(new Error('no route'))
+    await broken.done
+    expect(broken.lines).toEqual(['  file /sites/default/files/a.png: no route, left out', '  file /sites/default/files/b.png: no route, left out', '2 public files kept'])
+    const busy = recording(new SiteBusyError('busy'))
+    await expect(busy.done).rejects.toThrow('busy')
+    expect(busy.lines).toEqual([])
   })
 })
 
