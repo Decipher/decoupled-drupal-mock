@@ -472,10 +472,10 @@ describe('what the command asks drush', () => {
   })
 
   it('stops at a drush failure with the error drush gave', async () => {
-    const failure = new SiteError('drush php-eval failed:\nno such user')
+    const failure = new SiteError('drush failed while creating the account ann (exit status 1).\nno such user')
     const { code, err, scripts, crawled } = await run({ ...base, drush: site, identities: { accounts: [ann, bob], consumers: [] } }, { drush: () => { throw failure } })
     expect(code).toBe(2)
-    expect(err).toEqual(['drush php-eval failed:', 'no such user'])
+    expect(err).toEqual(['drush failed while creating the account ann (exit status 1).', 'no such user'])
     expect(scripts).toHaveLength(1)
     expect(crawled).toEqual([])
   })
