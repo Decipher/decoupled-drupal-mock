@@ -1,0 +1,66 @@
+/**
+ * Where a client may send a request: which URLs are on the site, and which of those a config leaves out. It also reads
+ * where a redirect leads. It sends nothing.
+ */
+
+export interface Bounds {
+  /** Whether a URL has the site's own scheme, host and port. */
+  onSite: (url: string) => boolean
+  /** Whether a URL on the site is one to leave out. */
+  skips: (url: string) => boolean
+}
+
+const REDIRECTS = new Set([301, 302, 303, 307, 308])
+
+/**
+ * The URL a redirect leads to.
+ *
+ * @param answer - The answer.
+ * @param url - The URL that was asked for, which the redirect may be relative to.
+ * @returns The full URL, or nothing when the answer is no redirect or does not say where to.
+ */
+export const redirectOf = ({ status, headers }: Response, url: string): string | undefined => {
+  const location = headers.get('location')
+  if (!location || !REDIRECTS.has(status) || !URL.canParse(location, url)) return undefined
+  const target = new URL(location, url)
+  target.hash = ''
+  return target.href
+}
+
+const decoded = (path: string): string => {
+  try {
+    return decodeURIComponent(path)
+  } catch {
+    return path
+  }
+}
+
+/** A path as Drupal routes it: without regard to case, encoding, repeated slashes or the front controller's name. */
+const plain = (path: string): string => decoded(path).toLowerCase().replace(/\/{2,}/g, '/').replace(/^\/index\.php(?=\/)/, '').replace(/\/$/, '')
+
+const within = (path: string, top: string): boolean => path === top || path.startsWith(`${top}/`)
+
+/**
+ * The bounds of one site.
+ *
+ * @param base - The site's URL, with no trailing slash.
+ * @param skipPaths - Paths to leave out, each with everything below it.
+ * @param prefixes - The URL prefixes of the site's languages. A path is left out below each of them too.
+ */
+export const createBounds = (base: string, skipPaths: string[] = [], prefixes: string[] = []): Bounds => {
+  const site = new URL(base)
+  const root = site.pathname.replace(/\/+$/, '')
+  const tops = skipPaths.map(plain)
+  const languages = prefixes.filter(Boolean).map((prefix) => plain(`/${prefix}`))
+  const onSite = (url: string): boolean => new URL(url).origin === site.origin
+  return {
+    onSite,
+    skips: (url) => {
+      if (!onSite(url)) return false
+      const { pathname } = new URL(url)
+      const path = plain(root && within(pathname, root) ? pathname.slice(root.length) : pathname)
+      const paths = [path, ...languages.filter((prefix) => within(path, prefix)).map((prefix) => path.slice(prefix.length))]
+      return tops.some((top) => paths.some((candidate) => within(candidate, top)))
+    },
+  }
+}

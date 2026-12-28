@@ -4,6 +4,7 @@
  */
 
 import type { Resource } from 'decoupled-drupal-mock'
+import { SKIPPED } from '../site/client.ts'
 import { SiteError, StopError } from '../site/errors.ts'
 import type { RecordContext } from './context.ts'
 
@@ -14,6 +15,12 @@ export const publicFilesOf = (files: Resource[]): Set<string> => new Set(files.f
   const url = (file.attributes as { uri?: { url?: string } } | undefined)?.uri?.url
   return url && url.startsWith(PUBLIC) ? [url] : []
 }))
+
+/** Why a file is left out, by the answer it got. A redirect to another host is not followed, as the file is not the site's own. */
+const refusalOf = ({ status, headers }: Response): string => {
+  if (status === SKIPPED) return 'skipped by the config'
+  return status >= 300 && status < 400 && headers.has('location') ? `${status}, a redirect to another host` : String(status)
+}
 
 /** Downloads every public file the recorded languages name. */
 export const recordFiles = async ({ client, languages, log, snapshot }: Pick<RecordContext, 'client' | 'languages' | 'log' | 'snapshot'>): Promise<void> => {
@@ -31,7 +38,7 @@ export const recordFiles = async ({ client, languages, log, snapshot }: Pick<Rec
       log(`  file ${url}: ${(error as Error).message}, left out`)
       continue
     }
-    if (!response.ok) { log(`  file ${url}: ${response.status}, left out`); continue }
+    if (!response.ok) { log(`  file ${url}: ${refusalOf(response)}, left out`); continue }
     const bytes = await response.arrayBuffer().catch((err: unknown) => { throw new SiteError(`GET ${url} stopped half way: ${(err as Error).message}`) })
     snapshot.writeBytes(`files/${name}`, Buffer.from(bytes))
   }

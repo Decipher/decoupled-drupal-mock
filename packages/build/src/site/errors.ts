@@ -44,5 +44,8 @@ export class StopRuleError extends StopError {}
 /** The cap on a run's requests. It is met by plan, and says nothing against the site. */
 export class RequestCapError extends StopError {}
 
+/** A request to another host than the site's. It never left. */
+export class OffSiteError extends StopError {}
+
 /** A request as an error names it: its method and its path, without the query. */
 export const nameOf = (method: string, url: string): string => `${method} ${new URL(url).pathname}`

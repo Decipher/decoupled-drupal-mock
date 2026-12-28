@@ -3,6 +3,8 @@
  */
 
 import type { Document } from 'decoupled-drupal-mock'
+import { ConfigError } from '../exit.ts'
+import { SKIPPED } from '../site/client.ts'
 import type { SiteAnswer, SiteClient } from '../site/client.ts'
 import { SiteError } from '../site/errors.ts'
 
@@ -22,11 +24,25 @@ export const indexPath = (prefix: string): string => `${prefix ? `/${prefix}` : 
  */
 export const indexOrder = (languages: Record<string, string>): Array<[string, string]> => Object.entries(languages).sort(([, a], [, b]) => Number(!a) - Number(!b))
 
+/**
+ * Stops at an index that was not read for where it is, and not for what it answered.
+ *
+ * @param path - The path of the index.
+ * @param answer - What it answered.
+ * @throws {SiteError} When it is a redirect to another host, as a site has when `baseUrl` is not its main address.
+ * @throws {ConfigError} When the config skips it.
+ */
+export const checkIndex = (path: string, { status, headers }: SiteAnswer): void => {
+  if (status === SKIPPED) throw new ConfigError(`${path} is below a path of \`politeness.skipPaths\`, and nothing can be recorded without it.`)
+  if (headers.location) throw new SiteError(`${path} answered ${status}, a redirect to ${new URL(headers.location).origin}, which is not the site \`baseUrl\` names. It was not followed. If that is the site, set \`baseUrl\` to it.`)
+}
+
 /** Reads every language's index, by its langcode. */
 export const readIndexes = async (client: SiteClient, languages: Record<string, string>): Promise<Record<string, SiteAnswer>> => {
   const indexes: Record<string, SiteAnswer> = {}
   for (const [langcode, prefix] of indexOrder(languages)) {
-    indexes[langcode] = await client.get(indexPath(prefix))
+    const index = indexes[langcode] = await client.get(indexPath(prefix))
+    checkIndex(indexPath(prefix), index)
   }
   return indexes
 }

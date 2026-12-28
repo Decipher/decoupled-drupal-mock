@@ -5,6 +5,7 @@
 
 import type { Recorded, Resource } from 'decoupled-drupal-mock'
 import { sortedSearch } from 'decoupled-drupal-mock'
+import { SKIPPED } from '../site/client.ts'
 import { apart, CACHED } from './cache.ts'
 import type { LanguageReading, RecordContext } from './context.ts'
 import { scrub } from './exclude.ts'
@@ -16,7 +17,7 @@ export const keyOf = (path: string): string => {
 }
 
 /**
- * Records a GET under its key.
+ * Records a GET under its key. Nothing is recorded of one the config skips.
  *
  * @param context - The recording.
  * @param path - The path, with its query string.
@@ -25,7 +26,7 @@ export const keyOf = (path: string): string => {
  */
 export const record = async (context: RecordContext, path: string, headers: Record<string, string> = {}, marker = ''): Promise<Recorded> => {
   const entry = apart(scrub(await context.client.get(path, headers, CACHED), context.exclusion), context.cache)
-  context.recorded[`${keyOf(path)}${marker}`] = entry
+  if (entry.status !== SKIPPED) context.recorded[`${keyOf(path)}${marker}`] = entry
   if (!marker && !path.startsWith('/canvas/')) context.asked.add(path)
   return entry
 }

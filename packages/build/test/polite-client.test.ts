@@ -1,9 +1,9 @@
-/** How a client spares the site: when it stops, and what it says of its requests. Every site here is on loopback. */
+/** How a client spares the site: when it stops and where it goes. Every site here is on loopback. */
 
 import { afterEach, describe, expect, it } from 'vitest'
-import { createClient } from '../src/site/client'
+import { createClient, SKIPPED } from '../src/site/client'
 import type { ClientOptions } from '../src/site/client'
-import { RequestCapError, SiteError, StopRuleError } from '../src/site/errors'
+import { OffSiteError, RequestCapError, SiteError, StopRuleError } from '../src/site/errors'
 import { failureOf } from '../src/exit'
 import { closeServers, lines, serve } from './serve'
 import type { Answer, Seen } from './serve'
@@ -26,20 +26,20 @@ const ok = (): Answer => ({ body: { data: [] } })
 const failureOfRead = async (read: Promise<unknown>): Promise<Error> => read.then(() => { throw new Error('it was read') }, (err: unknown) => err as Error)
 
 describe('the cap on requests', () => {
-  it('stops before the request past it, retries and the token request among those counted', async () => {
+  it('stops before the request past it, retries, redirects and the token request among those counted', async () => {
     const { base, seen, client } = await start(({ url }, count) => {
       if (url === '/oauth/token') return { body: { access_token: 't' } }
       if (count === 2) return { status: 429, body: '' }
-      return ok()
+      return url === '/old' ? { status: 301, headers: { location: '/new' }, body: '' } : ok()
     }, { maxRequests: 5 })
     const capped = createClient(base, { mode: 'read-only', maxRequests: 5, sleep: () => Promise.resolve(), access: { tokenUrl: `${base}/oauth/token`, clientId: 'c', clientSecret: 's' } })
     await capped.requestToken()
     await capped.get('/a')
-    for (const path of ['/b', '/c']) await capped.get(path)
+    await capped.get('/old')
     const err = await failureOfRead(capped.get('/jsonapi/node/page?filter%5Ba%5D=hush'))
     expect(err).toBeInstanceOf(RequestCapError)
     expect(err.message).toBe('Stopped by `politeness.maxRequests`: 5 requests were sent, and the next one would be GET /jsonapi/node/page?filter. A run that meets its cap measures the site, and leaves no snapshot.')
-    expect(lines(seen)).toEqual(['POST /oauth/token', 'GET /a', 'GET /a', 'GET /b', 'GET /c'])
+    expect(lines(seen)).toEqual(['POST /oauth/token', 'GET /a', 'GET /a', 'GET /old', 'GET /new'])
     expect(failureOf(err).code).toBe(4)
     expect(client.ledger()).toEqual([])
   })
@@ -154,6 +154,95 @@ describe('the stop rules', () => {
   it('are off where nothing sets them', async () => {
     const { client } = await start(() => ({ ...failing(500), ms: 9000 }))
     for (let count = 0; count < 9; count++) expect((await client.get(`/${count}`)).status).toBe(500)
+  })
+})
+
+describe('a read-only client and other hosts', () => {
+  it('never follows a redirect to one, and gives it as it is, with where it leads', async () => {
+    const other = await serve(ok)
+    const { seen, client } = await start(() => ({ status: 302, headers: { location: `${other.base}/jsonapi#top` }, body: '' }))
+    expect(await client.get('/jsonapi')).toEqual({ status: 302, headers: { 'content-type': '', location: `${other.base}/jsonapi` }, body: '' })
+    expect((await client.request('/sites/default/files/a.png')).status).toBe(302)
+    expect(other.seen).toEqual([])
+    expect(seen).toHaveLength(2)
+  })
+
+  it('takes another scheme or port for another host, and a URL without a scheme too', async () => {
+    for (const location of ['https://127.0.0.1/a', '//elsewhere.test/a', 'http://127.0.0.1:1/a']) {
+      const { client } = await start(() => ({ status: 301, headers: { location }, body: '' }))
+      expect(await client.get('/')).toMatchObject({ status: 301, headers: { location: expect.stringContaining('/a') } })
+    }
+  })
+
+  it('refuses a request to one before it leaves, also through a path that names a host', async () => {
+    const other = await serve(ok)
+    const client = createClient('http://site.test', { mode: 'read-only' })
+    const err = await failureOfRead(client.send(`${other.base}/a?token=hush`))
+    expect(err).toBeInstanceOf(OffSiteError)
+    expect(err.message).toBe(`A GET to ${other.base} was refused before it was sent: this recording only reads http://site.test.`)
+    expect(failureOf(err).code).toBe(4)
+    await expect(client.request(`@${other.base.slice(7)}/a`)).rejects.toBeInstanceOf(OffSiteError)
+    expect(other.seen).toEqual([])
+  })
+
+  it('follows a redirect on the site itself, with its headers, and paces and counts each step', async () => {
+    const waits: number[] = []
+    const { seen, client } = await start(({ url }) => (url === '/a' ? { status: 301, headers: { location: 'b?c=1' }, body: '' } : { headers: { 'x-end': url }, body: 'end' }), { delayMs: 40, sleep: async (ms) => { waits.push(ms) } })
+    expect(await client.get('/a', { 'accept-language': 'es' }, ['x-end'])).toEqual({ status: 200, headers: { 'content-type': '', 'x-end': '/b?c=1' }, body: 'end' })
+    expect(seen.map(({ url, headers }) => [url, headers['accept-language']])).toEqual([['/a', 'es'], ['/b?c=1', 'es']])
+    expect(waits).toEqual([40])
+    expect(client.ledger()).toEqual([{ method: 'GET', path: '/a', count: 1 }, { method: 'GET', path: '/b?c', count: 1 }])
+  })
+
+  it('stops at a redirect without end, and gives one that says nothing of where to', async () => {
+    const round = await start(({ url }) => ({ status: 302, headers: { location: url === '/a' ? '/b' : '/a' }, body: '' }))
+    await expect(round.client.get('/a')).rejects.toThrow('GET /a is redirected without end.')
+    expect(round.seen).toHaveLength(2)
+    const long = await start((_, count) => ({ status: 302, headers: { location: `/${count}` }, body: '' }))
+    await expect(long.client.get('/a')).rejects.toBeInstanceOf(SiteError)
+    expect(long.seen).toHaveLength(21)
+    const bare = await start(() => ({ status: 302, body: '' }))
+    expect(await bare.client.get('/a')).toEqual({ status: 302, headers: { 'content-type': '' }, body: '' })
+  })
+
+  it('leaves the redirects of a client that writes to Node, as before', async () => {
+    const { seen, client } = await start(({ url }) => (url === '/a' ? { status: 302, headers: { location: '/b' }, body: '' } : { body: 'end' }), { mode: 'authoring' })
+    expect(await client.get('/a')).toMatchObject({ status: 200, body: 'end' })
+    expect(seen).toHaveLength(2)
+    expect(client.ledger()).toHaveLength(1)
+  })
+})
+
+describe('the paths a config skips', () => {
+  const skipPaths = ['/user/', '/admin']
+
+  it.each(['/user/login', '/user', '/user/', '/USER/1', '/%75ser/1', '//user/1', '/es/user/1', '/index.php/user/1', '/index.php/es/user/1', '/x/../user/1', '/admin/content?page=1'])('leave out %s, and send nothing', async (path) => {
+    const { base, seen } = await start(ok)
+    const client = createClient(base, { mode: 'read-only', skipPaths, prefixes: ['', 'es'] })
+    expect(await client.get(path)).toEqual({ status: SKIPPED, headers: { 'content-type': '' }, body: '' })
+    expect(client.skipped()).toHaveLength(1)
+    expect(client.ledger()).toEqual([])
+    expect(seen).toEqual([])
+  })
+
+  it.each(['/users', '/jsonapi/user/user', '/fr/user/1', '/router/translate-path?path=/user/1', '/%E0%A4%A'])('leave %s in', async (path) => {
+    const { base, seen } = await start(ok)
+    await createClient(base, { mode: 'read-only', skipPaths, prefixes: ['', 'es'] }).get(path)
+    expect(seen).toHaveLength(1)
+  })
+
+  it('are below the site\'s own directory', async () => {
+    const { base, seen } = await start(ok)
+    const client = createClient(`${base}/drupal`, { mode: 'read-only', skipPaths })
+    expect((await client.get('/user/1')).status).toBe(SKIPPED)
+    expect(seen).toEqual([])
+  })
+
+  it('hold for where a redirect leads too', async () => {
+    const { seen, client } = await start(() => ({ status: 302, headers: { location: '/user/login?destination=/a' }, body: '' }), { skipPaths })
+    expect((await client.get('/a')).status).toBe(SKIPPED)
+    expect(lines(seen)).toEqual(['GET /a'])
+    expect(client.skipped()).toEqual([{ method: 'GET', path: '/user/login?destination', count: 1 }])
   })
 })
 

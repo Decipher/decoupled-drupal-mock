@@ -146,7 +146,7 @@ export const createContext = async (options: RecordOptions, { started, ...setup 
   const base = options.baseUrl.replace(/\/+$/, '')
   const origin = (options.origin || PLACEHOLDER).replace(/\/+$/, '')
   const pathOf = pathsOn(base)
-  const client = createClient(base, { ...options.politeness, ...setup, access: options.auth })
+  const client = createClient(base, { ...options.politeness, ...setup, access: options.auth, prefixes: Object.values(options.languages) })
   started?.(client)
   // Every form the origin is written in, as a link or encoded in a query value.
   const snapshot = createSnapshot({ out: options.out, oracleOut: options.oracleOut, relink: relinker(base, origin) })

@@ -81,6 +81,8 @@ const start = (path: string): string => {
   return `${origin ?? ''}${segments.slice(0, 3).join('/')}${segments.length > 3 ? '/...' : ''}`
 }
 
+const rowOf = (count: number, name: string): string => `${String(count).padStart(7)}  ${name}`
+
 /**
  * The counts as a short table to print. A site has hundreds of read families, so those are put together by the start of
  * their path. Anything that is not a read keeps its whole path.
@@ -94,8 +96,12 @@ export const tableOf = (entries: LedgerEntry[]): string[] => {
     const name = `${entry.method.padEnd(6)}  ${isRead(entry) ? start(entry.path) : entry.path}`
     rows.set(name, (rows.get(name) ?? 0) + entry.count)
   }
-  return rows.size ? ['Requests sent:', ...[...rows].map(([name, count]) => `${String(count).padStart(7)}  ${name}`)] : []
+  return rows.size ? ['Requests sent:', ...[...rows].map(([name, count]) => rowOf(count, name))] : []
 }
+
+/** The requests that a config skips, each family with its whole path, as there are few. */
+export const skippedTable = (entries: LedgerEntry[]): string[] =>
+  entries.length ? ['Not sent, as the config skips them:', ...entries.map(({ method, path, count }) => rowOf(count, `${method.padEnd(6)}  ${path}`))] : []
 
 /** How many requests only read, and how many did not. */
 export const totalsOf = (entries: LedgerEntry[]): { reads: number, others: number } => {

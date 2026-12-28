@@ -11,7 +11,7 @@ import { recordSite } from '../record/index.ts'
 import { finish } from '../record/manifest.ts'
 import { checkToken, readMore } from '../record/reader.ts'
 import { askedAs } from '../record/requests.ts'
-import { totalsOf } from '../site/ledger.ts'
+import { skippedTable, totalsOf } from '../site/ledger.ts'
 import { noticesOf, politenessOf } from './politeness.ts'
 import { loadConfig, optionsOf, withLedger } from './shared.ts'
 import type { CommandIo, Environment } from './shared.ts'
@@ -85,6 +85,6 @@ export const recordCommand = async (path: string, env: Environment, io: CommandI
   }, (client) => {
     // The client refuses every other request that is not a read, so what is left is for the token.
     const { reads, others } = totalsOf(client.ledger())
-    return [...(context ? brokenTable(context) : []), ...client.summary(), `GET and HEAD requests: ${reads}. Token requests: ${others}.`]
+    return [...(context ? brokenTable(context) : []), ...skippedTable(client.skipped()), ...client.summary(), `GET and HEAD requests: ${reads}. Token requests: ${others}.`]
   })
 }

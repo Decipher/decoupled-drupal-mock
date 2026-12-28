@@ -6,6 +6,7 @@
 
 import { isPublic } from 'decoupled-drupal-mock'
 import { hold, responseOf } from './answers.ts'
+import { createBounds, redirectOf } from './bounds.ts'
 import { startDeadline, TIMEOUT_MS } from './deadline.ts'
 import { nameOf, SiteError, StopError, TokenRefusedError } from './errors.ts'
 import { createGate, methodOf, READS } from './gate.ts'
@@ -23,7 +24,8 @@ import type { BuildAccess } from './token.ts'
 
 /**
  * What a client may send. `read-only` sends GET and HEAD, and its own request for the build's token. `authoring` sends
- * anything, for a build that signs accounts in and writes.
+ * anything, for a build that signs accounts in and writes. A read-only client also stays on the site: it sends no
+ * request to another host but the one for its token, and follows no redirect to one.
  */
 export type ClientMode = 'read-only' | 'authoring'
 
@@ -31,12 +33,16 @@ export type ClientMode = 'read-only' | 'authoring'
 export interface Politeness extends Pick<PaceOptions, 'delayMs'>, StopRules {
   /** How long a request may take until its answer is read whole, in milliseconds. A minute by default. */
   timeoutMs?: number | undefined
+  /** Paths never asked for, each with everything below it, under any language's prefix. */
+  skipPaths?: string[] | undefined
   /** What the client calls itself. Node's own name by default. */
   userAgent?: string | undefined
 }
 
 export interface ClientOptions extends PaceOptions, Politeness {
   mode: ClientMode
+  /** The URL prefixes of the site's languages, for `skipPaths`. */
+  prefixes?: string[] | undefined
   /** Where the build's token comes from. Without it the client reads as a visitor. */
   access?: BuildAccess | undefined
 }
@@ -48,11 +54,16 @@ export interface SiteAnswer {
   body: unknown
 }
 
+/** The status of a request that was left out, as the config skips it. No site answers with it. */
+export const SKIPPED = 0
 
 export type { SendOptions }
 
 export interface SiteClient {
-  /** Sends a request to a full URL, such as the token endpoint a config names. Every other method here sends through it. */
+  /**
+   * Sends a request to a full URL. Every other method here sends through it. One the config skips is not sent, and gets
+   * an answer with the status `SKIPPED` and no body.
+   */
   send: (url: string, init?: RequestInit, options?: SendOptions) => Promise<Response>
   /** Sends a request to a path on the site, put after the base URL as it is. */
   request: (path: string, init?: RequestInit, options?: SendOptions) => Promise<Response>
@@ -64,6 +75,8 @@ export interface SiteClient {
   authorized: () => Record<string, string>
   /** What was sent so far, by method and path family. A request that was refused is not in it. */
   ledger: () => LedgerEntry[]
+  /** What was left out so far, as the config skips it. */
+  skipped: () => LedgerEntry[]
   /** What the requests cost so far, in lines to print. */
   summary: () => string[]
 }
@@ -176,12 +189,14 @@ const createDispatch = (base: string, { mode, delayMs, sleep, now = Date.now, ti
  * @param options - What it may send, as whom it reads and how it spares the site.
  */
 export const createClient = (base: string, options: ClientOptions): SiteClient => {
-  const { mode, access } = options
+  const { mode, access, prefixes, skipPaths } = options
   const readOnly = mode === 'read-only'
   const books = { ledger: createLedger(base), meter: createMeter() }
+  const skipped = createLedger(base)
+  const bounds = createBounds(base, skipPaths, prefixes)
   // A redirect can repeat a POST elsewhere, so a read-only client follows none from the token URL.
   const token = createBuildToken(access, (url, init) => leave(url, readOnly ? { ...init, redirect: 'manual' } : init, {}, true))
-  const leave = createGate({ readOnly, dispatch: createDispatch(base, options, books) })
+  const leave = createGate({ readOnly, base, bounds, skipped, dispatch: createDispatch(base, options, books) })
 
   const send: SiteClient['send'] = async (url, init, options) => {
     if (!token.carriedBy(init)) return leave(url, init, options)
@@ -205,8 +220,10 @@ export const createClient = (base: string, options: ClientOptions): SiteClient =
     const type = response.headers.get('content-type') || ''
     const body = type.includes('json') ? parsed(text, nameOf('GET', url)) : text
     const kept = Object.fromEntries(keep.flatMap((name) => { const value = response.headers.get(name); return value === null ? [] : [[name, value]] }))
-    return { status: response.status, headers: { 'content-type': type.split(';')[0]!.trim(), ...kept }, body }
+    // Only a redirect to another host comes this far, and it says nothing without where it leads.
+    const away = readOnly ? redirectOf(response, url) : undefined
+    return { status: response.status, headers: { 'content-type': type.split(';')[0]!.trim(), ...kept, ...(away ? { location: away } : {}) }, body }
   }
 
-  return { send, request, get, requestToken: token.request, authorized: token.authorized, ledger: books.ledger.entries, summary: books.meter.lines }
+  return { send, request, get, requestToken: token.request, authorized: token.authorized, ledger: books.ledger.entries, skipped: skipped.entries, summary: books.meter.lines }
 }

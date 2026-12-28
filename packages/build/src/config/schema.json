@@ -204,7 +204,7 @@
           "minimum": 0
         },
         "maxRequests": {
-          "description": "The most requests to send in all, the ones sent again among them. A run that meets it stops, writes no snapshot and exits with 4. No cap by default.",
+          "description": "The most requests to send in all, the ones sent again and the ones a redirect leads to among them. A run that meets it stops, writes no snapshot and exits with 4. No cap by default.",
           "type": "integer",
           "minimum": 1
         },
@@ -231,6 +231,13 @@
           "description": "How long a request may take until its answer is read whole, in milliseconds. One that takes longer is given up, and counts as a failure for `stopAfterErrors`. 60000 by default.",
           "type": "integer",
           "minimum": 1
+        },
+        "skipPaths": {
+          "description": "Paths never to ask for, such as `/user/`. Each stands for the path and everything below it, under any language's prefix too. None by default.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         },
         "userAgent": {
           "description": "What the requests call themselves. `record` names this tool and its version by default.",

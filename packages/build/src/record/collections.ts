@@ -4,6 +4,7 @@
  */
 
 import type { Resource } from 'decoupled-drupal-mock'
+import { SKIPPED } from '../site/client.ts'
 import { TokenRefusedError } from '../site/errors.ts'
 import { accessTo, fieldNames, unfilterable } from './access.ts'
 import { apart, CACHED } from './cache.ts'
@@ -102,7 +103,8 @@ export const recordCollections = async (context: RecordContext, reading: Languag
       continue
     }
     if (typeof collected === 'number') {
-      log(collected === UNREADABLE ? `  ${type}: nothing readable, and a second page the site cannot serve, left out` : `  ${type}: ${collected}, left out`)
+      const why = collected === UNREADABLE ? 'nothing readable, and a second page the site cannot serve' : collected === SKIPPED ? 'skipped by the config' : collected
+      log(`  ${type}: ${why}, left out`)
       continue
     }
     const last = tail()

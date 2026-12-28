@@ -198,7 +198,7 @@ describe('a read-only recording with everything on', () => {
     expect(seen.filter(({ headers }) => headers.cookie)).toEqual([])
     // The ledger agrees with the site, and holds neither the secret nor a token.
     const ledger = context.client.ledger()
-    expect(ledger.reduce((sum, { count }) => sum + count, 0)).toBe(seen.length - lines(seen).filter((line) => line === 'GET /old').length)
+    expect(ledger.reduce((sum, { count }) => sum + count, 0)).toBe(seen.length)
     expect(JSON.stringify(ledger)).not.toMatch(/hush|Bearer|\bt\d\b/)
   })
 
@@ -232,7 +232,7 @@ describe('the record command with everything on', () => {
     const code = await main(['record', config], {}, { stdout: (line) => out.push(line), stderr: (line) => out.push(line), drush: never, crawl: never, sleep: () => Promise.resolve() })
     return { code, seen, out }
   }
-  const last = (seen: Seen[], tokens: number): string => `GET and HEAD requests: ${seen.length - tokens - lines(seen).filter((line) => line === 'GET /old').length}. Token requests: ${tokens}.`
+  const last = (seen: Seen[], tokens: number): string => `GET and HEAD requests: ${seen.length - tokens}. Token requests: ${tokens}.`
 
   it('sends GETs alone as a visitor, and no credentials', async () => {
     const { code, seen, out } = await runRecord()

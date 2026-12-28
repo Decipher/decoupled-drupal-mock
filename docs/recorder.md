@@ -4,7 +4,7 @@
 
 `cli.ts` runs one of two commands. `author` records a preset and writes to its site: `yarn crawl` runs it. `record` only reads a site, and cannot reach the code that does anything else. An import rule keeps every module but those of `author` from importing what signs in, writes or runs drush, and a test in `cli.test.ts` follows each import from `commands/record.ts` to its end.
 
-Requests are sent from one file, `site/client.ts`. A client in read-only mode refuses anything but a GET, a HEAD or the token request before it leaves. Processes are started in `site/drush.ts`, and files are written under `write/`. ESLint refuses each of those anywhere else in the recorder, so there is one place to read for each.
+Requests are sent from one file, `site/client.ts`. A client in read-only mode refuses anything but a GET, a HEAD or the token request before it leaves. It also refuses a request to another host, apart from the one for its token. Processes are started in `site/drush.ts`, and files are written under `write/`. ESLint refuses each of those anywhere else in the recorder, so there is one place to read for each.
 
 ## The modules
 
@@ -26,7 +26,8 @@ The paths are under `packages/build/src`. The rules are in [`eslint.config.js`](
 | `crawl.ts`               | One whole build of `author`: it joins `record/` to `authoring/`                         | Send a request, run a process or write a file                                        | The import rules, and the ban on `fetch`        |
 | `site/client.ts`         | Every HTTP request, what it cost, and renewing the token on a 401                       | Run a process or write a file                                                        | `no-restricted-imports`                         |
 |                          |                                                                                         | Decide what an answer means                                                          | Review                                          |
-| `site/gate.ts`           | Which requests may leave                                                                | Send the request itself                                                              | The ban on `fetch`, and `client.test.ts`        |
+| `site/gate.ts`           | Which requests may leave, and following redirects                                       | Send the request itself                                                              | The ban on `fetch`, and `polite-client.test.ts` |
+| `site/bounds.ts`         | Which URLs are on the site, and which of those the config skips                         | Send a request                                                                       | The ban on `fetch`                              |
 | `site/rules.ts`          | The cap on requests, and the signs of trouble a run stops at                            | Send a request or wait                                                               | The ban on `fetch`                              |
 | `site/meter.ts`          | The times, sizes and waits of a run, as lines to print                                  | Keep a query value or an answer                                                      | Review                                          |
 | `site/answers.ts`        | An answer held whole                                                                    | Decide which answers are held                                                        | Review                                          |
@@ -59,11 +60,13 @@ Nothing in the output folders changes while a site is read. `write/snapshot.ts` 
 
 ## Politeness
 
-The keys are under `politeness` in the config, and `config/schema.json` describes each. `record` applies the strict ones by itself to a site that may be production, at either level. `author` applies one only when the config sets it.
+The keys are under `politeness` in the config, and `config/schema.json` describes each. `record` applies the strict ones by itself to a site that may be production, at either level. `author` applies one only when the config sets it. It follows redirects as before.
 
 - **Cap:** a run that meets `maxRequests` stops before the next request, writes nothing and exits with 4. It is no success, as whatever runs after it would find no snapshot.
 - **Stops:** the first 503 ends the run with exit code 2, and so do five slow answers in a row. A 429 is waited for as the site asks.
 - **Timeout:** a request gets `timeoutMs` until its answer is read whole, a minute by default and in both commands. One that runs out of it is a failure, as no answer is.
+- **Redirects:** the client follows one on the site itself, and paces and counts each step. One to another host is not followed. A route records it as its answer, with its `location`. A type or a file with one is left out, and an index with one stops the run.
+- **Skipped paths:** a request below a path in `skipPaths` is never sent, whether it is asked for or redirected to. It gets the status `SKIPPED`, which a new caller has to take for not recorded.
 
 ### Broken routes and a site in trouble
 

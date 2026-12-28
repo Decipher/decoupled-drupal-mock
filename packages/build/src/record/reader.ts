@@ -6,7 +6,7 @@
 import type { Access, Document } from 'decoupled-drupal-mock'
 import { SiteError, TokenRefusedError } from '../site/errors.ts'
 import type { RecordContext } from './context.ts'
-import { indexOrder, indexPath } from './indexes.ts'
+import { checkIndex, indexOrder, indexPath } from './indexes.ts'
 
 /**
  * Reads the index with the build's token, so a token that is no use stops the recording before it reads any content.
@@ -16,9 +16,11 @@ import { indexOrder, indexPath } from './indexes.ts'
  */
 export const checkToken = async ({ client, options, authorized }: RecordContext): Promise<void> => {
   const path = indexPath(indexOrder(options.languages)[0]![1])
-  const { status, body } = await client.get(path, authorized()).catch((err: unknown) => {
+  const answer = await client.get(path, authorized()).catch((err: unknown) => {
     throw err instanceof TokenRefusedError && err.reason ? new SiteError(`${err.message} The site said: ${err.reason}`) : err
   })
+  checkIndex(path, answer)
+  const { status, body } = answer
   if (status === 200) return
   const reason = (body as Document | undefined)?.errors?.[0]?.detail
   throw new SiteError(`GET ${path} answered ${status} with the build's token.${reason ? ` The site said: ${reason}` : ''}`)

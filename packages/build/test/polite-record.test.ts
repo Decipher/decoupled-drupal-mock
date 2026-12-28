@@ -7,6 +7,7 @@ import { gunzipSync } from 'node:zlib'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { main } from '../src/cli'
 import { crawl } from '../src/crawl'
+import type { Recorded } from 'decoupled-drupal-mock'
 import { closeServers, lines, serve } from './serve'
 import type { Answer, Seen } from './serve'
 
@@ -93,7 +94,7 @@ describe('a site that is a copy', () => {
     const { code, out, waits } = await record({ baseUrl: base })
     expect(code).toBe(0)
     expect(waits).toEqual([])
-    expect(out.join()).not.toMatch(/This run stops/)
+    expect(out.join()).not.toMatch(/This run stops|Not sent/)
     expect(out.at(-1)).toBe(`GET and HEAD requests: ${seen.length}. Token requests: 0.`)
     expect(out.at(-5)).toMatch(new RegExp(`^Requests in all: ${seen.length}\\. Answers: 2xx `))
   })
@@ -122,11 +123,67 @@ describe('a run with a cap', () => {
   })
 })
 
+describe('a redirect to another host', () => {
+  const away = (location = 'https://cdn.example.org/a.png'): Answer => ({ status: 302, headers: { location }, body: '' })
+
+  it('stops the run at an index, and names what to set', async () => {
+    const { base, seen } = await site({ '/jsonapi': away('https://www.example.org/jsonapi?hush') })
+    const { code, err } = await record({ baseUrl: base })
+    expect(code).toBe(2)
+    expect(err).toEqual(['/jsonapi answered 302, a redirect to https://www.example.org, which is not the site `baseUrl` names. It was not followed. If that is the site, set `baseUrl` to it.'])
+    expect(new Set(lines(seen))).toEqual(new Set(['GET /jsonapi']))
+    expect((await record({ baseUrl: base, access: { level: 'administrator', token: 'given' } })).err).toEqual(err)
+  })
+
+  it('leaves out a type and a file, and is a route\'s own answer', async () => {
+    const { base } = await site({ '/jsonapi/node/page': away(), '/sites/default/files/a.png': away(), '/old': away() })
+    const requests = join(mkdtempSync(join(tmpdir(), 'polite-')), 'requests.txt')
+    writeFileSync(requests, '/old\n')
+    const { code, out, dir, dump } = await record({ baseUrl: base, routes: ['/old'], requests })
+    expect(code).toBe(0)
+    expect(out).toContain('  node--page: 302, left out')
+    expect(out).toContain('  file /sites/default/files/a.png: 302, a redirect to another host, left out')
+    expect(out).toContain('  file /sites/default/files/b.png: 404, left out')
+    const answer = { status: 302, headers: { location: 'https://cdn.example.org/a.png' } }
+    expect((read(dump, 'recorded/routes.json.gz') as Record<string, Recorded>)['GET /old']).toMatchObject(answer)
+    expect(read(join(dir, 'oracle'), 'reads.json.gz')).toMatchObject([{ request: '/old', ...answer }])
+  })
+})
+
+describe('a path the config skips', () => {
+  it('is left out wherever the recording would ask for it, and is listed at the end', async () => {
+    const { base, seen } = await site()
+    const requests = join(mkdtempSync(join(tmpdir(), 'polite-')), 'requests.txt')
+    writeFileSync(requests, '/user/1\n/jsonapi/node/page\n')
+    const { code, out, dir, dump } = await record({ baseUrl: base, languages: { en: '', es: 'es' }, routes: ['/es/user/1'], requests, politeness: { skipPaths: ['/user/', '/jsonapi/file', '/sites/default/files/a.png'] } })
+    expect(code).toBe(0)
+    expect(lines(seen).filter((line) => /\/user\/1|jsonapi\/file/.test(line))).toEqual([])
+    expect(out).toContain('  file--file: skipped by the config, left out')
+    expect(out).toContain('Not sent, as the config skips them:')
+    expect(out).toContain('      1  GET     /es/user/{id}')
+    expect(out).toContain('      1  GET     /user/{id}')
+    expect(Object.keys(read(dump, 'recorded/routes.json.gz') as object).filter((key) => key.includes('user/1'))).toEqual([])
+    expect((read(join(dir, 'oracle'), 'reads.json.gz') as Array<{ request: string }>).map(({ request }) => request)).toEqual(['/jsonapi/node/page'])
+  })
+
+  it('can be a file, and cannot be the index', async () => {
+    const { base, seen } = await site()
+    const { out } = await record({ baseUrl: base, politeness: { skipPaths: ['/sites/default/files/a.png'] } })
+    expect(out).toContain('  file /sites/default/files/a.png: skipped by the config, left out')
+    seen.length = 0
+    expect(await record({ baseUrl: base, politeness: { skipPaths: ['/jsonapi'] } })).toMatchObject({ code: 1, err: ['/jsonapi is below a path of `politeness.skipPaths`, and nothing can be recorded without it.'] })
+    expect(seen).toEqual([])
+  })
+})
+
 describe('politeness no request can be made with', () => {
   const baseUrl = 'http://site.test'
   it.each([
     [{ politeness: { userAgent: '' } }, '`politeness.userAgent` is empty, or holds a character no header may have.'],
     [{ politeness: { userAgent: 'a\nb: c' } }, '`politeness.userAgent` is empty, or holds a character no header may have.'],
+    [{ politeness: { skipPaths: ['/user/', '/'] } }, '`politeness.skipPaths[1]` must be a path on the site without a query, such as /user/.'],
+    [{ politeness: { skipPaths: ['user/'] } }, '`politeness.skipPaths[0]` must be a path on the site without a query, such as /user/.'],
+    [{ politeness: { skipPaths: ['/oauth/'] }, access: { level: 'administrator', tokenUrl: `${baseUrl}/oauth/token`, clientId: 'c', clientSecret: 's' } }, '`access.tokenUrl` is below a path of `politeness.skipPaths`, so no token could be asked for. Take the path out, or give a token as `access.token`.'],
   ])('exits 1 before anything is sent: %#', async (values, message) => {
     expect(await record({ baseUrl, ...values })).toMatchObject({ code: 1, err: [message] })
   })

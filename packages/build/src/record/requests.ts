@@ -5,6 +5,7 @@
 
 import { resolve } from 'decoupled-drupal-mock/recorded-writes'
 import { ConfigError } from '../exit.ts'
+import { SKIPPED } from '../site/client.ts'
 import { apart, CACHED } from './cache.ts'
 import type { RecordContext } from './context.ts'
 
@@ -33,7 +34,7 @@ const resolvedLine = (request: string, resourceId: ReturnType<typeof resourceIds
 }
 
 /**
- * Records Drupal's answer to each line of the oracle.
+ * Records Drupal's answer to each line of the oracle. A line the config skips is left out.
  *
  * @param context - The recording, once every language is read.
  * @param cookieFor - Signs an account in and gives its session's cookie, for a line that names one.
@@ -56,6 +57,7 @@ export const recordRequests = async (context: RecordContext, cookieFor?: (name: 
     // Drupal names the language it answered in, and how long a cache may keep the answer, which the oracle holds the
     // engine to.
     const entry = withoutToken(await client.get(resolved, as ? { cookie: cookies.get(as)! } : {}, ['content-language', ...CACHED]))
+    if (entry.status === SKIPPED) continue
     entries.push({ request: resolved, ...(as ? { as } : {}), ...entry, ...(isSessionToken(resolved) ? { body: '<token>' } : {}) })
     if (as) continue
     // A type that refuses reads is recorded by its path, so the engine refuses it as Drupal does. A query refused

@@ -1,6 +1,6 @@
 // The exit codes of the command, and which failure has which. This is the one place that decides it.
 // It must not print anything or stop the process.
-import { ReadOnlyError, RequestCapError, SiteError } from './site/errors.ts'
+import { OffSiteError, ReadOnlyError, RequestCapError, SiteError } from './site/errors.ts'
 
 /** The codes the command exits with. */
 export const EXIT = {
@@ -23,7 +23,7 @@ export class ConfigError extends Error {}
 export class GuardError extends Error {}
 
 /** What the client refuses to send. A capped run is one: it leaves no snapshot, so whatever comes after it must not run. */
-const REFUSALS = [GuardError, ReadOnlyError, RequestCapError]
+const REFUSALS = [GuardError, ReadOnlyError, OffSiteError, RequestCapError]
 
 /** A failure of the file system, such as a file that is not there. A request's and drush's are wrapped by their modules. */
 const isFileError = (err: Error): boolean => 'syscall' in err

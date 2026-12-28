@@ -1,9 +1,13 @@
 /**
- * What a request passes before it leaves: the mode of the client. It sends nothing itself. The client gives it the
- * function that does.
+ * What a request passes before it leaves: the mode of the client and the bounds of the site. It follows a redirect of a
+ * read-only client step by step, so each step passes here too. It sends nothing itself. The client gives it the function
+ * that does.
  */
 
-import { nameOf, ReadOnlyError } from './errors.ts'
+import { redirectOf } from './bounds.ts'
+import type { Bounds } from './bounds.ts'
+import { nameOf, OffSiteError, ReadOnlyError, SiteError } from './errors.ts'
+import type { Ledger } from './ledger.ts'
 
 export interface SendOptions {
   /** Takes a 503 that stays for the answer, after fewer tries, where the build would stop at it. */
@@ -22,11 +26,18 @@ export interface Outgoing {
 
 export interface GateOptions {
   readOnly: boolean
+  /** The site's URL. */
+  base: string
+  bounds: Bounds
+  /** Counts what was left out. */
+  skipped: Ledger
   /** Sends a request in its turn. */
   dispatch: (request: Outgoing) => Promise<Response>
 }
 
 export const READS = new Set(['GET', 'HEAD'])
+/** How often one request may be redirected, as `fetch` has it. */
+const HOPS = 20
 
 export const methodOf = (init: RequestInit | undefined): string => (init?.method ?? 'GET').toUpperCase()
 
@@ -38,19 +49,39 @@ export type Gate = (url: string, init: RequestInit | undefined, options?: SendOp
  *
  * @param options - What it lets through, and what sends the rest.
  */
-export const createGate = ({ readOnly, dispatch }: GateOptions): Gate => {
+export const createGate = ({ readOnly, base, bounds, skipped, dispatch }: GateOptions): Gate => {
   /**
    * Stops a request the mode does not allow. The one POST a read-only client sends is its own token request. A POST to
    * that URL from anywhere else is refused, as it could sign an account in with its password.
    */
   const guard = (method: string, url: string): void => {
     if (!READS.has(method)) throw new ReadOnlyError(`${nameOf(method, url)} was refused before it was sent: this recording only reads the site.`)
+    if (!bounds.onSite(url)) throw new OffSiteError(`A ${method} to ${new URL(url).origin} was refused before it was sent: this recording only reads ${new URL(base).origin}.`)
   }
 
-  // A refused request waits for nothing.
+  // A refused request waits for nothing, and neither does one that is not sent.
+  const ask = async (request: Outgoing): Promise<Response> => {
+    const { method, url, own } = request
+    if (readOnly && !own) guard(method, url)
+    if (!own && bounds.skips(url)) {
+      skipped.count(method, url)
+      return Response.error()
+    }
+    return dispatch(request)
+  }
+
   return async (url, init, options = {}, own = false) => {
     const method = methodOf(init)
-    if (readOnly && !own) guard(method, url)
-    return dispatch({ method, url, init, options, own })
+    if (!readOnly || init?.redirect === 'manual') return ask({ method, url, init, options, own })
+    const asked = new Set<string>()
+    for (let at = url; ;) {
+      asked.add(at)
+      const answer = await ask({ method, url: at, init: { ...init, redirect: 'manual' }, options, own })
+      const next = redirectOf(answer, at)
+      // One that leads to another host is the answer.
+      if (!next || !bounds.onSite(next)) return answer
+      if (asked.has(next) || asked.size > HOPS) throw new SiteError(`${nameOf(method, url)} is redirected without end.`)
+      at = next
+    }
   }
 }
