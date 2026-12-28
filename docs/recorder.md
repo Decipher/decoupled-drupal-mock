@@ -203,10 +203,12 @@ The rules were held against the recorded filters of the seven presets, which hav
 
 Nothing calls this folder yet. `record` writes what it reads until a later change joins the two.
 
-| File                 | What it owns                                                                      |
-| -------------------- | --------------------------------------------------------------------------------- |
-| `sanitize/names.ts`  | Matching a name to a pattern, and undoing the ways a module writes a field's name |
-| `sanitize/policy.ts` | The action of each type, and the rule a config has for a field                    |
+| File                         | What it owns                                                                      |
+| ---------------------------- | --------------------------------------------------------------------------------- |
+| `sanitize/names.ts`          | Matching a name to a pattern, and undoing the ways a module writes a field's name |
+| `sanitize/policy.ts`         | The action of each type, and the rule a config has for a field                    |
+| `sanitize/defaults.ts`       | The built-in table                                                                |
+| `sanitize/defaults-table.ts` | That table as Markdown, for [Sanitizing a snapshot](sanitization.md)              |
 
 ## Recording another route
 
