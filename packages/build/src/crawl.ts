@@ -6,6 +6,8 @@ import type { Answer, RecordedWrite, WriteScript } from 'decoupled-drupal-mock/r
 import type { Access, Document, Dump, Manifest, Recorded, Resource, TypeFilters } from 'decoupled-drupal-mock'
 import { CACHE_HEADERS, CANVAS_BAD_REQUEST, CANVAS_NOT_FOUND, DUMP_FORMAT, isPublic, relinker, sortedSearch } from 'decoupled-drupal-mock'
 import { KEPT_HEADERS, resolve } from 'decoupled-drupal-mock/recorded-writes'
+import { createClient } from './site/client.ts'
+import type { SiteAnswer } from './site/client.ts'
 
 export interface CrawlOptions {
   /** The Drupal to crawl, such as `http://127.0.0.1:8888`. */
@@ -125,6 +127,8 @@ export const crawl = async (options: CrawlOptions): Promise<Manifest> => {
     const url = new URL(href, `${base}/`)
     return `${basePath && url.pathname.startsWith(basePath) ? url.pathname.slice(basePath.length) : url.pathname}${url.search}`
   }
+  const client = createClient(base)
+  const { get } = client
   const files: Record<string, string> = {}
 
   // What an earlier build into this directory wrote and this one might not: the manifest refuses a file it does not list.
@@ -168,23 +172,12 @@ export const crawl = async (options: CrawlOptions): Promise<Manifest> => {
 
   let token: string | undefined
   if (options.auth) {
-    const response = await fetch(options.auth.tokenUrl, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ grant_type: 'client_credentials', client_id: options.auth.clientId, client_secret: options.auth.clientSecret, ...(options.auth.scope ? { scope: options.auth.scope } : {}) }) })
+    const response = await client.send(options.auth.tokenUrl, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ grant_type: 'client_credentials', client_id: options.auth.clientId, client_secret: options.auth.clientSecret, ...(options.auth.scope ? { scope: options.auth.scope } : {}) }) })
     const granted = await response.json() as { access_token?: string, error?: string, error_description?: string }
     if (!granted.access_token) throw new Error(`The token request failed: ${granted.error_description || granted.error || response.status}.`)
     token = granted.access_token
   }
   const authorized = (): Record<string, string> => (token ? { authorization: `Bearer ${token}` } : {})
-
-  // `keep` names the headers kept beyond the content type, which only the oracle records.
-  const get = async (path: string, headers: Record<string, string> = {}, keep: string[] = []): Promise<{ status: number, headers: Record<string, string>, body: unknown }> => {
-    const url = path.startsWith('/') ? `${base}${path}` : `${base}/${path}`
-    const response = await fetch(url, { headers: { accept: 'application/vnd.api+json, application/json;q=0.9, */*;q=0.8', ...headers } }).catch((err: unknown) => { throw new Error(`GET ${url}: ${(err as Error).message}`) })
-    const text = await response.text()
-    const type = response.headers.get('content-type') || ''
-    const body: unknown = type.includes('json') ? JSON.parse(text) : text
-    const kept = Object.fromEntries(keep.flatMap((name) => { const value = response.headers.get(name); return value === null ? [] : [[name, value]] }))
-    return { status: response.status, headers: { 'content-type': type.split(';')[0]!.trim(), ...kept }, body }
-  }
 
   /** A link that signs an account out holds its session's token, which is no use once the session ends. */
   const withoutToken = <T>(entry: T): T => JSON.parse(JSON.stringify(entry).replace(/([?&]token=)[\w-]{43}(?![\w-])/g, '$1token')) as T
@@ -277,7 +270,7 @@ export const crawl = async (options: CrawlOptions): Promise<Manifest> => {
    * @returns The session's cookie, and how to sign it out before then, which gives the failure when Drupal refuses.
    */
   const signIn = async (name: string, password: string): Promise<{ cookie: string, signOut: () => Promise<string | undefined> }> => {
-    const login = await fetch(`${base}/user/login?_format=json`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name, pass: password }) })
+    const login = await client.request('/user/login?_format=json', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name, pass: password }) })
     const cookie = (login.headers.get('set-cookie') || '').split(';')[0]!
     if (login.status !== 200 || !cookie) throw new Error(`${name} could not sign in: /user/login answered ${login.status}.`)
     // Drupal's logout takes the token login gives for it. The session's CSRF token is refused, and the session stays open.
@@ -286,7 +279,7 @@ export const crawl = async (options: CrawlOptions): Promise<Manifest> => {
     const signOut = async (): Promise<string | undefined> => {
       sessions.delete(signOut)
       try {
-        const { status } = await fetch(`${base}/user/logout?_format=json&token=${encodeURIComponent(logoutToken)}`, { method: 'POST', headers: { cookie }, redirect: 'manual' })
+        const { status } = await client.request(`/user/logout?_format=json&token=${encodeURIComponent(logoutToken)}`, { method: 'POST', headers: { cookie }, redirect: 'manual' })
         return status >= 400 ? `/user/logout answered ${status} to ${name}: the session would stay open.` : undefined
       } catch (err) {
         return `/user/logout failed for ${name}: ${(err as Error).message}`
@@ -311,18 +304,18 @@ export const crawl = async (options: CrawlOptions): Promise<Manifest> => {
     if (password === undefined) throw new Error(`canvasPreview names ${account}, which has no password in identities.`)
     const { cookie, signOut } = await signIn(account, password)
     const redeem = async (): Promise<string> => {
-      const csrf = await (await fetch(`${base}/session/token`, { headers: { cookie } })).text()
-      const minted = await fetch(`${base}/canvas-headless/assertion?path=%2F`, { method: 'POST', headers: { cookie, 'x-csrf-token': csrf, accept: 'application/json' } })
+      const csrf = await (await client.request('/session/token', { headers: { cookie } })).text()
+      const minted = await client.request('/canvas-headless/assertion?path=%2F', { method: 'POST', headers: { cookie, 'x-csrf-token': csrf, accept: 'application/json' } })
       if (minted.status !== 200) throw new Error(`/canvas-headless/assertion answered ${minted.status} to ${account}: does the account have "access canvas headless preview"?`)
       const assertion = (await minted.json() as { assertion: string }).assertion
       const [header, claims] = assertion.split('.').slice(0, 2).map((part) => JSON.parse(Buffer.from(part, 'base64url').toString('utf8')) as Record<string, unknown>)
       // Where the standalone renewal sends the editor: the frontend's draft route, which the site's settings name.
-      const renewed = await fetch(`${base}/canvas-headless/renew?path=%2F`, { headers: { cookie }, redirect: 'manual' })
+      const renewed = await client.request('/canvas-headless/renew?path=%2F', { headers: { cookie }, redirect: 'manual' })
       const draftUrl = (renewed.headers.get('location') || '').split('?')[0]
       if (renewed.status !== 302 || !draftUrl) throw new Error(`/canvas-headless/renew answered ${renewed.status}: is a frontend set in canvas_headless.settings?`)
       recorded['POST /canvas-headless/assertion#claims'] = { status: 200, headers: { 'content-type': 'application/json' }, body: { header, claims, draftUrl } }
       const form = new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion, client_id: 'canvas_headless' })
-      const redeemed = await fetch(`${base}/oauth/token`, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' }, body: form })
+      const redeemed = await client.request('/oauth/token', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' }, body: form })
       const answer = await redeemed.json() as { access_token?: string, error_description?: string }
       if (!answer.access_token) throw new Error(`The preview assertion could not be redeemed: ${answer.error_description || redeemed.status}.`)
       return answer.access_token
@@ -411,7 +404,7 @@ export const crawl = async (options: CrawlOptions): Promise<Manifest> => {
   }
 
   // Every language's index before anything else, in the order above.
-  const indexes: Record<string, Awaited<ReturnType<typeof get>>> = {}
+  const indexes: Record<string, SiteAnswer> = {}
   for (const [langcode, prefix] of indexOrder) {
     indexes[langcode] = await get(indexPath(prefix))
   }
@@ -775,7 +768,7 @@ export const crawl = async (options: CrawlOptions): Promise<Manifest> => {
       if (name.split(/[\\/]/).includes('..')) { log(`  file ${url}: outside the public files, left out`); continue }
       let response: Response
       try {
-        response = await fetch(`${base}${url}`)
+        response = await client.request(url)
       } catch (error) {
         log(`  file ${url}: ${(error as Error).message}, left out`)
         continue
@@ -793,7 +786,7 @@ export const crawl = async (options: CrawlOptions): Promise<Manifest> => {
         const consumer = identities?.consumers.find((candidate) => candidate.user === name && candidate.grants.includes('client_credentials'))
         if (!consumer) throw new Error(`No consumer with the client credentials grant acts as "${name}".`)
         const scope = Object.keys(consumer.scopes || {})[0]
-        const response = await fetch(`${base}/oauth/token`, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ grant_type: 'client_credentials', client_id: consumer.clientId, ...(consumer.secret ? { client_secret: consumer.secret } : {}), ...(scope ? { scope } : {}) }) })
+        const response = await client.request('/oauth/token', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ grant_type: 'client_credentials', client_id: consumer.clientId, ...(consumer.secret ? { client_secret: consumer.secret } : {}), ...(scope ? { scope } : {}) }) })
         const granted = await response.json() as { access_token?: string }
         if (!granted.access_token) throw new Error(`No token for "${name}".`)
         return granted.access_token
@@ -802,7 +795,7 @@ export const crawl = async (options: CrawlOptions): Promise<Manifest> => {
       /** What a script left in the Drupal, deleted before the next one reads it. A refusal stops the build: the site would keep it. */
       const clean = async (created: string[]): Promise<void> => {
         for (const path of created) {
-          const response = await fetch(`${base}${path}`, { method: 'DELETE', headers: { ...authorized() } })
+          const response = await client.request(path, { method: 'DELETE', headers: { ...authorized() } })
           log(`  cleaned up ${path}: ${response.status}`)
           if (response.status !== 204 && response.status !== 404) throw new Error(`DELETE ${path} answered ${response.status}: the script's content is still in the Drupal.`)
         }
@@ -823,7 +816,7 @@ export const crawl = async (options: CrawlOptions): Promise<Manifest> => {
             if (resolved.form) { headers['content-type'] = 'application/x-www-form-urlencoded'; body = new URLSearchParams(resolved.form).toString() }
             else if (resolved.json !== undefined) { headers['content-type'] = 'application/json'; body = JSON.stringify(resolved.json) }
             else if (resolved.body !== undefined) { headers['content-type'] = 'application/vnd.api+json'; body = JSON.stringify(resolved.body) }
-            const response = await fetch(`${base}${resolved.path}`, { method: resolved.method, headers, ...(body !== undefined ? { body } : {}), redirect: 'manual' })
+            const response = await client.request(resolved.path, { method: resolved.method, headers, ...(body !== undefined ? { body } : {}), redirect: 'manual' })
             const text = await response.text()
             const type = response.headers.get('content-type') || ''
             const answer: Answer = { status: response.status, headers: Object.fromEntries(KEPT_HEADERS.map((name) => [name, response.headers.get(name)]).filter(([, value]) => value).map(([name, value]) => [name, name === 'content-type' ? String(value).split(';')[0]!.trim() : String(value)])), body: type.includes('json') && text ? JSON.parse(text) : text }
@@ -849,7 +842,7 @@ export const crawl = async (options: CrawlOptions): Promise<Manifest> => {
       // With no client to ask, the build says nothing about the grant it did not check.
       let passwordGrant = options.identities.passwordGrant
       if (consumer) {
-        const response = await fetch(`${base}/oauth/token`, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ grant_type: 'password', client_id: consumer.clientId, ...(consumer.secret ? { client_secret: consumer.secret } : {}), username: account?.name || 'decoupled-drupal-mock', password: account?.password || 'decoupled-drupal-mock' }) })
+        const response = await client.request('/oauth/token', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ grant_type: 'password', client_id: consumer.clientId, ...(consumer.secret ? { client_secret: consumer.secret } : {}), username: account?.name || 'decoupled-drupal-mock', password: account?.password || 'decoupled-drupal-mock' }) })
         passwordGrant = passwordGrantInstalled(response.status, await response.text(), !!listing)
         log(`the password grant is ${passwordGrant ? 'installed' : 'not installed'}`)
       }
