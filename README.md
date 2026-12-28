@@ -53,13 +53,13 @@ With Yarn, `yarn add --dev decoupled-drupal-mock@alpha decoupled-drupal-mock-uma
 ## Terms
 
 - **Preset:** a packaged recording of one Drupal site, such as `decoupled-drupal-mock-umami`. A preset can be named by its package, by its short name (`umami`) or by its build directory.
-- **Dump:** the files in a preset that the mock serves. They hold every resource the build recorded, and what a visitor may read of each.
+- **Dump:** the files in a preset that the mock serves. They hold every resource the build recorded, with what a visitor and each recorded account may read of it.
 - **Oracle:** real requests with the answers a real Drupal gave them, kept beside the dump. The mock's tests compare its answers with these.
 - **Extension:** answers you write by hand, for what the preset does not have. A **scenario** is a set of them, with a name, that a test turns on.
 
 ## Packages
 
-- `decoupled-drupal-mock`, the engine. `createDrupal(dump, { baseUrl })` serves the JSON:API index, individual and related resources, and collections with Drupal's filter, sort, page, sparse fieldset and include rules, under each language prefix. Anonymous requests see only what Drupal shows a visitor, with the same resources left out. Signed-in requests see the rest. Router lookups, menus and views are answered from what the build recorded, under each language prefix too. Every answer has the site's cache headers and a `content-language` header.
+- `decoupled-drupal-mock`, the engine. `createDrupal(dump, { baseUrl })` serves the JSON:API index, individual and related resources, and collections with Drupal's filter, sort, page, sparse fieldset and include rules, under each language prefix. Anonymous requests see only what Drupal shows a visitor, with the same resources left out. A signed-in request sees what its account may read, where the build recorded that, and everything otherwise. Router lookups, menus and views are answered from what the build recorded, under each language prefix too. Every answer has the site's cache headers and a `content-language` header.
 - `decoupled-drupal-mock-umami`, `-dashi`, `-haven`, `-mercury`, `-commerce` and `-localgov`, the [presets](#presets). Each README has its accounts, and [`docs/presets/`](docs/presets) has the detail, such as how to follow a Canvas draft preview.
 - `packages/build`, the crawler that records a preset from a running Drupal. It is part of this repository and is not published.
 

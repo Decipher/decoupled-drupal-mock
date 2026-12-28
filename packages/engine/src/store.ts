@@ -10,6 +10,9 @@ export class Store {
   /** The highest internal id given out, so a deleted resource's id is never given again. */
   private issued = new Map<string, number>()
 
+  /** What was created since the last reset, which no recording says who may read. */
+  private readonly added = new Set<string>()
+
   constructor(private readonly dump: Dump) {}
 
   private key(langcode: string, type: string): string {
@@ -36,6 +39,12 @@ export class Store {
 
   add(langcode: string, type: string, resource: Resource): void {
     this.writable(langcode, type).push(resource)
+    this.added.add(resource.id)
+  }
+
+  /** Whether a resource was created here, and isn't the dump's. */
+  isNew(id: string): boolean {
+    return this.added.has(id)
   }
 
   replace(langcode: string, type: string, resource: Resource): void {
@@ -73,5 +82,6 @@ export class Store {
   reset(): void {
     this.written = new Map()
     this.issued = new Map()
+    this.added.clear()
   }
 }

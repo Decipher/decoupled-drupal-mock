@@ -38,7 +38,7 @@ describe('Simple OAuth', () => {
     const first = await token(d, { grant_type: 'password', client_id: 'druxt', client_secret: 's3cret', username: 'umami', password: 'secret' })
     expect(first.body.refresh_token).toBeDefined()
     const info = await (await d.fetch(`${BASE}/oauth/userinfo`, { headers: bearer(String(first.body.access_token)) })).json() as Record<string, unknown>
-    expect(info).toMatchObject({ sub: '2', name: 'umami', preferred_username: 'umami', email: 'umami@example.com', email_verified: true, profile: `${BASE}/user/2`, locale: 'en', zoneinfo: 'UTC' })
+    expect(info).toMatchObject({ sub: '2', name: 'Umami', preferred_username: 'umami', email: 'umami@example.com', email_verified: true, profile: `${BASE}/user/2`, locale: 'en', zoneinfo: 'UTC' })
     const second = await token(d, { grant_type: 'refresh_token', client_id: 'druxt', client_secret: 's3cret', refresh_token: String(first.body.refresh_token) })
     expect(second.status).toBe(200)
     expect((await token(d, { grant_type: 'refresh_token', client_id: 'druxt', client_secret: 's3cret', refresh_token: String(first.body.refresh_token) })).body).toMatchObject({ error: 'invalid_grant' })

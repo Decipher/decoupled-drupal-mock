@@ -8,7 +8,7 @@ import { Writes } from './writes.js'
 import type { WriteError } from './writes.js'
 // Named apart from the `own` URL each write builds, which would shadow it.
 import { hasOwn, own as member } from './own.js'
-import type { Document, Dump, Recorded, Resource, ResourceIdentifier } from './types.js'
+import type { Access, Document, Dump, Recorded, Resource, ResourceIdentifier } from './types.js'
 import { clone } from './clone.js'
 import { withoutTrailingSlashes } from './slashes.js'
 import { relinker } from './origins.js'
@@ -82,6 +82,11 @@ const omitsQuietly = (core: string): boolean => {
 
 const INFO: Record<number, string> = { 400: 'https://www.w3.org/Protocols/rfc2616/rfc2616-sec10.html#sec10.4.1', 403: 'https://www.w3.org/Protocols/rfc2616/rfc2616-sec10.html#sec10.4.4', 404: 'https://www.w3.org/Protocols/rfc2616/rfc2616-sec10.html#sec10.4.5', 405: 'https://www.w3.org/Protocols/rfc2616/rfc2616-sec10.html#sec10.4.6', 500: 'https://www.w3.org/Protocols/rfc2616/rfc2616-sec10.html#sec10.5.1' }
 
+/** Drupal's refusal of a resource, before any reason it gives. */
+const REFUSED = 'The current user is not allowed to GET the selected resource.'
+/** And what it says of the relationships of a resource it refuses. */
+const UNRELATED = 'The current user is not allowed to view this relationship.'
+
 /** Whether a PATCH leaves a value as it was. */
 const unchanged = (before: unknown, after: unknown): boolean => JSON.stringify(before) === JSON.stringify(after)
 
@@ -140,8 +145,16 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
   const routes = createRoutes(dump.index[dump.manifest.defaultLanguage])
   // The `jsonapi` object as the dump's Drupal writes it: the version it speaks.
   const JSONAPI = (dump.index[dump.manifest.defaultLanguage]?.jsonapi || JSONAPI_DEFAULT) as NonNullable<Document['jsonapi']>
-  /** Whether the anonymous user may read a resource, and whether it may list a type at all. */
-  const accessOf = (langcode: string, type: string) => dump.access?.[langcode]?.[type] ?? dump.access?.[dump.manifest.defaultLanguage]?.[type]
+  /**
+   * Who the request being answered is, as far as reading goes: `access` is what the build recorded of the account, when
+   * it recorded one. `handle` runs synchronously, so one is held.
+   */
+  let viewer: { id?: string | undefined, administersUsers: boolean, access?: NonNullable<Dump['access']> | undefined } = { administersUsers: false }
+  /** What the request's account may read of a type, or a visitor. */
+  const accessOf = (langcode: string, type: string): Access | undefined => {
+    const access = viewer.access ?? dump.access
+    return access?.[langcode]?.[type] ?? access?.[dump.manifest.defaultLanguage]?.[type]
+  }
   const forbidden = (langcode: string, type: string): boolean => !!accessOf(langcode, type)?.forbidden
   /**
    * The first field of a filter path this reader may not read, on the collection's type or on a type a
@@ -200,18 +213,21 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
   }
   const visible = (langcode: string, resource: Resource): boolean => {
     const access = accessOf(langcode, resource.type)
-    return !access?.visible || idSet(access.visible).has(resource.id)
+    // An account reads what was created since, as the recording doesn't know of it.
+    return !access?.visible || idSet(access.visible).has(resource.id) || (!!viewer.access && store.isNew(resource.id))
   }
-  /** Who the request being answered is, as far as reading users goes. `handle` runs synchronously, so one is held. */
-  let viewer: { id?: string | undefined, administersUsers: boolean } = { administersUsers: false }
   /** What a signed-in user reads of their own account: everything but these. */
   const OWN_ACCOUNT_HIDDEN = ['status', 'access', 'login', 'init', 'roles']
   /**
-   * The fields a request may not read of a resource. Signing in opens the dump, except other people's accounts, which
-   * only someone who administers users reads in full.
+   * The fields a request may not read of a resource. Signing in to an account the build didn't record opens the dump,
+   * except other people's accounts, which only someone who administers users reads in full.
    */
   const hiddenFrom = (langcode: string, resource: { type: string, id?: string }, all: boolean): string[] | undefined => {
-    if (!all) return accessOf(langcode, resource.type)?.hidden
+    if (!all) {
+      const access = accessOf(langcode, resource.type)
+      const withheld = resource.id ? access?.withheld?.[resource.id] : undefined
+      return withheld ? [...(access?.hidden || []), ...withheld] : access?.hidden
+    }
     if (resource.type !== 'user--user' || viewer.administersUsers) return undefined
     return resource.id && resource.id === viewer.id ? OWN_ACCOUNT_HIDDEN : accessOf(langcode, resource.type)?.hidden
   }
@@ -230,9 +246,12 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
     if (Object.keys(relationships).length) out.relationships = relationships
     return out
   }
+  /** What Drupal says when it refuses this reader a resource, as the build was told, or its answer with no reason in it. */
+  const refusalOf = (langcode: string, resource: Resource): string =>
+    Object.entries(accessOf(langcode, resource.type)?.refusals || {}).find(([, ids]) => !ids.length || idSet(ids).has(resource.id))?.[0] ?? REFUSED
   /** A resource no user reads: in the dump with its data so it filters and sorts as Drupal's, never served. */
   const isPhantom = (langcode: string, resource: Resource): boolean => {
-    const phantom = accessOf(langcode, resource.type)?.phantom
+    const phantom = (dump.access?.[langcode]?.[resource.type] ?? dump.access?.[dump.manifest.defaultLanguage]?.[resource.type])?.phantom
     return !!phantom && idSet(phantom).has(resource.id)
   }
   const individualHref = (prefix: string, resource: Resource): string => `${baseUrl}${prefix}${basePath}/${routes.pathOf(resource.type)}/${resource.id}`
@@ -390,7 +409,11 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
 
   /** The dump as the filter path check reads it. */
   const pathSchema = (langcode: string, all: boolean): Schema => ({
-    filters: (type) => dump.filters?.[type],
+    // The build probed the paths as a visitor, and then which of the refused fields each account is refused.
+    filters: (type) => {
+      const filters = dump.filters?.[type]
+      return filters && viewer.access ? { ...filters, refused: accessOf(langcode, type)?.unsortable || [] } : filters
+    },
     fields: (type) => (resourcesOf(langcode, type)?.length ? fieldsOf(langcode, type) : undefined),
     targets: (type, field) => {
       const resources = resourcesOf(langcode, type) || []
@@ -427,12 +450,21 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
     return undefined
   }
   /**
+   * A recorded route as the request's account got it. The build keeps an account's own answer where it isn't the
+   * visitor's, and wherever a visitor is refused, so a visitor's refusal is never an account's.
+   */
+  const answered = (method: string, path: string, search: string): Recorded | undefined => {
+    const hit = recorded(method, path, search)
+    if (!viewer.access) return hit
+    return recorded(method, path, search, `#${viewer.id}`) ?? (hit?.status === 403 ? undefined : hit)
+  }
+  /**
    * JSON:API Menu Items over its path's recording, with the filters the route takes applied as the module applies
    * them: `enabled`, `menu_name`, `parent`, `min_depth` and `max_depth`. A query with another filter is no recording's.
    */
   const menuItems = (method: string, path: string, search: string): Recorded | undefined => {
     if (!/\/menu_items\/[^/]+$/.test(path) || !search) return undefined
-    const base = recorded(method, path, '')
+    const base = answered(method, path, '')
     if (!base || base.status !== 200) return undefined
     const query = parseQuery(search)
     const filters = (query.filter || {}) as Record<string, unknown>
@@ -494,10 +526,10 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
     if (unauthorized) return { status: unauthorized.status, headers: unauthorized.headers, body: relink(unauthorized.body) }
     if ('invalid' in resolved) return { status: 401, headers: { 'content-type': 'text/html; charset=UTF-8', 'www-authenticate': `Bearer realm="OAuth", error="access_denied", error_description="${resolved.invalid}"` }, body: '<!DOCTYPE html><html><body><h1>Unauthorized</h1></body></html>' }
     const session: Session = resolved
-    // A signed-in user reads the whole dump, as the administrator's crawl read it.
-    const all = !!session.user
     const held = identity.permissions(session)
-    viewer = { id: session.user?.id, administersUsers: held.admin || held.has('administer users') }
+    viewer = { id: session.user?.id, administersUsers: held.admin || held.has('administer users'), access: session.user && dump.accounts?.[session.user.id] }
+    // An account the build didn't record reads the whole dump, as the administrator's crawl read it.
+    const all = !!session.user && !viewer.access
     const { langcode: lang0, prefix: prefix0 } = language(path)
 
     // Simple OAuth and the user module.
@@ -549,7 +581,7 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
     const lookup = upper === 'HEAD' ? 'GET' : upper
     // A preview token reads the content API's drafts, which the build recorded apart.
     const previewed = session.preview && (path === '/canvas/content-api' || path === '/canvas/content-api/entity')
-    const hit = previewed ? recorded(lookup, path, search, '#preview') : recorded(lookup, path, search) ?? menuItems(lookup, path, search)
+    const hit = previewed ? recorded(lookup, path, search, '#preview') : answered(lookup, path, search) ?? menuItems(lookup, path, search)
     if (hit) {
       const body = relink(hit.body)
       // A JSON:API answer names the request it answered: the path as Drupal wrote it, under its language prefix, with the request's query.
@@ -577,7 +609,7 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
       // language.
       const other = language(asked)
       if (other.prefix) {
-        const own = recorded(lookup, `${other.prefix}/router/translate-path`, search)
+        const own = answered(lookup, `${other.prefix}/router/translate-path`, search)
         const found = own?.body as { entity?: { langcode?: string }, view?: { langcode?: string } } | null | undefined
         if (own && own.status === 200 && found && typeof found === 'object' && (found.entity?.langcode || found.view?.langcode)) {
           const routerLanguage = language(path).langcode
@@ -592,7 +624,7 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
       if (other.prefix) {
         const params = new URLSearchParams(search)
         params.set('path', other.rest)
-        const answer = recorded(lookup, path, params.toString())
+        const answer = answered(lookup, path, params.toString())
         if (answer && answer.status !== 404) return { status: answer.status, headers: answer.headers, body: relink(answer.body) }
       }
       return { status: 404, headers: { 'content-type': 'application/json' }, body: { message: unresolved(), details: 'None of the available methods were able to find a match for this path.' } }
@@ -639,15 +671,20 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
       if (!resource) return { status: 404, headers, body: error(JSONAPI, 404, 'Not Found', `The "entity" parameter was not converted for the path "${basePath}/${typePath(type)}/{entity}" (route name: "jsonapi.${type}.individual")`, via) }
       // Drupal refuses the resource before it reads the query, so its answer without one, which may name the permission
       // it wants, is its answer with any.
-      const refused = !all && !related ? recorded('GET', path, '') : undefined
+      const refused = !all && !related ? answered('GET', path, '') : undefined
       if (refused?.status === 403) return { status: 403, headers: refused.headers, body: relink(refused.body) }
-      if (isPhantom(langcode, resource) || (!all && !visible(langcode, resource))) return { status: 403, headers, body: error(JSONAPI, 403, 'Forbidden', 'The current user is not allowed to GET the selected resource.', via) }
+      if (isPhantom(langcode, resource) || (!all && !visible(langcode, resource))) {
+        const detail = all ? REFUSED : refusalOf(langcode, resource)
+        // Of its relationships, Drupal gives the same reason in other words. Of the resource, it names the plain path.
+        if (related) return { status: 403, headers, body: error(JSONAPI, 403, 'Forbidden', detail.replace(REFUSED, UNRELATED), via) }
+        return { status: 403, headers, body: error(JSONAPI, 403, 'Forbidden', detail, via.split('?')[0]!, { pointer: '/data' }) }
+      }
       const omitted: Resource[] = []
       // A relationship's identifiers, with the related and self links Drupal writes.
       if (related === 'relationships' && relationName) {
         const relationship = member(resource.relationships, relationName)
         if (!relationship) return html404(path)
-        if (hiddenFrom(langcode, resource, all)?.includes(relationName)) return { status: 403, headers, body: error(JSONAPI, 403, 'Forbidden', resource.type === 'user--user' && resource.id !== viewer.id ? "The current user is not allowed to view this relationship. The 'access user profiles' permission is required." : 'The current user is not allowed to view this relationship.', via) }
+        if (hiddenFrom(langcode, resource, all)?.includes(relationName)) return { status: 403, headers, body: error(JSONAPI, 403, 'Forbidden', resource.type === 'user--user' && resource.id !== viewer.id ? `${UNRELATED} The 'access user profiles' permission is required.` : UNRELATED, via) }
         const revision = (resource.attributes as Record<string, unknown> | undefined)?.drupal_internal__vid ?? (resource.attributes as Record<string, unknown> | undefined)?.drupal_internal__revision_id
         // The request's language, and the default's when it named none, as Drupal writes it.
         const own = `${baseUrl}${prefix || defaultPrefix}${basePath}/${typePath(type)}/${id}`
@@ -658,7 +695,7 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
         const relationship = member(resource.relationships, related)
         if (!relationship) return html404(path)
         // A relationship the user may not read is Drupal's 403, not a missing route.
-        if (hiddenFrom(langcode, resource, all)?.includes(related)) return { status: 403, headers, body: error(JSONAPI, 403, 'Forbidden', resource.type === 'user--user' && resource.id !== viewer.id ? "The current user is not allowed to view this relationship. The 'access user profiles' permission is required." : 'The current user is not allowed to view this relationship.', via) }
+        if (hiddenFrom(langcode, resource, all)?.includes(related)) return { status: 403, headers, body: error(JSONAPI, 403, 'Forbidden', resource.type === 'user--user' && resource.id !== viewer.id ? `${UNRELATED} The 'access user profiles' permission is required.` : UNRELATED, via) }
         const identifiers = Array.isArray(relationship.data) ? relationship.data : relationship.data ? [relationship.data] : []
         const found = identifiers.map((identifier) => find(langcode, identifier)).filter((target): target is Resource => !!target)
         const targets = found.filter((target) => !isPhantom(langcode, target) && (all || (visible(langcode, target) && !forbidden(langcode, target.type))))
@@ -752,18 +789,22 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
     const limit = Math.min(PAGE_LIMIT, Math.max(1, Number(page.limit) || PAGE_LIMIT))
     const readable = (resource: Resource): boolean => !isPhantom(langcode, resource) && (all || visible(langcode, resource))
     // A release with the fix for SA-CORE-2026-020 leaves out what the user may not view before it pages, for a list
-    // that is filtered, or sorted by anything but its ID or UUID.
+    // that is filtered, or sorted by anything but its ID or UUID. A sort of a type it lets the reader filter none of is
+    // paged first.
     const byIdOnly = sort.every((item) => /^-?(id|drupal_internal__(?!vid$|revision_id$)\w+)$/.test(item))
     if (quiet && isConfig(type)) {
       // For configuration it asks each entity's access first, and keeps what passes that and is refused only once read.
       // The administrator's permission lets every one through.
       const late = idSet(accessOf(langcode, type)?.omitted || [])
       if (!all) matched = matched.filter((resource) => readable(resource) || late.has(resource.id))
-    } else if (!all && dump.manifest.drupal.jsonapiDebug && accessOf(langcode, type)?.visible && !accessOf(langcode, type)?.omitted?.length) {
-      // The build could read what Drupal names as omitted, and Drupal named nothing. So the entity type's query leaves
-      // out what the visitor may not view, as Entity API's query access handler does for Commerce's stores.
+    } else if (quiet && (Object.keys(filter.conditions).length > 0 || (!byIdOnly && (all || !accessOf(langcode, type)?.unfilterable)))) {
       matched = matched.filter(readable)
-    } else if (quiet && (Object.keys(filter.conditions).length > 0 || !byIdOnly)) matched = matched.filter(readable)
+    } else if (!all && dump.manifest.drupal.jsonapiDebug && accessOf(langcode, type)?.visible) {
+      // The build could read what Drupal names as omitted. What it doesn't name, the entity type's query leaves out, as
+      // Entity API's query access handler does for Commerce's stores, and Group for a group's content.
+      const late = idSet(accessOf(langcode, type)?.omitted || [])
+      matched = matched.filter((resource) => readable(resource) || late.has(resource.id))
+    }
     // Configuration a visitor may see only the label of, as of a media type, counts only while the filter and the sort
     // name nothing but its label and UUID.
     if (quiet && !all && isConfig(type)) {
@@ -793,6 +834,10 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
   /** POST, PATCH and DELETE on JSON:API, as Drupal answers them. */
   const write = (upper: string, path: string, rest: string, prefix: string, langcode: string, session: Session, requestBody: string | undefined, via: string, all: boolean): { status: number, headers: Record<string, string>, body: unknown } => {
     const headers = { 'content-type': 'application/vnd.api+json' }
+    const search = new URL(via).search.slice(1)
+    const self = `${baseUrl}${prefix}${rest}${search ? `?${selfSearch(search)}` : ''}`
+    // What was written is answered as a read of it would be: with the fields asked for, of those the account may read.
+    const written = (resource: Resource): Resource => sparse(resource, parseQuery(search).fields as Record<string, unknown> | undefined, langcode, all)
     const forbidden = (detail: string, pointer?: string) => ({ status: 403, headers, body: error(JSONAPI, 403, 'Forbidden', detail, via, pointer ? { pointer } : undefined) })
     const segments = rest.slice(basePath.length + 1).split('/').filter(Boolean)
     const route = routes.match(segments)
@@ -872,19 +917,18 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
       // Drupal names the prefix the request came through, and the new resource is in the default language whichever it was.
       // It is stored under the dump's placeholder origin, as the dump's own are, so a later rebase names the new one.
       const own = `${placeholder}${prefix || defaultPrefix}${basePath}/${typePath(type)}/${created.id}`
-      const moderated = 'moderation_state' in (created.attributes || {})
-      created.links = { self: { href: revision !== undefined ? `${own}?resourceVersion=id%3A${revision}` : own }, ...(moderated ? { 'working-copy': { href: `${own}?resourceVersion=rel%3Aworking-copy` } } : {}) }
+      created.links = { self: { href: revision !== undefined ? `${own}?resourceVersion=id%3A${revision}` : own }, ...(revision !== undefined ? { 'working-copy': { href: `${own}?resourceVersion=rel%3Aworking-copy` } } : {}) }
       // Every relationship carries its related and self links, as a stored resource does. Contact Storage's answer to a
       // message carries none, as its recording shows.
       const version = revision !== undefined ? `?resourceVersion=id%3A${revision}` : ''
       if (entityType !== 'contact_message') for (const [name, relationship] of Object.entries(created.relationships || {})) relationship.links = { related: { href: `${own}/${name}${version}` }, self: { href: `${own}/relationships/${name}${version}` } }
       if (entityType !== 'contact_message') store.add(dump.manifest.defaultLanguage, type, created)
-      return { status: 201, headers: { ...headers, location: served(created.links.self!.href) }, body: relink({ jsonapi: JSONAPI, data: created, links: { self: { href: `${baseUrl}${prefix}${rest}` } } }) }
+      return { status: 201, headers: { ...headers, location: served(created.links.self!.href) }, body: relink({ jsonapi: JSONAPI, data: written(created), links: { self: { href: self } } }) }
     }
 
     if (!id) return { status: 405, headers, body: error(JSONAPI, 405, 'Method Not Allowed', `No route found for "${upper} ${path}": Method Not Allowed (Allow: ${allow}, HEAD)`, via) }
     const resource = find(langcode, { type, id })
-    if (!resource || (!all && !visible(langcode, resource) && upper !== 'DELETE')) return { status: 404, headers, body: error(JSONAPI, 404, 'Not Found', `The "entity" parameter was not converted for the path "${basePath}/${typePath(type)}/{entity}" (route name: "jsonapi.${type}.individual.${upper.toLowerCase()}")`, via) }
+    if (!resource || (!session.user && !visible(langcode, resource) && upper !== 'DELETE')) return { status: 404, headers, body: error(JSONAPI, 404, 'Not Found', `The "entity" parameter was not converted for the path "${basePath}/${typePath(type)}/{entity}" (route name: "jsonapi.${type}.individual.${upper.toLowerCase()}")`, via) }
 
     if (upper === 'DELETE') {
       const may = writes.canDelete(session, resource)
@@ -943,7 +987,7 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
         }
       }
       store.replace(langcode, type, updated)
-      return { status: 200, headers, body: relink({ jsonapi: JSONAPI, data: updated, links: { self: { href: `${baseUrl}${prefix}${rest}` } } }) }
+      return { status: 200, headers, body: relink({ jsonapi: JSONAPI, data: written(updated), links: { self: { href: self } } }) }
     }
     return { status: 405, headers, body: error(JSONAPI, 405, 'Method Not Allowed', `No route found for "${upper} ${path}": Method Not Allowed (Allow: ${allow}, HEAD)`, via) }
   }

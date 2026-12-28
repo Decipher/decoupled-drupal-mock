@@ -77,6 +77,7 @@ export interface RecordedOverlay {
   removedTypes?: Record<string, string[]>
   index?: Dump['index']
   access?: NonNullable<Dump['access']>
+  accounts?: NonNullable<Dump['accounts']>
 }
 
 /** A request as the mock answered it, for a test's assertions. */
@@ -122,13 +123,14 @@ export interface ExtendedDrupal extends Drupal {
  */
 export const withFixtures = (dump: Dump, extensions: Extension[] = []): Dump => {
   const resources = { ...dump.resources }
-  let { recorded, index, access } = dump
+  let { recorded, index, access, accounts } = dump
   for (const { overlay } of extensions) {
     if (!overlay) continue
     recorded = { ...recorded, ...overlay.recorded }
     for (const key of overlay.removed || []) delete recorded[key]
     index = { ...index, ...overlay.index }
     access = { ...access, ...overlay.access }
+    if (overlay.accounts) accounts = { ...accounts, ...overlay.accounts }
     for (const [langcode, types] of Object.entries(overlay.resources || {})) resources[langcode] = { ...resources[langcode], ...types }
     for (const [langcode, types] of Object.entries(overlay.removedTypes || {})) {
       resources[langcode] = { ...resources[langcode] }
@@ -138,10 +140,17 @@ export const withFixtures = (dump: Dump, extensions: Extension[] = []): Dump => 
   for (const extension of extensions) {
     for (const [langcode, types] of Object.entries(extension.fixtures || {})) {
       resources[langcode] = { ...resources[langcode] }
-      for (const [type, list] of Object.entries(types)) resources[langcode]![type] = [...(resources[langcode]![type] || []), ...clone(list)]
+      for (const [type, list] of Object.entries(types)) {
+        resources[langcode]![type] = [...(resources[langcode]![type] || []), ...clone(list)]
+        // No recording says which accounts read a fixture, so each one does.
+        if (accounts) accounts = Object.fromEntries(Object.entries(accounts).map(([id, access]) => {
+          const entry = access[langcode]?.[type]
+          return [id, entry?.visible ? { ...access, [langcode]: { ...access[langcode], [type]: { ...entry, visible: [...entry.visible, ...list.map((resource) => resource.id)] } } } : access]
+        }))
+      }
     }
   }
-  return { ...dump, resources, recorded, index, ...(access ? { access } : {}) }
+  return { ...dump, resources, recorded, index, ...(access ? { access } : {}), ...(accounts ? { accounts } : {}) }
 }
 
 const compile = (pattern: string): { method: string, match: RegExp, names: string[] } => {

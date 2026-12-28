@@ -219,7 +219,7 @@ export class Identity {
     const attributes = session.user.attributes as Record<string, unknown>
     return {
       sub: String(session.uid),
-      name: attributes.name,
+      name: attributes.display_name || attributes.name,
       preferred_username: attributes.name,
       ...(attributes.mail ? { email: attributes.mail, email_verified: true } : {}),
       profile: `${baseUrl}${prefix}/user/${session.uid}`,
@@ -239,7 +239,12 @@ export class Identity {
     const csrf = base64url(randomBytes(32))
     this.cookies.set(id, { name, csrf })
     const attributes = user.attributes as Record<string, unknown>
-    return { status: 200, body: { current_user: { uid: String(attributes.drupal_internal__uid), roles: ['authenticated'], name }, csrf_token: csrf, logout_token: base64url(randomBytes(32)) }, cookie: `SESS${toHex(sha256(name)).slice(0, 32)}=${id}; path=/; HttpOnly; SameSite=Lax` }
+    // Drupal names every role to an account that may read them, and none to one that may not. A dump that recorded
+    // neither names the one that every account has.
+    const recorded = this.dump.accounts?.[user.id]
+    const access = recorded?.[this.dump.manifest.defaultLanguage]?.['user--user']
+    const rolesHidden = [...(access?.hidden || []), ...(access?.withheld?.[user.id] || [])].includes('roles')
+    return { status: 200, body: { current_user: { uid: String(attributes.drupal_internal__uid), ...(rolesHidden ? {} : { roles: recorded ? this.sessionFor(user).roles : ['authenticated'] }), name }, csrf_token: csrf, logout_token: base64url(randomBytes(32)) }, cookie: `SESS${toHex(sha256(name)).slice(0, 32)}=${id}; path=/; HttpOnly; SameSite=Lax` }
   }
 
   /** Why a cookie session's write is refused: Drupal asks it for its token. A bearer token and a visitor are not asked. */

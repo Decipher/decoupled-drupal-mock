@@ -11,7 +11,7 @@ import { oracleDir } from './oracle-dir.ts'
 const dir = process.argv[2]!
 const dump = loadDump(dir)
 const drupal = createDrupal(dump, { baseUrl: dump.manifest.origin, jsonapi: { debug: !!dump.manifest.drupal.jsonapiDebug } })
-const entries = JSON.parse(gunzipSync(readFileSync(join(oracleDir(dir), 'reads.json.gz'))).toString('utf8')) as Array<{ request: string, status: number, body: unknown }>
+const entries = JSON.parse(gunzipSync(readFileSync(join(oracleDir(dir), 'reads.json.gz'))).toString('utf8')) as Array<{ request: string, as?: string, status: number, body: unknown }>
 
 /** The first path where two values differ, with both sides. */
 const diff = (a: unknown, b: unknown, path = '$'): string | undefined => {
@@ -37,11 +37,11 @@ const diff = (a: unknown, b: unknown, path = '$'): string | undefined => {
 const groups = new Map<string, string[]>()
 let ok = 0
 for (const entry of entries) {
-  const answer = drupal.handle('GET', entry.request)
+  const answer = drupal.handle('GET', entry.request, entry.as ? { authorization: `Bearer ${drupal.tokenFor(entry.as).access}` } : {})
   const d = answer.status !== entry.status ? `status engine ${answer.status} | drupal ${entry.status}` : typeof entry.body === 'string' ? undefined : diff(comparable(answer.body), comparable(entry.body))
   if (!d) { ok++; continue }
   const key = d.replace(/\[\d+\]/g, '[]').replace(/engine .*$/, '').slice(0, 90)
-  groups.set(key, [...(groups.get(key) || []), `${entry.request}\n      ${d.slice(0, 260)}`])
+  groups.set(key, [...(groups.get(key) || []), `${entry.as ? `@${entry.as} ` : ''}${entry.request}\n      ${d.slice(0, 260)}`])
 }
 console.log(`${ok}/${entries.length} match`)
 for (const [key, requests] of [...groups.entries()].sort((a, b) => b[1].length - a[1].length)) {

@@ -29,8 +29,9 @@ const php = (value: unknown): string => `json_decode('${JSON.stringify(value).re
 
 // The accounts and consumers the preset signs in, created in the Drupal before the crawl so the oracle is real.
 if (config.identities && config.drush) {
+  // An account the site has already, as the preset signs it in, is left as it is.
   for (const account of config.identities.accounts) {
-    drush(`$types = \\Drupal::entityTypeManager(); $users = $types->getStorage('user')->loadByProperties(['name' => ${php(account.name)}]); $user = reset($users) ?: $types->getStorage('user')->create(['name' => ${php(account.name)}, 'mail' => ${php(`${account.name}@example.com`)}, 'status' => 1]); ${account.password !== undefined ? `$user->setPassword(${php(account.password)});` : ''} foreach (${php(account.roles || [])} as $role) $user->addRole($role); $user->save(); print 'ok';`)
+    drush(`$types = \\Drupal::entityTypeManager(); $users = $types->getStorage('user')->loadByProperties(['name' => ${php(account.name)}]); $user = reset($users) ?: $types->getStorage('user')->create(['name' => ${php(account.name)}, 'mail' => ${php(`${account.name}@example.com`)}, 'status' => 1]); $stale = $user->isNew(); ${account.password !== undefined ? `if (!\\Drupal::service('password')->check(${php(account.password)}, $user->getPassword() ?? '')) { $user->setPassword(${php(account.password)}); $stale = TRUE; }` : ''} foreach (array_diff(${php(account.roles || [])}, $user->getRoles()) as $role) { $user->addRole($role); $stale = TRUE; } if ($stale) $user->save(); print 'ok';`)
   }
   for (const consumer of config.identities.consumers) {
     const scopes = Object.entries(consumer.scopes || {})

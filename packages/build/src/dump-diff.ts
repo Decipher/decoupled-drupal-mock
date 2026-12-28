@@ -182,6 +182,10 @@ export const summarise = (from: string, to: string, oracles: { from?: string | u
     if (types.length) access.push(`- ${langcode}: what a visitor may read changed for ${some(code(types))}`)
   }
   section('Visitor access', access)
+  const accountsBefore = old<Record<string, unknown>>(from, 'accounts.json.gz') || {}
+  const accountsAfter = read<Record<string, unknown>>(to, 'accounts.json.gz') || {}
+  const accounts = [...new Set([...Object.keys(accountsBefore), ...Object.keys(accountsAfter)])].filter((id) => !same(accountsBefore[id], accountsAfter[id]))
+  if (Object.keys({ ...accountsBefore, ...accountsAfter }).length) section('Account access', accounts.length ? [`- what ${accounts.length} signed-in ${accounts.length === 1 ? 'account' : 'accounts'} may read changed`] : [])
 
   // A dump built before the filter probes has no record, which the engine reads in the older way.
   const filtersBefore = old<Record<string, unknown>>(from, 'filters.json.gz')
@@ -197,7 +201,7 @@ export const summarise = (from: string, to: string, oracles: { from?: string | u
 
   // Recordings on one side only are read against none on the other, so a new or dropped oracle still shows.
   if (oracles.from || oracles.to) {
-    const reads = (dir: string | undefined, aligned: boolean): Array<[string, Recorded]> => (dir === undefined ? [] : (aligned ? old : read)<Array<{ request: string, status: number, body: unknown }>>(dir, 'reads.json.gz') || []).map((entry) => [`GET ${entry.request}`, { status: entry.status, headers: {}, body: entry.body }])
+    const reads = (dir: string | undefined, aligned: boolean): Array<[string, Recorded]> => (dir === undefined ? [] : (aligned ? old : read)<Array<{ request: string, as?: string, status: number, body: unknown }>>(dir, 'reads.json.gz') || []).map((entry) => [`${entry.as ? `@${entry.as} ` : ''}GET ${entry.request}`, { status: entry.status, headers: {}, body: entry.body }])
     section('Oracle reads', answers(reads(oracles.from, true), reads(oracles.to, false)))
     const writesBefore = (oracles.from && old<RecordedWrite[]>(oracles.from, 'writes.json.gz')) || []
     const writesAfter = (oracles.to && read<RecordedWrite[]>(oracles.to, 'writes.json.gz')) || []

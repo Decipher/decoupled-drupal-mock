@@ -19,12 +19,14 @@ import { oracleDir } from './oracle-dir.ts'
 const dir = process.env.DECOUPLED_DRUPAL_MOCK_DUMP || fileURLToPath(new URL('../../../presets/umami/dump', import.meta.url))
 const available = !!dir && existsSync(join(oracleDir(dir), 'reads.json.gz'))
 
-type OracleEntry = { request: string, status: number, headers?: Record<string, string>, body: unknown }
+type OracleEntry = { request: string, as?: string, status: number, headers?: Record<string, string>, body: unknown }
 const readsOf = (dumpDir: string): OracleEntry[] => JSON.parse(gunzipSync(readFileSync(join(oracleDir(dumpDir), 'reads.json.gz'))).toString('utf8')) as OracleEntry[]
+
+const nameOf = ({ as, request }: OracleEntry): string => (as ? `@${as} ${request}` : request)
 
 /** The engine's answer to an oracle entry, against Drupal's real one. */
 const expectAnswer = (drupal: ReturnType<typeof createDrupal>, entry: OracleEntry): void => {
-  const answer = drupal.handle('GET', entry.request)
+  const answer = drupal.handle('GET', entry.request, entry.as ? { authorization: `Bearer ${drupal.tokenFor(entry.as).access}` } : {})
   expect(answer.status).toBe(entry.status)
   // The language Drupal answered in, wherever the recording kept it.
   const language = entry.headers?.['content-language']
@@ -46,7 +48,7 @@ describe.skipIf(!available)('the engine against the oracle', () => {
   const drupal = dump ? createDrupal(dump, { baseUrl: dump.manifest.origin, jsonapi: { debug: !!dump.manifest.drupal.jsonapiDebug } }) : undefined
   const entries = available ? readsOf(dir!) : []
 
-  it.each(entries.map((entry) => [entry.request, entry] as const))('%s', (_request, entry) => expectAnswer(drupal!, entry))
+  it.each(entries.map((entry) => [nameOf(entry), entry] as const))('%s', (_request, entry) => expectAnswer(drupal!, entry))
 })
 
 // Every other preset's recordings too, so each preset checks the engine, not Umami's alone.
@@ -58,7 +60,7 @@ describe.each(otherPresets)('the engine against the %s oracle', (name) => {
   const dump = loadDump(presetDump)
   const drupal = createDrupal(dump, { baseUrl: dump.manifest.origin, jsonapi: { debug: !!dump.manifest.drupal.jsonapiDebug } })
 
-  it.each(readsOf(presetDump).map((entry) => [entry.request, entry] as const))('%s', (_request, entry) => expectAnswer(drupal, entry))
+  it.each(readsOf(presetDump).map((entry) => [nameOf(entry), entry] as const))('%s', (_request, entry) => expectAnswer(drupal, entry))
 })
 
 describe.skipIf(!available)('the public files of a build', () => {

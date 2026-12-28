@@ -71,31 +71,46 @@ export interface Dump {
   resources: Record<string, Record<string, Resource[]>>
   /** Recorded routes keyed by `METHOD path?sorted=query`. */
   recorded: Record<string, Recorded>
-  /**
-   * Per langcode and type, what the anonymous user may read: the ids it may, or that it may not list the type at all.
-   * A type not named is readable in full. A request with an Authorization header reads everything.
-   */
   /** The accounts and consumers the mock signs in, from the build's configuration. */
   identities?: { accounts: Array<{ name: string, password?: string, roles?: string[] }>, consumers: Array<{ clientId: string, secret?: string, confidential?: boolean, grants: Array<'client_credentials' | 'password' | 'authorization_code' | 'refresh_token'>, scopes?: Record<string, string>, user?: string, pkce?: boolean, redirectUris?: string[] }>, passwordGrant?: boolean }
   /** What Drupal answered the build's filter probes, per resource type: a dump built before them has none. */
   filters?: Record<string, TypeFilters>
-  access?: Record<string, Record<string, {
-    visible?: string[]
-    hidden?: string[]
-    forbidden?: true
-    /** Resources Drupal reports as omitted to every user, so no view holds their data: they take a place in a collection and are reported, never served. */
-    phantom?: string[]
-    /**
-     * Resources Drupal reads into a visitor's page and then leaves out, so they hold their place in it. A list of
-     * configuration leaves out the rest before it pages. Learned only from a site that names its omissions.
-     */
-    omitted?: string[]
-    /**
-     * A type no module lets a visitor filter, so JSON:API answers any filtered collection of it with nothing. A content
-     * entity type is filterable only where a module implements `hook_jsonapi_ENTITY_TYPE_filter_access()`.
-     */
-    unfilterable?: true
-  }>>
+  /** What the anonymous user may read, per langcode and type. A type not named is readable in full. */
+  access?: Record<string, Record<string, Access>>
+  /**
+   * What each account the build signed in may read, by the user's id, in the shape of `access`. Its own answers to
+   * recorded routes are in `recorded`, under the route's key with `#<user id>` after it. An account not here, and every
+   * account of a dump built before them, reads everything.
+   */
+  accounts?: Record<string, Record<string, Record<string, Access>>>
+}
+
+/** What one reader, a visitor or an account, may read of a resource type. */
+export interface Access {
+  /** The ids it may read. A type without them is readable in full. */
+  visible?: string[]
+  /** The fields it reads on no resource. */
+  hidden?: string[]
+  /** The fields it doesn't read of one resource and reads of another, by the resource's id. */
+  withheld?: Record<string, string[]>
+  /** It may not list the type at all. */
+  forbidden?: true
+  /** Resources Drupal reports as omitted to every user, so no view holds their data: they take a place in a collection and are reported, never served. */
+  phantom?: string[]
+  /**
+   * Resources Drupal reads into this reader's page and then leaves out, so they hold their place in it. A list of
+   * configuration leaves out the rest before it pages. Learned only from a site that names its omissions.
+   */
+  omitted?: string[]
+  /**
+   * A type no module lets this reader filter, so JSON:API answers any filtered collection of it with nothing. A content
+   * entity type is filterable only where a module implements `hook_jsonapi_ENTITY_TYPE_filter_access()`.
+   */
+  unfilterable?: true
+  /** What Drupal says when it refuses a resource by its id, with the ids it says it of, or none for every one it refuses. */
+  refusals?: Record<string, string[]>
+  /** The fields an account may not filter or sort by, of the ones a visitor may not. */
+  unsortable?: string[]
 }
 
 /** What the build learned of a type's filter paths by asking Drupal, as `filters.json.gz` holds it. */
