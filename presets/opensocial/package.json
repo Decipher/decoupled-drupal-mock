@@ -1,6 +1,6 @@
 {
   "name": "decoupled-drupal-mock-opensocial",
-  "version": "1.0.0-alpha.6",
+  "version": "1.0.0-alpha.7",
   "description": "Open Social's demo community as decoupled-drupal-mock fixtures: members, groups, events, topics, posts and comments, with what each member may read, built from a real Open Social install.",
   "keywords": [
     "drupal",
@@ -31,7 +31,7 @@
     "dump"
   ],
   "peerDependencies": {
-    "decoupled-drupal-mock": "^1.0.0-alpha.6"
+    "decoupled-drupal-mock": "^1.0.0-alpha.7"
   },
   "license": "GPL-2.0-or-later",
   "engines": {

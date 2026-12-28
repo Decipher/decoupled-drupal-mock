@@ -1,5 +1,25 @@
 # decoupled-drupal-mock
 
+## 1.0.0-alpha.7
+
+### Minor Changes
+
+- 6849279: A signed-in account reads what Drupal lets it read. A build now signs in each account that its `accountAccess` names and records what it may read, down to the fields and the reason for each refusal. The mock then answers that account's collections, resources, includes, lookups and menus as the site does. An account that `accountAccess` does not name still reads everything in the preset, and so does every account of a preset recorded before this.
+
+### Patch Changes
+
+- ef2648c: A collection of content sorts by a text field whatever its case, as Drupal does. The mock put every capital before the lower-case letters, so "Zebra crossings" came before "allotments". Configuration still sorts by case, which is also Drupal's answer.
+- a6aeb8d: New content has the defaults its fields are configured with, so a required field with a default may be left out. A new comment has its author, who may change it and delete it where their permissions allow. Only an account that administers comments may set a comment's author or status, or read one that waits for approval.
+- 6849279: Several answers now match Drupal's:
+
+  - A 403 for one resource has Drupal's `source.pointer`, and its `via` link leaves out the query. A 403 for one of its relationships says that the relationship may not be viewed.
+  - A sorted list of a type that the reader may not filter is paged before what they may not read is left out.
+  - The answer to a `POST` or `PATCH` has the fields that `fields[...]` asks for, and its `self` link keeps the query. New content has its `working-copy` link.
+  - A signed-in account that changes something it may not read is refused with a 403, not a 404.
+  - `/oauth/userinfo` gives the account's display name as its `name`.
+
+- ef2648c: A resource that a visitor may not read gives Drupal's own refusal when the request has a query, such as `?include=`. Where the recorded refusal names the permission Drupal asks for, the answer names it too, as the same request without the query already did.
+
 ## 1.0.0-alpha.6
 
 ### Minor Changes
