@@ -65,25 +65,26 @@ describe('a site that may be production', () => {
   it.each([
     ['a visitor', {}],
     ['an administrator', { access: { level: 'administrator', token: 'given' }, allowProduction: true }],
-  ])('is read by %s with a wait and up to the first 503', async (_, access) => {
+  ])('is read by %s with a wait, once for each URL and up to the first 503', async (_, access) => {
     const seen = fake((_url, count) => (count > 2 ? json({}, 503) : json({ links: {} })))
     const { code, out, err, waits } = await record({ baseUrl, ...access })
     expect(code).toBe(2)
     expect(seen).toHaveLength(3)
     expect(waits).toEqual([250, 250])
-    expect(out[1]).toBe(
+    expect(out.slice(1, 3)).toEqual([
       'This run stops at the first 503, or when 3 requests in a row fail and the site no longer answers what it had, or at 5 answers in a row slower than 3000 ms.',
-    )
+      expect.stringMatching(/^Each URL is asked for once.*a collection that changes while it is read goes unnoticed/),
+    ])
     expect(err.at(-1)).toMatch(/^Stopped by `politeness.stopOn503`/)
     expect(seen.map(({ agent }) => agent)).toEqual(Array(3).fill(expect.stringMatching(/^decoupled-drupal-mock-snapshot\/\d+\.\d+\.\d+/)))
   })
 
   it('is read as the config says where it says so', async () => {
     const seen = fake((_url, count) => (count === 2 ? json({}, 503) : json({ links: {} })))
-    const { code, out, waits } = await record({ baseUrl, politeness: { delayMs: 0, stopOn503: false, stopAfterErrors: 0, stopAfterSlow: 0, userAgent: 'someone/2 (+https://example.org)' } })
+    const { code, out, waits } = await record({ baseUrl, politeness: { delayMs: 0, stopOn503: false, stopAfterErrors: 0, stopAfterSlow: 0, askOnce: false, userAgent: 'someone/2 (+https://example.org)' } })
     expect(code).toBe(0)
     expect(waits).toEqual([500])
-    expect(out.join()).not.toMatch(/This run stops/)
+    expect(out.join()).not.toMatch(/This run stops|asked for once/)
     expect(seen[0]!.agent).toBe('someone/2 (+https://example.org)')
   })
 })
@@ -94,7 +95,7 @@ describe('a site that is a copy', () => {
     const { code, out, waits } = await record({ baseUrl: base })
     expect(code).toBe(0)
     expect(waits).toEqual([])
-    expect(out.join()).not.toMatch(/This run stops|Not sent/)
+    expect(out.join()).not.toMatch(/This run stops|asked for once|Not sent/)
     expect(out.at(-1)).toBe(`GET and HEAD requests: ${seen.length}. Token requests: 0.`)
     expect(out.at(-5)).toMatch(new RegExp(`^Requests in all: ${seen.length}\\. Answers: 2xx `))
   })
@@ -191,7 +192,7 @@ describe('politeness no request can be made with', () => {
 
 describe('collections that always answer 500', () => {
   const broken = ['staged_a--staged_a', 'staged_b--staged_b', 'staged_c--staged_c']
-  const strict = { stopOn503: true, stopAfterErrors: 3, stopAfterSlow: 5 }
+  const strict = { stopOn503: true, stopAfterErrors: 3, stopAfterSlow: 5, askOnce: true }
   /** A site with three such collections next to each other in its index, for the readers it fails. */
   const failing = (fails: (request: Seen) => Answer | undefined) => serve((request) => {
     const failure = fails(request)
@@ -208,7 +209,7 @@ describe('collections that always answer 500', () => {
     const { code, out, err, dump } = await record({ baseUrl: base, politeness: strict })
     expect(err).toEqual([])
     expect(code).toBe(0)
-    expect([...new Set(lines(seen).filter((line) => line.includes('staged_')))]).toEqual(broken.map((type) => `GET /jsonapi/${type.replace('--', '/')}?page%5Blimit%5D=50`))
+    expect(lines(seen).filter((line) => line.includes('staged_'))).toEqual(broken.map((type) => `GET /jsonapi/${type.replace('--', '/')}?page%5Blimit%5D=50`))
     const at = out.indexOf('Collections the site failed to answer. They are left out, or taken as closed to visitors if the administrator read them:')
     expect(out.slice(at + 1, at + 4)).toEqual(broken.map((type) => `  ${type}: 500 in en`))
     expect(existsSync(join(dump, 'resources/en/node--page.json.gz')) && existsSync(join(dump, 'resources/en/file--file.json.gz'))).toBe(true)
@@ -229,10 +230,11 @@ describe('collections that always answer 500', () => {
       troubled ||= isBroken(request)
       return troubled ? error : undefined
     })
-    const { code, err, dump } = await record({ baseUrl: base, politeness: strict })
+    const { code, out, err, dump } = await record({ baseUrl: base, politeness: strict })
     expect(code).toBe(2)
     expect(err).toEqual([expect.stringMatching(/^Stopped by `politeness.stopAfterErrors`: 3 requests in a row failed, the last with 500\. A request that had answered before then failed too, with 500\. The last request was GET \/session\/token/)])
-    expect(lines(seen).at(-1)).toBe('GET /session/token')
+    expect(lines(seen).slice(-4)).toEqual([...broken.map((type) => `GET /jsonapi/${type.replace('--', '/')}?page%5Blimit%5D=50`), 'GET /session/token'])
+    expect(out).toContain('  staged_a--staged_a: 500 in en')
     expect(existsSync(dump)).toBe(false)
   })
 
@@ -246,5 +248,15 @@ describe('collections that always answer 500', () => {
     const { base } = await failing((request) => (isBroken(request) ? error : undefined))
     const out = join(mkdtempSync(join(tmpdir(), 'polite-')), 'dump')
     await expect(crawl({ baseUrl: base, out, preset: 't', languages: { en: '' }, defaultLanguage: 'en', drupal: { core: '11', profile: 'x', modules: {} }, log: () => undefined })).rejects.toThrow('the build would hold part of /jsonapi/staged_a/staged_a')
+  })
+})
+
+describe('a collection whose pages repeat a resource', () => {
+  it('stops a run that asks once, as it cannot be read again', async () => {
+    const { base, seen } = await site({ '/jsonapi/node/page': { body: { data: [page('a')], links: { next: { href: '/jsonapi/node/page?page%5Boffset%5D=1' } } } }, '/jsonapi/node/page?page%5Boffset%5D=1': { body: { data: [page('a')] } } })
+    const { code, err } = await record({ baseUrl: base, politeness: { askOnce: true } })
+    expect(code).toBe(2)
+    expect(err).toEqual([expect.stringMatching(/its pages repeat 1 of 2 resources.*`politeness.askOnce` rules out/)])
+    expect(new Set(lines(seen)).size).toBe(seen.length)
   })
 })

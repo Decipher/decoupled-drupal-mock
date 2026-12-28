@@ -32,7 +32,7 @@ export const recordFiles = async ({ client, languages, log, snapshot }: Pick<Rec
     if (name.split(/[\\/]/).includes('..')) { log(`  file ${url}: outside the public files, left out`); continue }
     let response: Response
     try {
-      response = await client.request(url)
+      response = await client.request(url, undefined, { forget: true })
     } catch (error) {
       if (error instanceof StopError) throw error
       log(`  file ${url}: ${(error as Error).message}, left out`)

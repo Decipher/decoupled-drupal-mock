@@ -232,6 +232,10 @@
           "type": "integer",
           "minimum": 1
         },
+        "askOnce": {
+          "description": "Whether `record` asks for each URL once and answers a repeat from this run. A collection that changes while it is read is then not noticed, and a page that failed is not tried again. True by default when `record` reads a site that may be production.",
+          "type": "boolean"
+        },
         "skipPaths": {
           "description": "Paths never to ask for, such as `/user/`. Each stands for the path and everything below it, under any language's prefix too. None by default.",
           "type": "array",

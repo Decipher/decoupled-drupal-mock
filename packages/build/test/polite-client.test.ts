@@ -1,9 +1,9 @@
-/** How a client spares the site: when it stops and where it goes. Every site here is on loopback. */
+/** How a client spares the site: when it stops, where it goes and what it asks for once. Every site here is on loopback. */
 
 import { afterEach, describe, expect, it } from 'vitest'
 import { createClient, SKIPPED } from '../src/site/client'
 import type { ClientOptions } from '../src/site/client'
-import { OffSiteError, RequestCapError, SiteError, StopRuleError } from '../src/site/errors'
+import { OffSiteError, RequestCapError, SiteError, StopRuleError, TokenRefusedError } from '../src/site/errors'
 import { failureOf } from '../src/exit'
 import { closeServers, lines, serve } from './serve'
 import type { Answer, Seen } from './serve'
@@ -73,7 +73,7 @@ describe('the stop rules', () => {
 
   it('stop at a site in trouble: failures in a row, and then one of what had answered before', async () => {
     const statuses = [200, 500, 502, 200, 500, 502, 504, 502]
-    const { seen, client } = await start((_, count) => failing(statuses[count - 1]!), { stopAfterErrors: 3 })
+    const { seen, client } = await start((_, count) => failing(statuses[count - 1]!), { stopAfterErrors: 3, askOnce: true })
     for (const path of ['/a', '/b', '/c', '/d', '/e', '/f']) await client.get(path)
     const err = await failureOfRead(client.get('/g'))
     expect(err).toBeInstanceOf(StopRuleError)
@@ -243,6 +243,61 @@ describe('the paths a config skips', () => {
     expect((await client.get('/a')).status).toBe(SKIPPED)
     expect(lines(seen)).toEqual(['GET /a'])
     expect(client.skipped()).toEqual([{ method: 'GET', path: '/user/login?destination', count: 1 }])
+  })
+})
+
+describe('a client that asks for each URL once', () => {
+  it('answers a repeat from this run, whichever headers it keeps, and counts it', async () => {
+    const { seen, client } = await start((_, count) => ({ headers: { 'content-type': 'application/json', 'x-count': String(count) }, body: `{"count":${count}}` }), { askOnce: true, delayMs: 5 })
+    const first = await client.get('/a')
+    expect(await client.get('/a', {}, ['x-count'])).toEqual({ ...first, headers: { ...first.headers, 'x-count': '1' } })
+    expect(await (await client.request('/a')).json()).toEqual({ count: 1 })
+    expect(seen).toHaveLength(1)
+    expect(client.summary()).toContain('  Answered from this run, and not sent: 2')
+    expect(client.summary()).toContain('  Waits: 0 between requests (0.0 s), 0 to send one again (0.0 s)')
+  })
+
+  it('holds a failure, a redirect and an answer without a body too', async () => {
+    const answers: Record<string, Answer> = { '/bad': { status: 500, body: {} }, '/none': { status: 204 }, '/old': { status: 301, headers: { location: '/none' }, body: '' } }
+    const { seen, client } = await start(({ url }) => answers[url], { askOnce: true })
+    for (const [path, status] of [['/bad', 500], ['/bad', 500], ['/old', 204], ['/old', 204], ['/none', 204]] as const) expect((await client.get(path)).status).toBe(status)
+    expect(lines(seen)).toEqual(['GET /bad', 'GET /old', 'GET /none'])
+  })
+
+  it('asks again as someone else, by another method and for what it was told to forget', async () => {
+    const { seen, client } = await start(ok, { askOnce: true, access: { token: 'given' } })
+    await client.get('/a')
+    await client.get('/a', client.authorized())
+    await client.get('/a', client.authorized())
+    await client.get('/a', { authorization: 'Bearer other' })
+    await client.request('/a', { method: 'HEAD' })
+    await client.request('/file', undefined, { forget: true })
+    await client.request('/file', undefined, { forget: true })
+    expect(seen.map(({ method, url, headers }) => [method, url, headers.authorization])).toEqual([
+      ['GET', '/a', undefined], ['GET', '/a', 'Bearer given'], ['GET', '/a', 'Bearer other'], ['HEAD', '/a', undefined], ['GET', '/file', undefined], ['GET', '/file', undefined],
+    ])
+  })
+
+  it('does not take a refused token\'s 401 for the answer, and knows its own answers after a renewal', async () => {
+    let issued = 0
+    const { base, seen } = await start(({ url, headers }) => {
+      if (url === '/oauth/token') return { body: { access_token: `t${++issued}` } }
+      return headers.authorization === 'Bearer t1' && url === '/b' ? { status: 401, body: {} } : ok()
+    })
+    const client = createClient(base, { mode: 'read-only', askOnce: true, access: { tokenUrl: `${base}/oauth/token`, clientId: 'c', clientSecret: 's' } })
+    await client.requestToken()
+    for (const path of ['/a', '/b', '/a']) expect((await client.get(path, client.authorized())).status).toBe(200)
+    expect(lines(seen)).toEqual(['POST /oauth/token', 'GET /a', 'GET /b', 'POST /oauth/token', 'GET /b'])
+    const given = createClient(base, { mode: 'read-only', askOnce: true, access: { token: 't1' } })
+    await expect(given.get('/b', given.authorized())).rejects.toBeInstanceOf(TokenRefusedError)
+  })
+
+  it('is never one that writes, which has to see what its writes changed', async () => {
+    const { seen, client } = await start(ok, { askOnce: true, mode: 'authoring' })
+    await client.get('/a')
+    await client.get('/a')
+    expect(client.asksOnce).toBe(false)
+    expect(seen).toHaveLength(2)
   })
 })
 

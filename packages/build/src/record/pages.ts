@@ -106,6 +106,7 @@ export const collect = async (context: Pick<RecordContext, 'client' | 'log' | 'p
     const repeated = next ? 0 : resources.length - new Set(resources.map((resource) => resource.id)).size
     if (repeated) {
       const found = `${collection}: its pages repeat ${repeated} of ${resources.length} resources`
+      if (client.asksOnce) throw new SiteError(`${found}, so the build would leave others out. They would have to be read again, which \`politeness.askOnce\` rules out. Set it to false, or name the type in \`skipTypes\`.`)
       if (reads === 3) throw new SiteError(`${found}, so the build would leave others out. Build again once the site has settled.`)
       log(`  ${found}, so it is read again`)
       reads++

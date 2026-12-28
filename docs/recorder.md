@@ -26,11 +26,11 @@ The paths are under `packages/build/src`. The rules are in [`eslint.config.js`](
 | `crawl.ts`               | One whole build of `author`: it joins `record/` to `authoring/`                         | Send a request, run a process or write a file                                        | The import rules, and the ban on `fetch`        |
 | `site/client.ts`         | Every HTTP request, what it cost, and renewing the token on a 401                       | Run a process or write a file                                                        | `no-restricted-imports`                         |
 |                          |                                                                                         | Decide what an answer means                                                          | Review                                          |
-| `site/gate.ts`           | Which requests may leave, and following redirects                                       | Send the request itself                                                              | The ban on `fetch`, and `polite-client.test.ts` |
+| `site/gate.ts`           | Which requests may leave, following redirects, and answering a repeat from this run     | Send the request itself                                                              | The ban on `fetch`, and `polite-client.test.ts` |
 | `site/bounds.ts`         | Which URLs are on the site, and which of those the config skips                         | Send a request                                                                       | The ban on `fetch`                              |
 | `site/rules.ts`          | The cap on requests, and the signs of trouble a run stops at                            | Send a request or wait                                                               | The ban on `fetch`                              |
 | `site/meter.ts`          | The times, sizes and waits of a run, as lines to print                                  | Keep a query value or an answer                                                      | Review                                          |
-| `site/answers.ts`        | An answer held whole                                                                    | Decide which answers are held                                                        | Review                                          |
+| `site/answers.ts`        | An answer held whole, and what tells one GET from another                               | Decide which answers are held                                                        | Review                                          |
 | `site/token.ts`          | The build's token, and how one is asked for                                             | Decide when to renew it, or send the request itself                                  | Review, and the ban on `fetch`                  |
 | `site/pace.ts`           | The delay between requests, and the waits and tries after a 429 or a 503                | Send a request itself                                                                | The ban on `fetch`                              |
 | `site/deadline.ts`       | The time a request gets until its answer is read whole                                  | Send a request                                                                       | The ban on `fetch`                              |
@@ -60,19 +60,22 @@ Nothing in the output folders changes while a site is read. `write/snapshot.ts` 
 
 ## Politeness
 
-The keys are under `politeness` in the config, and `config/schema.json` describes each. `record` applies the strict ones by itself to a site that may be production, at either level. `author` applies one only when the config sets it. It follows redirects as before.
+The keys are under `politeness` in the config, and `config/schema.json` describes each. `record` applies the strict ones by itself to a site that may be production, at either level. `author` applies one only when the config sets it. It follows redirects and repeats requests as before.
 
 - **Cap:** a run that meets `maxRequests` stops before the next request, writes nothing and exits with 4. It is no success, as whatever runs after it would find no snapshot.
 - **Stops:** the first 503 ends the run with exit code 2, and so do five slow answers in a row. A 429 is waited for as the site asks.
 - **Timeout:** a request gets `timeoutMs` until its answer is read whole, a minute by default and in both commands. One that runs out of it is a failure, as no answer is.
 - **Redirects:** the client follows one on the site itself, and paces and counts each step. One to another host is not followed. A route records it as its answer, with its `location`. A type or a file with one is left out, and an index with one stops the run.
 - **Skipped paths:** a request below a path in `skipPaths` is never sent, whether it is asked for or redirected to. It gets the status `SKIPPED`, which a new caller has to take for not recorded.
+- **Repeats:** with `askOnce`, a repeated GET gets the answer this run already has. The client keeps those in memory, apart from the public files. A URL is still asked for twice when an administrator and a visitor both read it.
 
 ### Broken routes and a site in trouble
 
 A sound site can answer 500 several times in a row. Some modules' collections always do. So does a filter on some fields, which the recorder tries on every type. These look the same as a failing server, one answer at a time.
 
 So after three failures in a row the client asks again for something the site had answered before. It takes a visitor's GET that no cache may keep, which is `/session/token` on most sites. When that fails too the site is in trouble, and the run stops. When it answers, the failures belong to their routes and the run goes on. The run also stops at twelve failures in a row, whatever the check says, for a site that only manages its smallest answers. `stopAfterErrors` sets the three, and the twelve is four times that.
+
+The check is the one URL `askOnce` lets the client repeat.
 
 A collection whose first page answers a 5xx is left out by `record`, and named by type at the end. In `author` it still stops the build, and the preset names the type in `skipTypes`.
 

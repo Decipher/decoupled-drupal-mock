@@ -16,6 +16,7 @@ export const PRODUCTION_POLITENESS = {
   stopAfterErrors: 3,
   stopAfterSlow: 5,
   slowMs: SLOW_MS,
+  askOnce: true,
 } satisfies Politeness
 
 /** The domains that only resolve on a developer's machine or network. */

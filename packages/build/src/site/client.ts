@@ -6,6 +6,7 @@
 
 import { isPublic } from 'decoupled-drupal-mock'
 import { hold, responseOf } from './answers.ts'
+import type { HeldAnswer } from './answers.ts'
 import { createBounds, redirectOf } from './bounds.ts'
 import { startDeadline, TIMEOUT_MS } from './deadline.ts'
 import { nameOf, SiteError, StopError, TokenRefusedError } from './errors.ts'
@@ -37,6 +38,8 @@ export interface Politeness extends Pick<PaceOptions, 'delayMs'>, StopRules {
   skipPaths?: string[] | undefined
   /** What the client calls itself. Node's own name by default. */
   userAgent?: string | undefined
+  /** Whether a read-only client asks for each URL once, and answers a repeat from what it got. */
+  askOnce?: boolean | undefined
 }
 
 export interface ClientOptions extends PaceOptions, Politeness {
@@ -77,6 +80,8 @@ export interface SiteClient {
   ledger: () => LedgerEntry[]
   /** What was left out so far, as the config skips it. */
   skipped: () => LedgerEntry[]
+  /** Whether a repeated GET is answered from this run. */
+  asksOnce: boolean
   /** What the requests cost so far, in lines to print. */
   summary: () => string[]
 }
@@ -126,7 +131,7 @@ const createDispatch = (base: string, { mode, delayMs, sleep, now = Date.now, ti
   let proof: { request: Outgoing, uncached: boolean } | undefined
 
   /** Sends a request once and measures it. */
-  const exchange = async (request: Outgoing, went: Rules['went']): Promise<Response> => {
+  const exchange = async (request: Outgoing, went: Rules['went'], held?: (answer: HeldAnswer) => void): Promise<Response> => {
     const { method, url, init } = request
     const family = familyIn(request)
     const headers = new Headers(init?.headers)
@@ -153,6 +158,7 @@ const createDispatch = (base: string, { mode, delayMs, sleep, now = Date.now, ti
     const whole = await hold(answer).catch(lost(StopError))
     deadline.met()
     over(whole.status, whole.body.byteLength)
+    held?.(whole)
     return responseOf(whole)
   }
 
@@ -169,9 +175,9 @@ const createDispatch = (base: string, { mode, delayMs, sleep, now = Date.now, ti
     await answer.body?.cancel()
   }
 
-  return async (request) => {
+  return async (request, held) => {
     try {
-      const answer = await inTurn(request, () => exchange(request, rules.went))
+      const answer = await inTurn(request, () => exchange(request, rules.went, held))
       const control = answer.headers.get('cache-control')
       const uncached = !!control && !isPublic(control)
       if (answer.ok && request.method === 'GET' && !proof?.uncached && (!proof || uncached) && isVisitor(request.init)) proof = { request, uncached }
@@ -189,14 +195,15 @@ const createDispatch = (base: string, { mode, delayMs, sleep, now = Date.now, ti
  * @param options - What it may send, as whom it reads and how it spares the site.
  */
 export const createClient = (base: string, options: ClientOptions): SiteClient => {
-  const { mode, access, prefixes, skipPaths } = options
+  const { mode, access, prefixes, skipPaths, askOnce } = options
   const readOnly = mode === 'read-only'
+  const asksOnce = readOnly && !!askOnce
   const books = { ledger: createLedger(base), meter: createMeter() }
   const skipped = createLedger(base)
   const bounds = createBounds(base, skipPaths, prefixes)
   // A redirect can repeat a POST elsewhere, so a read-only client follows none from the token URL.
   const token = createBuildToken(access, (url, init) => leave(url, readOnly ? { ...init, redirect: 'manual' } : init, {}, true))
-  const leave = createGate({ readOnly, base, bounds, skipped, dispatch: createDispatch(base, options, books) })
+  const leave = createGate({ readOnly, asksOnce, base, bounds, skipped, repeated: books.meter.repeated, asBuild: token.carriedBy, dispatch: createDispatch(base, options, books) })
 
   const send: SiteClient['send'] = async (url, init, options) => {
     if (!token.carriedBy(init)) return leave(url, init, options)
@@ -225,5 +232,5 @@ export const createClient = (base: string, options: ClientOptions): SiteClient =
     return { status: response.status, headers: { 'content-type': type.split(';')[0]!.trim(), ...kept, ...(away ? { location: away } : {}) }, body }
   }
 
-  return { send, request, get, requestToken: token.request, authorized: token.authorized, ledger: books.ledger.entries, skipped: skipped.entries, summary: books.meter.lines }
+  return { send, request, get, requestToken: token.request, authorized: token.authorized, ledger: books.ledger.entries, skipped: skipped.entries, asksOnce, summary: books.meter.lines }
 }

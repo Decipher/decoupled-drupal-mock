@@ -20,14 +20,17 @@ export const politenessOf = ({ baseUrl, politeness }: Config): Politeness => ({ 
  * What the rules of a recording mean for whoever runs it.
  *
  * @param politeness - The rules.
- * @returns A line to print, or none when no rule is set.
+ * @returns A line for each thing to know, or none when no rule is set.
  */
-export const noticesOf = ({ maxRequests, stopOn503, stopAfterErrors, stopAfterSlow, slowMs = SLOW_MS }: Politeness): string[] => {
+export const noticesOf = ({ maxRequests, stopOn503, stopAfterErrors, stopAfterSlow, slowMs = SLOW_MS, askOnce }: Politeness): string[] => {
   const stops = [
     ...(maxRequests ? [`before request ${maxRequests + 1}`] : []),
     ...(stopOn503 ? ['at the first 503'] : []),
     ...(stopAfterErrors ? [`when ${stopAfterErrors} requests in a row fail and the site no longer answers what it had`] : []),
     ...(stopAfterSlow ? [`at ${stopAfterSlow} answers in a row slower than ${slowMs} ms`] : []),
   ]
-  return stops.length ? [`This run stops ${stops.join(', or ')}.`] : []
+  return [
+    ...(stops.length ? [`This run stops ${stops.join(', or ')}.`] : []),
+    ...(askOnce ? ['Each URL is asked for once, and a repeat is answered from this run. So a collection that changes while it is read goes unnoticed, and a page that failed is not tried again. `politeness.askOnce` sets this.'] : []),
+  ]
 }

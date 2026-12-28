@@ -12,6 +12,8 @@ export interface Meter {
   waited: (ms: number, again: boolean) => void
   /** Counts a check of whether the site still answers. */
   checked: () => void
+  /** Counts a request that was answered from this run. */
+  repeated: () => void
   /** The summary, or nothing when no request was sent. */
   lines: () => string[]
 }
@@ -36,6 +38,7 @@ export const createMeter = (): Meter => {
   const pauses = { count: 0, ms: 0 }
   const retries = { count: 0, ms: 0 }
   let bytes = 0
+  let repeats = 0
   let checks = 0
   let slowest: Measured | undefined
   let largest: Measured | undefined
@@ -54,6 +57,7 @@ export const createMeter = (): Meter => {
       waits.ms += ms
     },
     checked: () => { checks++ },
+    repeated: () => { repeats++ },
     lines: () => slowest && largest
       ? [
           `Requests in all: ${times.length}. Answers: ${[...classes].sort(([a], [b]) => a < b ? -1 : 1).map(([name, count]) => `${name} ${count}`).join(', ')}.`,
@@ -61,6 +65,7 @@ export const createMeter = (): Meter => {
           `  Size: ${bytesOf(bytes)} in all, largest ${bytesOf(largest.bytes)} (${largest.family}), once decompressed`,
           `  Waits: ${pauses.count} between requests (${secondsOf(pauses.ms)}), ${retries.count} to send one again (${secondsOf(retries.ms)})`,
           ...(checks ? [`  Checks that the site still answers, after failures in a row: ${checks}`] : []),
+          ...(repeats ? [`  Answered from this run, and not sent: ${repeats}`] : []),
         ]
       : [],
   }
