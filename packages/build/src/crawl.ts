@@ -1,13 +1,10 @@
-import { createHash } from 'node:crypto'
-import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
-import { gzipSync } from 'node:zlib'
 import type { Answer, RecordedWrite, WriteScript } from 'decoupled-drupal-mock/recorded-writes'
 import type { Access, Document, Dump, Manifest, Recorded, Resource, TypeFilters } from 'decoupled-drupal-mock'
 import { CACHE_HEADERS, CANVAS_BAD_REQUEST, CANVAS_NOT_FOUND, DUMP_FORMAT, isPublic, relinker, sortedSearch } from 'decoupled-drupal-mock'
 import { KEPT_HEADERS, resolve } from 'decoupled-drupal-mock/recorded-writes'
 import { createClient } from './site/client.ts'
 import type { SiteAnswer } from './site/client.ts'
+import { createSnapshot } from './write/snapshot.ts'
 
 export interface CrawlOptions {
   /** The Drupal to crawl, such as `http://127.0.0.1:8888`. */
@@ -129,46 +126,7 @@ export const crawl = async (options: CrawlOptions): Promise<Manifest> => {
   }
   const client = createClient(base)
   const { get } = client
-  const files: Record<string, string> = {}
-
-  // What an earlier build into this directory wrote and this one might not: the manifest refuses a file it does not list.
-  // The manifest goes first, as a directory without one is no finished build, which is what a build that stops leaves.
-  // `.unfinished` lists what such a build wrote, a file to a line, so that the next one can still remove it.
-  const previous = join(options.out, 'manifest.json')
-  const unfinished = join(options.out, '.unfinished')
-  const written = [
-    ...(existsSync(previous) ? Object.keys((JSON.parse(readFileSync(previous, 'utf8')) as Manifest).files) : []),
-    ...(existsSync(unfinished) ? readFileSync(unfinished, 'utf8').split('\n').filter(Boolean) : []),
-  ]
-  mkdirSync(options.out, { recursive: true })
-  writeFileSync(unfinished, written.map((file) => `${file}\n`).join(''))
-  rmSync(previous, { force: true })
-  for (const file of written) rmSync(join(options.out, file), { force: true })
-
-  const writeBytes = (file: string, bytes: Buffer): void => {
-    const path = join(options.out, file)
-    mkdirSync(join(path, '..'), { recursive: true })
-    appendFileSync(unfinished, `${file}\n`)
-    writeFileSync(path, bytes)
-    files[file] = createHash('sha256').update(bytes).digest('hex')
-  }
-  // The recordings live outside the dump: a consumer loads the dump, and only the engine's tests read these.
-  const oracleOut = (options.oracleOut || `${options.out.replace(/\/+$/, '')}.oracle`).replace(/\/+$/, '')
-  const oracleFiles: Record<string, string> = {}
-  // A recording this build does not make would be replayed against a dump it was not made with.
-  for (const file of ['reads.json.gz', 'writes.json.gz', 'graphql.json.gz']) rmSync(join(oracleOut, file), { force: true })
-  const recordOracle = (file: string, body: unknown): void => {
-    // A token is good for minutes, and the tests never read one: this keeps them out of a public repository anyway.
-    const text = JSON.stringify(body, (key: string, value: unknown) => (typeof value === 'string' && /^(access_token|refresh_token|csrf_token|logout_token)$/.test(key) ? '<token>' : value))
-    const bytes = gzipSync(Buffer.from(relink(text)), { level: 9 })
-    mkdirSync(oracleOut, { recursive: true })
-    writeFileSync(join(oracleOut, file), bytes)
-    oracleFiles[file] = createHash('sha256').update(bytes).digest('hex')
-  }
-  const write = (file: string, body: unknown): void => {
-    const text = relink(JSON.stringify(body))
-    writeBytes(file, file.endsWith('.gz') ? gzipSync(Buffer.from(text), { level: 9 }) : Buffer.from(text))
-  }
+  const { files, oracleFiles, write, writeBytes, recordOracle, finish } = createSnapshot({ out: options.out, oracleOut: options.oracleOut, relink })
 
   let token: string | undefined
   if (options.auth) {
@@ -868,7 +826,6 @@ export const crawl = async (options: CrawlOptions): Promise<Manifest> => {
     ...(cache ? { cache } : {}),
     ...(Object.keys(oracleFiles).length ? { oracle: oracleFiles } : {}),
   }
-  writeFileSync(join(options.out, 'manifest.json'), JSON.stringify(manifest, null, 2))
-  rmSync(unfinished)
+  finish(manifest)
   return manifest
 }
