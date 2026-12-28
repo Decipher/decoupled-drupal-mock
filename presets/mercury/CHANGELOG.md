@@ -1,5 +1,16 @@
 # decoupled-drupal-mock-mercury
 
+## 1.0.0-alpha.7
+
+### Patch Changes
+
+- Updated dependencies [6849279]
+- Updated dependencies [ef2648c]
+- Updated dependencies [a6aeb8d]
+- Updated dependencies [6849279]
+- Updated dependencies [ef2648c]
+  - decoupled-drupal-mock@1.0.0-alpha.7
+
 ## 1.0.0-alpha.6
 
 ### Patch Changes

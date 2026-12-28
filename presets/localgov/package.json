@@ -1,6 +1,6 @@
 {
   "name": "decoupled-drupal-mock-localgov",
-  "version": "1.0.0-alpha.6",
+  "version": "1.0.0-alpha.7",
   "description": "LocalGov Drupal's demo council site as decoupled-drupal-mock fixtures: services, guides, step by step pages, directories, alert banners, news and events, built from a real LocalGov Drupal install.",
   "keywords": [
     "drupal",
@@ -30,7 +30,7 @@
     "dump"
   ],
   "peerDependencies": {
-    "decoupled-drupal-mock": "^1.0.0-alpha.6"
+    "decoupled-drupal-mock": "^1.0.0-alpha.7"
   },
   "license": "GPL-2.0-or-later",
   "engines": {
