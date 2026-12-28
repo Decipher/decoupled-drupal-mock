@@ -126,6 +126,7 @@ export interface ExtendedDrupal extends Drupal {
 export const withFixtures = (dump: Dump, extensions: Extension[] = []): Dump => {
   const resources = { ...dump.resources }
   let { recorded, index, access, accounts } = dump
+  const fixtures = { ...dump.fixtures }
   for (const { overlay } of extensions) {
     if (!overlay) continue
     recorded = { ...recorded, ...overlay.recorded }
@@ -145,18 +146,11 @@ export const withFixtures = (dump: Dump, extensions: Extension[] = []): Dump => 
       resources[langcode] = { ...resources[langcode] }
       for (const [type, list] of Object.entries(types)) {
         resources[langcode]![type] = [...(resources[langcode]![type] || []), ...clone(list)]
-        // No recording says which accounts read a fixture, so each one does, in every language that lists it: its own,
-        // and all of them for one in the default language, which they fall back to.
-        const ids = list.map((resource) => resource.id)
-        const reaches = (language: string): boolean => language === langcode || langcode === dump.manifest.defaultLanguage
-        if (accounts) accounts = Object.fromEntries(Object.entries(accounts).map(([id, access]) => [id, Object.fromEntries(Object.entries(access).map(([language, entries]) => {
-          const entry = entries[type]
-          return [language, entry?.visible && reaches(language) ? { ...entries, [type]: { ...entry, visible: [...entry.visible, ...ids] } } : entries]
-        }))]))
+        fixtures[langcode] = [...(fixtures[langcode] || []), ...list.map((resource) => resource.id)]
       }
     }
   }
-  return { ...dump, resources, recorded, index, ...(access ? { access } : {}), ...(accounts ? { accounts } : {}) }
+  return { ...dump, resources, recorded, index, ...(access ? { access } : {}), ...(accounts ? { accounts } : {}), ...(Object.keys(fixtures).length ? { fixtures } : {}) }
 }
 
 const compile = (pattern: string): { method: string, match: RegExp, names: string[] } => {

@@ -283,6 +283,26 @@ describe('what no recording knows of', () => {
     expect(added('es')).toEqual([['r-2'], ['r-2', 'r-9']])
   })
 
+  it('is read in a language the build recorded nothing of the account in, for an extension\'s resource', () => {
+    const fixture: Resource = { type: 'node--recipe', id: 'r-9', attributes: { title: 'Pan de soda' } }
+    const built = site({ 'node--recipe': { visible: ['r-2'] } })
+    const mock = createMock(built, { baseUrl: 'https://drupal.test', extensions: [{ fixtures: { es: { 'node--recipe': [fixture] } } }] })
+    expect(ids(ask(mock, '/es/jsonapi/node/recipe', 'umami').body)).toEqual(['r-2', 'r-9'])
+    expect(ids(ask(mock, '/jsonapi/node/recipe', 'umami').body)).toEqual(['r-2'])
+  })
+
+  it('is read of a type the account is refused, on its own, related and included, and nothing else of that type is', () => {
+    const tag: Resource = { type: 'taxonomy_term--tags', id: 't-9', attributes: { name: 'Baking' } }
+    const recipe: Resource = { type: 'node--recipe', id: 'r-9', attributes: { title: 'Soda bread' }, relationships: { field_tags: { data: [{ type: tag.type, id: tag.id }] } } }
+    const built = site({ 'taxonomy_term--tags': { forbidden: true } })
+    const mock = createMock(built, { baseUrl: 'https://drupal.test', extensions: [{ fixtures: { en: { 'taxonomy_term--tags': [tag], 'node--recipe': [recipe] } } }] })
+    expect(ask(mock, '/jsonapi/taxonomy_term/tags/t-9', 'umami').status).toBe(200)
+    expect(ids(ask(mock, '/jsonapi/node/recipe/r-9/field_tags', 'umami').body)).toEqual(['t-9'])
+    expect(ask(mock, '/jsonapi/node/recipe/r-9?include=field_tags', 'umami').body.included?.map(({ id }) => id)).toEqual(['t-9'])
+    expect(ask(mock, '/jsonapi/taxonomy_term/tags/t-1', 'umami').status).toBe(403)
+    expect(ask(mock, '/jsonapi/taxonomy_term/tags', 'umami').status).toBe(403)
+  })
+
   it('adds a type the preset has none of, which every account reads', () => {
     const fixture: Resource = { type: 'node--event', id: 'e-1', attributes: { title: 'Open day' } }
     const built = site({ 'node--recipe': { visible: ['r-2'] } })

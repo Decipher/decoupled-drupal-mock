@@ -37,6 +37,11 @@ export interface CrawlOptions {
   exclude?: (resource: Resource) => boolean
   /** The accounts and consumers the mock signs in, written to the dump. The CLI creates them in the Drupal first. */
   identities?: NonNullable<Dump['identities']>
+  /**
+   * The accounts of `identities` to read the site as, by name. The build signs each one in with its password and keeps
+   * what it may read, which anyone with the dump can read. An account not named here reads everything.
+   */
+  accountAccess?: string[]
   /** Write and sign-in scripts, run against the Drupal as their accounts and recorded for the engine's replay. */
   writes?: WriteScript[]
   /**
@@ -105,6 +110,10 @@ export const crawl = async (options: CrawlOptions): Promise<Manifest> => {
   for (const [as] of (options.oracle || []).map(askedAs)) {
     if (as && options.identities?.accounts.find((account) => account.name === as)?.password === undefined) throw new Error(`The oracle asks as ${as}, which has no password in identities.`)
   }
+  for (const name of options.accountAccess || []) {
+    if (!options.auth) throw new Error(`accountAccess names ${name}, and a build without auth has no administrator's reading to hold an account's against.`)
+    if (options.identities?.accounts.find((account) => account.name === name)?.password === undefined) throw new Error(`accountAccess names ${name}, which has no password in identities.`)
+  }
   const base = options.baseUrl.replace(/\/+$/, '')
   const origin = (options.origin || PLACEHOLDER).replace(/\/+$/, '')
   const log = options.log || ((line: string) => console.log(line))
@@ -119,9 +128,12 @@ export const crawl = async (options: CrawlOptions): Promise<Manifest> => {
   const files: Record<string, string> = {}
 
   // What an earlier build into this directory wrote and this one might not: the manifest refuses a file it does not list.
+  // The manifest goes first, as a directory without one is no finished build, which is what a build that stops leaves.
   const previous = join(options.out, 'manifest.json')
   if (existsSync(previous)) {
-    for (const file of Object.keys((JSON.parse(readFileSync(previous, 'utf8')) as Manifest).files)) rmSync(join(options.out, file), { force: true })
+    const { files: written } = JSON.parse(readFileSync(previous, 'utf8')) as Manifest
+    rmSync(previous)
+    for (const file of Object.keys(written)) rmSync(join(options.out, file), { force: true })
   }
 
   const writeBytes = (file: string, bytes: Buffer): void => {
@@ -263,8 +275,8 @@ export const crawl = async (options: CrawlOptions): Promise<Manifest> => {
     const cookie = (login.headers.get('set-cookie') || '').split(';')[0]!
     if (login.status !== 200 || !cookie) throw new Error(`${name} could not sign in: /user/login answered ${login.status}.`)
     // Drupal's logout takes the token login gives for it. The session's CSRF token is refused, and the session stays open.
-    const logoutToken = (await login.json() as { logout_token?: string }).logout_token
-    if (!logoutToken) throw new Error(`/user/login gave ${name} no logout_token to sign out with.`)
+    const logoutToken = (await login.json().catch(() => undefined) as { logout_token?: string } | undefined)?.logout_token
+    if (!logoutToken) throw new Error(`/user/login gave ${name} no logout_token to sign out with, so its session stays open on the site.`)
     const signOut = async (): Promise<string | undefined> => {
       sessions.delete(signOut)
       try {
@@ -313,8 +325,9 @@ export const crawl = async (options: CrawlOptions): Promise<Manifest> => {
       // Signing out revokes the preview token, so the session stays open until the crawl is done with it.
       return await redeem()
     } catch (err) {
-      // A session that gave no token is closed at once, and the failure is the one reported.
-      await signOut()
+      // A session that gave no token is closed at once. Where that fails too, the log says so beside the failure thrown.
+      const failure = await signOut()
+      if (failure) log(failure)
       throw err
     }
   }
@@ -678,16 +691,12 @@ export const crawl = async (options: CrawlOptions): Promise<Manifest> => {
     }
     for (const path of options.routes || []) await record(path)
 
-    // What each account may read, once everything the administrator and a visitor read is known. Without a token the
-    // dump holds only what a visitor reads, so there is nothing to hold an account's reading against.
+    // What each account may read, once everything the administrator and a visitor read is known.
     const accounts: NonNullable<Dump['accounts']> = {}
-    for (const { name, password } of token ? options.identities?.accounts || [] : []) {
+    for (const name of options.accountAccess || []) {
       const user = all[options.defaultLanguage]?.['user--user']?.find((candidate) => (candidate.attributes as { name?: string } | undefined)?.name === name)
-      if (password === undefined || !user) {
-        log(`${name}: ${user ? 'no password to sign in with' : 'no such user in the dump'}, so what it may read is not recorded`)
-        continue
-      }
-      const { cookie, signOut } = await signIn(name, password)
+      if (!user) throw new Error(`accountAccess names ${name}, which is no user in the dump.`)
+      const { cookie, signOut } = await signIn(name, options.identities!.accounts.find((account) => account.name === name)!.password!)
       const access: Record<string, Record<string, Access>> = {}
       for (const [langcode, read] of Object.entries(readers)) access[langcode] = await read({ cookie })
       accounts[user.id] = access
