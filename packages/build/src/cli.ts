@@ -4,7 +4,7 @@
 import { readFileSync, realpathSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { composerPatches, drupalModules } from './composer.ts'
-import { fromEnvironment } from './config/index.ts'
+import { readConfig } from './config/index.ts'
 import type { ComposerJson } from './composer.ts'
 import { crawl } from './crawl.ts'
 import type { CrawlOptions } from './crawl.ts'
@@ -25,12 +25,9 @@ export interface Io {
   crawl: typeof crawl
 }
 
-/** The config file: the crawl options, and what the command turns into them. */
-type Config = CrawlOptions & { oracleFile?: string, writesFile?: string, composerDir?: string, patched?: boolean, drush?: DrushSite, excludeUsers?: string[] }
-
 /**
- * Runs `cli.ts <config.json>`: the crawl options as JSON, with each `${NAME}` read from the environment, `oracleFile` a
- * path of one request per line, and `drush` as `{ bin, cwd }` to read what JSON:API refuses every user.
+ * Runs `cli.ts <config.json>`. `config/schema.json` lists the keys of the config, and each `${NAME}` in it is read from
+ * the environment. A config with a problem stops the command before it asks the site anything.
  *
  * @param argv - The arguments after the script's name.
  * @param env - The environment the config's references are read from.
@@ -38,7 +35,14 @@ type Config = CrawlOptions & { oracleFile?: string, writesFile?: string, compose
  * @returns The exit code. A config that cannot be read, a drush failure and a crawl failure all reject.
  */
 export const main = async (argv: string[], env: Record<string, string | undefined>, io: Io): Promise<number> => {
-  const config = fromEnvironment(JSON.parse(readFileSync(argv[0]!, 'utf8')), env) as Config
+  const read = readConfig(JSON.parse(readFileSync(argv[0]!, 'utf8')), env)
+  if ('problems' in read) {
+    io.stderr(`${argv[0]} has ${read.problems.length === 1 ? 'a problem' : `${read.problems.length} problems`}:`)
+    for (const problem of read.problems) io.stderr(`  ${problem}`)
+    return 1
+  }
+  const { config, notices } = read
+  for (const notice of notices) io.stdout(notice)
   const scripts = config.writesFile ? JSON.parse(readFileSync(config.writesFile, 'utf8')) as CrawlOptions['writes'] : undefined
   const drush = config.drush ? io.drush(config.drush) : undefined
 

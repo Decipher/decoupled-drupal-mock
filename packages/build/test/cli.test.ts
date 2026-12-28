@@ -60,7 +60,7 @@ describe('the crawl command', () => {
     expect(crawled).toEqual([{ ...base, baseUrl: 'http://named.test', skipTypes: ['node--order'], log: expect.any(Function) }])
     expect(sites).toEqual([])
     // The crawl's own lines go where the command's do.
-    expect(out).toEqual(['en: the index', 'built p from Drupal 11.0.0: 2 files'])
+    expect(out).toEqual(['`preset` is now `name`. The old name still works.', 'en: the index', 'built p from Drupal 11.0.0: 2 files'])
     expect(err).toEqual([])
   })
 
@@ -83,6 +83,47 @@ describe('the crawl command', () => {
     const never = (): never => { throw new Error('called') }
     // There is no usage text: Node's own error reaches the terminal and the process exits with 1.
     await expect(main([], {}, { stdout: never, stderr: never, drush: never, crawl: never })).rejects.toMatchObject({ code: 'ERR_INVALID_ARG_TYPE' })
+  })
+})
+
+describe('a config the command checks', () => {
+  const { preset: _preset, ...rest } = base
+  const auth = { tokenUrl: 'http://site.test/oauth/token', clientId: 'build', clientSecret: 'hush', scope: 'build' }
+
+  it('stops with 1 at a config with problems, names them all, and asks nothing of the site', async () => {
+    const { languages: _languages, ...without } = base
+    const { code, out, err, sites, crawled } = await run({ ...without, language: { en: '' }, drush: { ...site, cwd: 5 }, identities: { accounts: [ann], consumers: [] } })
+    expect(code).toBe(1)
+    expect(err).toEqual([
+      expect.stringMatching(/build\.json has 3 problems:$/),
+      '  `languages` is required.',
+      '  `drush.cwd` must be a string, not a number.',
+      '  `language` is not a known key. Did you mean `languages`?',
+    ])
+    expect(out).toEqual([])
+    expect(sites).toEqual([])
+    expect(crawled).toEqual([])
+  })
+
+  it('counts one problem as one', async () => {
+    const { code, err } = await run({ ...base, sanitize: {} })
+    expect(code).toBe(1)
+    expect(err).toEqual([expect.stringMatching(/build\.json has a problem:$/), '  `sanitize` is not a known key.'])
+  })
+
+  it('gives the crawl the same options for the new names as for the old, and only a config with old ones a notice', async () => {
+    const oracleFile = join(files({ 'oracle.txt': '/jsonapi\n' }), 'oracle.txt')
+    const old = await run({ ...base, auth, oracleFile })
+    const renamed = await run({ ...rest, name: 'p', access: { level: 'administrator', ...auth }, requests: oracleFile })
+    expect(old.crawled).toEqual([{ ...base, auth, oracleFile, oracle: ['/jsonapi'], log: expect.any(Function) }])
+    expect(renamed.crawled).toEqual([{ ...old.crawled[0], log: expect.any(Function) }])
+    expect(old.out).toEqual([
+      '`preset` is now `name`. The old name still works.',
+      '`auth` is now `access`, with `"level": "administrator"`. The old name still works.',
+      '`oracleFile` is now `requests`. The old name still works.',
+      ...renamed.out,
+    ])
+    expect(renamed.out).toEqual(['en: the index', 'built p from Drupal 11.0.0: 2 files'])
   })
 })
 
