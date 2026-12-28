@@ -1,0 +1,80 @@
+# The oracle query list: each line a request, recorded with Drupal's answer at build. {type:n} is the nth resource of that type in the build.
+/jsonapi
+# Services: a landing page, the pages below it, and a page with its related content.
+/jsonapi/node/localgov_services_landing?sort=title
+/jsonapi/node/localgov_services_landing/{node--localgov_services_landing:0}
+/jsonapi/node/localgov_services_sublanding/{node--localgov_services_sublanding:0}
+/jsonapi/node/localgov_services_sublanding/{node--localgov_services_sublanding:0}?include=localgov_topics
+/jsonapi/node/localgov_services_page?page%5Blimit%5D=5
+/jsonapi/node/localgov_services_page?page%5Blimit%5D=5&page%5Boffset%5D=5
+/jsonapi/node/localgov_services_page?sort=-title%2Cdrupal_internal__nid&fields%5Bnode--localgov_services_page%5D=title%2Cpath
+/jsonapi/node/localgov_services_page?filter%5Bstatus%5D=1&page%5Blimit%5D=3
+/jsonapi/node/localgov_services_page?filter%5Bstatus%5D=0
+/jsonapi/node/localgov_services_page?filter%5Btitle%5D%5Boperator%5D=CONTAINS&filter%5Btitle%5D%5Bvalue%5D=waste
+/jsonapi/node/localgov_services_page/{node--localgov_services_page:0}
+/jsonapi/node/localgov_services_page/{node--localgov_services_page:0}?include=localgov_page_components
+/jsonapi/node/localgov_services_page/{node--localgov_services_page:0}/localgov_services_parent
+/jsonapi/node/localgov_services_page/{node--localgov_services_page:0}/relationships/localgov_page_components
+/jsonapi/node/localgov_services_status?sort=-created
+/jsonapi/node/localgov_services_page/missing
+# Guides and step by step pages, each an overview with its pages in order.
+/jsonapi/node/localgov_guides_overview/{node--localgov_guides_overview:0}?include=localgov_guides_pages
+/jsonapi/node/localgov_guides_page/{node--localgov_guides_page:0}?include=localgov_guides_parent
+/jsonapi/node/localgov_guides_page?filter%5Blocalgov_guides_parent.id%5D={node--localgov_guides_overview:0}
+/jsonapi/node/localgov_step_by_step_overview/{node--localgov_step_by_step_overview:0}?include=localgov_step_by_step_pages
+/jsonapi/node/localgov_step_by_step_page/{node--localgov_step_by_step_page:0}?include=localgov_step_parent
+# Directories: a channel, its entries, the facets to filter them by, and where each one is.
+/jsonapi/node/localgov_directory
+/jsonapi/node/localgov_directory/{node--localgov_directory:0}?include=localgov_directory_facets_enable
+/jsonapi/node/localgov_directories_venue?page%5Blimit%5D=5&include=localgov_location
+/jsonapi/node/localgov_directories_venue/{node--localgov_directories_venue:0}?include=localgov_directory_channels%2Clocalgov_directory_facets_select%2Clocalgov_location
+/jsonapi/node/localgov_directories_venue?filter%5Blocalgov_directory_channels.id%5D={node--localgov_directory:0}&page%5Blimit%5D=5
+/jsonapi/node/localgov_directories_page?sort=title
+/jsonapi/localgov_directories_facets/type_of_support
+/jsonapi/localgov_directories_facets/organisation_type?sort=title
+/jsonapi/geo_entity/address?page%5Blimit%5D=5
+/jsonapi/geo_entity/address/{geo_entity--address:0}
+/jsonapi/geo_entity/area?page%5Blimit%5D=2
+# Alert banners.
+/jsonapi/localgov_alert_banner/localgov_alert_banner?sort=title
+/jsonapi/localgov_alert_banner/localgov_alert_banner?filter%5Bstatus%5D=1
+/jsonapi/localgov_alert_banner/localgov_alert_banner/{localgov_alert_banner--localgov_alert_banner:0}
+# News, events and publications.
+/jsonapi/node/localgov_newsroom?include=localgov_newsroom_featured
+/jsonapi/node/localgov_news_article?sort=-created&page%5Blimit%5D=3
+/jsonapi/node/localgov_news_article/{node--localgov_news_article:0}?include=field_media_image.field_media_image
+/jsonapi/node/localgov_event?include=localgov_event_categories%2Clocalgov_event_price
+/jsonapi/node/localgov_event/{node--localgov_event:0}
+/jsonapi/node/localgov_publication_cover_page
+/jsonapi/node/localgov_publication_page/{node--localgov_publication_page:0}
+# Subsites, which are built of nested Paragraphs, and the site's own front page.
+/jsonapi/node/localgov_subsites_overview/{node--localgov_subsites_overview:0}?include=localgov_subsites_content
+/jsonapi/node/localgov_subsites_page/{node--localgov_subsites_page:0}?include=localgov_subsites_content
+/jsonapi/paragraph/page_section?page%5Blimit%5D=5
+/jsonapi/paragraph/localgov_accordion?include=localgov_paragraphs
+/jsonapi/paragraph/localgov_tabs/{paragraph--localgov_tabs:0}
+/jsonapi/paragraph/localgov_media_with_text?page%5Blimit%5D=3
+/jsonapi/paragraph/localgov_contact
+/jsonapi/paragraph/localgov_table/{paragraph--localgov_table:0}
+/jsonapi/paragraph/topic_list_builder?page%5Blimit%5D=2
+/jsonapi/paragraphs_library_item/paragraphs_library_item
+# Media, files and topics.
+/jsonapi/media/image?include=field_media_image&page%5Blimit%5D=5
+/jsonapi/media/remote_video?include=thumbnail
+/jsonapi/media/document
+/jsonapi/file/file?page%5Blimit%5D=3
+/jsonapi/file/file/{file--file:0}
+/jsonapi/taxonomy_term/localgov_topic?sort=name
+/jsonapi/taxonomy_term/localgov_event_category?sort=name
+/jsonapi/taxonomy_vocabulary/taxonomy_vocabulary
+# What the Druxt modules read.
+/jsonapi/block/block?filter%5Btheme%5D=localgov_scarfolk&filter%5Bstatus%5D=1
+/jsonapi/menu/menu
+/jsonapi/menu_items/main
+/jsonapi/menu_items/footer
+/jsonapi/entity_view_display/entity_view_display?filter%5Bid%5D=node.localgov_services_page.default
+/jsonapi/entity_form_display/entity_form_display?filter%5Bid%5D=node.localgov_services_page.default
+/jsonapi/decoupled/settings
+/jsonapi/paragraphs_type/paragraphs_type?page%5Blimit%5D=3
+/router/translate-path?path=/
+/router/translate-path?path=/not-a-page
