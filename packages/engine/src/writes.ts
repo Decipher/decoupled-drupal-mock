@@ -7,7 +7,7 @@ export interface WriteError { status: number, title: string, detail: string, poi
 const attributesOf = (resource: Resource | undefined): Record<string, unknown> => (resource?.attributes || {}) as Record<string, unknown>
 
 /** The field definitions of a bundle, from the dump's `field_config` and `field_storage_config`. */
-export interface FieldDefinition { name: string, type: string, required: boolean, cardinality: number, reference?: boolean }
+export interface FieldDefinition { name: string, type: string, required: boolean, cardinality: number, reference?: boolean, initial?: unknown }
 
 /** A node's fields only someone who may administer nodes sets. */
 const OWNER_FIELDS = ['uid', 'revision_uid', 'created', 'status', 'promote', 'sticky', 'revision_timestamp', 'revision_log']
@@ -34,7 +34,13 @@ export class Writes {
         const attributes = attributesOf(field)
         const storage = attributesOf(storages.get(`${entityType}.${attributes.field_name}`))
         const type = String(attributes.field_type || storage.type || 'string')
-        return { name: String(attributes.field_name), type, required: !!attributes.required, cardinality: Number(storage.cardinality ?? 1), reference: ['entity_reference', 'image', 'file', 'entity_reference_revisions'].includes(type) }
+        const cardinality = Number(storage.cardinality ?? 1)
+        // The field's default, where it is a plain value. A date's is worked out from the day, and an address's from the site.
+        const defaults = ((attributes.default_value as Array<Record<string, unknown>> | null | undefined) || [])
+          .filter((item) => type === 'comment' || Object.keys(item).join() === 'value')
+          .map((item) => type === 'comment' ? item : type === 'boolean' ? !!Number(item.value) : item.value)
+        const initial = cardinality === 1 ? defaults[0] : defaults.length ? defaults : undefined
+        return { name: String(attributes.field_name), type, required: !!attributes.required, cardinality, initial, reference: ['entity_reference', 'image', 'file', 'entity_reference_revisions'].includes(type) }
       })
   }
 
@@ -88,6 +94,10 @@ export class Writes {
       case 'media': allowed = has('administer media') || has('update any media') || (has('update media') && this.owns(session, resource)); break
       case 'block_content': allowed = has('administer block content') || has(`edit any ${bundle} block content`); break
       case 'menu_link_content': allowed = has('administer menu'); break
+      case 'comment':
+        allowed = has('administer comments') || (has('edit own comments') && this.owns(session, resource) && !!attributesOf(resource).status)
+        detail = "The 'edit own comments' permission is required, the user must be the comment author, and the comment must be published."
+        break
       case 'user': allowed = has('administer users') || (!!session.user && session.user.id === resource.id); break
       default: allowed = false
     }
@@ -118,10 +128,13 @@ export class Writes {
         case 'media': return has('administer media') || has('delete any media') || (has('delete media') && this.owns(session, resource))
         case 'block_content': return has('administer block content') || has(`delete any ${bundle} block content`)
         case 'menu_link_content': return has('administer menu')
+        // Core lets no author delete a comment. A site that does, such as Open Social, has this permission.
+        case 'comment': return has('administer comments') || (has('delete own comments') && this.owns(session, resource))
         default: return false
       }
     })()
-    return allowed ? { allowed: true } : { allowed: false, detail: 'The current user is not allowed to DELETE the selected resource.' }
+    // A comment's access gives no reason to refuse a deletion, so Drupal's detail is empty.
+    return allowed ? { allowed: true } : { allowed: false, detail: entityType === 'comment' ? '' : 'The current user is not allowed to DELETE the selected resource.' }
   }
 
   /** The 422s Drupal answers for the required fields left empty, each its own error. */
@@ -133,7 +146,7 @@ export class Writes {
     const invalid = (name: string, kind: string): WriteError => ({ status: 422, title: 'Unprocessable Content', detail: `${name}: This value should not be null.`, pointer: `/data/${kind}/${name}` })
     return [
       ...this.requiredBase(entityType).filter(missing).map((name) => invalid(name, 'attributes')),
-      ...this.fields(entityType, bundle).filter((field) => field.required && missing(field.name)).map((field) => invalid(field.name, field.reference ? 'relationships' : 'attributes')),
+      ...this.fields(entityType, bundle).filter((field) => field.required && missing(field.name) && (field.name in attributes || field.initial === undefined)).map((field) => invalid(field.name, field.reference ? 'relationships' : 'attributes')),
     ]
   }
 
@@ -263,6 +276,15 @@ export class Writes {
         rels.uid = { data: user }
         break
       }
+      case 'comment': {
+        const cid = this.store.nextId(this.langcode, 'comment', 'drupal_internal__cid')
+        const { admin, has } = this.identity.permissions(session)
+        Object.assign(base, { drupal_internal__cid: cid, langcode: this.langcode, status: admin || has('skip comment approval'), name: null, homepage: null, created: stamp, changed: stamp, default_langcode: true })
+        bundleRelationship('comment_type')
+        rels.uid = { data: user }
+        rels.pid = { data: null }
+        break
+      }
       case 'contact_message': {
         // As Contact Storage answers a visitor's message: stored with an id and the sender's address, and no copy asked for.
         const id = this.store.nextId(this.langcode, 'contact_message', 'drupal_internal__id')
@@ -283,10 +305,10 @@ export class Writes {
         Object.assign(base, { langcode: this.langcode, status: true, changed: stamp })
       }
     }
-    // Every field of the bundle, empty, then what the request set.
+    // Every field of the bundle, empty or with its default, then what the request set.
     for (const field of this.fields(entityType, bundle)) {
       if (field.reference) rels[field.name] = { data: field.cardinality === 1 ? null : [] }
-      else base[field.name] = field.cardinality === 1 ? null : []
+      else base[field.name] = field.initial ?? (field.cardinality === 1 ? null : [])
     }
     for (const [name, value] of Object.entries(attributes)) if (!(name in rels)) base[name] = value
     // A state asked for sets the published flag, as content moderation does.

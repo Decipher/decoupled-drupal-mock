@@ -511,3 +511,34 @@ describe('a new resource\'s bundle', () => {
   })
 })
 
+
+describe('a signed-in member\'s own content', () => {
+  const roles = dump.resources.en!['user_role--user_role']!.map((role) => role.id === 'role-auth' ? { ...role, attributes: { ...role.attributes, permissions: ['access content', 'post comments', 'edit own comments', 'delete own comments', 'skip comment approval'] } } : role)
+  const field = (name: string, bundle: string, type: string, defaults: object[]): Resource => ({ type: 'field_config--field_config', id: `f-${name}`, attributes: { field_name: name, entity_type: bundle === 'page' ? 'node' : bundle, bundle, field_type: type, required: true, default_value: defaults } })
+  const fields = [...dump.resources.en!['field_config--field_config']!, field('field_method', 'page', 'list_integer', [{ value: 1 }]), field('field_open', 'page', 'boolean', [{ value: 0 }]), field('field_day', 'page', 'datetime', [{ default_date_type: 'now', default_date: 'now' }])]
+  const site = () => createDrupal({ ...dump, resources: { ...dump.resources, en: { ...dump.resources.en!, 'user_role--user_role': roles, 'field_config--field_config': fields, 'comment--comment': [] } } }, { baseUrl: BASE })
+  const send = (d: ReturnType<typeof site>, as: string, method: string, path: string, data?: object) => {
+    const answer = d.handle(method, `${BASE}${path}`, { ...JSON_API, ...bearer(d.tokenFor(as).access) }, data && JSON.stringify({ data }))
+    return { status: answer.status, body: answer.body as Document }
+  }
+
+  it('is a comment in their name, which they may change and delete', () => {
+    const d = site()
+    const made = send(d, 'umami', 'POST', '/jsonapi/comment/comment', { type: 'comment--comment', attributes: { subject: 'Hello' } })
+    expect(made.status).toBe(201)
+    const comment = made.body.data as Resource
+    expect(comment.attributes).toMatchObject({ subject: 'Hello', status: true, drupal_internal__cid: 1 })
+    expect(comment.relationships!.uid!.data).toMatchObject({ type: 'user--user', id: 'u-1' })
+    const path = `/jsonapi/comment/comment/${comment.id}`
+    expect(send(d, 'umami', 'PATCH', path, { type: comment.type, id: comment.id, attributes: { subject: 'Again' } }).status).toBe(200)
+    expect(send(d, 'umami', 'DELETE', path).status).toBe(204)
+  })
+
+  it('gets the defaults of the fields it does not set, except those Drupal works out', () => {
+    const made = send(site(), 'admin', 'POST', '/jsonapi/node/page', { type: 'node--page', attributes: { title: 'New' } })
+    expect(made.status).toBe(422)
+    expect(made.body.errors!.map((problem) => problem.detail)).toEqual(['field_day: This value should not be null.'])
+    const ok = send(site(), 'admin', 'POST', '/jsonapi/node/page', { type: 'node--page', attributes: { title: 'New', field_day: '2026-01-01' } })
+    expect((ok.body.data as Resource).attributes).toMatchObject({ field_method: 1, field_open: false, field_day: '2026-01-01' })
+  })
+})
