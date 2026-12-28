@@ -16,6 +16,11 @@ const WRITES = [
 // `require` made by hand would load any of these unseen.
 const LOADERS = bothNames('module').map((name) => ({ name, message: 'Import at the top of the file, where the boundary rules can see it.' }))
 
+const RESTRICTED_PROPERTIES = [
+  { object: 'globalThis', property: 'fetch', message: 'Only src/site/client.ts sends requests. Take a SiteClient instead.' },
+  { object: 'process', property: 'getBuiltinModule', message: 'Import at the top of the file, where the boundary rules can see it.' },
+]
+
 // `record` only reads the site, and an import rule sees one step of the way at a time. So nothing in the recorder may
 // import what signs in, writes to the site or runs drush, whether `record` reaches it or not. The files that do so for
 // the `author` command are listed below, and are banned here as well.
@@ -59,10 +64,7 @@ export default tseslint.config(
     rules: {
       ...imports([...HTTP, ...PROCESS, ...WRITES]),
       'no-restricted-globals': ['error', { name: 'fetch', message: 'Only src/site/client.ts sends requests. Take a SiteClient instead.' }],
-      'no-restricted-properties': ['error',
-        { object: 'globalThis', property: 'fetch', message: 'Only src/site/client.ts sends requests. Take a SiteClient instead.' },
-        { object: 'process', property: 'getBuiltinModule', message: 'Import at the top of the file, where the boundary rules can see it.' },
-      ],
+      'no-restricted-properties': ['error', ...RESTRICTED_PROPERTIES],
       'no-restricted-syntax': ['error', { selector: 'ImportExpression', message: 'Import at the top of the file, where the boundary rules can see it.' }],
       // Limits measured on the code as it was when they were set. They only go down: split the code that passes one.
       // The longest file was overlay.ts at 286 lines.
@@ -84,6 +86,18 @@ export default tseslint.config(
   {
     files: ['packages/build/src/write/**/*.ts'],
     rules: imports([...HTTP, ...PROCESS]),
+  },
+  {
+    // The rules a snapshot is sanitized with. They are given every value and return one, so they reach no file or site.
+    files: ['packages/build/src/sanitize/**/*.ts'],
+    rules: {
+      ...imports(
+        [...HTTP, ...PROCESS, ...['fs', 'fs/promises'].flatMap(bothNames).map((name) => ({ name, message: 'src/sanitize/ works on what it is given. It reads and writes no file.' }))],
+        [AUTHORING, { group: ['**/site/**', '**/record/**', '**/write/**', '**/commands/**'], message: 'src/sanitize/ works on what it is given. The recorder calls it, and not the other way.' }],
+      ),
+      // The same snapshot gives the same replacements on every run.
+      'no-restricted-properties': ['error', ...RESTRICTED_PROPERTIES, ...[['Math', 'random'], ['Date', 'now']].map(([object, property]) => ({ object, property, message: 'A replacement is the same on every run. Derive it from the type, the key and the field.' }))],
+    },
   },
   {
     // The `author` command and what only it runs. `cli.ts` is here as it starts both commands.

@@ -44,6 +44,9 @@ The paths are under `packages/build/src`. The rules are in [`eslint.config.js`](
 |                          |                                                                                         | Decide what is recorded                                                              | Review                                          |
 | `write/partial.ts`       | Where new files wait, and undoing what a killed process left half done                  | Decide which files a build has                                                       | Review                                          |
 | `write/replace.ts`       | Putting a finished build in the place of the earlier one, and undoing a failure         | Decide which files a build has                                                       | Review                                          |
+| `sanitize/`              | What a snapshot keeps of each type and field, and what replaces the rest                | Send a request, or read or write a file                                              | `no-restricted-imports`, and the ban on `fetch` |
+|                          |                                                                                         | Use the clock or a random number                                                     | `no-restricted-properties`, and review          |
+| `stable-keys.ts`         | The attributes that name an entity across installs of a site                            | Read a resource                                                                      | Review                                          |
 | `accounts.ts`            | The PHP that creates the accounts and consumers, for `site/drush.ts` to run             | Run it                                                                               | `no-restricted-imports`                         |
 | `phantom.ts`             | Reading an entity that JSON:API refuses everyone, through drush                         | Run drush itself: it is given a function that does                                   | `no-restricted-imports`                         |
 | `negotiation.ts`         | The order the site detects its interface language in                                    | Run drush itself: it is given a function that does                                   | `no-restricted-imports`                         |
@@ -195,6 +198,15 @@ Drupal answers some filters with a 500, and logs each one as an error. Those are
 The mock answers a 500 where it has the words. Where it has nothing, it filters by the values that the snapshot has, and answers a list. That is often an empty one.
 
 The rules were held against the recorded filters of the seven presets, which have 1,036 failures. A run by the rules would have caused 102 of them, from 8 to 25 on each site. Each failure that it records is one that the site had. In 29 the words were those of another failure, such as `'body' not found` for an invalid specifier.
+
+## Inside `sanitize/`
+
+Nothing calls this folder yet. `record` writes what it reads until a later change joins the two.
+
+| File                 | What it owns                                                                      |
+| -------------------- | --------------------------------------------------------------------------------- |
+| `sanitize/names.ts`  | Matching a name to a pattern, and undoing the ways a module writes a field's name |
+| `sanitize/policy.ts` | The action of each type, and the rule a config has for a field                    |
 
 ## Recording another route
 
