@@ -51,7 +51,7 @@ const filterOn = (field: string, admin: boolean): Answer => {
 }
 
 /** Answers one type's collection, and what is below it. */
-const typeAnswer = (type: string, prefix: string, rest: string, query: URLSearchParams, admin: boolean, reads: { blocks: number, omits: string }): Answer => {
+const typeAnswer = (type: string, prefix: string, rest: string, query: URLSearchParams, admin: boolean, reads: { blocks: number }): Answer => {
   const path = `${prefix}/jsonapi/${type.replace('--', '/')}`
   const all = TYPES[type]!
   if (rest) return failure(403, 'The current user is not allowed to GET the selected resource. It is a draft.')
@@ -69,7 +69,7 @@ const typeAnswer = (type: string, prefix: string, rest: string, query: URLSearch
   if (type === 'block--block' && query.get('page[offset]') === '1') return list([all[reads.blocks++ ? 1 : 0]])
   if (type === 'block--block') return list(all.slice(0, 1), `${path}?page%5Boffset%5D=1`)
   // A visitor reads one page, and nobody reads the resource that is omitted.
-  return list(type === 'node--page' && !admin ? all.slice(0, 1) : all, undefined, type === reads.omits ? `${path}/${ids[3]}` : undefined)
+  return list(type === 'node--page' && !admin ? all.slice(0, 1) : all, undefined, type === 'node--page' ? `${path}/${ids[3]}` : undefined)
 }
 
 /** Answers what is no collection: the modules' routes, Canvas Headless and the files. */
@@ -84,12 +84,10 @@ const routeAnswer = (path: string): Answer | undefined => {
 /**
  * A Drupal with something for every reading feature. Each token it gives answers 20 reads. The third request gets a 429
  * and the sixth a 503. A write to it succeeds, so nothing but the client stops one.
- *
- * @param omits - The type with a resource nobody reads.
  */
-const drupal = (omits = 'node--page') => {
+const drupal = () => {
   const uses = new Map<string, number>([['Bearer given', Infinity]])
-  const reads = { blocks: 0, omits }
+  const reads = { blocks: 0 }
   let asked = 0
   return serve(({ method, url, headers }: Seen): Answer | undefined => {
     const { pathname, searchParams } = new URL(url, 'http://site.test')
@@ -222,8 +220,8 @@ describe('a read-only recording with everything on', () => {
 describe('the record command with everything on', () => {
   /** Runs `record` as the command line does, with a config of every key it takes. */
   const runRecord = async (access: (base: string) => Record<string, unknown> = () => ({})) => {
-    // `record` has no drush to read an omitted node's id with, which the entity endpoint of Canvas is asked by.
-    const { base, seen } = await drupal('user--user')
+    // Nobody reads one of the nodes, and `record` has no drush to read it with.
+    const { base, seen } = await drupal()
     const { exclude: _exclude, phantomData: _phantomData, negotiation: _negotiation, log: _log, oracle, preset, ...keys } = everything(base)
     const requests = `${keys.out}.txt`
     writeFileSync(requests, oracle.join('\n'))
@@ -253,6 +251,7 @@ describe('the record command with everything on', () => {
     expect(missed(seen)).toEqual([])
     expect(out.at(-1)).toBe(last(seen, seen.filter(({ method }) => method === 'POST').length))
     expect(out.join('\n')).not.toMatch(/hush|Bearer|\bt\d\b/)
+    expect(out).toContain(`  node--page: ${ids[3]} is omitted for every user and has no data, so Canvas Headless is not asked for it`)
     // The token is tried on the index before any content is read.
     const read = seen.findIndex(({ url }) => url.startsWith('/en/jsonapi/'))
     expect(seen.slice(0, read).filter(({ url, headers }) => url === '/en/jsonapi' && headers.authorization)).not.toEqual([])

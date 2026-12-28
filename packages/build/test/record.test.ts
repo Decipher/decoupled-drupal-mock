@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createContext, pathsOn } from '../src/record/context'
 import { apart } from '../src/record/cache'
+import { recordCanvas } from '../src/record/canvas'
 import { excluded, scrub } from '../src/record/exclude'
 import { publicFilesOf, recordFiles } from '../src/record/files'
 import { recordSite } from '../src/record/index'
@@ -146,6 +147,25 @@ describe('a public file that fails', () => {
   it('stops the build when it breaks off half way', async () => {
     const client = { request: () => Promise.resolve({ ok: true, arrayBuffer: () => Promise.reject(new TypeError('terminated')) }) } as unknown as SiteClient
     await expect(recordFiles({ client, languages, log: () => undefined, snapshot: undefined as never })).rejects.toThrow('GET /sites/default/files/a.png stopped half way: terminated')
+  })
+})
+
+describe('Canvas Headless', () => {
+  it('is asked for the entities that have an id, and not for one omitted for every user', async () => {
+    const asked: string[] = []
+    const lines: string[] = []
+    const client = { get: (path: string) => { asked.push(path); return Promise.resolve(answer({})) } } as unknown as SiteClient
+    const context = { client, log: (line: string) => lines.push(line), recorded: {}, asked: new Set(), exclusion: { exclude: undefined, ids: new Set() } } as unknown as RecordContext
+    await recordCanvas(context, { present: true }, ['/'], {
+      'canvas_page--canvas_page': [resource('canvas_page--canvas_page', 'c', { drupal_internal__id: 3 }), { type: 'canvas_page--canvas_page', id: 'd' }],
+      'node--page': [{ type: 'node--page', id: 'a' }, resource('node--page', 'b', { drupal_internal__nid: 2 })],
+    })
+    expect(asked).toEqual(['/canvas/content-api?requestUri=%2F', '/canvas/content-api/entity?type=canvas_page&id=3', '/canvas/content-api/entity?type=node&id=2'])
+    expect(lines).toEqual([
+      'Canvas Headless: 1 paths',
+      '  canvas_page--canvas_page: d is omitted for every user and has no data, so Canvas Headless is not asked for it',
+      '  node--page: a is omitted for every user and has no data, so Canvas Headless is not asked for it',
+    ])
   })
 })
 

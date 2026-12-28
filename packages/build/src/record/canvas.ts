@@ -59,6 +59,16 @@ export const openCanvas = async (context: RecordContext, preview?: CanvasPreview
 }
 
 /**
+ * What the entity endpoint is asked for: each resource's entity type and internal id. A resource JSON:API omits for every
+ * user has no attributes to read the id from, so it is left out and logged.
+ */
+const entitiesOf = ({ log }: RecordContext, resources: Resource[], entityType: string, idField: string): Array<readonly [string, unknown]> => resources.flatMap(({ type, id, attributes }) => {
+  if (attributes) return [[entityType, (attributes as Record<string, unknown>)[idField]] as const]
+  log(`  ${type}: ${id} is omitted for every user and has no data, so Canvas Headless is not asked for it`)
+  return []
+})
+
+/**
  * Records the content API for each path, and the entity endpoint for each Canvas page and node. A build that previews
  * records each as an editor too.
  *
@@ -72,8 +82,8 @@ export const recordCanvas = async (context: RecordContext, site: CanvasSite, pat
   if (!site.present) return
   context.log(`Canvas Headless: ${paths.length} paths`)
   const entities = [
-    ...(resources['canvas_page--canvas_page'] || []).map((page) => ['canvas_page', (page.attributes as { drupal_internal__id?: number }).drupal_internal__id] as const),
-    ...Object.entries(resources).filter(([type]) => type.startsWith('node--')).flatMap(([, list]) => list.map((node) => ['node', (node.attributes as { drupal_internal__nid?: number }).drupal_internal__nid] as const)),
+    ...entitiesOf(context, resources['canvas_page--canvas_page'] || [], 'canvas_page', 'drupal_internal__id'),
+    ...Object.entries(resources).filter(([type]) => type.startsWith('node--')).flatMap(([, list]) => entitiesOf(context, list, 'node', 'drupal_internal__nid')),
   ]
   const requests = [...paths.map((path) => `/canvas/content-api?requestUri=${encodeURIComponent(path)}`), ...entities.map(([type, id]) => `/canvas/content-api/entity?type=${type}&id=${String(id)}`)]
   for (const request of requests) {
