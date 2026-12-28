@@ -138,6 +138,22 @@ describe('a collection', () => {
     expect(ids((await get('/jsonapi/node/recipe?sort=field_difficulty,-title')).body)).toEqual(['r-3', 'r-2', 'r-1'])
   })
 
+  it('sorts the text of content whatever its case, as Drupal\'s database does, and of configuration by case', async () => {
+    const titled = (resource: Resource, title: string): Resource => ({ ...resource, attributes: { ...resource.attributes, title } })
+    const [first, second, third] = recipes as [Resource, Resource, Resource]
+    const [branding, disclaimer] = dump.resources.en!['block--block'] as [Resource, Resource]
+    const themed = (resource: Resource, theme: string): Resource => ({ ...resource, attributes: { ...resource.attributes, theme } })
+    const mixed = createDrupal({ ...dump, resources: { en: {
+      ...dump.resources.en,
+      'node--recipe': [titled(first, 'Zebra crossings'), titled(second, 'allotments'), titled(third, 'Events')],
+      'block--block': [themed(branding, 'claro'), themed(disclaimer, 'Umami')],
+    } } }, { baseUrl: 'https://drupal.test' })
+    const sorted = async (path: string) => ids(await (await mixed.fetch(`https://drupal.test${path}`)).json() as Document)
+    expect(await sorted('/jsonapi/node/recipe?sort=title')).toEqual(['r-2', 'r-3', 'r-1'])
+    expect(await sorted('/jsonapi/node/recipe?sort=-title')).toEqual(['r-1', 'r-3', 'r-2'])
+    expect(await sorted('/jsonapi/block/block?sort=theme')).toEqual(['b-2', 'b-1'])
+  })
+
   it('pages with offset and limit, writing next and prev as Drupal does', async () => {
     const first = (await get('/jsonapi/node/recipe?page[limit]=2&fields[node--recipe]=title')).body
     expect(ids(first)).toEqual(['r-1', 'r-2'])
@@ -374,6 +390,23 @@ describe('what the anonymous user may reach', () => {
     expect((await get(drupal, '/jsonapi/node/recipe')).body.data.map((resource) => resource.id)).toEqual(['r-1'])
     expect((await get(drupal, '/jsonapi/node/recipe/r-2')).status).toBe(403)
     expect((await get(drupal, '/jsonapi/node/recipe/r-1')).status).toBe(200)
+  })
+
+  it('refuses a resource asked for with a query as the build recorded it without one', async () => {
+    const path = '/jsonapi/node/recipe/r-2'
+    const detail = 'The current user is not allowed to GET the selected resource. The \'view any unpublished content\' permission is required.'
+    const refusal = { jsonapi: { version: '1.1' }, errors: [{ title: 'Forbidden', status: '403', detail, links: { via: { href: `${ORIGIN}${path}` } } }] }
+    const drupal = createDrupal({
+      ...dump,
+      access: { en: { 'node--recipe': { visible: ['r-1'] } } },
+      recorded: { ...dump.recorded, [`GET ${path}`]: { status: 403, headers: { 'content-type': 'application/vnd.api+json' }, body: refusal } },
+    }, { baseUrl: 'https://drupal.test' })
+    const asked = await get(drupal, `${path}?include=field_media_image`)
+    expect(asked.status).toBe(403)
+    expect(asked.body).toEqual((await get(drupal, path)).body)
+    expect(asked.body.errors![0]!.detail).toBe(detail)
+    // A field of the resource is another path, which the recording does not answer for.
+    expect((await get(drupal, `${path}/field_media_image?include=field_media_image`)).body.errors![0]!.detail).not.toBe(detail)
   })
 
   it('reports a phantom as omitted: it takes a place in the collection and has no data', async () => {

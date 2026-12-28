@@ -637,6 +637,10 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
     if (id) {
       const resource = find(langcode, { type, id })
       if (!resource) return { status: 404, headers, body: error(JSONAPI, 404, 'Not Found', `The "entity" parameter was not converted for the path "${basePath}/${typePath(type)}/{entity}" (route name: "jsonapi.${type}.individual")`, via) }
+      // Drupal refuses the resource before it reads the query, so its answer without one, which may name the permission
+      // it wants, is its answer with any.
+      const refused = !all && !related ? recorded('GET', path, '') : undefined
+      if (refused?.status === 403) return { status: 403, headers: refused.headers, body: relink(refused.body) }
       if (isPhantom(langcode, resource) || (!all && !visible(langcode, resource))) return { status: 403, headers, body: error(JSONAPI, 403, 'Forbidden', 'The current user is not allowed to GET the selected resource.', via) }
       const omitted: Resource[] = []
       // A relationship's identifiers, with the related and self links Drupal writes.
@@ -727,8 +731,10 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
       const keys = sort.map((item) => ({ path: item.replace(/^-/, '').split('.'), direction: item.startsWith('-') ? -1 : 1 }))
       // Drupal's entity query groups a node's translations: an ascending sort reads the lowest value of any of them, a
       // descending one the highest, whatever language the list is in.
+      // Its database sorts text whatever its case. Configuration is sorted by PHP, which puts capitals first.
+      const sortable = (value: unknown): unknown => (typeof value === 'string' && !isConfig(type) ? value.toLowerCase() : value)
       const sortValue = (resource: Resource, path: string[], direction: number): unknown => {
-        const values = Object.keys(dump.resources).map((code) => read(code)(find(code, resource) || resource, path)[0]).filter((value) => value !== undefined && value !== null)
+        const values = Object.keys(dump.resources).map((code) => sortable(read(code)(find(code, resource) || resource, path)[0])).filter((value) => value !== undefined && value !== null)
         return values.reduce((best: unknown, value) => (best === undefined || compare(value, best) * direction < 0 ? value : best), undefined)
       }
       matched = [...matched].sort((a, b) => {
