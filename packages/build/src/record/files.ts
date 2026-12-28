@@ -1,0 +1,36 @@
+/**
+ * The public files the content names, so a frontend against the server gets its images. Each is kept under
+ * `files/` at its path below Drupal's public files directory. A file that cannot be read is left out and logged.
+ */
+
+import type { Resource } from 'decoupled-drupal-mock'
+import type { RecordContext } from './context.ts'
+
+const PUBLIC = '/sites/default/files/'
+
+/** The URL of each public file a set of file entities names, once each. */
+export const publicFilesOf = (files: Resource[]): Set<string> => new Set(files.flatMap((file) => {
+  const url = (file.attributes as { uri?: { url?: string } } | undefined)?.uri?.url
+  return url && url.startsWith(PUBLIC) ? [url] : []
+}))
+
+/** Downloads every public file the recorded languages name. */
+export const recordFiles = async ({ client, languages, log, snapshot }: Pick<RecordContext, 'client' | 'languages' | 'log' | 'snapshot'>): Promise<void> => {
+  const publicFiles = publicFilesOf(Object.values(languages).flatMap(({ resources }) => resources['file--file'] || []))
+  for (const url of publicFiles) {
+    // Drupal writes a name into a URL encoded, and the server looks for the name itself.
+    const name = decodeURIComponent(url.slice(PUBLIC.length))
+    // Windows takes a backslash for a separator too.
+    if (name.split(/[\\/]/).includes('..')) { log(`  file ${url}: outside the public files, left out`); continue }
+    let response: Response
+    try {
+      response = await client.request(url)
+    } catch (error) {
+      log(`  file ${url}: ${(error as Error).message}, left out`)
+      continue
+    }
+    if (!response.ok) { log(`  file ${url}: ${response.status}, left out`); continue }
+    snapshot.writeBytes(`files/${name}`, Buffer.from(await response.arrayBuffer()))
+  }
+  log(`${publicFiles.size} public files kept`)
+}
