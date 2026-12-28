@@ -1,6 +1,7 @@
 #!/usr/bin/env -S node --experimental-strip-types
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
+import { accountScript, php } from './accounts.ts'
 import { composerPatches, drupalModules } from './composer.ts'
 import { fromEnvironment } from './config.ts'
 import type { ComposerJson } from './composer.ts'
@@ -24,14 +25,12 @@ const drush = (script: string): string => {
     throw new Error(`drush php-eval failed:\n${(failure.stderr || '').slice(-1500)}\n${(failure.stdout || '').slice(-500)}\nscript: ${script.slice(0, 400)}`)
   }
 }
-/** A value as a PHP expression: JSON decoded into arrays, so a string, a list and a map all read as PHP writes them. */
-const php = (value: unknown): string => `json_decode('${JSON.stringify(value).replace(/\\/g, '\\\\').replace(/'/g, "\\'")}', TRUE)`
 
 // The accounts and consumers the preset signs in, created in the Drupal before the crawl so the oracle is real.
 if (config.identities && config.drush) {
   // An account the site has already, as the preset signs it in, is left as it is.
   for (const account of config.identities.accounts) {
-    drush(`$types = \\Drupal::entityTypeManager(); $users = $types->getStorage('user')->loadByProperties(['name' => ${php(account.name)}]); $user = reset($users) ?: $types->getStorage('user')->create(['name' => ${php(account.name)}, 'mail' => ${php(`${account.name}@example.com`)}, 'status' => 1]); $stale = $user->isNew(); ${account.password !== undefined ? `if (!\\Drupal::service('password')->check(${php(account.password)}, $user->getPassword() ?? '')) { $user->setPassword(${php(account.password)}); $stale = TRUE; }` : ''} foreach (array_diff(${php(account.roles || [])}, $user->getRoles()) as $role) { $user->addRole($role); $stale = TRUE; } if ($stale) $user->save(); print 'ok';`)
+    drush(accountScript(account))
   }
   for (const consumer of config.identities.consumers) {
     const scopes = Object.entries(consumer.scopes || {})

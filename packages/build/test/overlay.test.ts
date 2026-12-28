@@ -67,6 +67,18 @@ describe('the difference between two builds', () => {
     expect(overlay.access.en).toEqual({ 'node--page': { hidden: ['x'] } })
   })
 
+  it('keeps each account that reads something else, and names the ones the variant did not record', () => {
+    const reads = (visible: string[]) => ({ en: { 'node--page': { visible } } })
+    const base = build({ 'manifest.json': manifest, 'accounts.json.gz': { same: reads(['1']), changed: reads(['1']), gone: reads(['1']) } })
+    const variant = build({ 'manifest.json': manifest, 'accounts.json.gz': { same: reads(['1']), changed: reads(['1', '2']), added: { en: {} } } })
+    const overlay = diffBuilds(base, variant, 'a-change')
+    expect(overlay.accounts).toEqual({ changed: reads(['1', '2']), added: { en: {} } })
+    expect(overlay.removedAccounts).toEqual(['gone'])
+    expect(diffBuilds(base, base, 'nothing')).not.toHaveProperty('accounts')
+    expect(diffBuilds(base, base, 'nothing')).not.toHaveProperty('removedAccounts')
+    expect(diffBuilds(base, build({ 'manifest.json': manifest }), 'none').removedAccounts).toEqual(['same', 'changed', 'gone'])
+  })
+
   it('ignores what differs between any two recordings: a sign-in time and a themed page', () => {
     const base = build({ 'manifest.json': manifest, 'recorded/routes.json.gz': { page: route('<html>one', 404) }, 'resources/en/user--user.json.gz': [user('2026-01-01')] })
     const variant = build({ 'manifest.json': manifest, 'recorded/routes.json.gz': { page: route('<html>two', 404) }, 'resources/en/user--user.json.gz': [user('2026-02-02')] })

@@ -20,6 +20,8 @@ export interface Overlay {
   access: Record<string, unknown>
   /** What each account may read, by the user's id, for the ones that differ. */
   accounts?: Record<string, unknown>
+  /** The accounts the variant recorded no reading of, which read everything in it. */
+  removedAccounts?: string[]
 }
 
 // A file that is not there is undefined. One that is there and cannot be read stops the diff: an overlay written from
@@ -189,8 +191,11 @@ export const diffBuilds = (base: string, variant: string, name: string): Overlay
     if (!same(fromAccess, toAccess)) overlay.access[langcode] = toAccess ?? {}
   }
   const fromAccounts = read<Record<string, unknown>>(base, 'accounts.json.gz') || {}
-  const accounts = Object.entries(readVariant<Record<string, unknown>>('accounts.json.gz') || {}).filter(([id, access]) => !same(fromAccounts[id], access))
+  const toAccounts = readVariant<Record<string, unknown>>('accounts.json.gz') || {}
+  const accounts = Object.entries(toAccounts).filter(([id, access]) => !same(fromAccounts[id], access))
   if (accounts.length) overlay.accounts = Object.fromEntries(accounts)
+  const removedAccounts = Object.keys(fromAccounts).filter((id) => !(id in toAccounts))
+  if (removedAccounts.length) overlay.removedAccounts = removedAccounts
   return overlay
 }
 

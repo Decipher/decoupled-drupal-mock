@@ -37,7 +37,7 @@ The build writes the dump to `out`, and its recordings beside it in `<out>.oracl
 | `identities`                | The accounts and OAuth consumers the mock signs in. The build creates them on the site first, through drush. With `auth`, the build also records what each account with a password may read. See below                                                                                                                                                                              |
 | `drush`                     | `{ bin, cwd }`. Reads, through `drush php-eval`, the configuration entities JSON:API leaves out for every user, such as a block whose visibility denies every request. It also reads the order the site detects the interface language in, so a signed-in account is answered in its own language where the site ranks that first                                                   |
 | `excludeUsers`, `skipTypes` | Users to leave out of the dump, such as the build's own account. Types whose collections to leave out, such as orders. A recorded answer that carries one, such as a path in `routes`, keeps it. A type that the site lists in its index and answers with an error goes here too                                                                                                    |
-| `routes`                    | Paths to record as a visitor gets them, besides the ones the build finds. Name a route that a module adds and nothing on the site lists, such as Commerce API's `/jsonapi/carts?include=order_items`                                                                                                                                                                                |
+| `routes`                    | Paths to record as a visitor gets them, and as each account with a password does, besides the ones the build finds. Name a route that a module adds and nothing on the site lists, such as Commerce API's `/jsonapi/carts?include=order_items`                                                                                                                                      |
 | `composerDir`, `patched`    | The site's Composer directory, so the manifest names what the site really runs from its lock file. With `patched`, its patches too                                                                                                                                                                                                                                                  |
 | `canvasPreview`             | `{ account }`, an account of `identities` with a password. On a site with Canvas Headless, the build signs it in, redeems a preview assertion and records the drafts the content API answers its token, so the mock gives Canvas's draft preview                                                                                                                                    |
 
@@ -84,9 +84,11 @@ On most sites, a signed-in account may read some things and not others. A commun
 | Why Drupal refuses a resource      | Gives the same reason with the 403                                               |
 | Router lookups, menus and views    | Answers with the account's own, where Drupal's answer differs from the visitor's |
 
+Each path in `routes` is asked for as each of these accounts too. What Drupal answers an account goes into the dump, and anyone with the preset can read the dump. Give a password only to accounts whose content you would publish.
+
 An account with no password, or a dump built before this, has no such record. It reads everything, as the build's administrator did. Give an account a password to have it recorded.
 
-The build reads the whole site once for each account, so a build with many accounts takes longer.
+The build reads the whole site once for each account, so a build with many accounts takes longer. It signs each account out again, and stops when Drupal refuses that.
 
 A module that decides access by who is asking should tell Drupal's caches so. Where one doesn't, Drupal can answer one account with a page it kept for another, and the build records it. Turn off the site's `page`, `dynamic_page_cache` and `render` caches while it is recorded.
 

@@ -240,38 +240,48 @@ export const crawl = async (options: CrawlOptions): Promise<Manifest> => {
     return entry
   }
 
+  /** How to sign out each session the build has open. Each gives its failure. */
+  const sessions = new Set<() => Promise<string | undefined>>()
+  /** Signs out every session, each even when another fails, and gives the failures. */
+  const signOutAll = async (): Promise<string[]> => {
+    const failures: string[] = []
+    for (const signOut of [...sessions]) {
+      const failure = await signOut()
+      if (failure) failures.push(failure)
+    }
+    return failures
+  }
   /**
-   * Signs an account in with its password, as a browser does.
+   * Signs an account in with its password, as a browser does. The session is signed out however the crawl ends.
    *
    * @param name - The account.
    * @param password - Its password.
-   * @returns The session's cookie, and how to sign it out, which gives the status Drupal answered.
+   * @returns The session's cookie, and how to sign it out before then, which gives the failure when Drupal refuses.
    */
-  const signIn = async (name: string, password: string): Promise<{ cookie: string, signOut: () => Promise<number> }> => {
+  const signIn = async (name: string, password: string): Promise<{ cookie: string, signOut: () => Promise<string | undefined> }> => {
     const login = await fetch(`${base}/user/login?_format=json`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name, pass: password }) })
     const cookie = (login.headers.get('set-cookie') || '').split(';')[0]!
     if (login.status !== 200 || !cookie) throw new Error(`${name} could not sign in: /user/login answered ${login.status}.`)
     // Drupal's logout takes the token login gives for it. The session's CSRF token is refused, and the session stays open.
     const logoutToken = (await login.json() as { logout_token?: string }).logout_token
     if (!logoutToken) throw new Error(`/user/login gave ${name} no logout_token to sign out with.`)
-    return { cookie, signOut: async () => (await fetch(`${base}/user/logout?_format=json&token=${encodeURIComponent(logoutToken)}`, { method: 'POST', headers: { cookie }, redirect: 'manual' })).status }
+    const signOut = async (): Promise<string | undefined> => {
+      sessions.delete(signOut)
+      try {
+        const { status } = await fetch(`${base}/user/logout?_format=json&token=${encodeURIComponent(logoutToken)}`, { method: 'POST', headers: { cookie }, redirect: 'manual' })
+        return status >= 400 ? `/user/logout answered ${status} to ${name}: the session would stay open.` : undefined
+      } catch (err) {
+        return `/user/logout failed for ${name}: ${(err as Error).message}`
+      }
+    }
+    sessions.add(signOut)
+    return { cookie, signOut }
   }
 
   /** Whether the site runs Canvas Headless, asked once: its content API answers the front page, where a site without it has no such route. */
   let canvas: boolean | undefined
   /** The preview token the content API's drafts are read with, from `canvasPreview`'s account. */
   let previewToken: string | undefined
-  /** How to sign out each session the preview account opened, once the crawl has read every draft. Each gives its failure. */
-  const previewSessions: Array<() => Promise<string | undefined>> = []
-  /** Signs out every session, each even when another fails, and gives the failures. */
-  const signOutPreview = async (): Promise<string[]> => {
-    const failures: string[] = []
-    for (const signOut of previewSessions.splice(0)) {
-      const failure = await signOut().catch((err: unknown) => `/user/logout failed: ${(err as Error).message}`)
-      if (failure) failures.push(failure)
-    }
-    return failures
-  }
   /**
    * Signs the preview account in with its password, mints a preview assertion for the front page and redeems it, as the
    * Canvas editor and a frontend's server do. The assertion's decoded claims are recorded, so the engine mints its own
@@ -299,20 +309,14 @@ export const crawl = async (options: CrawlOptions): Promise<Manifest> => {
       if (!answer.access_token) throw new Error(`The preview assertion could not be redeemed: ${answer.error_description || redeemed.status}.`)
       return answer.access_token
     }
-    let issued: string
     try {
-      issued = await redeem()
+      // Signing out revokes the preview token, so the session stays open until the crawl is done with it.
+      return await redeem()
     } catch (err) {
       // A session that gave no token is closed at once, and the failure is the one reported.
       await signOut()
       throw err
     }
-    // Signing out revokes the preview token, so the session stays open until the crawl is done with it.
-    previewSessions.push(async () => {
-      const status = await signOut()
-      return status >= 400 ? `/user/logout answered ${status} to ${account}: the session would stay open.` : undefined
-    })
-    return issued
   }
   /**
    * Canvas Headless's routes, as a visitor reads them: the content API for each path, the entity endpoint for each Canvas
@@ -396,7 +400,7 @@ export const crawl = async (options: CrawlOptions): Promise<Manifest> => {
   const all: Record<string, Record<string, Resource[]>> = {}
   /** Reads what an account may read of each language, by its credentials. */
   const readers: Record<string, (headers: Record<string, string>) => Promise<Record<string, Access>>> = {}
-  // Every session the preview account opens is signed out however the crawl ends, as an open one keeps its token.
+  // Every session the crawl opens is signed out however it ends, as an open one keeps its token.
   try {
     for (const [langcode, prefix] of Object.entries(options.languages)) {
       const lang = prefix ? `/${prefix}` : ''
@@ -417,6 +421,8 @@ export const crawl = async (options: CrawlOptions): Promise<Manifest> => {
       write(`index/${langcode}.json`, index.body)
       all[langcode] = {}
       const access: Record<string, Access> = {}
+      /** Every type the administrator could list, the empty ones too, as an account may be refused one. */
+      const listed: Record<string, Resource[]> = {}
       /** What Drupal reported as omitted on the administrator's crawl: resources no user reads. */
       const phantom: Record<string, Set<string>> = {}
       /** The attribute and relationship names a set of resources carries. */
@@ -505,6 +511,8 @@ export const crawl = async (options: CrawlOptions): Promise<Manifest> => {
       const accessTo = async (href: string, full: Resource[], headers: Record<string, string>): Promise<Access | undefined> => {
         const omitted = new Set<string>()
         const answer = await collect(href, headers, omitted)
+        // A session that ended says nothing of what its account may read.
+        if (answer === 401 && headers.cookie) throw new Error(`GET ${pathOf(href)} answered 401 to a signed-in account: its session ended before the build was done with it.`)
         if (typeof answer === 'number') return { forbidden: true }
         const entry: Access = {}
         const seen = answer.filter((resource) => !excluded(resource))
@@ -577,6 +585,7 @@ export const crawl = async (options: CrawlOptions): Promise<Manifest> => {
         }
         // A type a visitor may not list refuses every filter, which says nothing of its fields.
         if (langcode === options.defaultLanguage && full.length) filters[type] = await probeFilters(link.href, fieldNames(full), !access[type]?.forbidden)
+        listed[type] = full
         if (full.length) {
           all[langcode]![type] = full
           write(`resources/${langcode}/${type}.json.gz`, full)
@@ -599,7 +608,7 @@ export const crawl = async (options: CrawlOptions): Promise<Manifest> => {
       for (const path of singles) await record(path)
       readers[langcode] = async (headers) => {
         const read: Record<string, Access> = {}
-        for (const [type, resources] of Object.entries(all[langcode]!)) {
+        for (const [type, resources] of Object.entries(listed)) {
           const { href } = links[type]!
           const entry = await accessTo(href, resources.filter((resource) => !phantom[href]?.has(resource.id)), headers)
           if (entry) read[type] = entry
@@ -679,25 +688,24 @@ export const crawl = async (options: CrawlOptions): Promise<Manifest> => {
         continue
       }
       const { cookie, signOut } = await signIn(name, password)
-      try {
-        const access: Record<string, Record<string, Access>> = {}
-        for (const [langcode, read] of Object.entries(readers)) access[langcode] = await read({ cookie })
-        accounts[user.id] = access
-        let own = 0
-        for (const path of asked) {
-          const [pathname, search = ''] = path.split('?') as [string, string?]
-          const key = `GET ${pathname}${search ? `?${sortedSearch(search)}` : ''}`
-          const visitor = recorded[key]
-          const answer = apart(scrub(withoutToken(await get(path, { cookie }, CACHED))))
-          // A view's display that refuses is not recorded, for an account as for a visitor.
-          if (visitor ? visitor.status !== 403 && visitor.status === answer.status && JSON.stringify(visitor.body) === JSON.stringify(answer.body) : answer.status !== 200) continue
-          recorded[`${key}#${user.id}`] = answer
-          own++
-        }
-        log(`${name}: ${Object.values(access).reduce((n, types) => n + Object.keys(types).length, 0)} types with limited access, ${own} routes answered apart from a visitor`)
-      } finally {
-        await signOut()
+      const access: Record<string, Record<string, Access>> = {}
+      for (const [langcode, read] of Object.entries(readers)) access[langcode] = await read({ cookie })
+      accounts[user.id] = access
+      let own = 0
+      for (const path of asked) {
+        const [pathname, search = ''] = path.split('?') as [string, string?]
+        const key = `GET ${pathname}${search ? `?${sortedSearch(search)}` : ''}`
+        const visitor = recorded[key]
+        const answer = apart(scrub(withoutToken(await get(path, { cookie }, CACHED))))
+        if (answer.status === 401 && visitor?.status !== 401) throw new Error(`GET ${path} answered 401 to ${name}: its session ended before the build was done with it.`)
+        // A view's display that refuses is not recorded, for an account as for a visitor.
+        if (visitor ? visitor.status !== 403 && visitor.status === answer.status && JSON.stringify(visitor.body) === JSON.stringify(answer.body) : answer.status !== 200) continue
+        recorded[`${key}#${user.id}`] = answer
+        own++
       }
+      log(`${name}: ${Object.values(access).reduce((n, types) => n + Object.keys(types).length, 0)} types with limited access, ${own} routes answered apart from a visitor`)
+      const failure = await signOut()
+      if (failure) throw new Error(failure)
     }
     if (Object.keys(accounts).length) write('accounts.json.gz', accounts)
     // The session token is the whole of its answer, so no key names it for the recordings' replacer: it is masked by its
@@ -709,17 +717,17 @@ export const crawl = async (options: CrawlOptions): Promise<Manifest> => {
     // The oracle: real queries with Drupal's real answers, for the engine's tests.
     if (options.oracle?.length) {
       const entries: Array<{ request: string, as?: string, status: number, headers: Record<string, string>, body: unknown }> = []
-      const sessions = new Map<string, Awaited<ReturnType<typeof signIn>>>()
+      const cookies = new Map<string, string>()
       for (const line of options.oracle) {
         // `@name` before a path asks for it as that account.
         const [as, request] = askedAs(line)
         const resolved = resolve(request, [], resourceId)
-        if (as && !sessions.has(as)) {
-          sessions.set(as, await signIn(as, options.identities!.accounts.find((candidate) => candidate.name === as)!.password!))
+        if (as && !cookies.has(as)) {
+          cookies.set(as, (await signIn(as, options.identities!.accounts.find((candidate) => candidate.name === as)!.password!)).cookie)
         }
         // Drupal names the language it answered in, and how long a cache may keep the answer, which the oracle holds the
         // engine to.
-        const entry = withoutToken(await get(resolved, as ? { cookie: sessions.get(as)!.cookie } : {}, ['content-language', ...CACHED]))
+        const entry = withoutToken(await get(resolved, as ? { cookie: cookies.get(as)! } : {}, ['content-language', ...CACHED]))
         entries.push({ request: resolved, ...(as ? { as } : {}), ...entry, ...(isSessionToken(resolved) ? { body: '<token>' } : {}) })
         if (as) continue
         // A type that refuses reads is recorded by its path, so the engine refuses it as Drupal does. A query refused
@@ -731,7 +739,6 @@ export const crawl = async (options: CrawlOptions): Promise<Manifest> => {
           if (plain.status === 403 || plain.status === 405) recorded[`GET ${pathname}`] = recorded[`GET ${pathname}`] || plain
         }
       }
-      for (const { signOut } of sessions.values()) await signOut()
       recordOracle('reads.json.gz', entries)
       log(`${entries.length} oracle entries`)
     }
@@ -835,10 +842,10 @@ export const crawl = async (options: CrawlOptions): Promise<Manifest> => {
     }
 
   } catch (err) {
-    for (const failure of await signOutPreview()) log(failure)
+    for (const failure of await signOutAll()) log(failure)
     throw err
   }
-  const failures = await signOutPreview()
+  const failures = await signOutAll()
   if (failures.length) throw new Error(failures.join(' '))
   const manifest: Manifest = {
     preset: options.preset,

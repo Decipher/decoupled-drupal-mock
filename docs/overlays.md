@@ -31,7 +31,9 @@ The same option works on `startMock`, `spawnMock`, `globalSetup` and `withDrupal
    const drupal = loadPreset('umami', { overlays: ['./overlays/language-routing-patches.json.gz'] });
    const answers = JSON.parse(gunzipSync(readFileSync('./overlays/oracle/language-routing-patches.json.gz')));
    test.each(answers.map((entry) => [entry.request, entry]))('%s', (_request, entry) => {
-     const answer = drupal.handle('GET', entry.request);
+     // A line of the oracle that starts with `@name` was asked as that account.
+     const headers = entry.as ? { authorization: `Bearer ${drupal.tokenFor(entry.as).access}` } : {};
+     const answer = drupal.handle('GET', entry.request, headers);
      expect(answer.status).toBe(entry.status);
      // `comparable` sets aside what Drupal salts afresh on every answer: the keys of omitted items' links.
      if (typeof entry.body !== 'string') expect(comparable(answer.body)).toEqual(comparable(entry.body));

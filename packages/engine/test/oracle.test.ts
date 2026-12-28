@@ -24,9 +24,12 @@ const readsOf = (dumpDir: string): OracleEntry[] => JSON.parse(gunzipSync(readFi
 
 const nameOf = ({ as, request }: OracleEntry): string => (as ? `@${as} ${request}` : request)
 
+/** The token of the account an entry was asked as, or nothing for a visitor. */
+const headersOf = (drupal: Pick<ReturnType<typeof createDrupal>, 'tokenFor'>, { as }: OracleEntry): Record<string, string> => (as ? { authorization: `Bearer ${drupal.tokenFor(as).access}` } : {})
+
 /** The engine's answer to an oracle entry, against Drupal's real one. */
 const expectAnswer = (drupal: ReturnType<typeof createDrupal>, entry: OracleEntry): void => {
-  const answer = drupal.handle('GET', entry.request, entry.as ? { authorization: `Bearer ${drupal.tokenFor(entry.as).access}` } : {})
+  const answer = drupal.handle('GET', entry.request, headersOf(drupal, entry))
   expect(answer.status).toBe(entry.status)
   // The language Drupal answered in, wherever the recording kept it.
   const language = entry.headers?.['content-language']
@@ -109,10 +112,10 @@ describe.skipIf(!!process.env.DECOUPLED_DRUPAL_MOCK_DUMP)('the example overlays'
 describe.skipIf(!overlays.length).each(overlays)('the %s overlay', (name) => {
   const dump = loadDump(dir!)
   const mock = createMock(dump, { baseUrl: dump.manifest.origin, jsonapi: { debug: !!dump.manifest.drupal.jsonapiDebug }, extensions: [loadOverlay(dir!, overlayFile(name))] })
-  const entries = JSON.parse(gunzipSync(readFileSync(join(overlaysDir, 'oracle', `${name}.json.gz`))).toString('utf8')) as Array<{ request: string, status: number, body: unknown }>
+  const entries = JSON.parse(gunzipSync(readFileSync(join(overlaysDir, 'oracle', `${name}.json.gz`))).toString('utf8')) as OracleEntry[]
 
-  it.each(entries.map((entry) => [entry.request, entry] as const))('%s', (_request, entry) => {
-    const answer = mock.handle('GET', entry.request)
+  it.each(entries.map((entry) => [nameOf(entry), entry] as const))('%s', (_request, entry) => {
+    const answer = mock.handle('GET', entry.request, headersOf(mock, entry))
     expect(answer.status).toBe(entry.status)
     if (typeof entry.body !== 'string') expect(comparable(answer.body)).toEqual(comparable(entry.body))
   })

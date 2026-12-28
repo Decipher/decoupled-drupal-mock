@@ -78,6 +78,8 @@ export interface RecordedOverlay {
   index?: Dump['index']
   access?: NonNullable<Dump['access']>
   accounts?: NonNullable<Dump['accounts']>
+  /** Accounts the recording has no reading of, by the user's id. Each reads everything. */
+  removedAccounts?: string[]
 }
 
 /** A request as the mock answered it, for a test's assertions. */
@@ -131,6 +133,7 @@ export const withFixtures = (dump: Dump, extensions: Extension[] = []): Dump => 
     index = { ...index, ...overlay.index }
     access = { ...access, ...overlay.access }
     if (overlay.accounts) accounts = { ...accounts, ...overlay.accounts }
+    if (overlay.removedAccounts) accounts = Object.fromEntries(Object.entries({ ...accounts }).filter(([id]) => !overlay.removedAccounts!.includes(id)))
     for (const [langcode, types] of Object.entries(overlay.resources || {})) resources[langcode] = { ...resources[langcode], ...types }
     for (const [langcode, types] of Object.entries(overlay.removedTypes || {})) {
       resources[langcode] = { ...resources[langcode] }
@@ -142,11 +145,14 @@ export const withFixtures = (dump: Dump, extensions: Extension[] = []): Dump => 
       resources[langcode] = { ...resources[langcode] }
       for (const [type, list] of Object.entries(types)) {
         resources[langcode]![type] = [...(resources[langcode]![type] || []), ...clone(list)]
-        // No recording says which accounts read a fixture, so each one does.
-        if (accounts) accounts = Object.fromEntries(Object.entries(accounts).map(([id, access]) => {
-          const entry = access[langcode]?.[type]
-          return [id, entry?.visible ? { ...access, [langcode]: { ...access[langcode], [type]: { ...entry, visible: [...entry.visible, ...list.map((resource) => resource.id)] } } } : access]
-        }))
+        // No recording says which accounts read a fixture, so each one does, in every language that lists it: its own,
+        // and all of them for one in the default language, which they fall back to.
+        const ids = list.map((resource) => resource.id)
+        const reaches = (language: string): boolean => language === langcode || langcode === dump.manifest.defaultLanguage
+        if (accounts) accounts = Object.fromEntries(Object.entries(accounts).map(([id, access]) => [id, Object.fromEntries(Object.entries(access).map(([language, entries]) => {
+          const entry = entries[type]
+          return [language, entry?.visible && reaches(language) ? { ...entries, [type]: { ...entry, visible: [...entry.visible, ...ids] } } : entries]
+        }))]))
       }
     }
   }

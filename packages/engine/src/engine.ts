@@ -152,8 +152,10 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
   let viewer: { id?: string | undefined, administersUsers: boolean, access?: NonNullable<Dump['access']> | undefined } = { administersUsers: false }
   /** What the request's account may read of a type, or a visitor. */
   const accessOf = (langcode: string, type: string): Access | undefined => {
-    const access = viewer.access ?? dump.access
-    return access?.[langcode]?.[type] ?? access?.[dump.manifest.defaultLanguage]?.[type]
+    const { defaultLanguage } = dump.manifest
+    // The build reads an account in every language, so a type its language leaves out is one it reads all of.
+    if (viewer.access) return (viewer.access[langcode] ?? viewer.access[defaultLanguage])?.[type]
+    return dump.access?.[langcode]?.[type] ?? dump.access?.[defaultLanguage]?.[type]
   }
   const forbidden = (langcode: string, type: string): boolean => !!accessOf(langcode, type)?.forbidden
   /**
@@ -211,11 +213,14 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
     if (!set) idSets.set(ids, set = new Set(ids))
     return set
   }
+  /** Whether an account reads a resource because it was created since the recording, which doesn't know of it. */
+  const isSince = (id: string): boolean => !!viewer.access && store.isNew(id)
   const visible = (langcode: string, resource: Resource): boolean => {
     const access = accessOf(langcode, resource.type)
-    // An account reads what was created since, as the recording doesn't know of it.
-    return !access?.visible || idSet(access.visible).has(resource.id) || (!!viewer.access && store.isNew(resource.id))
+    return !access?.visible || idSet(access.visible).has(resource.id) || isSince(resource.id)
   }
+  /** Whether a resource another one names is served with it: its type is not refused, and it is visible. */
+  const reachable = (langcode: string, resource: Resource): boolean => isSince(resource.id) || (visible(langcode, resource) && !forbidden(langcode, resource.type))
   /** What a signed-in user reads of their own account: everything but these. */
   const OWN_ACCOUNT_HIDDEN = ['status', 'access', 'login', 'init', 'roles']
   /**
@@ -386,7 +391,7 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
         for (const identifier of identifiers) {
           const target = find(langcode, identifier)
           if (!target) continue
-          if (isPhantom(langcode, target) || (!all && (!visible(langcode, target) || forbidden(langcode, target.type)))) {
+          if (isPhantom(langcode, target) || (!all && !reachable(langcode, target))) {
             if (!omitted.includes(target)) omitted.push(target)
             continue
           }
@@ -409,10 +414,11 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
 
   /** The dump as the filter path check reads it. */
   const pathSchema = (langcode: string, all: boolean): Schema => ({
-    // The build probed the paths as a visitor, and then which of the refused fields each account is refused.
+    // The build probed the paths as a visitor, and then which of the refused fields each account is refused, both in
+    // the default language alone.
     filters: (type) => {
       const filters = dump.filters?.[type]
-      return filters && viewer.access ? { ...filters, refused: accessOf(langcode, type)?.unsortable || [] } : filters
+      return filters && viewer.access ? { ...filters, refused: viewer.access[dump.manifest.defaultLanguage]?.[type]?.unsortable || [] } : filters
     },
     fields: (type) => (resourcesOf(langcode, type)?.length ? fieldsOf(langcode, type) : undefined),
     targets: (type, field) => {
@@ -661,7 +667,7 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
     if (beyond.length || (relationName && related !== 'relationships')) return html404(path)
     const collection = resourcesOf(langcode, type)
     if (!collection) return html404(path)
-    if (!all && forbidden(langcode, type)) return { status: 403, headers, body: error(JSONAPI, 403, 'Forbidden', 'The current user is not allowed to GET the selected resource.', via) }
+    if (!all && forbidden(langcode, type) && !(id && isSince(id))) return { status: 403, headers, body: error(JSONAPI, 403, 'Forbidden', 'The current user is not allowed to GET the selected resource.', via) }
     const fields = query.fields as Record<string, unknown> | undefined
     const includes = typeof query.include === 'string' ? query.include.split(',').map((item) => item.trim()).filter(Boolean) : []
 
@@ -698,7 +704,7 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
         if (hiddenFrom(langcode, resource, all)?.includes(related)) return { status: 403, headers, body: error(JSONAPI, 403, 'Forbidden', resource.type === 'user--user' && resource.id !== viewer.id ? `${UNRELATED} The 'access user profiles' permission is required.` : UNRELATED, via) }
         const identifiers = Array.isArray(relationship.data) ? relationship.data : relationship.data ? [relationship.data] : []
         const found = identifiers.map((identifier) => find(langcode, identifier)).filter((target): target is Resource => !!target)
-        const targets = found.filter((target) => !isPhantom(langcode, target) && (all || (visible(langcode, target) && !forbidden(langcode, target.type))))
+        const targets = found.filter((target) => !isPhantom(langcode, target) && (all || reachable(langcode, target)))
         omitted.push(...found.filter((target) => !targets.includes(target)))
         const data = Array.isArray(relationship.data) ? targets.map((target) => sparse(target, fields, langcode, all)) : targets[0] ? sparse(targets[0], fields, langcode, all) : null
         const document: Document = { jsonapi: JSONAPI, data, links: { self: { href: self } } }

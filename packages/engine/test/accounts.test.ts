@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
+import { createHash } from 'node:crypto'
+import { mkdtempSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { gzipSync } from 'node:zlib'
 import { createDrupal, createMock } from '../src'
+import { loadDump } from '../src/load'
 import type { Access, Document, Dump, Resource } from '../src'
 import { dump, fieldConfigs, ORIGIN } from './dump'
 
@@ -43,6 +49,15 @@ describe('what a signed-in account may read', () => {
     expect(login({})).toMatchObject({ roles: ['authenticated', 'editor'] })
     expect(login({ 'user--user': { hidden: ['roles'] } })).not.toHaveProperty('roles')
     expect(login({ 'user--user': { withheld: { 'u-1': ['roles'] } } })).not.toHaveProperty('roles')
+  })
+
+  it('names an account by its name at userinfo where it has no display name to read', () => {
+    const resources = structuredClone(dump.resources)
+    const own = resources.en!['user--user']!.find((user) => user.id === 'u-1')!
+    const named = () => (ask(on(site({}, { resources })), '/oauth/userinfo', 'umami').body as unknown as { name: string }).name
+    expect(named()).toBe('Umami')
+    delete own.attributes!.display_name
+    expect(named()).toBe('umami')
   })
 
   it('is everything in a dump that recorded no accounts, as before', () => {
@@ -108,6 +123,48 @@ describe('what a signed-in account may read', () => {
     const drupal = on(site({ 'node--recipe': { unfilterable: true } }))
     expect(ids(ask(drupal, '/jsonapi/node/recipe?filter[status]=1', 'umami').body)).toEqual([])
     expect(ids(ask(drupal, '/jsonapi/node/recipe?filter[status]=1').body)).toEqual(['r-1'])
+  })
+
+  it('is loaded from the preset\'s own file', () => {
+    const { manifest, accounts } = site({ 'node--recipe': { visible: ['r-2'] } })
+    const dir = mkdtempSync(join(tmpdir(), 'accounts-'))
+    const bytes = gzipSync(Buffer.from(JSON.stringify(accounts)))
+    writeFileSync(join(dir, 'accounts.json.gz'), bytes)
+    writeFileSync(join(dir, 'manifest.json'), JSON.stringify({ ...manifest, files: { 'accounts.json.gz': createHash('sha256').update(bytes).digest('hex') } }))
+    expect(loadDump(dir).accounts).toEqual(accounts)
+  })
+
+  it('is all of a type its own language records nothing of, and the default language\'s where the build read no other', () => {
+    const access = { en: { 'node--recipe': { visible: ['r-2'] } } }
+    const spanish = (accounts: NonNullable<Dump['accounts']>) => ids(ask(on(site({}, { accounts })), '/es/jsonapi/node/recipe', 'umami').body)
+    expect(spanish({ 'u-1': { ...access, es: {} } })).toEqual(['r-1', 'r-2', 'r-3'])
+    expect(spanish({ 'u-1': access })).toEqual(['r-2'])
+  })
+
+  it('refuses a sort in every language, as the build asked in the default one alone', () => {
+    const filters = { 'node--recipe': { refused: ['field_cooking_time'] } }
+    const drupal = on(site({}, { filters, accounts: { 'u-1': { en: { 'node--recipe': { unsortable: ['field_cooking_time'] } }, es: { 'node--recipe': { hidden: ['status'] } } } } }))
+    for (const prefix of ['', '/es']) expect(ask(drupal, `${prefix}/jsonapi/node/recipe?sort=field_cooking_time`, 'umami').status).toBe(403)
+    // An account the build found nothing refused to may sort by it.
+    expect(ask(on(site({}, { filters })), '/jsonapi/node/recipe?sort=field_cooking_time', 'umami').status).toBe(200)
+  })
+
+  it('refuses a relationship withheld on one resource, with the permission another\'s account wants', () => {
+    const drupal = on(site({ 'user--user': { withheld: { 'u-1': ['roles'], 'u-admin': ['roles'] } }, 'node--recipe': { hidden: ['field_tags'] } }))
+    const why = (path: string) => detail(ask(drupal, `/jsonapi/${path}`, 'umami').body)
+    const bare = 'The current user is not allowed to view this relationship.'
+    expect(why('user/user/u-admin/relationships/roles')).toBe(`${bare} The 'access user profiles' permission is required.`)
+    expect(why('user/user/u-1/relationships/roles')).toBe(bare)
+    expect(why('node/recipe/r-1/relationships/field_tags')).toBe(bare)
+  })
+
+  it('never opens a phantom, to an account the build recorded or to one it did not', () => {
+    const drupal = on(site({}, { access: { en: { 'node--recipe': { phantom: ['r-2'] } } } }))
+    for (const as of ['umami', 'admin']) {
+      const answer = ask(drupal, '/jsonapi/node/recipe/r-2', as)
+      expect(answer.status, as).toBe(403)
+      expect(detail(answer.body), as).toBe('The current user is not allowed to GET the selected resource.')
+    }
   })
 
   it('omits a phantom from an account\'s list as from a visitor\'s', () => {
@@ -185,6 +242,16 @@ describe('what no recording knows of', () => {
     expect(ids(ask(drupal, '/jsonapi/node/page', 'umami').body)).toEqual(['p-1'])
   })
 
+  it('is read by the account that writes it of a type it is refused, and nothing else of that type is', () => {
+    const drupal = on(site({ 'node--page': { forbidden: true } }))
+    const { id } = ask(drupal, '/jsonapi/node/page', 'umami', 'POST', { data: { type: 'node--page', attributes: { title: 'Mine' } } }).body.data as Resource
+    expect(ask(drupal, `/jsonapi/node/page/${id}`, 'umami').status).toBe(200)
+    expect(ask(drupal, '/jsonapi/node/page/p-1', 'umami').status).toBe(403)
+    expect(ask(drupal, '/jsonapi/node/page', 'umami').status).toBe(403)
+    drupal.reset()
+    expect(ask(drupal, `/jsonapi/node/page/${id}`, 'umami').status).toBe(403)
+  })
+
   it('is answered with the fields asked for, of those the account may read', () => {
     const drupal = on(site({ 'node--page': { visible: ['p-1'], hidden: ['status'] } }))
     const page = { data: { type: 'node--page', attributes: { title: 'Mine' } } }
@@ -203,6 +270,29 @@ describe('what no recording knows of', () => {
     const mock = createMock(built, { baseUrl: 'https://drupal.test', extensions: [{ fixtures: { en: { 'node--recipe': [fixture] } } }] })
     expect(ids(ask(mock, '/jsonapi/node/recipe', 'umami').body)).toEqual(['r-2', 'r-9'])
     expect(built.accounts!['u-1']!.en!['node--recipe']!.visible).toEqual(['r-2'])
+  })
+
+  it('is read in every language that falls back to the one an extension adds it in, and in no other', () => {
+    const visible = { 'node--recipe': { visible: ['r-2'] } }
+    const added = (langcode: string) => {
+      const fixture: Resource = { type: 'node--recipe', id: 'r-9', attributes: { title: 'Soda bread' } }
+      const mock = createMock(site({}, { accounts: { 'u-1': { en: visible, es: visible } } }), { baseUrl: 'https://drupal.test', extensions: [{ fixtures: { [langcode]: { 'node--recipe': [fixture] } } }] })
+      return ['', '/es'].map((prefix) => ids(ask(mock, `${prefix}/jsonapi/node/recipe`, 'umami').body))
+    }
+    expect(added('en')).toEqual([['r-2', 'r-9'], ['r-2', 'r-9']])
+    expect(added('es')).toEqual([['r-2'], ['r-2', 'r-9']])
+  })
+
+  it('adds a type the preset has none of, which every account reads', () => {
+    const fixture: Resource = { type: 'node--event', id: 'e-1', attributes: { title: 'Open day' } }
+    const built = site({ 'node--recipe': { visible: ['r-2'] } })
+    const mock = createMock(built, { baseUrl: 'https://drupal.test', extensions: [{ fixtures: { en: { 'node--event': [fixture] } } }] })
+    expect(ids(ask(mock, '/jsonapi/node/event', 'umami').body)).toEqual(['e-1'])
+  })
+
+  it('opens everything to an account an overlay has no reading of', () => {
+    const mock = createMock(site({ 'node--recipe': { visible: ['r-2'] } }), { baseUrl: 'https://drupal.test', extensions: [{ overlay: { removedAccounts: ['u-1'] } }] })
+    expect(ids(ask(mock, '/jsonapi/node/recipe', 'umami').body)).toEqual(['r-1', 'r-2', 'r-3'])
   })
 
   it('takes an overlay\'s own reading of an account over the preset\'s', () => {
