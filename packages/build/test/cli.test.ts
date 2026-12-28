@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { Identities } from 'decoupled-drupal-mock'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { accountScript, consumerScript } from '../src/accounts'
 import { UNSANITIZED, USAGE } from '../src/args'
 import { main } from '../src/cli'
@@ -33,13 +33,14 @@ const files = (entries: Record<string, unknown>): string => {
 }
 
 /** Runs the command on a config, with a drush that answers as told and a crawl that only keeps its options. */
-const run = async (config: unknown, { env = {}, debug = 'null', drush, words = (path) => [path], crawl }: { env?: Record<string, string>, debug?: string, drush?: (script: string) => string, words?: (path: string) => string[], crawl?: Io['crawl'] } = {}) => {
+const run = async (config: unknown, { env = {}, debug = 'null', drush, words = (path) => [path], crawl, sleep }: { env?: Record<string, string>, debug?: string, drush?: (script: string) => string, words?: (path: string) => string[], crawl?: Io['crawl'], sleep?: Io['sleep'] } = {}) => {
   const out: string[] = []
   const err: string[] = []
   const scripts: string[] = []
   const sites: DrushSite[] = []
   const crawled: CrawlOptions[] = []
   const io: Io = {
+    sleep,
     stdout: (line) => out.push(line),
     stderr: (line) => err.push(line),
     drush: (named) => {
@@ -136,6 +137,67 @@ describe('the command line', () => {
 
   it('reads snapshot.config.json when `record` is given no config', async () => {
     expect(await ask('record')).toMatchObject({ code: 1, err: [expect.stringMatching(/^ENOENT.*snapshot\.config\.json/)] })
+  })
+})
+
+describe('a site that may be production', () => {
+  const baseUrl = 'https://www.example.org'
+  const client = { tokenUrl: 'https://www.example.org/oauth/token', clientId: 'build', clientSecret: 'hush' }
+  afterEach(() => { vi.restoreAllMocks() })
+
+  /** Runs `record` with a network that refuses every request, and keeps what was asked and each wait. */
+  const record = async (config: Record<string, unknown>) => {
+    const asked: string[] = []
+    const waits: number[] = []
+    vi.spyOn(globalThis, 'fetch').mockImplementation((url, init) => {
+      asked.push(`${init?.method ?? 'GET'} ${String(url)}`)
+      return asked.length > 2 ? Promise.reject(new Error('refused')) : Promise.resolve(new Response('{"links":{}}', { headers: { 'content-type': 'application/json', 'cache-control': 'public' } }))
+    })
+    const result = await run({ ...base, out: join(files({}), 'dump'), baseUrl, ...config }, { words: (path) => ['record', path], sleep: async (ms) => { waits.push(ms) } })
+    return { ...result, asked, waits }
+  }
+
+  it('is refused by `author` before it writes, whatever the config says', async () => {
+    const { code, out, err, sites, crawled } = await run({ ...base, baseUrl, allowProduction: true, drush: site, identities: { accounts: [ann], consumers: [] } })
+    expect(code).toBe(4)
+    expect(err).toEqual([expect.stringMatching(/may be production.*reads only the host name, and can be wrong.*--allow-production-writes on the command line/)])
+    expect(out).not.toContain(WRITES)
+    expect([sites, crawled]).toEqual([[], []])
+  })
+
+  it('is written to when the command line allows it, with the command\'s name or without', async () => {
+    for (const words of [(path: string) => ['author', path, '--allow-production-writes'], (path: string) => [path, '--allow-production-writes']]) {
+      const { code, crawled } = await run({ ...base, baseUrl }, { words })
+      expect(code).toBe(0)
+      expect(crawled).toHaveLength(1)
+    }
+  })
+
+  it('is no concern of an option `record` does not take', async () => {
+    expect((await run(base, { words: (path) => ['record', path, '--allow-production-writes'] })).err[0]).toBe('`record` does not take the option --allow-production-writes.')
+  })
+
+  it('is refused to an administrator before a token is asked for, unless the config allows it', async () => {
+    const refused = await record({ auth: client })
+    expect(refused).toMatchObject({ code: 4, asked: [], err: [expect.stringMatching(/may be production.*reads only the host name, and can be wrong.*`"allowProduction": true`/)] })
+    expect(await record({ auth: client, allowProduction: false })).toMatchObject({ code: 4, asked: [] })
+    const allowed = await record({ auth: client, allowProduction: true })
+    expect(allowed.asked[0]).toBe(`POST ${client.tokenUrl}`)
+    expect(allowed.err.join()).not.toMatch(/may be production/)
+  })
+
+  it('is read as a visitor with a warning and a delay, which the config can change', async () => {
+    const warned = await record({})
+    expect(warned.err[0]).toMatch(/may be production.*250 ms.*can be wrong/)
+    expect(warned.waits).toEqual([250, 250])
+    expect((await record({ politeness: { delayMs: 900 } })).waits).toEqual([900, 900])
+    expect((await record({ politeness: { delayMs: 0 } })).waits).toEqual([])
+  })
+
+  it('is not a copy, which is read without a warning or a delay', async () => {
+    const { err, waits } = await record({ baseUrl: 'https://staging.example.org' })
+    expect(err.join()).not.toMatch(/may be production/)
+    expect(waits).toEqual([])
   })
 })
 

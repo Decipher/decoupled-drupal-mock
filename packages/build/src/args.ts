@@ -12,6 +12,9 @@ Commands:
   author <config>  Records a preset and writes to the site: it creates accounts and runs write scripts.
                    A config named without a command runs this one.
 
+Options of author:
+  --allow-production-writes  Writes to a site that may be production. No config key does this.
+
 Options:
   --help     Prints this.
   --version  Prints the version.
@@ -30,7 +33,7 @@ export class UsageError extends ConfigError {}
 export type Asked = { command: 'help' } | { command: 'version' } | { command: 'record' | 'author', config: string, options: Set<string> }
 
 /** The options of each command, besides the two that all have. */
-const OPTIONS: Record<'record' | 'author', string[]> = { record: [], author: [] }
+const OPTIONS: Record<'record' | 'author', string[]> = { record: [], author: ['--allow-production-writes'] }
 
 const isCommand = (word: string): word is keyof typeof OPTIONS => Object.hasOwn(OPTIONS, word)
 

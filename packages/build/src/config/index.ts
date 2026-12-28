@@ -34,7 +34,7 @@ export interface AuthoringConfig {
 export const AUTHORING_KEYS = Object.keys({ identities: 1, accountAccess: 1, canvasPreview: 1, writesFile: 1, drush: 1 } satisfies Record<keyof AuthoringConfig, 1>)
 
 /** The config as the commands use it: the options of a recording, and what a command turns into them. */
-export type Config = RecordOptions & AuthoringConfig & { oracleFile?: string, composerDir?: string, patched?: boolean, excludeUsers?: string[] }
+export type Config = RecordOptions & AuthoringConfig & { allowProduction?: boolean, oracleFile?: string, composerDir?: string, patched?: boolean, excludeUsers?: string[] }
 
 /** The schema of the config file, which an editor can use too. */
 export const schema = JSON.parse(readFileSync(new URL('./schema.json', import.meta.url), 'utf8')) as Schema

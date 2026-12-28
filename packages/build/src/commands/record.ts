@@ -2,7 +2,9 @@
 // Nothing it imports, directly or through another module, may sign an account in, write to the site or run drush.
 import { UNSANITIZED } from '../args.ts'
 import { AUTHORING_KEYS } from '../config/index.ts'
-import { ConfigError } from '../exit.ts'
+import type { Config } from '../config/index.ts'
+import { ConfigError, GuardError } from '../exit.ts'
+import { BY_NAME, DEFAULT_DELAY_MS, mayBeProduction } from '../production.ts'
 import { createContext } from '../record/context.ts'
 import { recordSite } from '../record/index.ts'
 import { finish } from '../record/manifest.ts'
@@ -30,6 +32,25 @@ const refuseAccounts = (requests: string[] | undefined): void => {
 }
 
 /**
+ * Decides how a site that may be production is read.
+ *
+ * @param config - The config.
+ * @param io - Where the warning goes.
+ * @returns The config, with the delay such a site is read with.
+ * @throws {GuardError} When it would be read as an administrator, and the config does not allow that.
+ */
+const guardProduction = (config: Config, io: CommandIo): Config => {
+  if (!mayBeProduction(config.baseUrl)) return config
+  if (config.auth) {
+    if (config.allowProduction) return config
+    throw new GuardError(`The site at \`baseUrl\` may be production, and this would read it as an administrator. Record a copy. ${BY_NAME} To go on, set \`"allowProduction": true\` in the config.`)
+  }
+  const delayMs = config.politeness?.delayMs ?? DEFAULT_DELAY_MS
+  io.stderr(`The site at \`baseUrl\` may be production. It is read with a wait of ${delayMs} ms between requests, which \`politeness.delayMs\` sets. ${BY_NAME}`)
+  return { ...config, politeness: { delayMs } }
+}
+
+/**
  * Runs `record <config>`. A config without `access` is read as a visitor, and no credentials are sent. One with it is
  * read as an administrator, then again as a visitor.
  *
@@ -39,7 +60,7 @@ const refuseAccounts = (requests: string[] | undefined): void => {
  */
 export const recordCommand = async (path: string, env: Environment, io: CommandIo): Promise<void> => {
   io.stdout(UNSANITIZED)
-  const config = loadConfig(path, env, io, refuseAuthoring)
+  const config = guardProduction(loadConfig(path, env, io, refuseAuthoring), io)
   const options = optionsOf(config, io.stdout)
   refuseAccounts(options.oracle)
   await withLedger(io, async (setup) => {

@@ -21,7 +21,7 @@ export interface CommandIo {
   /** Prints one line to standard error. */
   stderr: (line: string) => void
   /** Waits between requests. A test gives its own, so it need not wait. */
-  sleep?: ClientSetup['sleep']
+  sleep?: ClientSetup['sleep'] | undefined
 }
 
 export type Environment = Record<string, string | undefined>

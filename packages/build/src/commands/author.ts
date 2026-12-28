@@ -2,9 +2,10 @@
 // It must not start a process or send a request itself.
 import type { crawl, CrawlOptions } from '../crawl.ts'
 import { readJson } from '../config/json.ts'
-import { ConfigError } from '../exit.ts'
+import { ConfigError, GuardError } from '../exit.ts'
 import { negotiationOf } from '../negotiation.ts'
 import { phantomReader } from '../phantom.ts'
+import { BY_NAME, mayBeProduction } from '../production.ts'
 import { createIdentities, jsonapiDebug } from '../site/drush.ts'
 import type { Drush, DrushSite } from '../site/drush.ts'
 import { loadConfig, optionsOf, withLedger } from './shared.ts'
@@ -26,9 +27,11 @@ export const WRITES = '`author` will write to the site.'
  * @param path - The config's file.
  * @param env - The environment its references are read from.
  * @param io - Where lines are printed, and what runs drush and the crawl.
+ * @param allowProduction - Whether the command line allows writing to a site that may be production.
  */
-export const authorCommand = async (path: string, env: Environment, io: AuthorIo): Promise<void> => {
+export const authorCommand = async (path: string, env: Environment, io: AuthorIo, allowProduction: boolean): Promise<void> => {
   const config = loadConfig(path, env, io)
+  if (mayBeProduction(config.baseUrl) && !allowProduction) throw new GuardError(`The site at \`baseUrl\` may be production, and \`author\` writes to it. Run it against a copy. ${BY_NAME} To go on, give --allow-production-writes on the command line. No config key allows it.`)
   const options = optionsOf(config, io.stdout)
   const scripts = config.writesFile ? readJson(config.writesFile) as CrawlOptions['writes'] : undefined
   io.stdout(WRITES)

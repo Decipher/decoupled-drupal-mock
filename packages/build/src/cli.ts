@@ -22,7 +22,7 @@ const run = async (argv: string[], env: Environment, io: Io): Promise<void> => {
   if (asked.command === 'help') io.stdout(USAGE)
   else if (asked.command === 'version') io.stdout(version())
   else if (asked.command === 'record') await recordCommand(asked.config, env, io)
-  else await authorCommand(asked.config, env, io)
+  else await authorCommand(asked.config, env, io, asked.options.has('--allow-production-writes'))
 }
 
 /**

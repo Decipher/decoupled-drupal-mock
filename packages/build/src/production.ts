@@ -1,0 +1,45 @@
+// Whether a site may be production, by its host name alone. It sends no request and resolves no name.
+// It can be wrong both ways, and whatever is printed because of it says so.
+
+/** Said wherever the check decides something. */
+export const BY_NAME = 'This check reads only the host name, and can be wrong.'
+
+/**
+ * The delay between requests to a site that may be production, in milliseconds, where the config names none.
+ * It is provisional: nothing was measured yet, and the number is set from a measurement later.
+ */
+export const DEFAULT_DELAY_MS = 250
+
+/** The domains that only resolve on a developer's machine or network. */
+const DEVELOPMENT_DOMAINS = ['localhost', 'test', 'local', 'ddev.site']
+
+/** The labels that name an environment other than production. */
+const ENVIRONMENTS = new Set(['dev', 'stage', 'staging', 'test', 'uat', 'preview'])
+
+/** Loopback, and the ranges RFC 1918 keeps for private networks. A URL has every form of an IPv4 address in four parts. */
+const isPrivateV4 = (host: string): boolean => /^\d+\.\d+\.\d+\.\d+$/.test(host) && /^(?:127|10|192\.168|172\.(?:1[6-9]|2\d|3[01]))\./.test(host)
+
+/** Loopback, and the unique local addresses, `fc00::/7`. A URL has an IPv6 address in brackets, in its short form. */
+const isPrivateV6 = (host: string): boolean => host === '[::1]' || /^\[f[cd][\da-f]{2}:/.test(host)
+
+/**
+ * The labels of a host that may name an environment. The last two are the domain somebody registered, so `test.com` and
+ * `www.example.dev` say nothing of one. A host of one label is a name on the operator's own network.
+ */
+const environmentLabels = (host: string): string[] => {
+  const labels = host.split('.')
+  return labels.length === 1 ? labels : labels.slice(0, -2)
+}
+
+/**
+ * Whether a site may be production. It is, unless its host is a loopback or private address, is in a development domain
+ * or has a label that names another environment.
+ *
+ * @param address - The site's address, a full URL.
+ */
+export const mayBeProduction = (address: string): boolean => {
+  const host = new URL(address).hostname.replace(/\.$/, '')
+  if (isPrivateV4(host) || isPrivateV6(host)) return false
+  if (DEVELOPMENT_DOMAINS.some((domain) => host === domain || host.endsWith(`.${domain}`))) return false
+  return !environmentLabels(host).some((label) => ENVIRONMENTS.has(label))
+}

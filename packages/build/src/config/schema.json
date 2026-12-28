@@ -189,13 +189,17 @@
         }
       }
     },
+    "allowProduction": {
+      "description": "Lets `record` read as an administrator from a site whose host name does not say it is a copy. `author` takes no notice of it.",
+      "type": "boolean"
+    },
     "politeness": {
       "description": "How the site is spared while it is read.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
         "delayMs": {
-          "description": "The wait before each request but the first, in milliseconds. 0 by default.",
+          "description": "The wait before each request but the first, in milliseconds. 0 by default, and 250 when `record` reads as a visitor from a site that may be production.",
           "type": "number",
           "minimum": 0
         }
