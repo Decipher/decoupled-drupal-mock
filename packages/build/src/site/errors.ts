@@ -1,10 +1,14 @@
 /**
- * The failures of the client that stop a whole build. A part that carries on past a failed request, as the files do,
- * passes these on. No message holds a query string, a header or a body, as each may hold a token.
+ * The failures a site causes. A `SiteError` is any of them. A `StopError` is one of the client's that stops a whole
+ * build: a part that carries on past a failed request, as the files do, passes it on. No message of the client holds a
+ * query string, a header or a body, as each may hold a token.
  */
 
+/** A site that did not answer, or answered what a recording cannot be made from. */
+export class SiteError extends Error {}
+
 /** A failure that stops the build, whichever request it came from. */
-export class StopError extends Error {}
+export class StopError extends SiteError {}
 
 /** A request the read-only client refused. It never left. */
 export class ReadOnlyError extends StopError {}

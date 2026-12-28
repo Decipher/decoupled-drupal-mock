@@ -141,6 +141,11 @@ describe('a public file that fails', () => {
     await expect(busy.done).rejects.toThrow('busy')
     expect(busy.lines).toEqual([])
   })
+
+  it('stops the build when it breaks off half way', async () => {
+    const client = { request: () => Promise.resolve({ ok: true, arrayBuffer: () => Promise.reject(new TypeError('terminated')) }) } as unknown as SiteClient
+    await expect(recordFiles({ client, languages, log: () => undefined, snapshot: undefined as never })).rejects.toThrow('GET /sites/default/files/a.png stopped half way: terminated')
+  })
 })
 
 describe('an oracle line', () => {
@@ -188,5 +193,10 @@ describe('a recording with no hooks', () => {
   it('stops at an oracle line that names an account, rather than ask as a visitor', async () => {
     const { context } = await start({ oracle: ['@editor /jsonapi'] })
     await expect(recordRequests(context)).rejects.toThrow('The oracle asks as editor, and this recording signs no account in.')
+  })
+
+  it('stops at a line that reads from the answer of a step, as there is none', async () => {
+    const { context } = await start({ oracle: ['/node/{1.data.id}'] })
+    await expect(recordRequests(context)).rejects.toThrow('The request /node/{1.data.id} cannot be asked: {1.data.id} is not in the answer of step 1.')
   })
 })

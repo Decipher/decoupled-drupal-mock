@@ -3,6 +3,7 @@
 import { execFileSync } from 'node:child_process'
 import type { Identities } from 'decoupled-drupal-mock'
 import { accountScript, consumerScript } from '../accounts.ts'
+import { SiteError } from './errors.ts'
 
 /** Where a site's drush is: the command, and the directory to run it in. */
 export interface DrushSite { bin: string, cwd: string }
@@ -18,7 +19,7 @@ const RENAMED = /^Instead of calling drush, call dr\b/m
 
 /** Fails with a clear message when what drush printed is Drush 15's notice. */
 const refuseDrush15 = (printed: string): void => {
-  if (RENAMED.test(printed)) throw new Error('The site has Drush 15, which this tool does not support yet. Require drush/drush:^13 in the site, and build again.')
+  if (RENAMED.test(printed)) throw new SiteError('The site has Drush 15, which this tool does not support yet. Require drush/drush:^13 in the site, and build again.')
 }
 
 /**
@@ -34,7 +35,7 @@ export const drushRunner = (site: DrushSite): Drush => (script) => {
   } catch (err) {
     const failure = err as { stderr?: string, stdout?: string }
     refuseDrush15(`${failure.stderr || ''}\n${failure.stdout || ''}`)
-    throw new Error(`drush php-eval failed:\n${(failure.stderr || '').slice(-1500)}\n${(failure.stdout || '').slice(-500)}\nscript: ${script.slice(0, 400)}`)
+    throw new SiteError(`drush php-eval failed:\n${(failure.stderr || '').slice(-1500)}\n${(failure.stdout || '').slice(-500)}\nscript: ${script.slice(0, 400)}`)
   }
   refuseDrush15(printed)
   return printed.split('\n').pop() || ''

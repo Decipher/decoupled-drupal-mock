@@ -71,3 +71,34 @@ export const createLedger = (base: string): Ledger => {
     entries: () => [...families.values()].map((entry) => ({ ...entry })),
   }
 }
+
+const isRead = ({ method }: LedgerEntry): boolean => method === 'GET' || method === 'HEAD'
+
+/** A path cut to its first two segments. An origin, which a path off the site keeps, is not one of them. */
+const start = (path: string): string => {
+  const [, origin, rest] = /^(https?:\/\/[^/]+)?([^?]*)/.exec(path)!
+  const segments = rest!.split('/')
+  return `${origin ?? ''}${segments.slice(0, 3).join('/')}${segments.length > 3 ? '/...' : ''}`
+}
+
+/**
+ * The counts as a short table to print. A site has hundreds of read families, so those are put together by the start of
+ * their path. Anything that is not a read keeps its whole path.
+ *
+ * @param entries - The counts.
+ * @returns A line for each row, or none when nothing was sent.
+ */
+export const tableOf = (entries: LedgerEntry[]): string[] => {
+  const rows = new Map<string, number>()
+  for (const entry of entries) {
+    const name = `${entry.method.padEnd(6)}  ${isRead(entry) ? start(entry.path) : entry.path}`
+    rows.set(name, (rows.get(name) ?? 0) + entry.count)
+  }
+  return rows.size ? ['Requests sent:', ...[...rows].map(([name, count]) => `${String(count).padStart(7)}  ${name}`)] : []
+}
+
+/** How many requests only read, and how many did not. */
+export const totalsOf = (entries: LedgerEntry[]): { reads: number, others: number } => {
+  const sum = (some: LedgerEntry[]): number => some.reduce((total, { count }) => total + count, 0)
+  return { reads: sum(entries.filter(isRead)), others: sum(entries.filter((entry) => !isRead(entry))) }
+}

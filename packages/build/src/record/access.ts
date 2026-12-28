@@ -4,6 +4,7 @@
  */
 
 import type { Access, Document, Resource } from 'decoupled-drupal-mock'
+import { SiteError } from '../site/errors.ts'
 import type { LanguageReading, RecordContext } from './context.ts'
 import { excluded } from './exclude.ts'
 import { collect } from './pages.ts'
@@ -49,7 +50,7 @@ export const accessTo = async (context: RecordContext, langcode: string, href: s
   const omitted = new Set<string>()
   const answer = await collect(context, langcode, href, headers, omitted)
   // A session that ended says nothing of what its account may read.
-  if (answer === 401 && headers.cookie) throw new Error(`GET ${context.pathOf(href)} answered 401 to a signed-in account: its session ended before the build was done with it.`)
+  if (answer === 401 && headers.cookie) throw new SiteError(`GET ${context.pathOf(href)} answered 401 to a signed-in account: its session ended before the build was done with it.`)
   if (typeof answer === 'number') return { forbidden: true }
   const entry: Access = {}
   const seen = answer.filter((resource) => !excluded(resource, context.exclusion))

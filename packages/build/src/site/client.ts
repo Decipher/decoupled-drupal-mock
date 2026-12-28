@@ -5,7 +5,7 @@
  * answer.
  */
 
-import { nameOf, ReadOnlyError, StopError, TokenRefusedError } from './errors.ts'
+import { nameOf, ReadOnlyError, SiteError, TokenRefusedError } from './errors.ts'
 import { createLedger } from './ledger.ts'
 import type { LedgerEntry } from './ledger.ts'
 import { createPace } from './pace.ts'
@@ -57,6 +57,21 @@ const READS = new Set(['GET', 'HEAD'])
 const RENEWED = 'A new token was refused too. Check the consumer, its user and its scope on the site, and build again.'
 const GIVEN = 'The token was given to the build, which cannot renew it. Give one that outlasts the build, or a client id and secret to ask with, and build again.'
 
+/** A request that got no answer, or lost it half way, with the cause Node keeps apart from its message. */
+const unanswered = (request: string, err: unknown): SiteError => {
+  const { message, cause } = err as Error & { cause?: { code?: string } }
+  return new SiteError(`${request}: ${message}${cause?.code ? ` (${cause.code})` : ''}`)
+}
+
+/** An answer's body as JSON. The error leaves the body out, which Node's own quotes. */
+const parsed = (text: string, request: string): unknown => {
+  try {
+    return JSON.parse(text) as unknown
+  } catch {
+    throw new SiteError(`${request} answered with a body that is not the JSON it says it is.`)
+  }
+}
+
 const methodOf = (init: RequestInit | undefined): string => (init?.method ?? 'GET').toUpperCase()
 
 /**
@@ -84,7 +99,7 @@ export const createClient = (base: string, { mode, access, ...paced }: ClientOpt
     guard(method, url, own)
     return pace({ name: nameOf(method, url), repeatable: own || READS.has(method), keepUnavailable }, () => {
       ledger.count(method, url)
-      return fetch(url, init)
+      return fetch(url, init).catch((err: unknown) => { throw unanswered(nameOf(method, url), err) })
     })
   }
 
@@ -108,10 +123,10 @@ export const createClient = (base: string, { mode, access, ...paced }: ClientOpt
 
   const get: SiteClient['get'] = async (path, headers = {}, keep = [], options) => {
     const url = path.startsWith('/') ? `${base}${path}` : `${base}/${path}`
-    const response = await send(url, { headers: { accept: 'application/vnd.api+json, application/json;q=0.9, */*;q=0.8', ...headers } }, options).catch((err: unknown) => { throw err instanceof StopError ? err : new Error(`GET ${url}: ${(err as Error).message}`) })
-    const text = await response.text()
+    const response = await send(url, { headers: { accept: 'application/vnd.api+json, application/json;q=0.9, */*;q=0.8', ...headers } }, options)
+    const text = await response.text().catch((err: unknown) => { throw unanswered(nameOf('GET', url), err) })
     const type = response.headers.get('content-type') || ''
-    const body: unknown = type.includes('json') ? JSON.parse(text) : text
+    const body = type.includes('json') ? parsed(text, nameOf('GET', url)) : text
     const kept = Object.fromEntries(keep.flatMap((name) => { const value = response.headers.get(name); return value === null ? [] : [[name, value]] }))
     return { status: response.status, headers: { 'content-type': type.split(';')[0]!.trim(), ...kept }, body }
   }

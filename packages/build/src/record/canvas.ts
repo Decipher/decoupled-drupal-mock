@@ -5,6 +5,7 @@
 
 import type { Recorded, Resource } from 'decoupled-drupal-mock'
 import { CANVAS_BAD_REQUEST, CANVAS_NOT_FOUND } from 'decoupled-drupal-mock'
+import { SiteError } from '../site/errors.ts'
 import { apart, CACHED } from './cache.ts'
 import type { RecordContext } from './context.ts'
 import { record } from './routes.ts'
@@ -82,6 +83,6 @@ export const recordCanvas = async (context: RecordContext, site: CanvasSite, pat
     if ((await record(context, request, { authorization: `Bearer ${site.previewToken}` }, '#preview')).status !== 401) continue
     site.previewToken = await previewSignIn(context, preview)
     const again = await record(context, request, { authorization: `Bearer ${site.previewToken}` }, '#preview')
-    if (again.status === 401) throw new Error(`${request} refused a preview token issued a moment before, so it records no draft.`)
+    if (again.status === 401) throw new SiteError(`${request} refused a preview token issued a moment before, so it records no draft.`)
   }
 }

@@ -4,9 +4,11 @@
  */
 
 import type { Identities } from 'decoupled-drupal-mock'
+import { ConfigError } from '../exit.ts'
 import { askedAs } from '../record/requests.ts'
 import type { RecordOptions } from '../record/context.ts'
 import type { SiteClient } from '../site/client.ts'
+import { SiteError } from '../site/errors.ts'
 import { stopOnFlood } from './flood.ts'
 import type { AuthoringOptions } from './options.ts'
 
@@ -17,15 +19,15 @@ export const passwordOf = (identities: Identities | undefined, name: string): st
  * Checks that every account the options read the site as can sign in. Known before the crawl, which takes minutes.
  *
  * @param options - The build's options.
- * @throws {Error} When one has no password, or there is no administrator's reading to hold it against.
+ * @throws {ConfigError} When one has no password, or there is no administrator's reading to hold it against.
  */
 export const checkAccounts = ({ oracle, identities, accountAccess, auth }: Pick<RecordOptions, 'oracle' | 'auth'> & AuthoringOptions): void => {
   for (const [as] of (oracle || []).map(askedAs)) {
-    if (as && passwordOf(identities, as) === undefined) throw new Error(`The oracle asks as ${as}, which has no password in identities.`)
+    if (as && passwordOf(identities, as) === undefined) throw new ConfigError(`The oracle asks as ${as}, which has no password in identities.`)
   }
   for (const name of accountAccess || []) {
-    if (!auth) throw new Error(`accountAccess names ${name}, and a build without auth has no administrator's reading to hold an account's against.`)
-    if (passwordOf(identities, name) === undefined) throw new Error(`accountAccess names ${name}, which has no password in identities.`)
+    if (!auth) throw new ConfigError(`accountAccess names ${name}, and a build without auth has no administrator's reading to hold an account's against.`)
+    if (passwordOf(identities, name) === undefined) throw new ConfigError(`accountAccess names ${name}, which has no password in identities.`)
   }
 }
 
@@ -52,11 +54,11 @@ export const createSessions = (client: SiteClient): Sessions => {
     const cookie = (login.headers.get('set-cookie') || '').split(';')[0]!
     if (login.status !== 200 || !cookie) {
       stopOnFlood(`the sign-in of ${name}`, login.status, await login.text())
-      throw new Error(`${name} could not sign in: /user/login answered ${login.status}.`)
+      throw new SiteError(`${name} could not sign in: /user/login answered ${login.status}.`)
     }
     // Drupal's logout takes the token login gives for it. The session's CSRF token is refused, and the session stays open.
     const logoutToken = (await login.json().catch(() => undefined) as { logout_token?: string } | undefined)?.logout_token
-    if (!logoutToken) throw new Error(`/user/login gave ${name} no logout_token to sign out with, so its session stays open on the site.`)
+    if (!logoutToken) throw new SiteError(`/user/login gave ${name} no logout_token to sign out with, so its session stays open on the site.`)
     const signOut = async (): Promise<string | undefined> => {
       open.delete(signOut)
       try {

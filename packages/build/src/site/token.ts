@@ -3,6 +3,8 @@
  * itself: the client gives it the one request it may make, and decides when to renew.
  */
 
+import { SiteError } from './errors.ts'
+
 /** A Simple OAuth client with the client credentials grant, which a token is asked for with. */
 export interface Credentials { tokenUrl: string, clientId: string, clientSecret: string, scope?: string }
 
@@ -28,9 +30,10 @@ type PostToken = (url: string, init: RequestInit) => Promise<Response>
 /** Asks the site for a token. */
 const grant = async (post: PostToken, { tokenUrl, clientId, clientSecret, scope }: Credentials): Promise<string> => {
   const response = await post(tokenUrl, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ grant_type: 'client_credentials', client_id: clientId, client_secret: clientSecret, ...(scope ? { scope } : {}) }) })
-  if (response.status >= 300 && response.status < 400) throw new Error(`The token request failed: the token URL answered ${response.status}, a redirect. Set it to the URL it leads to.`)
-  const granted = await response.json() as { access_token?: string, error?: string, error_description?: string }
-  if (!granted.access_token) throw new Error(`The token request failed: ${granted.error_description || granted.error || response.status}.`)
+  if (response.status >= 300 && response.status < 400) throw new SiteError(`The token request failed: the token URL answered ${response.status}, a redirect. Set it to the URL it leads to.`)
+  // An error page is no JSON, and its status is all there is to say of it.
+  const granted = await response.json().catch(() => ({})) as { access_token?: string, error?: string, error_description?: string }
+  if (!granted.access_token) throw new SiteError(`The token request failed: ${granted.error_description || granted.error || response.status}.`)
   return granted.access_token
 }
 

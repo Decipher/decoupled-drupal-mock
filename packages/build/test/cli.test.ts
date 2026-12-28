@@ -1,14 +1,18 @@
-import { mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import type { Identities } from 'decoupled-drupal-mock'
 import { describe, expect, it } from 'vitest'
 import { accountScript, consumerScript } from '../src/accounts'
+import { UNSANITIZED, USAGE } from '../src/args'
 import { main } from '../src/cli'
 import type { Io } from '../src/cli'
+import { WRITES } from '../src/commands/author'
 import type { CrawlOptions } from '../src/crawl'
 import { NEGOTIATION_SCRIPT } from '../src/negotiation'
 import { DEBUG_SCRIPT } from '../src/site/drush'
+import { ReadOnlyError, SiteError, TokenRefusedError } from '../src/site/errors'
 import type { DrushSite } from '../src/site/drush'
 
 const base = { baseUrl: 'http://site.test', out: '/out', preset: 'p', languages: { en: '' }, defaultLanguage: 'en', drupal: { core: '11.0.0', profile: 'minimal', modules: {} } }
@@ -25,7 +29,7 @@ const files = (entries: Record<string, unknown>): string => {
 }
 
 /** Runs the command on a config, with a drush that answers as told and a crawl that only keeps its options. */
-const run = async (config: Record<string, unknown>, { env = {}, debug = 'null', drush }: { env?: Record<string, string>, debug?: string, drush?: (script: string) => string } = {}) => {
+const run = async (config: unknown, { env = {}, debug = 'null', drush, words = (path) => [path], crawl }: { env?: Record<string, string>, debug?: string, drush?: (script: string) => string, words?: (path: string) => string[], crawl?: Io['crawl'] } = {}) => {
   const out: string[] = []
   const err: string[] = []
   const scripts: string[] = []
@@ -43,13 +47,14 @@ const run = async (config: Record<string, unknown>, { env = {}, debug = 'null', 
         return script === DEBUG_SCRIPT ? debug : 'ok'
       }
     },
-    crawl: async (options) => {
+    crawl: async (options, setup) => {
       crawled.push(options)
+      if (crawl) return crawl(options, setup)
       options.log?.('en: the index')
       return { preset: options.preset, drupal: options.drupal, files: { a: '1', b: '2' } } as unknown as Awaited<ReturnType<Io['crawl']>>
     },
   }
-  const code = await main([join(files({ 'build.json': config }), 'build.json')], env, io).catch((error: Error) => error)
+  const code = await main(words(join(files({ 'build.json': config }), 'build.json')), env, io)
   return { code, out, err, scripts, sites, crawled }
 }
 
@@ -60,7 +65,7 @@ describe('the crawl command', () => {
     expect(crawled).toEqual([{ ...base, baseUrl: 'http://named.test', skipTypes: ['node--order'], log: expect.any(Function) }])
     expect(sites).toEqual([])
     // The crawl's own lines go where the command's do.
-    expect(out).toEqual(['`preset` is now `name`. The old name still works.', 'en: the index', 'built p from Drupal 11.0.0: 2 files'])
+    expect(out).toEqual(['`preset` is now `name`. The old name still works.', WRITES, 'en: the index', 'built p from Drupal 11.0.0: 2 files'])
     expect(err).toEqual([])
   })
 
@@ -78,11 +83,150 @@ describe('the crawl command', () => {
     expect(exclude({ type: 'user--user', id: '2', attributes: { name: 'ann' } })).toBe(false)
     expect(exclude({ type: 'node--page', id: '3', attributes: { name: 'builder' } })).toBe(false)
   })
+})
 
-  it('rejects when no config is named, before it prints or crawls anything', async () => {
+describe('the command line', () => {
+  /** Runs a command line that must not reach a config, a drush or a crawl. */
+  const ask = async (...argv: string[]) => {
+    const out: string[] = []
+    const err: string[] = []
     const never = (): never => { throw new Error('called') }
-    // There is no usage text: Node's own error reaches the terminal and the process exits with 1.
-    await expect(main([], {}, { stdout: never, stderr: never, drush: never, crawl: never })).rejects.toMatchObject({ code: 'ERR_INVALID_ARG_TYPE' })
+    return { code: await main(argv, {}, { stdout: (line) => out.push(line), stderr: (line) => err.push(line), drush: never, crawl: never }), out, err }
+  }
+
+  it.each([['--help'], ['record', '--help'], ['author', '--help'], ['author', 'none.json', '--help']])('prints the usage and exits 0 for %s %s', async (...argv) => {
+    expect(await ask(...argv)).toEqual({ code: 0, out: [USAGE], err: [] })
+  })
+
+  it('prints the version of the package', async () => {
+    const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string }
+    expect(await ask('--version')).toEqual({ code: 0, out: [version], err: [] })
+    expect(await ask('record', '--version')).toEqual({ code: 0, out: [version], err: [] })
+  })
+
+  it.each([
+    [[], 'No command was given.'],
+    [['--fast'], 'Unknown option --fast.'],
+    [['crawl'], 'Unknown command crawl.'],
+    [['crawl', 'a.json'], 'Unknown command crawl.'],
+    [['record', 'a.json', '--fast'], '`record` does not take the option --fast.'],
+    [['record', '--token=hush'], '`record` does not take the option --token.'],
+    [['author'], '`author` needs a config.'],
+    [['author', 'a.json', 'b.json'], '`author` takes one config, and 2 were given.'],
+    [['a.json', 'b.json'], '`author` takes one config, and 2 were given.'],
+  ])('prints the usage and exits 1 for %j', async (argv, message) => {
+    expect(await ask(...argv)).toEqual({ code: 1, out: [], err: [message, `\n${USAGE}`] })
+  })
+
+  it('runs `author` with a config and no command, as the presets are recorded', async () => {
+    const bare = await run(base)
+    const named = await run(base, { words: (path) => ['author', path] })
+    expect(bare.code).toBe(0)
+    expect(bare.crawled).toHaveLength(1)
+    expect(named.out).toEqual(bare.out)
+  })
+
+  it('takes a file without an extension for a config', async () => {
+    expect(await ask(files({}))).toMatchObject({ code: 1, err: [expect.stringContaining('EISDIR')] })
+  })
+
+  it('reads snapshot.config.json when `record` is given no config', async () => {
+    expect(await ask('record')).toMatchObject({ code: 1, err: [expect.stringMatching(/^ENOENT.*snapshot\.config\.json/)] })
+  })
+})
+
+describe('the exit codes', () => {
+  /** Runs `author` with a crawl that fails. */
+  const failing = (failure: unknown) => run(base, { crawl: () => Promise.reject(failure) })
+
+  it.each([
+    [2, new SiteError('GET /jsonapi: fetch failed')],
+    [2, new TokenRefusedError('GET /jsonapi', 'Check it.')],
+    [4, new ReadOnlyError('DELETE /jsonapi/node/page/1 was refused before it was sent.')],
+  ])('exit %i and print the message of %s', async (code, failure) => {
+    expect(await failing(failure)).toMatchObject({ code, err: [failure.message] })
+  })
+
+  it('exit 2 for an answer that is no JSON, and leave out what Node quotes of it', async () => {
+    const failure = await Promise.resolve('{"access_token": hush}').then(JSON.parse).catch((err: unknown) => err)
+    expect(String(failure)).toContain('hush')
+    const { code, err } = await failing(failure)
+    expect(code).toBe(2)
+    expect(err.join()).not.toContain('hush')
+  })
+
+  it('exit 70 with the stack for an error nobody expected', async () => {
+    const { code, err } = await failing(new TypeError('x is not a function'))
+    expect(code).toBe(70)
+    expect(err.join('\n')).toMatch(/^This is a bug in the tool, please report it\.\nTypeError: x is not a function\n\s+at /)
+    expect(await failing('text')).toMatchObject({ code: 70, err: ['This is a bug in the tool, please report it.', 'text'] })
+  })
+
+  it('exit 1 for a config that is not there or is not JSON, and leave out its text', async () => {
+    expect(await run(base, { words: () => ['none.json'] })).toMatchObject({ code: 1, err: [expect.stringContaining('ENOENT')] })
+    const broken = await run('{"clientSecret": hush}')
+    expect(broken).toMatchObject({ code: 1, err: [expect.stringMatching(/build\.json is not valid JSON/)] })
+    expect(broken.err.join()).not.toContain('hush')
+    expect((await run('{"a": 1 "b"}')).err).toEqual([expect.stringMatching(/build\.json is not valid JSON \(line 1 column 9\)\.$/)])
+  })
+
+  it('exit 1 for a reference the environment does not have', async () => {
+    expect(await run({ ...base, baseUrl: '${SITE_URL}' })).toMatchObject({ code: 1, err: ['The build configuration reads SITE_URL from the environment: set it.'] })
+  })
+})
+
+describe('the record command', () => {
+  const record = (config: unknown) => run(config, { words: (path) => ['record', path] })
+  const { preset, ...rest } = base
+
+  it.each([
+    ['identities', { accounts: [ann], consumers: [] }],
+    ['writesFile', 'writes.json'],
+    ['canvasPreview', { account: 'ann' }],
+    ['drush', site],
+    ['accountAccess', ['ann']],
+  ])('refuses a config with `%s`, and names the command that takes it', async (key, value) => {
+    const { code, out, err, crawled, sites } = await record({ ...base, [key]: value })
+    expect(code).toBe(1)
+    expect(err).toEqual([`The config has \`${key}\`, which is for signing accounts in, running drush or writing to the site. The \`author\` command does that. \`record\` only reads the site.`])
+    expect(out).toEqual([UNSANITIZED])
+    expect([crawled, sites]).toEqual([[], []])
+  })
+
+  it('names every such key of a preset, whose references the environment need not have', async () => {
+    const umami = readFileSync(new URL('../../../presets/umami/build.json', import.meta.url), 'utf8')
+    const { code, err } = await record(umami)
+    expect(code).toBe(1)
+    expect(err).toEqual([expect.stringMatching(/`identities`, `writesFile`, `drush`, which are .*`author`/)])
+  })
+
+  it('refuses a request that asks as an account before it asks the site anything', async () => {
+    const requests = join(files({ 'requests.txt': '/jsonapi\n@ann /jsonapi\n' }), 'requests.txt')
+    expect(await record({ ...rest, name: preset, requests })).toMatchObject({ code: 1, err: [expect.stringContaining('asks as ann')] })
+  })
+
+  it('exits 2 at a site that does not answer, and says which request failed', async () => {
+    const out = files({})
+    expect(await record({ ...rest, name: preset, out, baseUrl: 'http://127.0.0.1:1' })).toMatchObject({
+      code: 2,
+      err: [expect.stringMatching(/^GET \/jsonapi: /)],
+      out: [UNSANITIZED, 'Requests sent:', '      1  GET     /jsonapi', 'GET and HEAD requests: 1. Token requests: 0.'],
+    })
+  })
+
+  it('reaches no module that signs in, writes to the site or runs drush', () => {
+    const src = fileURLToPath(new URL('../src', import.meta.url))
+    const reached = new Set<string>()
+    const follow = (file: string): void => {
+      if (reached.has(file)) return
+      reached.add(file)
+      for (const [, next] of readFileSync(file, 'utf8').matchAll(/^(?:import|export)\b.*? from '(\.[^']+)'/gm)) follow(resolve(dirname(file), next!))
+    }
+    follow(join(src, 'commands/record.ts'))
+    const names = [...reached].map((file) => file.slice(src.length + 1))
+    expect(names).toEqual(expect.arrayContaining(['site/client.ts', 'record/index.ts', 'config/index.ts']))
+    const banned = ['cli.ts', 'crawl.ts', 'commands/author.ts', 'site/drush.ts', ...readdirSync(join(src, 'authoring')).map((file) => `authoring/${file}`)]
+    expect(names.filter((name) => banned.includes(name))).toEqual([])
   })
 })
 
@@ -123,7 +267,7 @@ describe('a config the command checks', () => {
       '`oracleFile` is now `requests`. The old name still works.',
       ...renamed.out,
     ])
-    expect(renamed.out).toEqual(['en: the index', 'built p from Drupal 11.0.0: 2 files'])
+    expect(renamed.out).toEqual([WRITES, 'en: the index', 'built p from Drupal 11.0.0: 2 files'])
   })
 })
 
@@ -152,9 +296,10 @@ describe('what the command asks drush', () => {
   })
 
   it('stops at a drush failure with the error drush gave', async () => {
-    const failure = new Error('drush php-eval failed:\nno such user')
-    const { code, scripts, crawled } = await run({ ...base, drush: site, identities: { accounts: [ann, bob], consumers: [] } }, { drush: () => { throw failure } })
-    expect(code).toBe(failure)
+    const failure = new SiteError('drush php-eval failed:\nno such user')
+    const { code, err, scripts, crawled } = await run({ ...base, drush: site, identities: { accounts: [ann, bob], consumers: [] } }, { drush: () => { throw failure } })
+    expect(code).toBe(2)
+    expect(err).toEqual(['drush php-eval failed:', 'no such user'])
     expect(scripts).toHaveLength(1)
     expect(crawled).toEqual([])
   })

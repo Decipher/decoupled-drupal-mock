@@ -3,7 +3,7 @@
  * HTTP, and judges it by what that Drupal received. The client's own word is not asked.
  */
 
-import { mkdtempSync } from 'node:fs'
+import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -13,6 +13,7 @@ import { writeIdentities } from '../src/authoring/identities'
 import type { AuthoringOptions } from '../src/authoring/options'
 import { createSessions } from '../src/authoring/sessions'
 import { runScripts } from '../src/authoring/write-scripts'
+import { main } from '../src/cli'
 import { createContext } from '../src/record/context'
 import type { ClientSetup, RecordContext, RecordOptions } from '../src/record/context'
 import { recordSite } from '../src/record/index'
@@ -50,7 +51,7 @@ const filterOn = (field: string, admin: boolean): Answer => {
 }
 
 /** Answers one type's collection, and what is below it. */
-const typeAnswer = (type: string, prefix: string, rest: string, query: URLSearchParams, admin: boolean, reads: { blocks: number }): Answer => {
+const typeAnswer = (type: string, prefix: string, rest: string, query: URLSearchParams, admin: boolean, reads: { blocks: number, omits: string }): Answer => {
   const path = `${prefix}/jsonapi/${type.replace('--', '/')}`
   const all = TYPES[type]!
   if (rest) return failure(403, 'The current user is not allowed to GET the selected resource. It is a draft.')
@@ -67,9 +68,8 @@ const typeAnswer = (type: string, prefix: string, rest: string, query: URLSearch
   // The pages of the blocks repeat one until they are read again.
   if (type === 'block--block' && query.get('page[offset]') === '1') return list([all[reads.blocks++ ? 1 : 0]])
   if (type === 'block--block') return list(all.slice(0, 1), `${path}?page%5Boffset%5D=1`)
-  // A visitor reads one page, and nobody reads the third.
-  if (type === 'node--page') return list(admin ? all : all.slice(0, 1), undefined, `${path}/${ids[3]}`)
-  return list(all)
+  // A visitor reads one page, and nobody reads the resource that is omitted.
+  return list(type === 'node--page' && !admin ? all.slice(0, 1) : all, undefined, type === reads.omits ? `${path}/${ids[3]}` : undefined)
 }
 
 /** Answers what is no collection: the modules' routes, Canvas Headless and the files. */
@@ -84,10 +84,12 @@ const routeAnswer = (path: string): Answer | undefined => {
 /**
  * A Drupal with something for every reading feature. Each token it gives answers 20 reads. The third request gets a 429
  * and the sixth a 503. A write to it succeeds, so nothing but the client stops one.
+ *
+ * @param omits - The type with a resource nobody reads.
  */
-const drupal = () => {
+const drupal = (omits = 'node--page') => {
   const uses = new Map<string, number>([['Bearer given', Infinity]])
-  const reads = { blocks: 0 }
+  const reads = { blocks: 0, omits }
   let asked = 0
   return serve(({ method, url, headers }: Seen): Answer | undefined => {
     const { pathname, searchParams } = new URL(url, 'http://site.test')
@@ -214,6 +216,43 @@ describe('a read-only recording with everything on', () => {
     expect(new Set(seen.map(({ method }) => method))).toEqual(new Set(['GET']))
     expect(missed(seen)).toEqual([])
     expect(new Set(seen.map(({ headers }) => headers.authorization))).toEqual(new Set([undefined, 'Bearer given']))
+  })
+})
+
+describe('the record command with everything on', () => {
+  /** Runs `record` as the command line does, with a config of every key it takes. */
+  const runRecord = async (access: (base: string) => Record<string, unknown> = () => ({})) => {
+    // `record` has no drush to read an omitted node's id with, which the entity endpoint of Canvas is asked by.
+    const { base, seen } = await drupal('user--user')
+    const { exclude: _exclude, phantomData: _phantomData, negotiation: _negotiation, log: _log, oracle, preset, ...keys } = everything(base)
+    const requests = `${keys.out}.txt`
+    writeFileSync(requests, oracle.join('\n'))
+    const config = `${keys.out}.json`
+    writeFileSync(config, JSON.stringify({ ...keys, name: preset, requests, excludeUsers: ['builder'], ...access(base) }))
+    const out: string[] = []
+    const never = (): never => { throw new Error('called') }
+    const code = await main(['record', config], {}, { stdout: (line) => out.push(line), stderr: (line) => out.push(line), drush: never, crawl: never, sleep: () => Promise.resolve() })
+    return { code, seen, out }
+  }
+  const last = (seen: Seen[], tokens: number): string => `GET and HEAD requests: ${seen.length - tokens - lines(seen).filter((line) => line === 'GET /old').length}. Token requests: ${tokens}.`
+
+  it('sends GETs alone as a visitor, and no credentials', async () => {
+    const { code, seen, out } = await runRecord()
+    expect(code, out.join('\n')).toBe(0)
+    expect(new Set(seen.map(({ method }) => method))).toEqual(new Set(['GET']))
+    expect(seen.filter(({ headers }) => headers.authorization || headers.cookie)).toEqual([])
+    expect(missed(seen)).toEqual([])
+    expect(out.at(-1)).toBe(last(seen, 0))
+  })
+
+  it('sends GETs and its own token requests as an administrator, and prints no secret', async () => {
+    const { code, seen, out } = await runRecord((base) => ({ access: { level: 'administrator', ...auth(base) } }))
+    expect(code, out.join('\n')).toBe(0)
+    expect(notAllowed(seen)).toEqual([])
+    expect(seen.filter(({ headers }) => headers.cookie)).toEqual([])
+    expect(missed(seen)).toEqual([])
+    expect(out.at(-1)).toBe(last(seen, seen.filter(({ method }) => method === 'POST').length))
+    expect(out.join('\n')).not.toMatch(/hush|Bearer|\bt\d\b/)
   })
 })
 

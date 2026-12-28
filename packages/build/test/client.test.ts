@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createClient } from '../src/site/client'
 import { ReadOnlyError, SiteBusyError, TokenRefusedError } from '../src/site/errors'
-import { familyOf } from '../src/site/ledger'
+import { familyOf, tableOf, totalsOf } from '../src/site/ledger'
 import { getSteady } from '../src/record/pages'
 import { closeServers, lines, serve } from './serve'
 import type { Answer, Seen } from './serve'
@@ -53,8 +53,22 @@ describe('the site client', () => {
   it('names the URL of a read that fails, and passes on the failure of any other request', async () => {
     vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('no route'))
     const client = createClient('http://site.invalid', { mode: 'authoring' })
-    await expect(client.get('/jsonapi')).rejects.toThrow('GET http://site.invalid/jsonapi: no route')
-    await expect(client.request('/jsonapi')).rejects.toThrow(/^no route$/)
+    await expect(client.get('/jsonapi')).rejects.toThrow(/^GET \/jsonapi: no route$/)
+    await expect(client.request('/jsonapi')).rejects.toThrow(/^GET \/jsonapi: no route$/)
+  })
+
+  it('says why no answer came, where Node keeps the reason apart, and names a read that stops half way', async () => {
+    const refused = Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNREFUSED' } })
+    const fetched = vi.spyOn(globalThis, 'fetch').mockRejectedValue(refused)
+    const client = createClient('http://site.invalid', { mode: 'authoring' })
+    await expect(client.get('/jsonapi')).rejects.toThrow(/^GET \/jsonapi: fetch failed \(ECONNREFUSED\)$/)
+    fetched.mockResolvedValue({ status: 200, headers: new Headers(), text: () => Promise.reject(new TypeError('terminated')) } as Response)
+    await expect(client.get('/jsonapi?token=hush')).rejects.toThrow(/^GET \/jsonapi: terminated$/)
+  })
+
+  it('names a read whose JSON does not parse, and leaves its body out', async () => {
+    const { base } = await site('{"access_token": hush}', { 'content-type': 'application/json' })
+    await expect(createClient(base, { mode: 'authoring' }).get('/jsonapi')).rejects.toThrow(/^GET \/jsonapi answered with a body that is not the JSON it says it is\.$/)
   })
 })
 
@@ -168,6 +182,8 @@ describe('the build\'s token', () => {
   it('names what the site said when it gives none', async () => {
     const { base } = await site('{"error":"invalid_client","error_description":"Client authentication failed"}', {}, 401)
     await expect(createClient(base, { mode: 'read-only', access: credentials(base) }).requestToken()).rejects.toThrow('The token request failed: Client authentication failed.')
+    const page = await site('<html>', {}, 404)
+    await expect(createClient(page.base, { mode: 'read-only', access: credentials(page.base) }).requestToken()).rejects.toThrow('The token request failed: 404.')
   })
 })
 
@@ -304,5 +320,32 @@ describe('the ledger', () => {
     expect(familyOf('http://site.test/drupal', 'http://site.test/drupal')).toBe('/')
     expect(familyOf('http://site.test/drupal', 'http://site.test/drupals/1')).toBe('http://site.test/drupals/{id}')
     expect(familyOf('http://site.test', 'http://login.test/oauth/token')).toBe('http://login.test/oauth/token')
+  })
+})
+
+describe('the table of what was sent', () => {
+  const entries = [
+    { method: 'POST', path: '/oauth/token', count: 2 },
+    { method: 'GET', path: '/jsonapi', count: 1 },
+    { method: 'GET', path: '/en/jsonapi/node/page?filter', count: 30 },
+    { method: 'GET', path: '/en/jsonapi/block/block?page', count: 4 },
+    { method: 'HEAD', path: 'https://cdn.test/a/b/c', count: 1 },
+    { method: 'DELETE', path: '/en/jsonapi/node/page/{uuid}', count: 1 },
+  ]
+
+  it('puts reads together by the start of their path, and keeps the whole path of anything else', () => {
+    expect(tableOf(entries)).toEqual([
+      'Requests sent:',
+      '      2  POST    /oauth/token',
+      '      1  GET     /jsonapi',
+      '     34  GET     /en/jsonapi/...',
+      '      1  HEAD    https://cdn.test/a/b/...',
+      '      1  DELETE  /en/jsonapi/node/page/{uuid}',
+    ])
+    expect(totalsOf(entries)).toEqual({ reads: 36, others: 3 })
+  })
+
+  it('is empty when nothing was sent', () => {
+    expect(tableOf([])).toEqual([])
   })
 })

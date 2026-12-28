@@ -5,6 +5,7 @@
 
 import type { Document, Resource } from 'decoupled-drupal-mock'
 import type { SendOptions, SiteAnswer, SiteClient } from '../site/client.ts'
+import { SiteError } from '../site/errors.ts'
 import type { RecordContext } from './context.ts'
 
 /** What `collect` gives for a type it could read none of, past a page the site cannot serve. No status says that. */
@@ -58,7 +59,7 @@ export const collect = async (context: Pick<RecordContext, 'client' | 'log' | 'p
     const answered = page.headers['content-language']
     const advice = headers.authorization ? 'Give the account the build reads as no preferred language' : 'Put URL detection first in the site\'s language detection'
     // An account is read for what it may read, whatever language it reads it in.
-    if (page.status === 200 && answered && answered !== langcode && !headers.cookie) throw new Error(`GET ${next} answered the build in ${answered}, not ${langcode}. ${advice}, and build again.`)
+    if (page.status === 200 && answered && answered !== langcode && !headers.cookie) throw new SiteError(`GET ${next} answered the build in ${answered}, not ${langcode}. ${advice}, and build again.`)
     // Drupal Canvas replaces the config entity query with one that cannot take JSON:API's offset, so a type past one
     // page is read in order of its id. Nothing readable so far means nothing the crawl could read of the rest.
     if (page.status >= 500 && !first && !byId && /array_slice/.test(JSON.stringify(page.body))) {
@@ -68,11 +69,11 @@ export const collect = async (context: Pick<RecordContext, 'client' | 'log' | 'p
       next = startById
       continue
     }
-    if (page.status >= 500 || (!first && page.status !== 200)) throw new Error(`GET ${next} answered ${page.status}: the build would hold part of ${href}.`)
+    if (page.status >= 500 || (!first && page.status !== 200)) throw new SiteError(`GET ${next} answered ${page.status}: the build would hold part of ${href}.`)
     if (page.status !== 200) return page.status
     const document = page.body as Document
     if (!Array.isArray(document.data)) {
-      if (!first) throw new Error(`GET ${next} answered no list: the build would hold part of ${href}.`)
+      if (!first) throw new SiteError(`GET ${next} answered no list: the build would hold part of ${href}.`)
       return SINGLE
     }
     first = false
@@ -90,7 +91,7 @@ export const collect = async (context: Pick<RecordContext, 'client' | 'log' | 'p
     const repeated = next ? 0 : resources.length - new Set(resources.map((resource) => resource.id)).size
     if (repeated) {
       const found = `${collection}: its pages repeat ${repeated} of ${resources.length} resources`
-      if (reads === 3) throw new Error(`${found}, so the build would leave others out. Build again once the site has settled.`)
+      if (reads === 3) throw new SiteError(`${found}, so the build would leave others out. Build again once the site has settled.`)
       log(`  ${found}, so it is read again`)
       reads++
       resources.length = 0

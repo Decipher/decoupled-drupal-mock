@@ -124,6 +124,8 @@ export const pathsOn = (base: string): RecordContext['pathOf'] => {
 export interface ClientSetup extends Pick<ClientOptions, 'mode' | 'sleep' | 'now'> {
   /** The build's token, given as it is. It is used in place of `auth`, and cannot be renewed. */
   token?: string
+  /** Takes the client before it sends anything, so what it sent is known however the recording ends. */
+  started?: (client: SiteClient) => void
 }
 
 /**
@@ -132,11 +134,12 @@ export interface ClientSetup extends Pick<ClientOptions, 'mode' | 'sleep' | 'now
  * @param options - What to record, and where from.
  * @param setup - What its client may send, and a token to send it with.
  */
-export const createContext = async (options: RecordOptions, { token, ...setup }: ClientSetup): Promise<RecordContext> => {
+export const createContext = async (options: RecordOptions, { token, started, ...setup }: ClientSetup): Promise<RecordContext> => {
   const base = options.baseUrl.replace(/\/+$/, '')
   const origin = (options.origin || PLACEHOLDER).replace(/\/+$/, '')
   const pathOf = pathsOn(base)
   const client = createClient(base, { ...setup, access: token === undefined ? options.auth : { token }, delayMs: options.politeness?.delayMs })
+  started?.(client)
   // Every form the origin is written in, as a link or encoded in a query value.
   const snapshot = createSnapshot({ out: options.out, oracleOut: options.oracleOut, relink: relinker(base, origin) })
   await client.requestToken()

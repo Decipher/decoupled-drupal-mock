@@ -4,6 +4,7 @@
  */
 
 import { resolve } from 'decoupled-drupal-mock/recorded-writes'
+import { ConfigError } from '../exit.ts'
 import { apart, CACHED } from './cache.ts'
 import type { RecordContext } from './context.ts'
 
@@ -22,6 +23,15 @@ export const isSessionToken = (request: string): boolean => request.split('?')[0
 /** Gives the id `{type:n}` stands for: the nth resource of that type in the default language's dump. */
 export const resourceIds = ({ options, languages }: RecordContext) => (type: string, index: number): string | undefined => languages[options.defaultLanguage]?.resources[type]?.[index]?.id
 
+/** A line's request with its placeholders filled in. */
+const resolvedLine = (request: string, resourceId: ReturnType<typeof resourceIds>): string => {
+  try {
+    return resolve(request, [], resourceId)
+  } catch (err) {
+    throw new ConfigError(`The request ${request} cannot be asked: ${(err as Error).message}`)
+  }
+}
+
 /**
  * Records Drupal's answer to each line of the oracle.
  *
@@ -37,10 +47,10 @@ export const recordRequests = async (context: RecordContext, cookieFor?: (name: 
   for (const line of options.oracle) {
     // `@name` before a path asks for it as that account.
     const [as, request] = askedAs(line)
-    const resolved = resolve(request, [], resourceId)
+    const resolved = resolvedLine(request, resourceId)
     if (as && !cookies.has(as)) {
       // Asked as a visitor, the answer would be recorded as the account's.
-      if (!cookieFor) throw new Error(`The oracle asks as ${as}, and this recording signs no account in.`)
+      if (!cookieFor) throw new ConfigError(`The oracle asks as ${as}, and this recording signs no account in.`)
       cookies.set(as, await cookieFor(as))
     }
     // Drupal names the language it answered in, and how long a cache may keep the answer, which the oracle holds the

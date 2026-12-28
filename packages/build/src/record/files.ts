@@ -4,7 +4,7 @@
  */
 
 import type { Resource } from 'decoupled-drupal-mock'
-import { StopError } from '../site/errors.ts'
+import { SiteError, StopError } from '../site/errors.ts'
 import type { RecordContext } from './context.ts'
 
 const PUBLIC = '/sites/default/files/'
@@ -32,7 +32,8 @@ export const recordFiles = async ({ client, languages, log, snapshot }: Pick<Rec
       continue
     }
     if (!response.ok) { log(`  file ${url}: ${response.status}, left out`); continue }
-    snapshot.writeBytes(`files/${name}`, Buffer.from(await response.arrayBuffer()))
+    const bytes = await response.arrayBuffer().catch((err: unknown) => { throw new SiteError(`GET ${url} stopped half way: ${(err as Error).message}`) })
+    snapshot.writeBytes(`files/${name}`, Buffer.from(bytes))
   }
   log(`${publicFiles.size} public files kept`)
 }

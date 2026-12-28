@@ -4,6 +4,7 @@
 
 import type { Document } from 'decoupled-drupal-mock'
 import type { SiteAnswer, SiteClient } from '../site/client.ts'
+import { SiteError } from '../site/errors.ts'
 
 /** What an index links, by type. */
 export type IndexLinks = Record<string, { href: string } | null>
@@ -38,19 +39,19 @@ export const readIndexes = async (client: SiteClient, languages: Record<string, 
  * @param lang - That language's prefix with its slash, or nothing.
  * @param pathOf - Gives a link as a path on the site.
  * @returns The links.
- * @throws {Error} When the answer is no index, or links another language.
+ * @throws {SiteError} When the answer is no index, or links another language.
  */
 export const linksOf = (index: SiteAnswer, langcode: string, lang: string, pathOf: (href: string) => string): IndexLinks => {
-  if (index.status !== 200) throw new Error(`${lang}/jsonapi answered ${index.status}.`)
+  if (index.status !== 200) throw new SiteError(`${lang}/jsonapi answered ${index.status}.`)
   // An installer or a login page also answers 200, and an empty dump would look like a build.
-  if (!(index.body as Document | undefined)?.links) throw new Error(`${lang}/jsonapi is not a JSON:API index: is Drupal installed, with JSON:API on?`)
+  if (!(index.body as Document | undefined)?.links) throw new SiteError(`${lang}/jsonapi is not a JSON:API index: is Drupal installed, with JSON:API on?`)
   const links = ((index.body as Document).links || {}) as IndexLinks
   // Following such a link would record one language as another.
   if (lang) {
     for (const [type, link] of Object.entries(links)) {
       if (type === 'self' || !link?.href) continue
       const path = pathOf(link.href)
-      if (!path.startsWith(`${lang}/`)) throw new Error(`${lang}/jsonapi links ${type} to ${path}, outside ${langcode}. Rebuild Drupal's caches and build again.`)
+      if (!path.startsWith(`${lang}/`)) throw new SiteError(`${lang}/jsonapi links ${type} to ${path}, outside ${langcode}. Rebuild Drupal's caches and build again.`)
     }
   }
   return links

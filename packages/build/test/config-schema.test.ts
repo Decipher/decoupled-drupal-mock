@@ -119,7 +119,7 @@ describe('the shipped schema and the validator', () => {
       baseUrl: true, out: true, preset: true, languages: true, defaultLanguage: true, drupal: true, origin: true, auth: true,
       skipTypes: true, politeness: true, routes: true, identities: true, accountAccess: true, canvasPreview: true, oracleOut: true,
       oracleFile: true, writesFile: true, composerDir: true, patched: true, drush: true, excludeUsers: true,
-      oracle: false, writes: false, exclude: false, phantomData: false, negotiation: false, log: false,
+      oracle: false, exclude: false, phantomData: false, negotiation: false, log: false,
     }
     // `$schema` is for an editor and `site` for the preset's own script.
     const names = [...Object.entries(read).filter(([, isKey]) => isKey).map(([key]) => key), ...Object.values(RENAMES), '$schema', 'site']

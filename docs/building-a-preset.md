@@ -14,6 +14,8 @@ yarn workspace decoupled-drupal-mock build
 yarn crawl build.json
 ```
 
+`yarn crawl` runs the recorder's `author` command, which is the one that may write to a site.
+
 A minimal `build.json`:
 
 ```json

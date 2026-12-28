@@ -1,3 +1,5 @@
+import { ConfigError } from '../exit.ts'
+
 /**
  * A build configuration with each `${NAME}` in its strings read from the environment, so a committed configuration
  * names no machine's paths and holds no secret.
@@ -5,7 +7,7 @@
  * @param value - The configuration, as parsed from JSON.
  * @param env - The environment to read.
  * @returns The configuration with every reference replaced.
- * @throws {Error} When a reference is not `${NAME}`, or names a variable the environment does not set.
+ * @throws {ConfigError} When a reference is not `${NAME}`, or names a variable the environment does not set.
  */
 export const fromEnvironment = <T>(value: T, env: Record<string, string | undefined> = process.env): T => {
   const missing = new Set<string>()
@@ -27,7 +29,7 @@ export const fromEnvironment = <T>(value: T, env: Record<string, string | undefi
     return item
   }
   const expanded = expand(value) as T
-  if (malformed.size) throw new Error(`The build configuration has ${[...malformed].sort().join(', ')}: a reference is \${NAME}, in capitals, digits and underscores.`)
-  if (missing.size) throw new Error(`The build configuration reads ${[...missing].sort().join(', ')} from the environment: set ${missing.size === 1 ? 'it' : 'them'}.`)
+  if (malformed.size) throw new ConfigError(`The build configuration has ${[...malformed].sort().join(', ')}: a reference is \${NAME}, in capitals, digits and underscores.`)
+  if (missing.size) throw new ConfigError(`The build configuration reads ${[...missing].sort().join(', ')} from the environment: set ${missing.size === 1 ? 'it' : 'them'}.`)
   return expanded
 }
