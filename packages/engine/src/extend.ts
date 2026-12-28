@@ -77,6 +77,9 @@ export interface RecordedOverlay {
   removedTypes?: Record<string, string[]>
   index?: Dump['index']
   access?: NonNullable<Dump['access']>
+  accounts?: NonNullable<Dump['accounts']>
+  /** Accounts the recording has no reading of, by the user's id. Each reads everything. */
+  removedAccounts?: string[]
 }
 
 /** A request as the mock answered it, for a test's assertions. */
@@ -122,13 +125,16 @@ export interface ExtendedDrupal extends Drupal {
  */
 export const withFixtures = (dump: Dump, extensions: Extension[] = []): Dump => {
   const resources = { ...dump.resources }
-  let { recorded, index, access } = dump
+  let { recorded, index, access, accounts } = dump
+  const fixtures = { ...dump.fixtures }
   for (const { overlay } of extensions) {
     if (!overlay) continue
     recorded = { ...recorded, ...overlay.recorded }
     for (const key of overlay.removed || []) delete recorded[key]
     index = { ...index, ...overlay.index }
     access = { ...access, ...overlay.access }
+    if (overlay.accounts) accounts = { ...accounts, ...overlay.accounts }
+    if (overlay.removedAccounts) accounts = Object.fromEntries(Object.entries({ ...accounts }).filter(([id]) => !overlay.removedAccounts!.includes(id)))
     for (const [langcode, types] of Object.entries(overlay.resources || {})) resources[langcode] = { ...resources[langcode], ...types }
     for (const [langcode, types] of Object.entries(overlay.removedTypes || {})) {
       resources[langcode] = { ...resources[langcode] }
@@ -138,10 +144,13 @@ export const withFixtures = (dump: Dump, extensions: Extension[] = []): Dump => 
   for (const extension of extensions) {
     for (const [langcode, types] of Object.entries(extension.fixtures || {})) {
       resources[langcode] = { ...resources[langcode] }
-      for (const [type, list] of Object.entries(types)) resources[langcode]![type] = [...(resources[langcode]![type] || []), ...clone(list)]
+      for (const [type, list] of Object.entries(types)) {
+        resources[langcode]![type] = [...(resources[langcode]![type] || []), ...clone(list)]
+        fixtures[langcode] = [...(fixtures[langcode] || []), ...list.map((resource) => `${type}:${resource.id}`)]
+      }
     }
   }
-  return { ...dump, resources, recorded, index, ...(access ? { access } : {}) }
+  return { ...dump, resources, recorded, index, ...(access ? { access } : {}), ...(accounts ? { accounts } : {}), ...(Object.keys(fixtures).length ? { fixtures } : {}) }
 }
 
 const compile = (pattern: string): { method: string, match: RegExp, names: string[] } => {

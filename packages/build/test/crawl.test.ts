@@ -5,8 +5,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { gunzipSync } from 'node:zlib'
 import { afterEach, describe, expect, it } from 'vitest'
+import { loadDump } from '../../engine/src/load'
 import { crawl, passwordGrantInstalled } from '../src/crawl'
-import type { Manifest, Recorded } from 'decoupled-drupal-mock'
+import type { Access, Dump, Manifest, Recorded } from 'decoupled-drupal-mock'
 
 type Answer = { status?: number, body: unknown, headers?: Record<string, string>, raw?: true }
 
@@ -304,6 +305,25 @@ describe('the crawl', () => {
     expect(routes['GET /jsonapi/node/secret']!.headers).toEqual({ 'content-type': 'application/vnd.api+json' })
   })
 
+  it('leaves no manifest when a rebuild stops, so the directory reads as no finished build', async () => {
+    const { out } = await build(site({ admin: [], visitor: [] }))
+    expect(existsSync(join(out, 'manifest.json'))).toBe(true)
+    await expect(build(() => ({ status: 500, body: {} }), {}, out)).rejects.toThrow()
+    expect(existsSync(join(out, 'manifest.json'))).toBe(false)
+  })
+
+  it('clears what a stopped rebuild wrote, however many builds stop, so the next one loads', async () => {
+    const stock = site({ admin: [user('a', 'a')], visitor: [user('a', 'a')] }, (path) => (path === '/broken' ? { headers: { 'content-type': 'application/json' }, body: '{', raw: true } : undefined))
+    const { out } = await build(stock)
+    const stopped = { oracleOut: mkdtempSync(join(tmpdir(), 'oracle-')), oracle: ['/broken'] }
+    await expect(build(stock, stopped, out)).rejects.toThrow()
+    expect(existsSync(join(out, 'resources/en/user--user.json.gz'))).toBe(true)
+    await expect(build(() => ({ status: 500, body: {} }), {}, out)).rejects.toThrow()
+    await build(stock, { skipTypes: ['user--user'] }, out)
+    expect(existsSync(join(out, 'resources/en/user--user.json.gz'))).toBe(false)
+    expect(() => loadDump(out)).not.toThrow()
+  })
+
   it('names the dump\'s format in its manifest', async () => {
     const { manifest } = await build(site({ admin: [], visitor: [] }))
     expect(manifest.format).toBe(1)
@@ -408,6 +428,184 @@ describe('the crawl', () => {
     const out = mkdtempSync(join(tmpdir(), 'crawl-'))
     await crawl({ baseUrl: base, out, preset: 't', languages: { en: '' }, defaultLanguage: 'en', drupal: { core: '11', profile: 'x', modules: {} }, log: () => undefined })
     expect((read(out, 'access/en.json.gz') as Record<string, { unfilterable?: true }>)['canvas_page--canvas_page']).toEqual({ unfilterable: true })
+  })
+})
+
+describe('what each account may read', () => {
+  const BARE = 'The current user is not allowed to GET the selected resource.'
+  const refusal = (reason = ''): Answer => ({ status: 403, body: { errors: [{ status: '403', detail: `${BARE}${reason}` }] } })
+  const post = (id: string, attributes: Record<string, unknown> = {}) => ({ type: 'post--post', id, attributes: { title: id, ...attributes } })
+  const member = user('u-ann', 'ann')
+  const posts = [post('open', { note: 'n' }), post('own', { note: 'n' }), post('group', { note: 'n' }), post('draft', { note: 'n' })]
+  /** A visitor reads one post, `ann` reads three of the four, one of them without its note, and the administrator them all. */
+  const community = (signedOut: string[] = []) => (path: string, admin: boolean, headers: Record<string, string | string[] | undefined> = {}): Answer | undefined => {
+    const ann = headers.cookie === 'SESSann=1'
+    const [pathname, search = ''] = path.split('?') as [string, string?]
+    if (pathname === '/user/login') return { body: { logout_token: 'out' }, headers: { 'set-cookie': 'SESSann=1; path=/; HttpOnly' } }
+    if (pathname === '/user/logout') { signedOut.push(path); return { status: 204, body: '' } }
+    if (pathname === '/jsonapi') return { body: { links: { 'post--post': { href: '/jsonapi/post/post' }, 'user--user': { href: '/jsonapi/user/user' }, 'secret--secret': { href: '/jsonapi/secret/secret' } } } }
+    if (pathname === '/jsonapi/user/user') return { body: { data: [member], links: {} } }
+    if (pathname === '/jsonapi/secret/secret') return admin ? { body: { data: [{ type: 'secret--secret', id: 's', attributes: { dependencies: {} } }], links: {} } } : { status: 403, body: {} }
+    if (pathname === '/jsonapi/post/post') {
+      if (search.includes('note')) return ann || admin ? { body: { data: [] } } : refusal()
+      if (search.includes('title')) return ann || !admin ? refusal() : { body: { data: [] } }
+      if (admin) return { body: { data: posts, links: {} } }
+      if (!ann) return { body: { data: [post('open')], links: {} } }
+      const data = [posts[0], posts[1], post('group')]
+      return { body: { data, links: {}, meta: { omitted: { links: { help: { href: 'x' }, 'item--1': { href: '/jsonapi/post/post/draft' } } } } } }
+    }
+    if (pathname === '/jsonapi/post/post/draft') return ann ? refusal(' It is a draft.') : refusal()
+    if (pathname.startsWith('/jsonapi/post/post/')) return refusal(' Sign in to read it.')
+    if (pathname === '/router/translate-path') return ann ? { body: { resolved: `/user/logout?token=${'t0k-'.repeat(11).slice(0, 43)}` } } : refusal()
+    if (pathname === '/jsonapi/decoupled/settings') return { body: { site: 'the same' } }
+    return undefined
+  }
+  const identities = { accounts: [{ name: 'ann', password: 'ann' }, { name: 'nobody', password: 'x' }], consumers: [] }
+  const accountAccess = ['ann']
+
+  it('is read with its own session, against what the administrator read', async () => {
+    const signedOut: string[] = []
+    const { out } = await build(community(signedOut), { identities, accountAccess })
+    const accounts = read(out, 'accounts.json.gz') as NonNullable<Dump['accounts']>
+    expect(Object.keys(accounts)).toEqual(['u-ann'])
+    expect(accounts['u-ann']!.en).toEqual({
+      'post--post': {
+        visible: ['open', 'own', 'group'],
+        withheld: { group: ['note'] },
+        omitted: ['draft'],
+        // One reason for every resource it refuses, so none is named.
+        refusals: { [`${BARE} It is a draft.`]: [] },
+        // A visitor may filter by neither the title nor the note, and this account by the note alone.
+        unsortable: ['title'],
+      },
+      'secret--secret': { forbidden: true },
+    })
+    // Every session it opened is closed.
+    expect(signedOut).toEqual(['/user/logout?_format=json&token=out'])
+  })
+
+  it('names the resources Drupal gives a reason for, when it does not give every one the same', async () => {
+    const { out } = await build(community(), { identities, accountAccess })
+    const visitor = (read(out, 'access/en.json.gz') as Record<string, Access>)['post--post']!
+    expect(visitor.refusals).toEqual({ [`${BARE} Sign in to read it.`]: ['own', 'group'] })
+  })
+
+  it('keeps a route\'s answer to an account where it is not the visitor\'s', async () => {
+    const { out } = await build(community(), { identities, accountAccess })
+    const routes = read(out, 'recorded/routes.json.gz') as Record<string, Recorded>
+    const front = 'GET /router/translate-path?path=%2F'
+    expect(routes[front]!.status).toBe(403)
+    expect(routes[`${front}#u-ann`]).toMatchObject({ status: 200, body: { resolved: '/user/logout?token=token' } })
+    expect(routes['GET /jsonapi/decoupled/settings']).toBeDefined()
+    expect(routes['GET /jsonapi/decoupled/settings#u-ann']).toBeUndefined()
+  })
+
+  /** The community, with some of its answers to a session replaced. */
+  const but = (replace: (path: string) => Answer | undefined, signedOut: string[] = []) => (path: string, admin: boolean, headers: Record<string, string | string[] | undefined> = {}): Answer | undefined =>
+    (headers.cookie || path.startsWith('/user/login') ? replace(path) : undefined) ?? community(signedOut)(path, admin, headers)
+
+  it('keeps a view an account may open and a visitor may not', async () => {
+    const view = { type: 'view--view', id: 'v', attributes: { drupal_internal__id: 'members', display: { default: {}, staff: {} } } }
+    const { out } = await build((path, admin, headers = {}) => {
+      if (path === '/jsonapi') return { body: { links: { 'user--user': { href: '/jsonapi/user/user' }, 'view--view': { href: '/jsonapi/view/view' } } } }
+      if (path.startsWith('/jsonapi/view/view')) return { body: { data: [view], links: {} } }
+      if (path === '/jsonapi/views/members/default') return headers.cookie ? { body: { data: [member] } } : refusal()
+      if (path === '/jsonapi/views/members/staff') return refusal()
+      return community()(path, admin, headers)
+    }, { identities, accountAccess })
+    const views = Object.keys(read(out, 'recorded/routes.json.gz') as Record<string, Recorded>).filter((key) => key.includes('/views/'))
+    expect(views).toEqual(['GET /jsonapi/views/members/default#u-ann'])
+  })
+
+  it('is not recorded where the build does not ask for it, whatever passwords there are', async () => {
+    const signedOut: string[] = []
+    const { out } = await build(community(signedOut), { identities })
+    expect(existsSync(join(out, 'accounts.json.gz'))).toBe(false)
+    expect(signedOut).toEqual([])
+  })
+
+  it('stops the build before the crawl for an account with no password, and at one the site does not have', async () => {
+    const nothing = () => { throw new Error('asked') }
+    await expect(build(nothing, { identities: { accounts: [{ name: 'ann' }], consumers: [] }, accountAccess })).rejects.toThrow('accountAccess names ann, which has no password in identities.')
+    await expect(build(nothing, { accountAccess })).rejects.toThrow('accountAccess names ann, which has no password in identities.')
+    await expect(build(community(), { identities, accountAccess: ['nobody'] })).rejects.toThrow('accountAccess names nobody, which is no user in the dump.')
+  })
+
+  it('stops the build when an account cannot sign in, or could not be signed out after', async () => {
+    const login = (answer: Answer) => build(but((path) => (path.startsWith('/user/login') ? answer : undefined)), { identities, accountAccess })
+    await expect(login({ status: 400, body: { message: 'Sorry, unrecognized username or password.' } })).rejects.toThrow('ann could not sign in: /user/login answered 400.')
+    await expect(login({ body: { logout_token: 'out' } })).rejects.toThrow('ann could not sign in: /user/login answered 200.')
+    await expect(login({ body: {}, headers: { 'set-cookie': 'SESSann=1; path=/' } })).rejects.toThrow('/user/login gave ann no logout_token to sign out with, so its session stays open on the site.')
+    await expect(login({ body: '<html>', raw: true, headers: { 'set-cookie': 'SESSann=1; path=/' } })).rejects.toThrow('/user/login gave ann no logout_token')
+  })
+
+  it('is not taken from a session that has ended, which reads as a refusal of every type', async () => {
+    const ended = (at: string) => build(but((path) => (path.startsWith(at) ? { status: 401, body: {} } : undefined)), { identities, accountAccess })
+    await expect(ended('/jsonapi/post/post')).rejects.toThrow('GET /jsonapi/post/post answered 401 to a signed-in account')
+    await expect(ended('/jsonapi/decoupled/settings')).rejects.toThrow('GET /jsonapi/decoupled/settings answered 401 to ann')
+  })
+
+  it('stops the build when Drupal refuses to sign an account out, or does not answer', async () => {
+    await expect(build(but((path) => (path.startsWith('/user/logout') ? { status: 403, body: {} } : undefined)), { identities, accountAccess })).rejects.toThrow('/user/logout answered 403 to ann: the session would stay open.')
+    // A header no client takes breaks the answer off, as a server that goes away does.
+    await expect(build(but((path) => (path.startsWith('/user/logout') ? { body: '', raw: true, headers: { 'content-length': '-1' } } : undefined)), { identities, accountAccess })).rejects.toThrow('/user/logout failed for ann: ')
+  })
+
+  it('signs out every account the oracle asked as, when a read of it fails too', async () => {
+    const oracleOut = mkdtempSync(join(tmpdir(), 'oracle-'))
+    const signedOut: string[] = []
+    const both = { accounts: [{ name: 'ann', password: 'ann' }, { name: 'bob', password: 'bob' }], consumers: [] }
+    const broken = but((path) => (path === '/broken' ? { body: '{', raw: true } : undefined), signedOut)
+    await expect(build(broken, { identities: both, accountAccess, oracleOut, oracle: ['@ann /jsonapi', '@bob /jsonapi', '@ann /broken'] })).rejects.toThrow()
+    // Once for what `ann` may read, and once for each account of the oracle.
+    expect(signedOut).toHaveLength(3)
+    // A session that could not be closed is named beside the failure that stopped the build.
+    const lines: string[] = []
+    let sessions = 0
+    const stuck = but((path) => (path === '/broken' ? { body: '{', raw: true } : path.startsWith('/user/logout') && ++sessions > 1 ? { status: 403, body: {} } : undefined))
+    await expect(build(stuck, { identities, accountAccess, oracleOut, oracle: ['@ann /broken'], log: (line) => lines.push(line) })).rejects.toThrow('JSON')
+    expect(lines).toContain('/user/logout answered 403 to ann: the session would stay open.')
+  })
+
+  it('is held to a refusal of a type that has nothing in it', async () => {
+    const empty = but((path) => (path.startsWith('/jsonapi/draft/draft') ? refusal() : undefined))
+    const { out } = await build((path, admin, headers) => {
+      if (path === '/jsonapi') return { body: { links: { 'user--user': { href: '/jsonapi/user/user' }, 'draft--draft': { href: '/jsonapi/draft/draft' } } } }
+      return empty(path, admin, headers) ?? (path.startsWith('/jsonapi/draft/draft') ? { body: { data: [], links: {} } } : undefined)
+    }, { identities, accountAccess })
+    expect(existsSync(join(out, 'resources/en/draft--draft.json.gz'))).toBe(false)
+    expect((read(out, 'accounts.json.gz') as NonNullable<Dump['accounts']>)['u-ann']!.en).toEqual({ 'draft--draft': { forbidden: true } })
+  })
+
+  it('asks why of one resource of a configuration type, and of the default language\'s fields alone', async () => {
+    const asked: string[] = []
+    const config = ['a', 'b', 'c'].map((id) => ({ type: 'post--post', id, attributes: { dependencies: {}, title: id } }))
+    const { out } = await build((path, admin, headers = {}) => {
+      if (headers.cookie) asked.push(path)
+      const plain = path.replace(/^\/es/, '')
+      if (plain === '/jsonapi') return { body: { links: Object.fromEntries(['post--post', 'user--user'].map((type) => [type, { href: `${path.startsWith('/es') ? '/es' : ''}/jsonapi/${type.replace('--', '/')}` }])) } }
+      if (plain.startsWith('/jsonapi/post/post?') && !plain.includes('filter')) return { body: { data: admin ? config : config.slice(0, 1), links: {} } }
+      return community()(plain, admin, headers)
+    }, { identities, accountAccess, languages: { en: '', es: 'es' } })
+    const accounts = read(out, 'accounts.json.gz') as NonNullable<Dump['accounts']>
+    expect(asked.filter((path) => /\/post\/post\/\w+$/.test(path))).toEqual(['/jsonapi/post/post/b', '/es/jsonapi/post/post/b'])
+    expect(accounts['u-ann']!.en!['post--post']!.unsortable).toEqual(['title'])
+    expect(accounts['u-ann']!.es!['post--post']).toEqual({ visible: ['a'], refusals: { [`${BARE} Sign in to read it.`]: [] } })
+  })
+
+  it('stops a build that reads as a visitor, which has nothing to hold it against', async () => {
+    await expect(build(community(), { identities, accountAccess, auth: undefined as never })).rejects.toThrow('accountAccess names ann, and a build without auth')
+  })
+
+  it('is held to by the oracle, which asks as an account when a line names one', async () => {
+    const oracleOut = mkdtempSync(join(tmpdir(), 'oracle-'))
+    const { out } = await build(community(), { identities, accountAccess, oracleOut, oracle: ['/jsonapi/post/post/{post--post:1}', '@ann /jsonapi/post/post'] })
+    const entries = read(oracleOut, 'reads.json.gz') as Array<{ request: string, as?: string, body: { data: unknown[] } }>
+    expect(entries.map(({ request, as }) => [as, request])).toEqual([[undefined, '/jsonapi/post/post/own'], ['ann', '/jsonapi/post/post']])
+    expect(entries[1]!.body.data).toHaveLength(3)
+    // Only a visitor's refusal is kept as the path's.
+    expect((read(out, 'recorded/routes.json.gz') as Record<string, Recorded>)['GET /jsonapi/post/post/own']!.status).toBe(403)
+    await expect(build(community(), { identities, accountAccess, oracleOut, oracle: ['@bob /jsonapi'] })).rejects.toThrow('The oracle asks as bob, which has no password in identities.')
   })
 })
 
@@ -706,6 +904,10 @@ describe('a site with Canvas Headless', () => {
     await expect(build(site(204), options, undefined, refused)).rejects.toThrow('The preview assertion could not be redeemed: Token signature mismatch.')
     expect(signedOut).toEqual(['/user/logout?_format=json&token=lt'])
     await expect(build(site(403), options)).rejects.toThrow('/user/logout answered 403')
+    // Both failures are told: the one that stopped the build, and the session left open.
+    const lines: string[] = []
+    await expect(build(site(403), { ...options, log: (line) => lines.push(line) }, undefined, refused)).rejects.toThrow('The preview assertion could not be redeemed')
+    expect(lines).toContain('/user/logout answered 403 to editor: the session would stay open.')
   })
 
   it('stops when the preview account has no password to sign in with', async () => {

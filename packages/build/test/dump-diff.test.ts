@@ -57,6 +57,24 @@ describe('the summary of a rebuild', () => {
     expect(summary).toContain('- en: what a visitor may read changed for `node--page`')
   })
 
+  it('counts the accounts that read something else, and says nothing of a preset that records none', () => {
+    const base = { 'manifest.json': manifest('11', {}) }
+    const reads = (visible: string[]) => ({ en: { 'node--page': { visible } } })
+    const from = build({ ...base, 'accounts.json.gz': { a: reads(['1']), b: reads(['1']) } })
+    expect(summarise(from, from)).toContain('## Account access\n\nNo change.')
+    expect(summarise(from, build({ ...base, 'accounts.json.gz': { a: reads(['1']), b: reads(['1', '2']) } }))).toContain('- what 1 signed-in account may read changed')
+    expect(summarise(from, build(base))).toContain('- what 2 signed-in accounts may read changed')
+    expect(summarise(build(base), build(base))).not.toContain('Account access')
+  })
+
+  it('names the account an oracle read was asked as', () => {
+    const base = build({ 'manifest.json': manifest('11', {}) })
+    const reads = (status: number) => build({ 'reads.json.gz': [{ request: '/x', status: 200, body: {} }, { request: '/x', as: 'ann', status, body: {} }] })
+    const summary = summarise(base, base, { from: reads(200), to: reads(403) })
+    expect(summary).toContain('@ann GET /x')
+    expect(summary).not.toContain('`GET /x`')
+  })
+
   it('says when the filter probes are first recorded, and which types Drupal answers differently since', () => {
     const base = { 'manifest.json': manifest('11', {}) }
     const first = build({ ...base, 'filters.json.gz': { 'node--page': { refused: ['field_secret'] }, 'user--user': {} } })
