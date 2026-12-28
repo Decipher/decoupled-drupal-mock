@@ -1,6 +1,6 @@
 /**
  * What the parts of a recording share: the options, the way to the site, the files being written, and what has been read
- * so far. It owns the first requests of a build, for its token and the cache headers. Each part takes the context as an
+ * so far. It sends the first requests of a build, for its token and the cache headers. Each part takes the context as an
  * argument, and nothing is kept in a module.
  */
 
@@ -8,6 +8,7 @@ import type { Access, Manifest, Recorded, Resource, TypeFilters } from 'decouple
 import { relinker } from 'decoupled-drupal-mock'
 import { createClient } from '../site/client.ts'
 import type { ClientOptions, SiteClient } from '../site/client.ts'
+import type { Credentials } from '../site/token.ts'
 import { createSnapshot } from '../write/snapshot.ts'
 import type { SnapshotWriter } from '../write/snapshot.ts'
 import { readCachePairs } from './cache.ts'
@@ -34,7 +35,7 @@ export interface RecordOptions {
    * Credentials that read everything, for the dump: a Simple OAuth client with the client credentials grant and a
    * scope that gives an administrator's roles. The anonymous crawl beside it records what a visitor may read.
    */
-  auth?: { tokenUrl: string, clientId: string, clientSecret: string, scope?: string }
+  auth?: Credentials
   /** Resource types to leave out, such as ones the site lists in its index and cannot answer. */
   skipTypes?: string[]
   /**
@@ -87,9 +88,9 @@ export interface RecordContext {
   origin: string
   /** A link as a path on the crawled site, whatever host the site wrote it with. */
   pathOf: (href: string) => string
-  /** The build's token, where the options have credentials. */
-  token: string | undefined
-  /** The headers of a request the build sends as itself. None without a token. */
+  /** Whether the build reads with a token. The client holds the token itself. */
+  hasToken: boolean
+  /** The headers of a request the build sends as itself. None without a token. Ask again for each request. */
   authorized: () => Record<string, string>
   /** The cache headers the site sends, which each recorded route's are kept apart from. */
   cache: Manifest['cache']
@@ -117,28 +118,26 @@ export const pathsOn = (base: string): RecordContext['pathOf'] => {
   }
 }
 
-/** The token the build reads everything with. */
-const requestToken = async (client: SiteClient, auth: NonNullable<RecordOptions['auth']>): Promise<string> => {
-  const response = await client.send(auth.tokenUrl, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ grant_type: 'client_credentials', client_id: auth.clientId, client_secret: auth.clientSecret, ...(auth.scope ? { scope: auth.scope } : {}) }) })
-  const granted = await response.json() as { access_token?: string, error?: string, error_description?: string }
-  if (!granted.access_token) throw new Error(`The token request failed: ${granted.error_description || granted.error || response.status}.`)
-  return granted.access_token
+/** What a recording's client is made with, which no config names. */
+export interface ClientSetup extends Pick<ClientOptions, 'mode'> {
+  /** The build's token, given as it is. It is used in place of `auth`, and cannot be renewed. */
+  token?: string
 }
 
 /**
  * Starts a recording: clears what an earlier build left, then asks the site for a token and for its cache headers.
  *
  * @param options - What to record, and where from.
- * @param setup - What its client may send.
+ * @param setup - What its client may send, and a token to send it with.
  */
-export const createContext = async (options: RecordOptions, setup: Pick<ClientOptions, 'mode'>): Promise<RecordContext> => {
+export const createContext = async (options: RecordOptions, { mode, token }: ClientSetup): Promise<RecordContext> => {
   const base = options.baseUrl.replace(/\/+$/, '')
   const origin = (options.origin || PLACEHOLDER).replace(/\/+$/, '')
   const pathOf = pathsOn(base)
-  const client = createClient(base, { ...setup, tokenUrl: options.auth?.tokenUrl })
+  const client = createClient(base, { mode, access: token === undefined ? options.auth : { token } })
   // Every form the origin is written in, as a link or encoded in a query value.
   const snapshot = createSnapshot({ out: options.out, oracleOut: options.oracleOut, relink: relinker(base, origin) })
-  const token = options.auth ? await requestToken(client, options.auth) : undefined
+  await client.requestToken()
   return {
     options,
     client,
@@ -146,8 +145,8 @@ export const createContext = async (options: RecordOptions, setup: Pick<ClientOp
     log: options.log || ((line: string) => console.log(line)),
     origin,
     pathOf,
-    token,
-    authorized: () => (token ? { authorization: `Bearer ${token}` } : {}),
+    hasToken: 'authorization' in client.authorized(),
+    authorized: client.authorized,
     // The first index the crawl reads.
     cache: await readCachePairs(client, indexPath(indexOrder(options.languages)[0]![1])),
     exclusion: { exclude: options.exclude, ids: new Set() },

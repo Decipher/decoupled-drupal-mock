@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { runScripts } from '../src/authoring/write-scripts'
+import { TokenRefusedError } from '../src/site/errors'
 import type { Identities } from 'decoupled-drupal-mock'
 import type { RecordedWrite, WriteScript } from 'decoupled-drupal-mock/recorded-writes'
 import type { RecordContext } from '../src/record/context'
@@ -91,6 +92,16 @@ describe('a write script', () => {
   it('stops the build when the site keeps what it created', async () => {
     const { context } = start(403)
     await expect(runScripts(context, [{ name: 'kept', as: 'anonymous', steps: [create] }], identities)).rejects.toThrow('DELETE /jsonapi/node/page/new answered 403')
+  })
+
+  it('says what is left in the Drupal when the build\'s token is refused too', async () => {
+    const { context } = start()
+    const { request } = context.client
+    const refused = new TokenRefusedError('DELETE /jsonapi/node/page/new', 'Check the consumer.')
+    context.client.request = (path, init) => (init?.method === 'DELETE' ? Promise.reject(refused) : request(path, init))
+    await expect(runScripts(context, [{ name: 'kept', as: 'anonymous', steps: [create] }], identities)).rejects.toThrow('DELETE /jsonapi/node/page/new answered 401 with the build\'s token: the script\'s content is still in the Drupal. Check the consumer.')
+    context.client.request = (path, init) => (init?.method === 'DELETE' ? Promise.reject(new Error('no route')) : request(path, init))
+    await expect(runScripts(context, [{ name: 'kept', as: 'anonymous', steps: [create] }], identities)).rejects.toThrow(/^no route$/)
   })
 
   it('stops when no consumer acts as its account', async () => {

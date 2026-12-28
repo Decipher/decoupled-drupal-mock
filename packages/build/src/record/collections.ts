@@ -4,6 +4,7 @@
  */
 
 import type { Resource } from 'decoupled-drupal-mock'
+import { TokenRefusedError } from '../site/errors.ts'
 import { accessTo, fieldNames, unfilterable } from './access.ts'
 import { apart, CACHED } from './cache.ts'
 import type { LanguageReading, RecordContext } from './context.ts'
@@ -19,9 +20,9 @@ const skipped = (type: string): boolean => SKIP.has(type) || type.startsWith('oa
 
 /** Learns what a visitor may read of a type, and places among its resources the ones no user reads. */
 const readVisitor = async (context: RecordContext, reading: LanguageReading, type: string, href: string, full: Resource[]): Promise<void> => {
-  const { options, token, log } = context
+  const { options, hasToken, log } = context
   const { access } = reading
-  if (!token) {
+  if (!hasToken) {
     // A build without a token read the type as a visitor, so its filter guard is learned from that read.
     if (full.length && await unfilterable(context, href)) access[type] = { unfilterable: true }
     return
@@ -88,9 +89,10 @@ export const recordCollections = async (context: RecordContext, reading: Languag
   const singles: string[] = []
   for (const [type, link] of Object.entries(reading.links)) {
     if (type === 'self' || !link || skipped(type) || options.skipTypes?.includes(type)) continue
-    const collected = await collect(context, langcode, link.href, context.authorized(), reading.phantom[link.href] = new Set())
-    // A token Drupal refuses, most often one that expired mid-crawl, would leave out every type read after it.
-    if (collected === 401 && context.token) throw new Error(`GET ${link.href} answered 401 with the build's token: the build would leave ${type} out.`)
+    const collected = await collect(context, langcode, link.href, context.authorized(), reading.phantom[link.href] = new Set()).catch((err: unknown) => {
+      // A token Drupal goes on refusing would leave out every type read after it.
+      throw err instanceof TokenRefusedError ? new TokenRefusedError(`GET ${link.href}`, err.advice, `the build would leave ${type} out`) : err
+    })
     // One resource, or none, is a route's answer and no type's: the engine would answer a type with a list.
     if (collected === SINGLE) {
       singles.push(pathOf(link.href))

@@ -9,5 +9,23 @@ export class StopError extends Error {}
 /** A request the read-only client refused. It never left. */
 export class ReadOnlyError extends StopError {}
 
+/** A 401 to a request sent with the build's token, which a renewal did not put right. */
+export class TokenRefusedError extends StopError {
+  /** What the operator can do about it. */
+  readonly advice: string
+
+  /**
+   * Words the refusal.
+   *
+   * @param request - The request, by its method and path.
+   * @param advice - What the operator can do about it.
+   * @param loss - What the build would be without, where whoever asked knows.
+   */
+  constructor (request: string, advice: string, loss?: string) {
+    super(`${request} answered 401 with the build's token${loss ? `: ${loss}` : ''}. ${advice}`)
+    this.advice = advice
+  }
+}
+
 /** A request as an error names it: its method and its path, without the query. */
 export const nameOf = (method: string, url: string): string => `${method} ${new URL(url).pathname}`

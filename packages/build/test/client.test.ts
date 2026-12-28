@@ -1,34 +1,17 @@
-import { createServer } from 'node:http'
-import type { Server } from 'node:http'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createClient } from '../src/site/client'
-import { ReadOnlyError } from '../src/site/errors'
+import { ReadOnlyError, TokenRefusedError } from '../src/site/errors'
 import { familyOf } from '../src/site/ledger'
+import { closeServers, lines, serve } from './serve'
+import type { Answer, Seen } from './serve'
 
-interface Seen { method: string | undefined, url: string | undefined, headers: Record<string, string | string[] | undefined>, body: string }
-
-const servers: Server[] = []
 afterEach(() => {
   vi.restoreAllMocks()
-  for (const server of servers.splice(0)) server.close()
+  closeServers()
 })
 
 /** A site that gives every request one answer, and keeps what it was asked. */
-const site = async (body = '', headers: Record<string, string> = {}, status = 200): Promise<{ base: string, seen: Seen[] }> => {
-  const seen: Seen[] = []
-  const server = createServer((request, response) => {
-    let sent = ''
-    request.on('data', (chunk) => { sent += chunk })
-    request.on('end', () => {
-      seen.push({ method: request.method, url: request.url, headers: request.headers, body: sent })
-      response.writeHead(status, headers)
-      response.end(body)
-    })
-  })
-  servers.push(server)
-  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done))
-  return { base: `http://127.0.0.1:${(server.address() as { port: number }).port}`, seen }
-}
+const site = (body = '', headers: Record<string, string> = {}, status = 200): ReturnType<typeof serve> => serve(() => ({ status, headers, body }))
 
 describe('the site client', () => {
   it('sends a request to a path on the site as it is given', async () => {
@@ -74,12 +57,13 @@ describe('the site client', () => {
   })
 })
 
-describe('a read-only client', () => {
-  const tokenUrl = (base: string): string => `${base}/oauth/token`
+/** Credentials for a token URL on a site. */
+const credentials = (base: string) => ({ tokenUrl: `${base}/oauth/token`, clientId: 'build', clientSecret: 'hush' })
 
+describe('a read-only client', () => {
   it.each(['POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS', 'post', 'patch'])('refuses a %s before it leaves, naming the method and the path', async (method) => {
     const { base, seen } = await site()
-    const client = createClient(base, { mode: 'read-only', tokenUrl: tokenUrl(base) })
+    const client = createClient(base, { mode: 'read-only', access: credentials(base) })
     const refused = client.request('/user/logout?token=hush', { method, headers: { authorization: 'Bearer hush' } })
     await expect(refused).rejects.toThrow(`${method.toUpperCase()} /user/logout was refused before it was sent`)
     await expect(refused).rejects.toBeInstanceOf(ReadOnlyError)
@@ -88,23 +72,101 @@ describe('a read-only client', () => {
     expect(client.ledger()).toEqual([])
   })
 
-  it('sends a GET, a HEAD and a POST to the token URL', async () => {
-    const { base, seen } = await site()
-    const client = createClient(base, { mode: 'read-only', tokenUrl: tokenUrl(base) })
+  it('sends a GET, a HEAD and its own token request', async () => {
+    const { base, seen } = await site('{"access_token":"t"}')
+    const client = createClient(base, { mode: 'read-only', access: credentials(base) })
+    await client.requestToken()
     await client.request('/jsonapi')
     await client.request('/jsonapi', { method: 'HEAD' })
-    await client.send(tokenUrl(base), { method: 'POST' })
-    expect(seen.map(({ method, url }) => `${method} ${url}`)).toEqual(['GET /jsonapi', 'HEAD /jsonapi', 'POST /oauth/token'])
+    expect(lines(seen)).toEqual(['POST /oauth/token', 'GET /jsonapi', 'HEAD /jsonapi'])
   })
 
-  it('refuses any other method to the token URL, any other form of that URL, and every POST without one', async () => {
+  it('refuses a POST to the token URL that is not its own, as it could be a sign-in with a password', async () => {
     const { base, seen } = await site()
-    const client = createClient(base, { mode: 'read-only', tokenUrl: tokenUrl(base) })
-    await expect(client.send(tokenUrl(base), { method: 'DELETE' })).rejects.toBeInstanceOf(ReadOnlyError)
-    await expect(client.send(`${tokenUrl(base)}?a=b`, { method: 'POST' })).rejects.toBeInstanceOf(ReadOnlyError)
-    await expect(client.send(`${tokenUrl(base)}/revoke`, { method: 'POST' })).rejects.toBeInstanceOf(ReadOnlyError)
-    await expect(createClient(base, { mode: 'read-only' }).send(tokenUrl(base), { method: 'POST' })).rejects.toBeInstanceOf(ReadOnlyError)
+    const client = createClient(base, { mode: 'read-only', access: credentials(base) })
+    await expect(client.send(`${base}/oauth/token`, { method: 'POST', body: new URLSearchParams({ grant_type: 'password' }) })).rejects.toBeInstanceOf(ReadOnlyError)
     expect(seen).toEqual([])
+  })
+
+  it('follows no redirect of its token request, which would send the secret to another URL', async () => {
+    const { base, seen } = await site('', { location: '/elsewhere' }, 307)
+    await expect(createClient(base, { mode: 'read-only', access: credentials(base) }).requestToken()).rejects.toThrow('The token request failed: the token URL answered 307, a redirect. Set it to the URL it leads to.')
+    expect(lines(seen)).toEqual(['POST /oauth/token'])
+  })
+})
+
+describe('the build\'s token', () => {
+  /** A site whose tokens each answer a number of reads, then 401. It gives `t1`, then `t2` and so on. */
+  const expiring = async (reads: number) => {
+    let issued = 0
+    const left = new Map<string, number>()
+    const found = await serve(({ url, headers }: Seen): Answer => {
+      if (url === '/oauth/token') {
+        left.set(`Bearer t${++issued}`, reads)
+        return { body: { access_token: `t${issued}` } }
+      }
+      const uses = left.get(headers.authorization ?? '')
+      if (uses === undefined) return { status: headers.authorization ? 401 : 200, body: {} }
+      left.set(headers.authorization!, uses - 1)
+      return uses > 0 ? { body: {} } : { status: 401, body: {} }
+    })
+    return { ...found, tokens: () => found.seen.map(({ url, headers }) => (url === '/oauth/token' ? 'token request' : headers.authorization ?? 'visitor')) }
+  }
+
+  it('is asked for with the credentials and the scope, and sent only with the headers it gives', async () => {
+    const { base, seen, tokens } = await expiring(9)
+    const client = createClient(base, { mode: 'read-only', access: { ...credentials(base), scope: 'all' } })
+    expect(client.authorized()).toEqual({})
+    await client.requestToken()
+    await client.get('/jsonapi', client.authorized())
+    await client.get('/jsonapi')
+    expect(seen[0]!.body).toBe('grant_type=client_credentials&client_id=build&client_secret=hush&scope=all')
+    expect(tokens()).toEqual(['token request', 'Bearer t1', 'visitor'])
+  })
+
+  it('is renewed on a 401 and the request sent again, also for a caller that kept the old headers', async () => {
+    const { base, seen, tokens } = await expiring(1)
+    const client = createClient(base, { mode: 'read-only', access: credentials(base) })
+    await client.requestToken()
+    const kept = { ...client.authorized(), 'accept-language': 'en' }
+    for (const path of ['/a', '/b', '/c']) expect((await client.get(path, kept)).status).toBe(200)
+    expect(tokens()).toEqual(['token request', 'Bearer t1', 'Bearer t1', 'token request', 'Bearer t2', 'Bearer t2', 'token request', 'Bearer t3'])
+    expect(seen.at(-1)!.headers['accept-language']).toBe('en')
+    expect(client.authorized()).toEqual({ authorization: 'Bearer t3' })
+    expect(client.ledger()[0]).toEqual({ method: 'POST', path: '/oauth/token', count: 3 })
+  })
+
+  it('stops the build at a second 401, with what to check', async () => {
+    const { base, tokens } = await expiring(0)
+    const client = createClient(base, { mode: 'authoring', access: credentials(base) })
+    await client.requestToken()
+    const refused = client.request('/jsonapi/node/page/1?a=b', { method: 'DELETE', headers: client.authorized() })
+    await expect(refused).rejects.toThrow('DELETE /jsonapi/node/page/1 answered 401 with the build\'s token. A new token was refused too.')
+    await expect(refused).rejects.toBeInstanceOf(TokenRefusedError)
+    expect(tokens()).toEqual(['token request', 'Bearer t1', 'token request', 'Bearer t2'])
+  })
+
+  it('stops the build at the first 401 when it was given as it is, and sends no POST', async () => {
+    const { base, tokens } = await expiring(0)
+    const client = createClient(base, { mode: 'read-only', access: { token: 'given' } })
+    await client.requestToken()
+    const refused = client.get('/jsonapi', client.authorized())
+    await expect(refused).rejects.toThrow('GET /jsonapi answered 401 with the build\'s token. The token was given to the build, which cannot renew it.')
+    await expect(refused).rejects.not.toThrow(/Bearer|given'/)
+    expect(tokens()).toEqual(['Bearer given'])
+  })
+
+  it('has nothing to do with a 401 to a visitor or to another token', async () => {
+    const { base, tokens } = await expiring(1)
+    const client = createClient(base, { mode: 'read-only', access: credentials(base) })
+    await client.requestToken()
+    expect((await client.get('/canvas', { authorization: 'Bearer preview' })).status).toBe(401)
+    expect(tokens()).toEqual(['token request', 'Bearer preview'])
+  })
+
+  it('names what the site said when it gives none', async () => {
+    const { base } = await site('{"error":"invalid_client","error_description":"Client authentication failed"}', {}, 401)
+    await expect(createClient(base, { mode: 'read-only', access: credentials(base) }).requestToken()).rejects.toThrow('The token request failed: Client authentication failed.')
   })
 })
 

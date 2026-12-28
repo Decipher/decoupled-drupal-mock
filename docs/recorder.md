@@ -13,8 +13,9 @@ The paths are under `packages/build/src`. The rules are in [`eslint.config.js`](
 | `cli.ts`            | The command: it reads the config, asks drush its questions and starts the crawl | Send a request, run a process or write a file            | The import rules, and the ban on `fetch`        |
 | `config/`           | The config's schema, its checks, its old keys and its environment references    | Send a request, run a process or write a file            | The import rules, and the ban on `fetch`        |
 | `crawl.ts`          | One whole build: it joins `record/` to `authoring/` and makes the manifest      | Send a request, run a process or write a file            | The import rules, and the ban on `fetch`        |
-| `site/client.ts`    | Every HTTP request, and which ones its mode allows                              | Run a process or write a file                            | `no-restricted-imports`                         |
+| `site/client.ts`    | Every HTTP request, which ones its mode allows, and renewing the token on a 401 | Run a process or write a file                            | `no-restricted-imports`                         |
 |                     |                                                                                 | Decide what an answer means                              | Review                                          |
+| `site/token.ts`     | The build's token, and how one is asked for                                     | Decide when to renew it, or send the request itself      | Review, and the ban on `fetch`                  |
 | `site/ledger.ts`    | The count of what was sent, by method and path family                           | Send a request, or keep a query value                    | The ban on `fetch`, and `client.test.ts`        |
 | `site/errors.ts`    | The client's failures that stop a whole build                                   | Name a query, a header or a body                         | Review                                          |
 | `site/drush.ts`     | Every process the recorder starts, which is always the site's drush             | Send a request or write a file                           | `no-restricted-imports`, and the ban on `fetch` |
@@ -37,7 +38,7 @@ ESLint also limits the length of a file and of a function, and a function's comp
 | File                          | What it owns                                                            |
 | ----------------------------- | ----------------------------------------------------------------------- |
 | `record/index.ts`             | The order the parts run in                                              |
-| `record/context.ts`           | What the parts share, and the request for the build's own token         |
+| `record/context.ts`           | What the parts share, and the first requests of a build                 |
 | `record/indexes.ts`           | Each language's JSON:API index                                          |
 | `record/collections.ts`       | Every type an index links, and which types are left out                 |
 | `record/pages.ts`             | One collection, read to its last page                                   |

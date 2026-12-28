@@ -16,8 +16,8 @@ import type { RecordContext } from './context.ts'
  * @param fields - The type's fields.
  * @param listable - Whether a visitor may list the type. One it may not list refuses every filter, which says nothing of its fields.
  */
-export const probeFilters = async (context: Pick<RecordContext, 'client' | 'pathOf' | 'token' | 'authorized'>, href: string, fields: Set<string>, listable: boolean): Promise<TypeFilters> => {
-  const { client, pathOf, token, authorized } = context
+export const probeFilters = async (context: Pick<RecordContext, 'client' | 'pathOf' | 'hasToken' | 'authorized'>, href: string, fields: Set<string>, listable: boolean): Promise<TypeFilters> => {
+  const { client, pathOf, hasToken, authorized } = context
   const entry: TypeFilters = {}
   const ask = async (path: string, headers: Record<string, string>): Promise<{ status: number, detail: string }> => {
     const answer = await client.get(`${pathOf(href)}?filter%5B${encodeURIComponent(path)}%5D=x`, headers)
@@ -28,7 +28,7 @@ export const probeFilters = async (context: Pick<RecordContext, 'client' | 'path
   for (const field of fields) {
     let answer = await ask(field, {})
     if (answer.status === 403 && listable) (entry.refused ??= []).push(field)
-    if (answer.status === 403 && token) answer = await ask(field, authorized())
+    if (answer.status === 403 && hasToken) answer = await ask(field, authorized())
     if (answer.status >= 500) (entry.failures ??= {})[field] = answer.detail
     if (answer.status !== 400) continue
     if (answer.detail.endsWith('does not exist.')) (entry.missing ??= []).push(field)
