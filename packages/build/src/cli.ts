@@ -4,7 +4,7 @@
 import { readFileSync, realpathSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { composerPatches, drupalModules } from './composer.ts'
-import { fromEnvironment } from './config.ts'
+import { fromEnvironment } from './config/index.ts'
 import type { ComposerJson } from './composer.ts'
 import { crawl } from './crawl.ts'
 import type { CrawlOptions } from './crawl.ts'
