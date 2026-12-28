@@ -2,7 +2,7 @@
 
 `packages/build` records a Drupal site into a dump. This page is for changing that code. [Building a preset](building-a-preset.md) is for running it.
 
-Requests are sent from one file, `site/client.ts`. Processes are started in `site/drush.ts`, and files are written under `write/`. ESLint refuses each of those anywhere else in the recorder, so there is one place to read for each.
+Requests are sent from one file, `site/client.ts`. A client in read-only mode refuses anything but a GET, a HEAD or the token request before it leaves. Processes are started in `site/drush.ts`, and files are written under `write/`. ESLint refuses each of those anywhere else in the recorder, so there is one place to read for each.
 
 ## The modules
 
@@ -13,8 +13,10 @@ The paths are under `packages/build/src`. The rules are in [`eslint.config.js`](
 | `cli.ts`            | The command: it reads the config, asks drush its questions and starts the crawl | Send a request, run a process or write a file            | The import rules, and the ban on `fetch`        |
 | `config/`           | The config's schema, its checks, its old keys and its environment references    | Send a request, run a process or write a file            | The import rules, and the ban on `fetch`        |
 | `crawl.ts`          | One whole build: it joins `record/` to `authoring/` and makes the manifest      | Send a request, run a process or write a file            | The import rules, and the ban on `fetch`        |
-| `site/client.ts`    | Every HTTP request                                                              | Run a process or write a file                            | `no-restricted-imports`                         |
+| `site/client.ts`    | Every HTTP request, and which ones its mode allows                              | Run a process or write a file                            | `no-restricted-imports`                         |
 |                     |                                                                                 | Decide what an answer means                              | Review                                          |
+| `site/ledger.ts`    | The count of what was sent, by method and path family                           | Send a request, or keep a query value                    | The ban on `fetch`, and `client.test.ts`        |
+| `site/errors.ts`    | The client's failures that stop a whole build                                   | Name a query, a header or a body                         | Review                                          |
 | `site/drush.ts`     | Every process the recorder starts, which is always the site's drush             | Send a request or write a file                           | `no-restricted-imports`, and the ban on `fetch` |
 | `record/`           | What is read from the site, and the order it is read in                         | Import `authoring/` or `site/drush.ts`                   | `no-restricted-imports`                         |
 |                     |                                                                                 | Send anything but a GET, after the request for its token | Review                                          |

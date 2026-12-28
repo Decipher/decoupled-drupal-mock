@@ -7,7 +7,7 @@
 import type { Access, Manifest, Recorded, Resource, TypeFilters } from 'decoupled-drupal-mock'
 import { relinker } from 'decoupled-drupal-mock'
 import { createClient } from '../site/client.ts'
-import type { SiteClient } from '../site/client.ts'
+import type { ClientOptions, SiteClient } from '../site/client.ts'
 import { createSnapshot } from '../write/snapshot.ts'
 import type { SnapshotWriter } from '../write/snapshot.ts'
 import { readCachePairs } from './cache.ts'
@@ -129,12 +129,13 @@ const requestToken = async (client: SiteClient, auth: NonNullable<RecordOptions[
  * Starts a recording: clears what an earlier build left, then asks the site for a token and for its cache headers.
  *
  * @param options - What to record, and where from.
+ * @param setup - What its client may send.
  */
-export const createContext = async (options: RecordOptions): Promise<RecordContext> => {
+export const createContext = async (options: RecordOptions, setup: Pick<ClientOptions, 'mode'>): Promise<RecordContext> => {
   const base = options.baseUrl.replace(/\/+$/, '')
   const origin = (options.origin || PLACEHOLDER).replace(/\/+$/, '')
   const pathOf = pathsOn(base)
-  const client = createClient(base)
+  const client = createClient(base, { ...setup, tokenUrl: options.auth?.tokenUrl })
   // Every form the origin is written in, as a link or encoded in a query value.
   const snapshot = createSnapshot({ out: options.out, oracleOut: options.oracleOut, relink: relinker(base, origin) })
   const token = options.auth ? await requestToken(client, options.auth) : undefined

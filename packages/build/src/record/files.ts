@@ -4,6 +4,7 @@
  */
 
 import type { Resource } from 'decoupled-drupal-mock'
+import { StopError } from '../site/errors.ts'
 import type { RecordContext } from './context.ts'
 
 const PUBLIC = '/sites/default/files/'
@@ -26,6 +27,7 @@ export const recordFiles = async ({ client, languages, log, snapshot }: Pick<Rec
     try {
       response = await client.request(url)
     } catch (error) {
+      if (error instanceof StopError) throw error
       log(`  file ${url}: ${(error as Error).message}, left out`)
       continue
     }

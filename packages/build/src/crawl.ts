@@ -43,7 +43,7 @@ const manifestOf = ({ options, origin, cache, snapshot }: RecordContext): Manife
 export const crawl = async (options: CrawlOptions): Promise<Manifest> => {
   checkAccounts(options)
   const { identities, accountAccess, canvasPreview } = options
-  const context = await createContext(options)
+  const context = await createContext(options, { mode: 'authoring' })
   const sessions = createSessions(context.client)
   // Every session the crawl opens is signed out however it ends, as an open one keeps its token.
   try {

@@ -153,7 +153,7 @@ describe('a recording with no hooks', () => {
       return Promise.resolve(new Response(JSON.stringify(body ?? {}), { status: body ? 200 : 404, headers: { 'content-type': 'application/json' } }))
     })
     const out = join(mkdtempSync(join(tmpdir(), 'record-')), 'dump')
-    return { methods, context: await createContext({ baseUrl: 'http://site.test', out, preset: 't', languages: { en: '' }, defaultLanguage: 'en', drupal: { core: '11', profile: 'x', modules: {} }, log: () => undefined, ...options }) }
+    return { methods, context: await createContext({ baseUrl: 'http://site.test', out, preset: 't', languages: { en: '' }, defaultLanguage: 'en', drupal: { core: '11', profile: 'x', modules: {} }, log: () => undefined, ...options }, { mode: 'read-only' }) }
   }
 
   it('records the site, Canvas and the oracle among it, and sends nothing but GETs', async () => {
