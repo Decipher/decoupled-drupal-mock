@@ -59,6 +59,7 @@ A failure exits with the code of its class, and `exit.ts` is the one place that 
 | `record/indexes.ts`           | Each language's JSON:API index                                                     |
 | `record/collections.ts`       | Every type an index links, and which types are left out                            |
 | `record/pages.ts`             | One collection, read to its last page, and the second try of a page that failed    |
+| `record/tail.ts`              | The last page of each collection, which `authoring/left-behind.ts` reads again     |
 | `record/access.ts`            | What a visitor or an account may read of each type                                 |
 | `record/filters.ts`           | What Drupal answers a filter on each field                                         |
 | `record/routes.ts`            | Router lookups, menus, views and the paths in `routes`                             |
@@ -72,6 +73,7 @@ A failure exits with the code of its class, and `exit.ts` is the one place that 
 | `authoring/account-access.ts` | Reading the site again as each account in `accountAccess`                          |
 | `authoring/canvas-preview.ts` | The token Canvas drafts are read with                                              |
 | `authoring/write-scripts.ts`  | Running the write scripts, and deleting what they created                          |
+| `authoring/left-behind.ts`    | Naming the types that the write scripts left with more or fewer resources          |
 | `authoring/identities.ts`     | The `identities.json` file, and whether the site has the password grant            |
 | `authoring/options.ts`        | The options these files take                                                       |
 

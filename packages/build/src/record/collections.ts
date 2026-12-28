@@ -12,6 +12,7 @@ import { idOf, scrub } from './exclude.ts'
 import { probeFilters } from './filters.ts'
 import { collect, getSteady, SINGLE, UNREADABLE } from './pages.ts'
 import { record } from './routes.ts'
+import { watchTail } from './tail.ts'
 
 /** The resource types the crawl leaves out: they hold secrets or vary per install. */
 const SKIP = new Set(['consumer--consumer', 'oauth2_scope--oauth2_scope', 'oauth2_token_type--oauth2_token_type', 'action--action'])
@@ -90,7 +91,8 @@ export const recordCollections = async (context: RecordContext, reading: Languag
   const singles: string[] = []
   for (const [type, link] of Object.entries(reading.links)) {
     if (type === 'self' || !link || skipped(type) || options.skipTypes?.includes(type)) continue
-    const collected = await collect(context, langcode, link.href, context.authorized(), reading.phantom[link.href] = new Set()).catch((err: unknown) => {
+    const { client, tail } = watchTail(context.client)
+    const collected = await collect({ ...context, client }, langcode, link.href, context.authorized(), reading.phantom[link.href] = new Set()).catch((err: unknown) => {
       // A token Drupal goes on refusing would leave out every type read after it.
       throw err instanceof TokenRefusedError ? new TokenRefusedError(`GET ${link.href}`, err.advice, `the build would leave ${type} out`) : err
     })
@@ -103,6 +105,8 @@ export const recordCollections = async (context: RecordContext, reading: Languag
       log(collected === UNREADABLE ? `  ${type}: nothing readable, and a second page the site cannot serve, left out` : `  ${type}: ${collected}, left out`)
       continue
     }
+    const last = tail()
+    if (last) reading.tails[type] = last
     await recordType(context, reading, type, link.href, collected)
   }
   for (const path of singles) await record(context, path)

@@ -15,6 +15,7 @@ import { readCachePairs } from './cache.ts'
 import type { Exclusion } from './exclude.ts'
 import { indexOrder, indexPath } from './indexes.ts'
 import type { IndexLinks } from './indexes.ts'
+import type { Tail } from './tail.ts'
 
 /** What a recording that only reads the site takes. */
 export interface RecordOptions {
@@ -74,6 +75,8 @@ export interface LanguageReading {
   resources: Record<string, Resource[]>
   /** Every type the administrator could list, the empty ones too, as an account may be refused one. */
   listed: Record<string, Resource[]>
+  /** The last page of each type's collection, as the administrator read it. */
+  tails: Record<string, Tail>
   /** What Drupal reported as omitted on the administrator's crawl, by collection: resources no user reads. */
   phantom: Record<string, Set<string>>
   /** What a visitor may read of each type, where it is not everything. */

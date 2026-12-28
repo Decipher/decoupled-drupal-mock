@@ -19,7 +19,7 @@ export interface AuthorIo extends CommandIo {
 }
 
 /** Printed before anything is asked of the site. */
-export const WRITES = '`author` will write to the site.'
+export const WRITES = '`author` will write to the site. Its write scripts change more than they clean up, as other modules react to a write. Record a copy, and restore its database before you record it again.'
 
 /**
  * Runs `author <config>`.

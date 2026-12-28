@@ -7,6 +7,7 @@ import type { Manifest } from 'decoupled-drupal-mock'
 import { readAccounts } from './authoring/account-access.ts'
 import { previewAs } from './authoring/canvas-preview.ts'
 import { writeIdentities } from './authoring/identities.ts'
+import { logLeftBehind } from './authoring/left-behind.ts'
 import type { AuthoringOptions } from './authoring/options.ts'
 import { checkAccounts, createSessions, passwordOf } from './authoring/sessions.ts'
 import { runScripts } from './authoring/write-scripts.ts'
@@ -47,5 +48,8 @@ export const crawl = async (options: CrawlOptions, setup: Omit<ClientSetup, 'mod
   }
   const failures = await sessions.signOutAll()
   if (failures.length) throw new SiteError(failures.join(' '))
-  return finish(context)
+  const manifest = finish(context)
+  // Last, so a build sends every other request as if this were not here.
+  if (options.writes?.length) await logLeftBehind(context)
+  return manifest
 }
