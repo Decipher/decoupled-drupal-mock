@@ -13,19 +13,31 @@ export type Drush = (script: string) => string
 /** The PHP that prints whether `jsonapi.debug` is on, or null for a site without the parameter. */
 export const DEBUG_SCRIPT = `$c = \\Drupal::getContainer(); print $c->hasParameter('jsonapi.debug') ? json_encode((bool) $c->getParameter('jsonapi.debug')) : 'null';`
 
+/** What Drush 15 prints in place of running anything, as its command is now `dr`. */
+const RENAMED = /^Instead of calling drush, call dr\b/m
+
+/** Fails with a clear message when what drush printed is Drush 15's notice. */
+const refuseDrush15 = (printed: string): void => {
+  if (RENAMED.test(printed)) throw new Error('The site has Drush 15, which this tool does not support yet. Require drush/drush:^13 in the site, and build again.')
+}
+
 /**
  * Makes the function that runs PHP on a site, through `drush php-eval`.
  *
  * @param site - Where the site's drush is.
- * @returns The function. It throws with what drush printed when drush fails.
+ * @returns The function. It throws with what drush printed when drush fails, and names the version to require on Drush 15.
  */
 export const drushRunner = (site: DrushSite): Drush => (script) => {
+  let printed: string
   try {
-    return execFileSync(site.bin, ['php-eval', script], { cwd: site.cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim().split('\n').pop() || ''
+    printed = execFileSync(site.bin, ['php-eval', script], { cwd: site.cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim()
   } catch (err) {
     const failure = err as { stderr?: string, stdout?: string }
+    refuseDrush15(`${failure.stderr || ''}\n${failure.stdout || ''}`)
     throw new Error(`drush php-eval failed:\n${(failure.stderr || '').slice(-1500)}\n${(failure.stdout || '').slice(-500)}\nscript: ${script.slice(0, 400)}`)
   }
+  refuseDrush15(printed)
+  return printed.split('\n').pop() || ''
 }
 
 /**

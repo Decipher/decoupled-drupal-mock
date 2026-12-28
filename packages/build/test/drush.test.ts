@@ -26,4 +26,12 @@ describe('running PHP through drush', () => {
   it('fails with what drush printed and the script it ran', () => {
     expect(() => drushRunner(site('echo out; echo broken >&2; exit 1'))('print 1;')).toThrow(new Error('drush php-eval failed:\nbroken\n\nout\n\nscript: print 1;'))
   })
+
+  it('says which drush to require when the site has Drush 15, whichever way it prints its notice', () => {
+    const unsupported = new Error('The site has Drush 15, which this tool does not support yet. Require drush/drush:^13 in the site, and build again.')
+    const notice = "echo 'Instead of calling drush, call dr. See https://example.com/drush-15'"
+    // As 15.0.1 does it.
+    expect(() => drushRunner(site(`${notice} >&2; exit 1`))('')).toThrow(unsupported)
+    expect(() => drushRunner(site(notice))('')).toThrow(unsupported)
+  })
 })
