@@ -31,8 +31,12 @@ type PostToken = (url: string, init: RequestInit) => Promise<Response>
 const grant = async (post: PostToken, { tokenUrl, clientId, clientSecret, scope }: Credentials): Promise<string> => {
   const response = await post(tokenUrl, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ grant_type: 'client_credentials', client_id: clientId, client_secret: clientSecret, ...(scope ? { scope } : {}) }) })
   if (response.status >= 300 && response.status < 400) throw new SiteError(`The token request failed: the token URL answered ${response.status}, a redirect. Set it to the URL it leads to.`)
-  // An error page is no JSON, and its status is all there is to say of it.
-  const granted = await response.json().catch(() => ({})) as { access_token?: string, error?: string, error_description?: string }
+  // An error page is no JSON. Its body is left out, as it could be anything.
+  const granted = await response.json().catch(() => undefined) as { access_token?: string, error?: string, error_description?: string } | null | undefined
+  if (!granted) {
+    const { origin, pathname } = new URL(tokenUrl)
+    throw new SiteError(`The token request failed: ${origin}${pathname} answered ${response.status} with no JSON object. Check that it is the site's token URL.`)
+  }
   if (!granted.access_token) throw new SiteError(`The token request failed: ${granted.error_description || granted.error || response.status}.`)
   return granted.access_token
 }

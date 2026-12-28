@@ -183,7 +183,7 @@ describe('the build\'s token', () => {
     const { base } = await site('{"error":"invalid_client","error_description":"Client authentication failed"}', {}, 401)
     await expect(createClient(base, { mode: 'read-only', access: credentials(base) }).requestToken()).rejects.toThrow('The token request failed: Client authentication failed.')
     const page = await site('<html>', {}, 404)
-    await expect(createClient(page.base, { mode: 'read-only', access: credentials(page.base) }).requestToken()).rejects.toThrow('The token request failed: 404.')
+    await expect(createClient(page.base, { mode: 'read-only', access: credentials(page.base) }).requestToken()).rejects.toThrow(`The token request failed: ${page.base}/oauth/token answered 404 with no JSON object. Check that it is the site's token URL.`)
   })
 })
 

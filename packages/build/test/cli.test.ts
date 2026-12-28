@@ -286,7 +286,7 @@ describe('the record command', () => {
     /** Runs `record` against a site with two pages, of which a visitor reads some. */
     const administer = async (access: (base: string) => Record<string, unknown>, { visitor = 2, refuse, grant = { body: { access_token: 'granted' } } }: { visitor?: number, refuse?: Answer, grant?: Answer } = {}) => {
       const { base: baseUrl, seen } = await serve(({ url, headers }) => {
-        if (url === '/oauth/token') return grant
+        if (url.startsWith('/oauth/token')) return grant
         if (headers.authorization && refuse) return refuse
         if (url === '/jsonapi') return { body: { links: { 'node--page': { href: '/jsonapi/node/page' } } } }
         if (url.startsWith('/jsonapi/node/page?')) return { body: { data: [page('a', 'A'), page('b', 'B')].slice(0, headers.authorization ? 2 : visitor) } }
@@ -312,6 +312,16 @@ describe('the record command', () => {
     it('exits 2 with what Simple OAuth answered when it refuses the client, and reads nothing', async () => {
       const { code, err, seen } = await administer(client, { grant: { status: 401, body: { error: 'invalid_client', error_description: 'Client authentication failed' } } })
       expect({ code, err, seen }).toEqual({ code: 2, err: ['The token request failed: Client authentication failed.'], seen: ['POST /oauth/token'] })
+    })
+
+    it.each([
+      ['a page', { headers: { 'content-type': 'text/html' }, body: '<html>hush</html>' }],
+      ['JSON that breaks off', { headers: { 'content-type': 'application/json' }, body: '{"access_token": "hush' }],
+      ['null', { headers: { 'content-type': 'application/json' }, body: 'null' }],
+    ])('exits 2 when the token URL answers %s, and names the URL without its query or the answer', async (_, grant) => {
+      const { code, err, seen } = await administer((baseUrl) => ({ ...client(baseUrl), tokenUrl: `${baseUrl}/oauth/token?key=hush` }), { grant })
+      expect({ code, seen }).toEqual({ code: 2, seen: ['POST /oauth/token?key=hush'] })
+      expect(err).toEqual([expect.stringMatching(/^The token request failed: http:\/\/127\.0\.0\.1:\d+\/oauth\/token answered 200 with no JSON object\. Check that it is the site's token URL\.$/)])
     })
 
     it('exits 2 with the reason of a site that refuses a given token, before it reads content', async () => {
