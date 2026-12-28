@@ -131,7 +131,8 @@ export interface ClientSetup extends Pick<ClientOptions, 'mode' | 'sleep' | 'now
 }
 
 /**
- * Starts a recording: clears what an earlier build left, then asks the site for a token and for its cache headers.
+ * Starts a recording: checks where it is to be written, then asks the site for a token and for its cache headers. An
+ * earlier build there stays as it is until this one is finished.
  *
  * @param options - What to record, and where from.
  * @param setup - What its client may send, and what a caller replaces of it.

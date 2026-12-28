@@ -16,6 +16,7 @@ import type { ClientSetup, RecordOptions } from './record/context.ts'
 import { recordSite } from './record/index.ts'
 import { finish } from './record/manifest.ts'
 import { SiteError } from './site/errors.ts'
+import { withdrawManifest } from './write/snapshot.ts'
 
 export { passwordGrantInstalled } from './authoring/identities.ts'
 
@@ -30,6 +31,8 @@ export type CrawlOptions = RecordOptions & AuthoringOptions
  */
 export const crawl = async (options: CrawlOptions, setup: Omit<ClientSetup, 'mode'> = {}): Promise<Manifest> => {
   checkAccounts(options)
+  // A preset whose rebuild stopped must not pass for a finished one. `record` leaves the earlier build whole instead.
+  withdrawManifest(options.out)
   const { identities, accountAccess, canvasPreview } = options
   const context = await createContext(options, { ...setup, mode: 'authoring' })
   const sessions = createSessions(context.client)

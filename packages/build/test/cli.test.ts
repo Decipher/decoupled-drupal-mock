@@ -1,4 +1,5 @@
-import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -336,6 +337,56 @@ describe('the record command', () => {
       [{ access: { level: 'administrator', token: 'hush\nhush' } }, '`access.token` holds a space, a line break or another character no token has.'],
     ])('exits 1 for a value no request can be made of, and does not print it: %#', async (values, message) => {
       expect(await record({ ...rest, name: preset, ...values })).toMatchObject({ code: 1, err: [message] })
+    })
+  })
+
+  describe('that fails over an earlier snapshot', () => {
+    const list = (links: Record<string, unknown>) => ({ body: { links } })
+    const page = { type: 'node--page', id: 'a', attributes: { drupal_internal__nid: 1 } }
+    const image = { type: 'file--file', id: 'f', attributes: { uri: { url: '/sites/default/files/a.png' } } }
+    /** Every file below a folder, by its path, with its hash and the time it was changed. */
+    const sums = (dir: string) => Object.fromEntries((readdirSync(dir, { recursive: true }) as string[]).sort().map((path) => [path, statSync(join(dir, path))] as const).filter(([, stat]) => stat.isFile()).map(([path, stat]) => [path, [createHash('sha256').update(readFileSync(join(dir, path))).digest('hex'), stat.mtimeMs]]))
+
+    /** Records a site, then again with some of its answers changed. The token is asked for by its secret. */
+    const twice = async (broken: Record<string, Answer>, secret = 'right') => {
+      let second = false
+      const { base: baseUrl } = await serve(({ url, body }) => {
+        const [path = ''] = url.split('?')
+        if (second && broken[path]) return broken[path]
+        if (path === '/oauth/token') return body.includes('client_secret=right') ? { body: { access_token: 'granted' } } : { status: 401, body: { error: 'invalid_client' } }
+        if (path === '/jsonapi') return list({ 'node--page': { href: '/jsonapi/node/page' }, 'file--file': { href: '/jsonapi/file/file' } })
+        if (path === '/jsonapi/node/page') return { body: { data: [page] } }
+        if (path === '/jsonapi/file/file') return { body: { data: [image] } }
+        return path === '/sites/default/files/a.png' ? { headers: { 'content-type': 'image/png' }, body: 'image' } : undefined
+      })
+      const dir = files({ 'requests.txt': '/jsonapi/node/page\n' })
+      const config = (clientSecret: string) => ({ ...rest, name: preset, out: join(dir, 'dump'), baseUrl, requests: join(dir, 'requests.txt'), access: { level: 'administrator', tokenUrl: `${baseUrl}/oauth/token`, clientId: 'build', clientSecret } })
+      const first = await record(config('right'))
+      expect(first.code, first.err.join()).toBe(0)
+      const before = sums(dir)
+      expect(Object.keys(before)).toEqual(expect.arrayContaining(['dump/manifest.json', 'dump/files/a.png', 'dump.oracle/reads.json.gz']))
+      second = true
+      const result = await record(config(secret))
+      expect(sums(dir)).toEqual(before)
+      expect(readdirSync(dir).sort()).toEqual(['dump', 'dump.oracle', 'requests.txt'])
+      return result
+    }
+
+    it('leaves it as it was when the token is refused', async () => {
+      expect(await twice({}, 'wrong')).toMatchObject({ code: 2, err: ['The token request failed: invalid_client.'] })
+    })
+
+    it.each<[string, Record<string, Answer>]>([
+      ['the index', { '/jsonapi': { status: 500, body: {} } }],
+      ['a collection half way', { '/jsonapi/file/file': { headers: { 'content-type': 'application/json' }, body: '{' } }],
+      ['the last file', { '/sites/default/files/a.png': { status: 429, headers: { 'retry-after': '900' }, body: '' } }],
+    ])('leaves it as it was when the site fails at %s', async (_, broken) => {
+      expect((await twice(broken)).code).toBe(2)
+    })
+
+    it('leaves it as it was when the tool has a bug', async () => {
+      const { code } = await twice({ '/jsonapi/node/page': { body: { data: [null] } } })
+      expect(code).toBe(70)
     })
   })
 

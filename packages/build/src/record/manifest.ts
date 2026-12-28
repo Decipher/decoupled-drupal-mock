@@ -11,7 +11,7 @@ import type { RecordContext } from './context.ts'
  * @returns The manifest.
  */
 export const finish = ({ options, origin, cache, snapshot }: RecordContext): Manifest => {
-  const manifest: Manifest = {
+  return snapshot.finish(({ files, oracleFiles }): Manifest => ({
     preset: options.preset,
     format: DUMP_FORMAT,
     drupal: options.drupal,
@@ -20,10 +20,8 @@ export const finish = ({ options, origin, cache, snapshot }: RecordContext): Man
     languages: options.languages,
     defaultLanguage: options.defaultLanguage,
     ...(options.negotiation ? { negotiation: options.negotiation } : {}),
-    files: snapshot.files,
+    files,
     ...(cache ? { cache } : {}),
-    ...(Object.keys(snapshot.oracleFiles).length ? { oracle: snapshot.oracleFiles } : {}),
-  }
-  snapshot.finish(manifest)
-  return manifest
+    ...(Object.keys(oracleFiles).length ? { oracle: oracleFiles } : {}),
+  }))
 }

@@ -7,6 +7,7 @@ import { apart } from '../src/record/cache'
 import { excluded, scrub } from '../src/record/exclude'
 import { publicFilesOf, recordFiles } from '../src/record/files'
 import { recordSite } from '../src/record/index'
+import { finish } from '../src/record/manifest'
 import { indexOrder, linksOf } from '../src/record/indexes'
 import { getSteady } from '../src/record/pages'
 import { askedAs, recordRequests, withoutToken } from '../src/record/requests'
@@ -183,11 +184,12 @@ describe('a recording with no hooks', () => {
   it('records the site, Canvas and the oracle among it, and sends nothing but GETs', async () => {
     const { context, methods } = await start({ oracle: ['/jsonapi/node/page'] })
     await recordSite(context)
+    const { files, oracle } = finish(context)
     expect([...methods]).toEqual(['GET'])
-    expect(Object.keys(context.snapshot.files)).toEqual(['index/en.json', 'resources/en/node--page.json.gz', 'filters.json.gz', 'recorded/routes.json.gz'])
+    expect(Object.keys(files)).toEqual(['index/en.json', 'resources/en/node--page.json.gz', 'filters.json.gz', 'recorded/routes.json.gz'])
     expect(Object.keys(context.recorded)).toContain('GET /canvas/content-api/entity?id=1&type=node')
     expect(Object.keys(context.recorded).filter((key) => key.includes('#'))).toEqual([])
-    expect(Object.keys(context.snapshot.oracleFiles)).toEqual(['reads.json.gz'])
+    expect(Object.keys(oracle!)).toEqual(['reads.json.gz'])
   })
 
   it('stops at an oracle line that names an account, rather than ask as a visitor', async () => {
