@@ -303,6 +303,13 @@ describe('what no recording knows of', () => {
     expect(ask(mock, '/jsonapi/taxonomy_term/tags', 'umami').status).toBe(403)
   })
 
+  it('opens nothing of another type that has the same id', () => {
+    const recipe: Resource = { type: 'node--recipe', id: 't-1', attributes: { title: 'Soda bread' } }
+    const mock = createMock(site({ 'taxonomy_term--tags': { forbidden: true } }), { baseUrl: 'https://drupal.test', extensions: [{ fixtures: { en: { 'node--recipe': [recipe] } } }] })
+    expect(ask(mock, '/jsonapi/node/recipe/t-1', 'umami').status).toBe(200)
+    expect(ask(mock, '/jsonapi/taxonomy_term/tags/t-1', 'umami').status).toBe(403)
+  })
+
   it('adds a type the preset has none of, which every account reads', () => {
     const fixture: Resource = { type: 'node--event', id: 'e-1', attributes: { title: 'Open day' } }
     const built = site({ 'node--recipe': { visible: ['r-2'] } })

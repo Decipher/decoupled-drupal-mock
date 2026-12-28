@@ -214,19 +214,19 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
     return set
   }
   /** Whether an extension added a resource in a language, or in the default one it falls back to. */
-  const isFixture = (langcode: string, id: string): boolean =>
-    [langcode, dump.manifest.defaultLanguage].some((language) => dump.fixtures?.[language]?.includes(id))
+  const isFixture = (langcode: string, type: string, id: string): boolean =>
+    [langcode, dump.manifest.defaultLanguage].some((language) => dump.fixtures?.[language]?.includes(`${type}:${id}`))
   /**
    * Whether an account reads a resource because its recording doesn't know of it: one created since, or an extension's
    * fixture. It is read even where the account is refused the rest of the type.
    */
-  const isSince = (langcode: string, id: string): boolean => !!viewer.access && (store.isNew(id) || isFixture(langcode, id))
+  const isSince = (langcode: string, type: string, id: string): boolean => !!viewer.access && (store.isNew(id) || isFixture(langcode, type, id))
   const visible = (langcode: string, resource: Resource): boolean => {
     const access = accessOf(langcode, resource.type)
-    return !access?.visible || idSet(access.visible).has(resource.id) || isSince(langcode, resource.id)
+    return !access?.visible || idSet(access.visible).has(resource.id) || isSince(langcode, resource.type, resource.id)
   }
   /** Whether a resource another one names is served with it: its type is not refused, and it is visible. */
-  const reachable = (langcode: string, resource: Resource): boolean => isSince(langcode, resource.id) || (visible(langcode, resource) && !forbidden(langcode, resource.type))
+  const reachable = (langcode: string, resource: Resource): boolean => isSince(langcode, resource.type, resource.id) || (visible(langcode, resource) && !forbidden(langcode, resource.type))
   /** What a signed-in user reads of their own account: everything but these. */
   const OWN_ACCOUNT_HIDDEN = ['status', 'access', 'login', 'init', 'roles']
   /**
@@ -673,7 +673,7 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
     if (beyond.length || (relationName && related !== 'relationships')) return html404(path)
     const collection = resourcesOf(langcode, type)
     if (!collection) return html404(path)
-    if (!all && forbidden(langcode, type) && !(id && isSince(langcode, id))) return { status: 403, headers, body: error(JSONAPI, 403, 'Forbidden', 'The current user is not allowed to GET the selected resource.', via) }
+    if (!all && forbidden(langcode, type) && !(id && isSince(langcode, type, id))) return { status: 403, headers, body: error(JSONAPI, 403, 'Forbidden', 'The current user is not allowed to GET the selected resource.', via) }
     const fields = query.fields as Record<string, unknown> | undefined
     const includes = typeof query.include === 'string' ? query.include.split(',').map((item) => item.trim()).filter(Boolean) : []
 

@@ -146,7 +146,7 @@ export const withFixtures = (dump: Dump, extensions: Extension[] = []): Dump => 
       resources[langcode] = { ...resources[langcode] }
       for (const [type, list] of Object.entries(types)) {
         resources[langcode]![type] = [...(resources[langcode]![type] || []), ...clone(list)]
-        fixtures[langcode] = [...(fixtures[langcode] || []), ...list.map((resource) => resource.id)]
+        fixtures[langcode] = [...(fixtures[langcode] || []), ...list.map((resource) => `${type}:${resource.id}`)]
       }
     }
   }

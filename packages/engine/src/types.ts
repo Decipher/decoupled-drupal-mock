@@ -83,7 +83,7 @@ export interface Dump {
    * account of a dump built before them, reads everything.
    */
   accounts?: Record<string, Record<string, Record<string, Access>>>
-  /** The ids of an extension's fixtures, per langcode, which no recording of an account knows of. A preset has none. */
+  /** An extension's fixtures as `type:id`, per langcode, which no recording of an account knows of. A preset has none. */
   fixtures?: Record<string, string[]>
 }
 

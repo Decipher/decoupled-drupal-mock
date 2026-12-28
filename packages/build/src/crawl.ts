@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { gzipSync } from 'node:zlib'
 import type { Answer, RecordedWrite, WriteScript } from 'decoupled-drupal-mock/recorded-writes'
@@ -129,16 +129,22 @@ export const crawl = async (options: CrawlOptions): Promise<Manifest> => {
 
   // What an earlier build into this directory wrote and this one might not: the manifest refuses a file it does not list.
   // The manifest goes first, as a directory without one is no finished build, which is what a build that stops leaves.
+  // `.unfinished` lists what such a build wrote, a file to a line, so that the next one can still remove it.
   const previous = join(options.out, 'manifest.json')
-  if (existsSync(previous)) {
-    const { files: written } = JSON.parse(readFileSync(previous, 'utf8')) as Manifest
-    rmSync(previous)
-    for (const file of Object.keys(written)) rmSync(join(options.out, file), { force: true })
-  }
+  const unfinished = join(options.out, '.unfinished')
+  const written = [
+    ...(existsSync(previous) ? Object.keys((JSON.parse(readFileSync(previous, 'utf8')) as Manifest).files) : []),
+    ...(existsSync(unfinished) ? readFileSync(unfinished, 'utf8').split('\n').filter(Boolean) : []),
+  ]
+  mkdirSync(options.out, { recursive: true })
+  writeFileSync(unfinished, written.map((file) => `${file}\n`).join(''))
+  rmSync(previous, { force: true })
+  for (const file of written) rmSync(join(options.out, file), { force: true })
 
   const writeBytes = (file: string, bytes: Buffer): void => {
     const path = join(options.out, file)
     mkdirSync(join(path, '..'), { recursive: true })
+    appendFileSync(unfinished, `${file}\n`)
     writeFileSync(path, bytes)
     files[file] = createHash('sha256').update(bytes).digest('hex')
   }
@@ -870,5 +876,6 @@ export const crawl = async (options: CrawlOptions): Promise<Manifest> => {
     ...(Object.keys(oracleFiles).length ? { oracle: oracleFiles } : {}),
   }
   writeFileSync(join(options.out, 'manifest.json'), JSON.stringify(manifest, null, 2))
+  rmSync(unfinished)
   return manifest
 }

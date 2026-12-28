@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { gunzipSync } from 'node:zlib'
 import { afterEach, describe, expect, it } from 'vitest'
+import { loadDump } from '../../engine/src/load'
 import { crawl, passwordGrantInstalled } from '../src/crawl'
 import type { Access, Dump, Manifest, Recorded } from 'decoupled-drupal-mock'
 
@@ -309,6 +310,18 @@ describe('the crawl', () => {
     expect(existsSync(join(out, 'manifest.json'))).toBe(true)
     await expect(build(() => ({ status: 500, body: {} }), {}, out)).rejects.toThrow()
     expect(existsSync(join(out, 'manifest.json'))).toBe(false)
+  })
+
+  it('clears what a stopped rebuild wrote, however many builds stop, so the next one loads', async () => {
+    const stock = site({ admin: [user('a', 'a')], visitor: [user('a', 'a')] }, (path) => (path === '/broken' ? { headers: { 'content-type': 'application/json' }, body: '{', raw: true } : undefined))
+    const { out } = await build(stock)
+    const stopped = { oracleOut: mkdtempSync(join(tmpdir(), 'oracle-')), oracle: ['/broken'] }
+    await expect(build(stock, stopped, out)).rejects.toThrow()
+    expect(existsSync(join(out, 'resources/en/user--user.json.gz'))).toBe(true)
+    await expect(build(() => ({ status: 500, body: {} }), {}, out)).rejects.toThrow()
+    await build(stock, { skipTypes: ['user--user'] }, out)
+    expect(existsSync(join(out, 'resources/en/user--user.json.gz'))).toBe(false)
+    expect(() => loadDump(out)).not.toThrow()
   })
 
   it('names the dump\'s format in its manifest', async () => {
