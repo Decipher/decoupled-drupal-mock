@@ -75,6 +75,19 @@ describe.skipIf(!available)('the engine against the recorded scripts', () => {
   })
 })
 
+// Every other preset's scripts too, where its build recorded some.
+const presetsDir = fileURLToPath(new URL('../../../presets', import.meta.url))
+const otherPresets = process.env.DECOUPLED_DRUPAL_MOCK_DUMP ? [] : readdirSync(presetsDir).filter((name) => name !== 'umami' && existsSync(join(presetsDir, name, 'oracle', 'writes.json.gz')))
+
+describe.skipIf(!otherPresets.length).each(otherPresets)('the engine against the %s scripts', (name) => {
+  const presetDump = join(presetsDir, name, 'dump')
+  const dump = loadDump(presetDump)
+
+  it.each(readScripts(join(presetsDir, name, 'oracle', 'writes.json.gz')).map((script) => [script.name, script] as const))('%s', (_name, script) => {
+    replay(createDrupal(dump, { baseUrl: dump.manifest.origin, jsonapi: { debug: !!dump.manifest.drupal.jsonapiDebug } }), dump, script)
+  })
+})
+
 // An overlay whose site was given write scripts carries Drupal's answers to them: the preset plus the overlay must
 // answer each as that site did, not as the engine's model of the module would.
 const overlaysDir = fileURLToPath(new URL('../../../examples/overlays', import.meta.url))

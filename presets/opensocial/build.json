@@ -1,0 +1,167 @@
+{
+  "site": {
+    "core": "11.5.1",
+    "opensocial": "17.0.0",
+    "template": "dev-master#0a21d104d7cbc3666a7120a33b0248edececd640",
+    "name": "Open Social",
+    "day": "2026-12-28"
+  },
+  "baseUrl": "${DECOUPLED_DRUPAL_MOCK_BASE_URL}",
+  "out": "presets/opensocial/dump",
+  "oracleOut": "presets/opensocial/oracle",
+  "preset": "opensocial",
+  "languages": {
+    "en": ""
+  },
+  "defaultLanguage": "en",
+  "drupal": {
+    "profile": "social"
+  },
+  "composerDir": "${DECOUPLED_DRUPAL_MOCK_SITE}",
+  "drush": {
+    "bin": "${DECOUPLED_DRUPAL_MOCK_SITE}/vendor/bin/drush",
+    "cwd": "${DECOUPLED_DRUPAL_MOCK_SITE}"
+  },
+  "auth": {
+    "tokenUrl": "${DECOUPLED_DRUPAL_MOCK_BASE_URL}/oauth/token",
+    "clientId": "build",
+    "clientSecret": "${DECOUPLED_DRUPAL_MOCK_CLIENT_SECRET}",
+    "scope": "build"
+  },
+  "oracleFile": "presets/opensocial/oracle.txt",
+  "skipTypes": ["search_api_task--search_api_task", "vote_result--vote_result"],
+  "identities": {
+    "accounts": [
+      {
+        "name": "benflorez",
+        "password": "benflorez",
+        "roles": ["verified", "sitemanager"]
+      },
+      {
+        "name": "jannamiesner",
+        "password": "jannamiesner",
+        "roles": ["verified", "contentmanager"]
+      },
+      {
+        "name": "susanwilliams",
+        "password": "susanwilliams",
+        "roles": ["verified"]
+      },
+      {
+        "name": "paulharris",
+        "password": "paulharris",
+        "roles": ["verified"]
+      },
+      {
+        "name": "michelleclark",
+        "password": "michelleclark",
+        "roles": ["verified"]
+      },
+      {
+        "name": "chrishall",
+        "password": "chrishall",
+        "roles": ["verified"]
+      },
+      {
+        "name": "thomaswolf",
+        "password": "thomaswolf",
+        "roles": ["verified"]
+      },
+      {
+        "name": "EAA_official",
+        "password": "EAA_official",
+        "roles": ["verified"]
+      },
+      {
+        "name": "petershaw",
+        "password": "petershaw",
+        "roles": ["verified"]
+      },
+      {
+        "name": "student_01",
+        "password": "student_01",
+        "roles": ["verified"]
+      },
+      {
+        "name": "robertandrews",
+        "password": "robertandrews",
+        "roles": ["verified"]
+      },
+      {
+        "name": "alisonhendrix",
+        "password": "alisonhendrix",
+        "roles": ["verified"]
+      },
+      {
+        "name": "shaunberkley",
+        "password": "shaunberkley",
+        "roles": ["verified"]
+      },
+      {
+        "name": "ironman",
+        "password": "ironman",
+        "roles": ["verified"]
+      }
+    ],
+    "consumers": [
+      {
+        "clientId": "decoupled-drupal-mock-benflorez",
+        "secret": "decoupled-drupal-mock-benflorez",
+        "confidential": true,
+        "grants": ["client_credentials"],
+        "scopes": {
+          "sitemanager": "sitemanager"
+        },
+        "user": "benflorez"
+      },
+      {
+        "clientId": "decoupled-drupal-mock-jannamiesner",
+        "secret": "decoupled-drupal-mock-jannamiesner",
+        "confidential": true,
+        "grants": ["client_credentials"],
+        "scopes": {
+          "contentmanager": "contentmanager"
+        },
+        "user": "jannamiesner"
+      },
+      {
+        "clientId": "decoupled-drupal-mock-chrishall",
+        "secret": "decoupled-drupal-mock-chrishall",
+        "confidential": true,
+        "grants": ["client_credentials"],
+        "scopes": {
+          "verified": "verified"
+        },
+        "user": "chrishall"
+      },
+      {
+        "clientId": "decoupled-drupal-mock-susanwilliams",
+        "secret": "decoupled-drupal-mock-susanwilliams",
+        "confidential": true,
+        "grants": ["client_credentials"],
+        "scopes": {
+          "verified": "verified"
+        },
+        "user": "susanwilliams"
+      }
+    ]
+  },
+  "accountAccess": [
+    "benflorez",
+    "jannamiesner",
+    "susanwilliams",
+    "paulharris",
+    "michelleclark",
+    "chrishall",
+    "thomaswolf",
+    "EAA_official",
+    "petershaw",
+    "student_01",
+    "robertandrews",
+    "alisonhendrix",
+    "shaunberkley",
+    "ironman"
+  ],
+  "patched": true,
+  "writesFile": "presets/opensocial/writes.json"
+}

@@ -10,7 +10,8 @@
       "decoupled-drupal-mock-haven",
       "decoupled-drupal-mock-mercury",
       "decoupled-drupal-mock-commerce",
-      "decoupled-drupal-mock-localgov"
+      "decoupled-drupal-mock-localgov",
+      "decoupled-drupal-mock-opensocial"
     ]
   ],
   "linked": [],

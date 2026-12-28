@@ -1,0 +1,198 @@
+# The oracle query list: each line a request, recorded with Drupal's answer at build. {type:n} is the nth resource of that type in the build.
+# A line that starts with @name is asked as that account, signed in. The rest are asked as a visitor.
+/jsonapi
+# Events, topics and pages: a visitor reads the public ones, a member the community's too, and a group's are its members'.
+/jsonapi/node/event?sort=field_event_date%2Cdrupal_internal__nid
+@chrishall /jsonapi/node/event?sort=field_event_date%2Cdrupal_internal__nid
+@susanwilliams /jsonapi/node/event?sort=field_event_date%2Cdrupal_internal__nid
+@benflorez /jsonapi/node/event?sort=field_event_date%2Cdrupal_internal__nid
+/jsonapi/node/event?page%5Blimit%5D=3
+@chrishall /jsonapi/node/event?page%5Blimit%5D=5
+@chrishall /jsonapi/node/event?page%5Blimit%5D=5&page%5Boffset%5D=5
+/jsonapi/node/topic
+@chrishall /jsonapi/node/topic?sort=title
+@susanwilliams /jsonapi/node/topic?sort=title
+@jannamiesner /jsonapi/node/topic?sort=-created%2Cdrupal_internal__nid
+@chrishall /jsonapi/node/topic?include=uid%2Cfield_topic_type%2Cfield_topic_image&page%5Blimit%5D=4
+@chrishall /jsonapi/node/topic?filter%5Bfield_content_visibility%5D=group
+@susanwilliams /jsonapi/node/topic?filter%5Bfield_content_visibility%5D=group
+@chrishall /jsonapi/node/topic?filter%5Btitle%5D%5Boperator%5D=CONTAINS&filter%5Btitle%5D%5Bvalue%5D=EAA&fields%5Bnode--topic%5D=title
+# Each topic and event by its id, by a visitor, a member, and one who is in another of its groups.
+/jsonapi/node/topic/{node--topic:0}
+@chrishall /jsonapi/node/topic/{node--topic:0}
+@susanwilliams /jsonapi/node/topic/{node--topic:0}
+/jsonapi/node/topic/{node--topic:1}
+@chrishall /jsonapi/node/topic/{node--topic:1}
+@susanwilliams /jsonapi/node/topic/{node--topic:1}
+/jsonapi/node/topic/{node--topic:2}
+@chrishall /jsonapi/node/topic/{node--topic:2}
+@susanwilliams /jsonapi/node/topic/{node--topic:2}
+/jsonapi/node/topic/{node--topic:3}
+@chrishall /jsonapi/node/topic/{node--topic:3}
+@susanwilliams /jsonapi/node/topic/{node--topic:3}
+/jsonapi/node/topic/{node--topic:4}
+@chrishall /jsonapi/node/topic/{node--topic:4}
+@susanwilliams /jsonapi/node/topic/{node--topic:4}
+/jsonapi/node/topic/{node--topic:5}
+@chrishall /jsonapi/node/topic/{node--topic:5}
+@susanwilliams /jsonapi/node/topic/{node--topic:5}
+/jsonapi/node/topic/{node--topic:6}
+@chrishall /jsonapi/node/topic/{node--topic:6}
+@susanwilliams /jsonapi/node/topic/{node--topic:6}
+/jsonapi/node/topic/{node--topic:7}
+@chrishall /jsonapi/node/topic/{node--topic:7}
+@susanwilliams /jsonapi/node/topic/{node--topic:7}
+/jsonapi/node/topic/{node--topic:8}
+@chrishall /jsonapi/node/topic/{node--topic:8}
+@susanwilliams /jsonapi/node/topic/{node--topic:8}
+/jsonapi/node/topic/{node--topic:9}
+@chrishall /jsonapi/node/topic/{node--topic:9}
+@susanwilliams /jsonapi/node/topic/{node--topic:9}
+/jsonapi/node/topic/{node--topic:10}
+@chrishall /jsonapi/node/topic/{node--topic:10}
+@susanwilliams /jsonapi/node/topic/{node--topic:10}
+/jsonapi/node/event/{node--event:0}
+@chrishall /jsonapi/node/event/{node--event:0}
+/jsonapi/node/event/{node--event:1}
+@chrishall /jsonapi/node/event/{node--event:1}
+/jsonapi/node/event/{node--event:2}
+@chrishall /jsonapi/node/event/{node--event:2}
+/jsonapi/node/event/{node--event:3}
+@chrishall /jsonapi/node/event/{node--event:3}
+/jsonapi/node/event/{node--event:4}
+@chrishall /jsonapi/node/event/{node--event:4}
+/jsonapi/node/event/{node--event:5}
+@chrishall /jsonapi/node/event/{node--event:5}
+/jsonapi/node/event/{node--event:6}
+@chrishall /jsonapi/node/event/{node--event:6}
+/jsonapi/node/event/{node--event:7}
+@chrishall /jsonapi/node/event/{node--event:7}
+/jsonapi/node/event/{node--event:8}
+@chrishall /jsonapi/node/event/{node--event:8}
+/jsonapi/node/event/{node--event:9}
+@chrishall /jsonapi/node/event/{node--event:9}
+/jsonapi/node/event/{node--event:10}
+@chrishall /jsonapi/node/event/{node--event:10}
+/jsonapi/node/event/{node--event:11}
+@chrishall /jsonapi/node/event/{node--event:11}
+/jsonapi/node/event/{node--event:0}?include=uid%2Cfield_event_image
+@chrishall /jsonapi/node/event/{node--event:0}?include=uid%2Cfield_event_image
+@chrishall /jsonapi/node/event/{node--event:0}/uid
+@chrishall /jsonapi/node/event/{node--event:0}/relationships/uid
+/jsonapi/node/event/{node--event:0}/uid
+# Posts and their comments, whose visibility is a field of the post.
+/jsonapi/post/post
+@chrishall /jsonapi/post/post
+@susanwilliams /jsonapi/post/post
+@student_01 /jsonapi/post/post
+@benflorez /jsonapi/post/post
+@chrishall /jsonapi/post/post?sort=-created&page%5Blimit%5D=5
+@chrishall /jsonapi/post/post?include=user_id
+@chrishall /jsonapi/post/post?filter%5Bstatus%5D=1
+/jsonapi/post/photo
+@chrishall /jsonapi/post/photo?include=field_post_image
+/jsonapi/post/post/{post--post:0}
+@chrishall /jsonapi/post/post/{post--post:0}
+/jsonapi/post/post/{post--post:1}
+@chrishall /jsonapi/post/post/{post--post:1}
+/jsonapi/post/post/{post--post:2}
+@chrishall /jsonapi/post/post/{post--post:2}
+/jsonapi/post/post/{post--post:3}
+@chrishall /jsonapi/post/post/{post--post:3}
+/jsonapi/post/post/{post--post:4}
+@chrishall /jsonapi/post/post/{post--post:4}
+/jsonapi/post/post/{post--post:5}
+@chrishall /jsonapi/post/post/{post--post:5}
+/jsonapi/comment/comment
+@chrishall /jsonapi/comment/comment
+@susanwilliams /jsonapi/comment/comment
+@chrishall /jsonapi/comment/comment?include=uid%2Centity_id&page%5Blimit%5D=5
+@chrishall /jsonapi/comment/post_comment
+/jsonapi/comment/comment/{comment--comment:0}
+@chrishall /jsonapi/comment/comment/{comment--comment:0}
+# Groups, who is in them, and what is in them.
+/jsonapi/group/flexible_group
+@chrishall /jsonapi/group/flexible_group?sort=label
+@chrishall /jsonapi/group/flexible_group?include=uid%2Cfield_group_image
+/jsonapi/group/flexible_group/{group--flexible_group:0}
+@chrishall /jsonapi/group/flexible_group/{group--flexible_group:0}
+@chrishall /jsonapi/group/flexible_group/{group--flexible_group:0}?include=uid
+/jsonapi/group_content/flexible_group-group_membership
+@chrishall /jsonapi/group_content/flexible_group-group_membership
+@susanwilliams /jsonapi/group_content/flexible_group-group_membership
+@student_01 /jsonapi/group_content/flexible_group-group_membership
+@benflorez /jsonapi/group_content/flexible_group-group_membership
+@chrishall /jsonapi/group_content/flexible_group-group_membership?include=entity_id%2Cgid
+/jsonapi/group_content/flexible_group-group_node-topic
+@chrishall /jsonapi/group_content/flexible_group-group_node-topic?include=entity_id
+@susanwilliams /jsonapi/group_content/flexible_group-group_node-event
+# People: their accounts, whose addresses are their own, and their profiles.
+/jsonapi/user/user
+@chrishall /jsonapi/user/user
+# Signing in changes when an account last had access, which a site manager may read, so these ask for the rest.
+@benflorez /jsonapi/user/user?fields%5Buser--user%5D=name%2Cdisplay_name%2Cmail%2Cstatus%2Croles
+@jannamiesner /jsonapi/user/user
+@chrishall /jsonapi/user/user?filter%5Bmail%5D=x
+@benflorez /jsonapi/user/user?filter%5Bmail%5D=benflorez%40example.com&fields%5Buser--user%5D=name%2Cmail
+@chrishall /jsonapi/user/user?filter%5Bname%5D=paulharris
+/jsonapi/profile/profile
+@chrishall /jsonapi/profile/profile
+@susanwilliams /jsonapi/profile/profile?include=field_profile_image
+@chrishall /jsonapi/profile/profile/{profile--profile:1}
+/jsonapi/profile/profile/{profile--profile:1}
+# Activity streams and notifications.
+/jsonapi/activity/activity
+@chrishall /jsonapi/activity/activity
+@susanwilliams /jsonapi/activity/activity
+@chrishall /jsonapi/activity/activity?page%5Boffset%5D=50
+@chrishall /jsonapi/activity/activity?sort=-created%2C-drupal_internal__id&page%5Blimit%5D=10
+@chrishall /jsonapi/activity/activity?filter%5Bfield_activity_destinations%5D=notifications
+@benflorez /jsonapi/activity/activity?sort=-created%2C-drupal_internal__id&page%5Blimit%5D=10
+# Likes, enrolments and follows.
+/jsonapi/vote/like
+@chrishall /jsonapi/vote/like
+/jsonapi/event_enrollment/event_enrollment
+@chrishall /jsonapi/event_enrollment/event_enrollment
+@benflorez /jsonapi/event_enrollment/event_enrollment?include=field_event%2Cfield_account&fields%5Buser--user%5D=name%2Cdisplay_name
+/jsonapi/flagging/follow_content
+@chrishall /jsonapi/flagging/follow_content
+# Files, terms and what the Druxt modules read.
+/jsonapi/file/file
+@chrishall /jsonapi/file/file
+/jsonapi/taxonomy_term/topic_types?sort=name
+@chrishall /jsonapi/taxonomy_term/expertise
+/jsonapi/block/block?filter%5Btheme%5D=socialblue&filter%5Bstatus%5D=1&filter%5Bregion%5D=content
+@chrishall /jsonapi/block/block?filter%5Btheme%5D=socialblue&filter%5Bstatus%5D=1&filter%5Bregion%5D=content
+/jsonapi/menu/menu
+@chrishall /jsonapi/menu/menu
+/jsonapi/menu_items/main
+@chrishall /jsonapi/menu_items/main
+/jsonapi/menu_items/account
+@chrishall /jsonapi/menu_items/account
+/system/menu/main/linkset
+@chrishall /system/menu/account/linkset
+# The site's own lists, each account's as it sees them.
+/jsonapi/views/latest_topics/page_latest_topics
+@chrishall /jsonapi/views/latest_topics/page_latest_topics
+@susanwilliams /jsonapi/views/latest_topics/page_latest_topics
+/jsonapi/views/upcoming_events/page_community_events
+@chrishall /jsonapi/views/upcoming_events/page_community_events
+/jsonapi/node_type/node_type
+@chrishall /jsonapi/node_type/node_type
+@benflorez /jsonapi/node_type/node_type
+/jsonapi/field_config/field_config?page%5Blimit%5D=5
+@chrishall /jsonapi/field_config/field_config?page%5Blimit%5D=5
+/jsonapi/entity_view_display/entity_view_display?filter%5Bid%5D=node.event.default
+@chrishall /jsonapi/entity_view_display/entity_view_display?filter%5Bid%5D=node.event.default
+/jsonapi/decoupled/settings
+@chrishall /jsonapi/decoupled/settings
+# Path lookups, which name the content only to who may read it.
+/router/translate-path?path=/
+@chrishall /router/translate-path?path=/
+/router/translate-path?path=/node/1
+@chrishall /router/translate-path?path=/node/1
+@chrishall /router/translate-path?path=/node/12
+@susanwilliams /router/translate-path?path=/node/12
+/router/translate-path?path=/all-members
+@chrishall /router/translate-path?path=/all-members
+@chrishall /router/translate-path?path=/not-a-page
