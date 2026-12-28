@@ -28,7 +28,7 @@ const sample = (item: Schema): unknown => {
   if (item.enum) return item.enum[0]
   if (item.type === 'object') return Object.fromEntries([...Object.entries(item.properties || {}), ...(item.additionalProperties ? [['any', item.additionalProperties] as const] : [])].map(([key, child]) => [key, sample(child)]))
   if (item.type === 'array') return [sample(item.items!)]
-  if (item.type === 'number') return 5
+  if (item.type === 'number' || item.type === 'integer') return 5
   return item.type === 'boolean' ? true : 'text'
 }
 /** Every key at once, but for the old names or the new, as a config has one name of a setting. It has a client, or the token that is `given` in its place. */
@@ -67,9 +67,9 @@ describe('the shipped schema and the validator', () => {
     expect(typed.length).toBeGreaterThan(50)
     for (const { item, path } of typed) {
       expect(item.type, path).toBeDefined()
-      const [wrong, name] = item.type === 'number' ? ['5', 'a string'] : [5, 'a number']
+      const [wrong, name] = item.type === 'number' || item.type === 'integer' ? ['5', 'a string'] : [5, 'a number']
       const found = validate(changed(holding(path), path, (holder, key) => { holder[key] = wrong }), schema)
-      expect(found, path).toEqual([expect.stringMatching(/^`(.+)` must be (an object|a list|a string|a number|true or false), not (a number|a string)\.$/)])
+      expect(found, path).toEqual([expect.stringMatching(/^`(.+)` must be (an object|a list|a string|a number|a whole number|true or false), not (a number|a string)\.$/)])
       expect(found[0], path).toContain(`not ${name}.`)
       expect(found[0], path).toContain(`\`${path}\` `)
     }
@@ -86,9 +86,13 @@ describe('the shipped schema and the validator', () => {
 
   it('refuse a number below the least the schema takes', () => {
     const least = values(schema).filter(({ item }) => item.minimum !== undefined)
-    expect(least.map(({ path }) => path)).toEqual(['politeness.delayMs'])
+    expect(least.map(({ path }) => path)).toEqual(['delayMs', 'maxRequests', 'stopAfterErrors', 'stopAfterSlow', 'slowMs', 'timeoutMs'].map((key) => `politeness.${key}`))
     expect(validate({ ...base, politeness: { delayMs: 0 } }, schema)).toEqual([])
     expect(validate({ ...base, politeness: { delayMs: -1 } }, schema)).toEqual(['`politeness.delayMs` must be 0 or more.'])
+  })
+
+  it('refuse a fraction where a whole number is asked for', () => {
+    expect(validate({ ...base, politeness: { maxRequests: 2.5, delayMs: 2.5 } }, schema)).toEqual(['`politeness.maxRequests` must be a whole number, not a fraction.'])
   })
 
   it('refuse a config without each key the schema requires', () => {

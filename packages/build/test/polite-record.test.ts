@@ -1,0 +1,193 @@
+/** The `record` command and what spares a site: its defaults, its stops, and what it leaves out. */
+
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { gunzipSync } from 'node:zlib'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { main } from '../src/cli'
+import { crawl } from '../src/crawl'
+import { closeServers, lines, serve } from './serve'
+import type { Answer, Seen } from './serve'
+
+afterEach(() => {
+  vi.restoreAllMocks()
+  closeServers()
+})
+
+const never = (): never => { throw new Error('called') }
+const read = (dir: string, file: string): unknown => JSON.parse((file.endsWith('.gz') ? gunzipSync(readFileSync(join(dir, file))) : readFileSync(join(dir, file))).toString('utf8'))
+
+/** Runs `record` with a config. */
+const record = async (config: Record<string, unknown>, dir = mkdtempSync(join(tmpdir(), 'polite-'))) => {
+  const lines: string[] = []
+  const errors: string[] = []
+  const waits: number[] = []
+  writeFileSync(join(dir, 'config.json'), JSON.stringify({ name: 'p', out: join(dir, 'dump'), oracleOut: join(dir, 'oracle'), languages: { en: '' }, defaultLanguage: 'en', drupal: { core: '11.0.0', profile: 'minimal', modules: {} }, ...config }))
+  const code = await main(['record', join(dir, 'config.json')], {}, { stdout: (line) => lines.push(line), stderr: (line) => errors.push(line), sleep: async (ms) => { waits.push(ms) }, drush: never, crawl: never })
+  return { code, out: lines, err: errors, waits, dir, dump: join(dir, 'dump') }
+}
+
+const ann = { type: 'user--user', id: 'ann', attributes: { name: 'ann' }, links: { self: { href: '/jsonapi/user/user/ann' } } }
+const by = { data: { type: 'user--user', id: 'ann', meta: { drupal_internal__target_id: 3 } }, links: { related: { href: '/jsonapi/node/page/a/uid' } } }
+const page = (id: string, more: Record<string, unknown> = {}) => ({ type: 'node--page', id, attributes: { title: id }, relationships: { uid: by, tags: { data: [] }, parent: { data: null } }, ...more })
+const file = (id: string) => ({ type: 'file--file', id, attributes: { uri: { url: `/sites/default/files/${id}.png` } } })
+
+/** Answers what a small site has. A language's prefix is taken off first. */
+const small = ({ url }: Seen, more: Record<string, Answer> = {}): Answer | undefined => {
+  const path = url.replace(/^\/es(?=\/)/, '')
+  const lang = url === path ? '' : '/es'
+  const answers: Record<string, Answer> = {
+    '/jsonapi': { headers: { 'cache-control': 'max-age=60, public' }, body: { links: Object.fromEntries(['node/page', 'user/user', 'file/file'].map((name) => [name.replace('/', '--'), { href: `${lang}/jsonapi/${name}` }])) } },
+    '/jsonapi/node/page': { body: { data: [page('a'), page('b')] } },
+    '/jsonapi/user/user': { body: { data: [ann] } },
+    '/jsonapi/file/file': { body: { data: [file('a'), file('b')] } },
+    ...more,
+  }
+  return answers[path] ?? answers[path.split('?')[0]!]
+}
+const site = (more: Record<string, Answer> = {}) => serve((request) => small(request, more))
+
+describe('a site that may be production', () => {
+  /** Answers every request of the global `fetch`, as no test may reach a host. */
+  const fake = (answer: (url: string, count: number) => Response) => {
+    const seen: Array<{ url: string, agent: string | null }> = []
+    vi.spyOn(globalThis, 'fetch').mockImplementation((url, init) => {
+      seen.push({ url: String(url), agent: new Headers(init?.headers).get('user-agent') })
+      return Promise.resolve(answer(String(url), seen.length))
+    })
+    return seen
+  }
+  const baseUrl = 'https://www.example.org'
+  const json = (body: unknown, status = 200): Response => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', 'cache-control': 'public' } })
+
+  it.each([
+    ['a visitor', {}],
+    ['an administrator', { access: { level: 'administrator', token: 'given' }, allowProduction: true }],
+  ])('is read by %s with a wait and up to the first 503', async (_, access) => {
+    const seen = fake((_url, count) => (count > 2 ? json({}, 503) : json({ links: {} })))
+    const { code, out, err, waits } = await record({ baseUrl, ...access })
+    expect(code).toBe(2)
+    expect(seen).toHaveLength(3)
+    expect(waits).toEqual([250, 250])
+    expect(out[1]).toBe(
+      'This run stops at the first 503, or when 3 requests in a row fail and the site no longer answers what it had, or at 5 answers in a row slower than 3000 ms.',
+    )
+    expect(err.at(-1)).toMatch(/^Stopped by `politeness.stopOn503`/)
+    expect(seen.map(({ agent }) => agent)).toEqual(Array(3).fill(expect.stringMatching(/^decoupled-drupal-mock-snapshot\/\d+\.\d+\.\d+/)))
+  })
+
+  it('is read as the config says where it says so', async () => {
+    const seen = fake((_url, count) => (count === 2 ? json({}, 503) : json({ links: {} })))
+    const { code, out, waits } = await record({ baseUrl, politeness: { delayMs: 0, stopOn503: false, stopAfterErrors: 0, stopAfterSlow: 0, userAgent: 'someone/2 (+https://example.org)' } })
+    expect(code).toBe(0)
+    expect(waits).toEqual([500])
+    expect(out.join()).not.toMatch(/This run stops/)
+    expect(seen[0]!.agent).toBe('someone/2 (+https://example.org)')
+  })
+})
+
+describe('a site that is a copy', () => {
+  it('is read with no rule of its own', async () => {
+    const { base, seen } = await site()
+    const { code, out, waits } = await record({ baseUrl: base })
+    expect(code).toBe(0)
+    expect(waits).toEqual([])
+    expect(out.join()).not.toMatch(/This run stops/)
+    expect(out.at(-1)).toBe(`GET and HEAD requests: ${seen.length}. Token requests: 0.`)
+    expect(out.at(-5)).toMatch(new RegExp(`^Requests in all: ${seen.length}\\. Answers: 2xx `))
+  })
+})
+
+describe('a run with a cap', () => {
+  it('sends that many requests, prints what they cost, exits 4 and writes nothing', async () => {
+    const { base, seen } = await site()
+    const { code, out, err, dir, dump } = await record({ baseUrl: base, politeness: { maxRequests: 7 } })
+    expect(code).toBe(4)
+    expect(seen).toHaveLength(7)
+    expect(out).toContain('This run stops before request 8.')
+    expect(out.join('\n')).toMatch(/Requests in all: 7\./)
+    expect(err).toEqual([expect.stringMatching(/^Stopped by `politeness.maxRequests`: 7 requests were sent/)])
+    expect(existsSync(dump) || existsSync(join(dir, 'oracle'))).toBe(false)
+  })
+
+  it('leaves an earlier snapshot as it was', async () => {
+    const { base } = await site()
+    const { dir, dump, code } = await record({ baseUrl: base })
+    expect(code).toBe(0)
+    const before = readFileSync(join(dump, 'manifest.json'), 'utf8')
+    expect((await record({ baseUrl: base, politeness: { maxRequests: 7 } }, dir)).code).toBe(4)
+    expect(readFileSync(join(dump, 'manifest.json'), 'utf8')).toBe(before)
+    expect(existsSync(join(dump, 'resources/en/node--page.json.gz'))).toBe(true)
+  })
+})
+
+describe('politeness no request can be made with', () => {
+  const baseUrl = 'http://site.test'
+  it.each([
+    [{ politeness: { userAgent: '' } }, '`politeness.userAgent` is empty, or holds a character no header may have.'],
+    [{ politeness: { userAgent: 'a\nb: c' } }, '`politeness.userAgent` is empty, or holds a character no header may have.'],
+  ])('exits 1 before anything is sent: %#', async (values, message) => {
+    expect(await record({ baseUrl, ...values })).toMatchObject({ code: 1, err: [message] })
+  })
+})
+
+describe('collections that always answer 500', () => {
+  const broken = ['staged_a--staged_a', 'staged_b--staged_b', 'staged_c--staged_c']
+  const strict = { stopOn503: true, stopAfterErrors: 3, stopAfterSlow: 5 }
+  /** A site with three such collections next to each other in its index, for the readers it fails. */
+  const failing = (fails: (request: Seen) => Answer | undefined) => serve((request) => {
+    const failure = fails(request)
+    if (failure) return failure
+    if (request.url === '/jsonapi') return { headers: { 'cache-control': 'max-age=60, public' }, body: { links: Object.fromEntries(['node--page', ...broken, 'file--file'].map((type) => [type, { href: `/jsonapi/${type.replace('--', '/')}` }])) } }
+    if (request.url === '/session/token') return { headers: { 'cache-control': 'no-cache, private', 'content-type': 'text/plain' }, body: 'csrf' }
+    return small(request)
+  })
+  const error: Answer = { status: 500, body: { errors: [{ status: '500' }] } }
+  const isBroken = ({ url }: Seen): boolean => url.startsWith('/jsonapi/staged_')
+
+  it('are left out and named by type, and the rest of the site is recorded', async () => {
+    const { base, seen } = await failing((request) => (isBroken(request) ? error : undefined))
+    const { code, out, err, dump } = await record({ baseUrl: base, politeness: strict })
+    expect(err).toEqual([])
+    expect(code).toBe(0)
+    expect([...new Set(lines(seen).filter((line) => line.includes('staged_')))]).toEqual(broken.map((type) => `GET /jsonapi/${type.replace('--', '/')}?page%5Blimit%5D=50`))
+    const at = out.indexOf('Collections the site failed to answer. They are left out, or taken as closed to visitors if the administrator read them:')
+    expect(out.slice(at + 1, at + 4)).toEqual(broken.map((type) => `  ${type}: 500 in en`))
+    expect(existsSync(join(dump, 'resources/en/node--page.json.gz')) && existsSync(join(dump, 'resources/en/file--file.json.gz'))).toBe(true)
+    expect(broken.filter((type) => existsSync(join(dump, `resources/en/${type}.json.gz`)))).toEqual([])
+  })
+
+  it('are named once for a visitor who is failed where the administrator is not', async () => {
+    const { base } = await failing((request) => (isBroken(request) ? (request.headers.authorization ? { body: { data: [{ type: 'staged_a--staged_a', id: 's', attributes: {} }] } } : error) : undefined))
+    const { code, out, dump } = await record({ baseUrl: base, politeness: strict, access: { level: 'administrator', token: 'given' } })
+    expect(code).toBe(0)
+    expect(out).toContain('  staged_a--staged_a: 500 in en')
+    expect((read(dump, 'access/en.json.gz') as Record<string, unknown>)['staged_a--staged_a']).toMatchObject({ forbidden: true })
+  })
+
+  it('are told from a site in trouble, which fails what it had answered too', async () => {
+    let troubled = false
+    const { base, seen } = await failing((request) => {
+      troubled ||= isBroken(request)
+      return troubled ? error : undefined
+    })
+    const { code, err, dump } = await record({ baseUrl: base, politeness: strict })
+    expect(code).toBe(2)
+    expect(err).toEqual([expect.stringMatching(/^Stopped by `politeness.stopAfterErrors`: 3 requests in a row failed, the last with 500\. A request that had answered before then failed too, with 500\. The last request was GET \/session\/token/)])
+    expect(lines(seen).at(-1)).toBe('GET /session/token')
+    expect(existsSync(dump)).toBe(false)
+  })
+
+  it('stop the run at the first 503 among them', async () => {
+    const { base, seen } = await failing((request) => (isBroken(request) ? { status: 503, body: '' } : undefined))
+    expect(await record({ baseUrl: base, politeness: strict })).toMatchObject({ code: 2, err: [expect.stringMatching(/^Stopped by `politeness.stopOn503`/)] })
+    expect(seen.filter(isBroken)).toHaveLength(1)
+  })
+
+  it('stop the build of a preset, as before', async () => {
+    const { base } = await failing((request) => (isBroken(request) ? error : undefined))
+    const out = join(mkdtempSync(join(tmpdir(), 'polite-')), 'dump')
+    await expect(crawl({ baseUrl: base, out, preset: 't', languages: { en: '' }, defaultLanguage: 'en', drupal: { core: '11', profile: 'x', modules: {} }, log: () => undefined })).rejects.toThrow('the build would hold part of /jsonapi/staged_a/staged_a')
+  })
+})

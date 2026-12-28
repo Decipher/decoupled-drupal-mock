@@ -1,6 +1,6 @@
 // The exit codes of the command, and which failure has which. This is the one place that decides it.
 // It must not print anything or stop the process.
-import { ReadOnlyError, SiteError } from './site/errors.ts'
+import { ReadOnlyError, RequestCapError, SiteError } from './site/errors.ts'
 
 /** The codes the command exits with. */
 export const EXIT = {
@@ -22,6 +22,9 @@ export class ConfigError extends Error {}
 /** A guard that refused to go on. */
 export class GuardError extends Error {}
 
+/** What the client refuses to send. A capped run is one: it leaves no snapshot, so whatever comes after it must not run. */
+const REFUSALS = [GuardError, ReadOnlyError, RequestCapError]
+
 /** A failure of the file system, such as a file that is not there. A request's and drush's are wrapped by their modules. */
 const isFileError = (err: Error): boolean => 'syscall' in err
 
@@ -32,7 +35,7 @@ const isFileError = (err: Error): boolean => 'syscall' in err
  * @returns The exit code, and what to print. A bug prints its stack, as nobody can put it right from its message.
  */
 export const failureOf = (err: unknown): { code: number, message: string } => {
-  if (err instanceof GuardError || err instanceof ReadOnlyError) return { code: EXIT.guard, message: err.message }
+  if (err instanceof Error && REFUSALS.some((refusal) => err instanceof refusal)) return { code: EXIT.guard, message: err.message }
   if (err instanceof SiteError) return { code: EXIT.site, message: err.message }
   if (err instanceof ConfigError || (err instanceof Error && isFileError(err))) return { code: EXIT.mistake, message: err.message }
   // The config's files are parsed with an error of their own, so this is an answer. Node's message would quote it.

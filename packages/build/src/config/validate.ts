@@ -7,7 +7,7 @@ export interface Schema {
   title?: string
   description?: string
   deprecated?: boolean
-  type?: 'object' | 'array' | 'string' | 'boolean' | 'number'
+  type?: 'object' | 'array' | 'string' | 'boolean' | 'number' | 'integer'
   /** The least a number may be. */
   minimum?: number
   enum?: Array<string | boolean>
@@ -35,7 +35,13 @@ const isFields = (value: unknown): value is Fields => typeof value === 'object' 
 const typeOf = (value: unknown): string => value === null ? 'null' : Array.isArray(value) ? 'array' : typeof value
 
 /** A type as a message names it. */
-const NAMES: Record<string, string> = { object: 'an object', array: 'a list', string: 'a string', boolean: 'true or false', number: 'a number', null: 'null' }
+const NAMES: Record<string, string> = { object: 'an object', array: 'a list', string: 'a string', boolean: 'true or false', number: 'a number', integer: 'a whole number', fraction: 'a fraction', null: 'null' }
+
+/** Whether a value is of a type. JSON has no type of its own for a whole number. */
+const isOf = (value: unknown, type: string): boolean => type === 'integer' ? Number.isInteger(value) : typeOf(value) === type
+
+/** What a value of the wrong type is named. A number is wrong for a whole number only when it is a fraction. */
+const wrongOf = (value: unknown, type: string): string => NAMES[type === 'integer' && typeof value === 'number' ? 'fraction' : typeOf(value)]!
 
 const at = (path: string, key: string): string => path ? `${path}.${key}` : key
 
@@ -108,6 +114,6 @@ export const KEYWORDS = ['type', ...Object.keys(CHECKS)]
  */
 export const validate = (value: unknown, schema: Schema, path = ''): string[] => {
   // A value of the wrong type has no other problem worth a line.
-  if (schema.type && typeOf(value) !== schema.type) return [`${path ? `\`${path}\`` : 'The config'} must be ${NAMES[schema.type]}, not ${NAMES[typeOf(value)]}.`]
+  if (schema.type && !isOf(value, schema.type)) return [`${path ? `\`${path}\`` : 'The config'} must be ${NAMES[schema.type]}, not ${wrongOf(value, schema.type)}.`]
   return Object.entries(CHECKS).flatMap(([keyword, check]) => Object.hasOwn(schema, keyword) ? check(value, schema, path) : [])
 }

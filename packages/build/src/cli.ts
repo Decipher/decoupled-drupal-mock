@@ -1,7 +1,7 @@
 #!/usr/bin/env -S node --experimental-strip-types
 // The command: reads the command line, runs the command it names and gives the exit code.
 // It must not start a process or send a request itself.
-import { existsSync, readFileSync, realpathSync } from 'node:fs'
+import { existsSync, realpathSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { readArgs, USAGE, UsageError } from './args.ts'
 import { authorCommand } from './commands/author.ts'
@@ -11,11 +11,10 @@ import type { Environment } from './commands/shared.ts'
 import { crawl } from './crawl.ts'
 import { EXIT, failureOf } from './exit.ts'
 import { drushRunner } from './site/drush.ts'
+import { version } from './version.ts'
 
 /** What the command needs from outside, so a test can replace it. */
 export type Io = AuthorIo
-
-const version = (): string => (JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string }).version
 
 const run = async (argv: string[], env: Environment, io: Io): Promise<void> => {
   const asked = readArgs(argv, existsSync)

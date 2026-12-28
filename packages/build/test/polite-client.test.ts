@@ -1,0 +1,237 @@
+/** How a client spares the site: when it stops, and what it says of its requests. Every site here is on loopback. */
+
+import { afterEach, describe, expect, it } from 'vitest'
+import { createClient } from '../src/site/client'
+import type { ClientOptions } from '../src/site/client'
+import { RequestCapError, SiteError, StopRuleError } from '../src/site/errors'
+import { failureOf } from '../src/exit'
+import { closeServers, lines, serve } from './serve'
+import type { Answer, Seen } from './serve'
+
+afterEach(closeServers)
+
+/** A client that waits for nothing, and a clock that goes on by what each answer is said to take. */
+const start = async (answer: (request: Seen, count: number) => (Answer & { ms?: number }) | undefined, options: Partial<ClientOptions> = {}) => {
+  let time = 0
+  let count = 0
+  const site = await serve((request) => {
+    const given = answer(request, ++count)
+    time += given?.ms ?? 1
+    return given
+  })
+  const client = createClient(site.base, { mode: 'read-only', sleep: () => Promise.resolve(), now: () => time, ...options })
+  return { ...site, client }
+}
+const ok = (): Answer => ({ body: { data: [] } })
+const failureOfRead = async (read: Promise<unknown>): Promise<Error> => read.then(() => { throw new Error('it was read') }, (err: unknown) => err as Error)
+
+describe('the cap on requests', () => {
+  it('stops before the request past it, retries and the token request among those counted', async () => {
+    const { base, seen, client } = await start(({ url }, count) => {
+      if (url === '/oauth/token') return { body: { access_token: 't' } }
+      if (count === 2) return { status: 429, body: '' }
+      return ok()
+    }, { maxRequests: 5 })
+    const capped = createClient(base, { mode: 'read-only', maxRequests: 5, sleep: () => Promise.resolve(), access: { tokenUrl: `${base}/oauth/token`, clientId: 'c', clientSecret: 's' } })
+    await capped.requestToken()
+    await capped.get('/a')
+    for (const path of ['/b', '/c']) await capped.get(path)
+    const err = await failureOfRead(capped.get('/jsonapi/node/page?filter%5Ba%5D=hush'))
+    expect(err).toBeInstanceOf(RequestCapError)
+    expect(err.message).toBe('Stopped by `politeness.maxRequests`: 5 requests were sent, and the next one would be GET /jsonapi/node/page?filter. A run that meets its cap measures the site, and leaves no snapshot.')
+    expect(lines(seen)).toEqual(['POST /oauth/token', 'GET /a', 'GET /a', 'GET /b', 'GET /c'])
+    expect(failureOf(err).code).toBe(4)
+    expect(client.ledger()).toEqual([])
+  })
+
+  it('is met by no run that sends as many as it allows', async () => {
+    const { seen, client } = await start(ok, { maxRequests: 2 })
+    for (const path of ['/a', '/b']) await client.get(path)
+    expect(seen).toHaveLength(2)
+  })
+
+  it('waits for nothing once it is met', async () => {
+    const waits: number[] = []
+    const { client } = await start(ok, { maxRequests: 1, delayMs: 40, sleep: async (ms) => { waits.push(ms) } })
+    await client.get('/a')
+    await failureOfRead(client.get('/b'))
+    expect(waits).toEqual([])
+  })
+})
+
+describe('the stop rules', () => {
+  const failing = (status: number): Answer => ({ status, body: {} })
+
+  it('stop at the first 503 and do not try it again, also where a caller would keep one', async () => {
+    const { seen, client } = await start(() => failing(503), { stopOn503: true })
+    const err = await failureOfRead(client.get('/jsonapi/node/page?page%5Boffset%5D=0', {}, [], { keepUnavailable: true }))
+    expect(err).toBeInstanceOf(StopRuleError)
+    expect(err.message).toBe('Stopped by `politeness.stopOn503`: the site answered 503. The last request was GET /jsonapi/node/page?page, number 1 of this run.')
+    expect(seen).toHaveLength(1)
+    expect(failureOf(err).code).toBe(2)
+  })
+
+  it('stop at a site in trouble: failures in a row, and then one of what had answered before', async () => {
+    const statuses = [200, 500, 502, 200, 500, 502, 504, 502]
+    const { seen, client } = await start((_, count) => failing(statuses[count - 1]!), { stopAfterErrors: 3 })
+    for (const path of ['/a', '/b', '/c', '/d', '/e', '/f']) await client.get(path)
+    const err = await failureOfRead(client.get('/g'))
+    expect(err).toBeInstanceOf(StopRuleError)
+    expect(err.message).toBe('Stopped by `politeness.stopAfterErrors`: 3 requests in a row failed, the last with 504. A request that had answered before then failed too, with 502. The last request was GET /a, number 8 of this run.')
+    expect(lines(seen).slice(-2)).toEqual(['GET /g', 'GET /a'])
+  })
+
+  it('go on past broken routes beside a site that still answers, which is asked with what no cache keeps', async () => {
+    const { seen, client } = await start(({ url }) => {
+      if (url.startsWith('/broken')) return failing(500)
+      return { ...ok(), headers: { 'cache-control': url === '/session/token' ? 'no-cache, private' : 'public' } }
+    }, { stopAfterErrors: 3, delayMs: 5 })
+    for (const path of ['/a', '/session/token', '/b', '/broken/1', '/broken/2', '/broken/3', '/c', '/broken/4', '/broken/5']) await client.get(path)
+    expect(lines(seen).slice(5, 8)).toEqual(['GET /broken/3', 'GET /session/token', 'GET /c'])
+    expect(seen).toHaveLength(10)
+    expect(client.summary()).toContain('  Checks that the site still answers, after failures in a row: 1')
+    expect(client.summary()).toContain('  Waits: 9 between requests (0.0 s), 0 to send one again (0.0 s)')
+  })
+
+  it('stop at a site that answers what is small and fails all the rest', async () => {
+    const { seen, client } = await start(({ url }) => (url === '/a' ? ok() : failing(500)), { stopAfterErrors: 2 })
+    await client.get('/a')
+    for (let count = 1; count < 8; count++) await client.get(`/${count}`)
+    expect((await failureOfRead(client.get('/8'))).message).toBe('Stopped by `politeness.stopAfterErrors`: 8 requests in a row failed, the last with 500, though the site still answers a small request. The last request was GET /{id}, number 12 of this run.')
+    expect(lines(seen).filter((line) => line === 'GET /a')).toHaveLength(4)
+  })
+
+  it('check with no credentials, and with no other host than the site', async () => {
+    const { seen, client } = await start(({ url }) => (url === '/bad' ? failing(500) : ok()), { stopAfterErrors: 1, access: { token: 'given' } })
+    await client.get('/admin-read', client.authorized())
+    await client.get('/a')
+    await client.get('/bad')
+    expect(seen.map(({ url, headers }) => [url, headers.authorization])).toEqual([['/admin-read', 'Bearer given'], ['/a', undefined], ['/bad', undefined], ['/a', undefined]])
+  })
+
+  it('count the check among the requests of the cap, and take a 503 to it for what it is', async () => {
+    const capped = await start(({ url }) => (url === '/bad' ? failing(500) : ok()), { stopAfterErrors: 1, maxRequests: 2 })
+    await capped.client.get('/a')
+    expect(await failureOfRead(capped.client.get('/bad'))).toBeInstanceOf(RequestCapError)
+    expect(capped.seen).toHaveLength(2)
+    const down = await start((_, count) => failing([200, 500][count - 1] ?? 503), { stopAfterErrors: 1 })
+    await down.client.get('/a')
+    expect(await failureOfRead(down.client.get('/bad'))).toBeInstanceOf(StopRuleError)
+    expect(down.seen).toHaveLength(3)
+  })
+
+  it('count no answer as a failure, and stop where nothing had answered', async () => {
+    const client = createClient('http://127.0.0.1:1', { mode: 'read-only', stopAfterErrors: 2 })
+    expect(await failureOfRead(client.request('/a'))).not.toBeInstanceOf(StopRuleError)
+    expect((await failureOfRead(client.request('/b'))).message).toMatch(/2 requests in a row failed, the last with no answer, and none had answered before/)
+  })
+
+  it('hold for a client that writes, where they are set', async () => {
+    const { client } = await start((_, count) => failing(count > 1 ? 500 : 200), { mode: 'authoring', stopAfterErrors: 2 })
+    for (const path of ['/a', '/b']) await client.get(path)
+    expect(await failureOfRead(client.request('/c', { method: 'POST' }))).toBeInstanceOf(StopRuleError)
+  })
+
+  it('stop at slow answers in a row, and not at one', async () => {
+    const times = [9000, 3000, 3001, 3001, 3000, 3001, 3001, 3001]
+    const { seen, client } = await start((_, count) => ({ ...ok(), ms: times[count - 1]! }), { stopAfterSlow: 3 })
+    for (const path of ['/a', '/b', '/c', '/d', '/e', '/f', '/g']) await client.get(path)
+    expect((await failureOfRead(client.get('/h'))).message).toBe('Stopped by `politeness.stopAfterSlow`: 3 answers in a row took longer than 3000 ms. The last request was GET /h, number 8 of this run.')
+    expect(seen).toHaveLength(8)
+  })
+
+  it('take another time for slow', async () => {
+    const { client } = await start(() => ({ ...ok(), ms: 11 }), { stopAfterSlow: 1, slowMs: 10 })
+    expect((await failureOfRead(client.get('/a'))).message).toMatch(/1 answers in a row took longer than 10 ms/)
+  })
+
+  it('leave a 429 to be waited for', async () => {
+    const { seen, client } = await start((_, count) => (count < 5 ? { status: 429, body: '' } : ok()), { stopOn503: true, stopAfterErrors: 3, stopAfterSlow: 5 })
+    expect((await client.get('/a')).status).toBe(200)
+    expect(seen).toHaveLength(5)
+  })
+
+  it('are off where nothing sets them', async () => {
+    const { client } = await start(() => ({ ...failing(500), ms: 9000 }))
+    for (let count = 0; count < 9; count++) expect((await client.get(`/${count}`)).status).toBe(500)
+  })
+})
+
+describe('what a client says of itself and of its requests', () => {
+  it('is the name it is given, on the token request too, and Node\'s own without one', async () => {
+    const { base, seen } = await start(() => ({ body: { access_token: 't' } }))
+    const access = { tokenUrl: `${base}/oauth/token`, clientId: 'c', clientSecret: 's' }
+    const named = createClient(base, { mode: 'read-only', userAgent: 'recorder/1', access })
+    await named.requestToken()
+    await named.get('/a', { 'accept-language': 'es' })
+    await createClient(base, { mode: 'authoring' }).get('/a')
+    expect(seen.map(({ headers }) => headers['user-agent'])).toEqual(['recorder/1', 'recorder/1', 'node'])
+    expect(seen[1]!.headers['accept-language']).toBe('es')
+    expect(seen[0]!.body).toContain('client_credentials')
+  })
+
+  it('is a summary of the times, the sizes, the answers and the waits', async () => {
+    const answers: Array<Answer & { ms: number }> = [
+      { ms: 40, body: 'x'.repeat(1500) }, { ms: 10, status: 404, body: 'x' }, { ms: 2500, status: 429, body: '' }, { ms: 20, body: 'x'.repeat(2_000_000) },
+    ]
+    const { client } = await start((_, count) => answers[count - 1], { delayMs: 250 })
+    expect(client.summary()).toEqual([])
+    for (const path of ['/a', '/b']) await client.get(path)
+    expect(client.summary()[1]).toBe('  Time: median 25 ms, slowest 40 ms (GET /a)')
+    await client.get('/sites/default/files/c.png?hush=1')
+    expect(client.summary()).toEqual([
+      'Requests in all: 4. Answers: 2xx 2, 4xx 2.',
+      '  Time: median 30 ms, slowest 2500 ms (GET /sites/default/files/{file}?hush)',
+      '  Size: 2.0 MB in all, largest 2.0 MB (GET /sites/default/files/{file}?hush), once decompressed',
+      '  Waits: 2 between requests (0.5 s), 1 to send one again (0.5 s)',
+    ])
+  })
+})
+
+describe('the time a request gets', () => {
+  const late = 'no whole answer after 50 ms, which is what `politeness.timeoutMs` gives a request'
+  const later = (): Promise<void> => new Promise((done) => { setTimeout(done, 100) })
+  const hanging = (hangs: 'before' | 'half way', options: Partial<ClientOptions> = {}) => start(({ url }) => (url === '/ok' ? ok() : { hangs, headers: { 'content-type': 'application/json' } }), { timeoutMs: 50, ...options })
+
+  it.each(['before', 'half way'] as const)('ends one that hangs %s, and counts it as a failure', async (hangs) => {
+    const { seen, client } = await hanging(hangs, { stopAfterErrors: 2 })
+    await client.get('/ok')
+    const err = await failureOfRead(client.get('/a?hush'))
+    expect(err).toBeInstanceOf(SiteError)
+    expect(err.message).toBe(`GET /a: ${late}`)
+    await failureOfRead(client.get('/b'))
+    expect(lines(seen)).toEqual(['GET /ok', 'GET /a?hush', 'GET /b', 'GET /ok'])
+    expect(client.summary()[0]).toBe('Requests in all: 4. Answers: 2xx 2, no answer 2.')
+  })
+
+  it('stops a run whose check hangs too', async () => {
+    let up = true
+    const { client } = await start(() => (up ? ok() : { hangs: 'before' }), { timeoutMs: 50, stopAfterErrors: 1 })
+    await client.get('/a')
+    up = false
+    expect((await failureOfRead(client.get('/b'))).message).toMatch(/failed, the last with no answer. A request that had answered before then failed too, with no answer/)
+  })
+
+  it('holds for a client that writes, also while it reads the body', async () => {
+    for (const hangs of ['before', 'half way'] as const) {
+      const { client } = await hanging(hangs, { mode: 'authoring' })
+      expect((await failureOfRead(client.get('/a'))).message).toBe(`GET /a: ${late}`)
+    }
+    // A body nobody reads ends with nobody told.
+    const { client } = await hanging('half way', { mode: 'authoring' })
+    expect((await client.request('/a')).status).toBe(200)
+    await later()
+  })
+
+  it('does not end an answer that came in time, however late it is read', async () => {
+    const { client } = await start(ok, { timeoutMs: 50 })
+    const answer = await client.request('/a')
+    await later()
+    expect(await answer.json()).toEqual({ data: [] })
+  })
+
+  it('may be longer than a timer can wait', async () => {
+    const { client } = await start(ok, { timeoutMs: 2 ** 40 })
+    expect((await client.get('/a')).status).toBe(200)
+  })
+})

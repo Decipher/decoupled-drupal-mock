@@ -68,10 +68,20 @@ export interface PaceOptions {
 export interface Paced {
   /** The request as an error names it. */
   name: string
+  /** Its method and path family. */
+  family: string
   /** Whether sending it twice does no harm. */
   repeatable: boolean
   /** Whether a 503 that stays is the answer, and not a failure. */
   keepUnavailable: boolean | undefined
+}
+
+/** What the pace tells of, as it goes. */
+export interface PaceWatch {
+  /** Called before a request is waited for and sent, each time it is. It may throw, and then nothing is sent. */
+  next?: ((family: string) => void) | undefined
+  /** Called after each wait, with whether it was for sending a request again. */
+  waited?: ((ms: number, again: boolean) => void) | undefined
 }
 
 /** Sends a request in its turn, by a function that sends it once, and gives the answer the client goes on with. */
@@ -83,14 +93,19 @@ const pause = (ms: number): Promise<void> => new Promise((done) => { setTimeout(
  * Keeps the pace of one client.
  *
  * @param options - The delay, and what a test replaces.
+ * @param watch - What is told of each request and each wait.
  */
-export const createPace = ({ delayMs = 0, sleep = pause, now = Date.now }: PaceOptions): Pace => {
+export const createPace = ({ delayMs = 0, sleep = pause, now = Date.now }: PaceOptions, watch: PaceWatch = {}): Pace => {
   let first = true
-  return async ({ name, repeatable, keepUnavailable }, send) => {
+  return async ({ name, family, repeatable, keepUnavailable }, send) => {
     let wait = first ? 0 : delayMs
     first = false
     for (let tries = 1; ; tries++) {
-      if (wait) await sleep(wait)
+      watch.next?.(family)
+      if (wait) {
+        await sleep(wait)
+        watch.waited?.(wait, tries > 1)
+      }
       const answer = await send()
       const { status } = answer
       if (!asksAgain(status, repeatable)) return answer

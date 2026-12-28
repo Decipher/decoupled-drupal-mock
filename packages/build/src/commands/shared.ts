@@ -12,7 +12,6 @@ import { ConfigError } from '../exit.ts'
 import type { ClientSetup, RecordOptions } from '../record/context.ts'
 import type { SiteClient } from '../site/client.ts'
 import { tableOf } from '../site/ledger.ts'
-import type { LedgerEntry } from '../site/ledger.ts'
 
 /** What a command needs from outside, so a test can replace it. */
 export interface CommandIo {
@@ -80,15 +79,15 @@ export const optionsOf = (config: Config, log: (line: string) => void): RecordOp
  *
  * @param io - Where the counts go, and what the client waits with.
  * @param run - The recording, given what its client is to be made with.
- * @param summary - The lines printed after the table.
+ * @param summary - Gives the lines printed after the table.
  * @returns What the recording gives.
  */
-export const withLedger = async <T>(io: CommandIo, run: (setup: Omit<ClientSetup, 'mode'>) => Promise<T>, summary: (entries: LedgerEntry[]) => string[] = () => []): Promise<T> => {
+export const withLedger = async <T>(io: CommandIo, run: (setup: Omit<ClientSetup, 'mode'>) => Promise<T>, summary: (client: SiteClient) => string[] = () => []): Promise<T> => {
   let client: SiteClient | undefined
   try {
     return await run({ sleep: io.sleep, started: (made) => { client = made } })
   } finally {
     const entries = client?.ledger() ?? []
-    if (entries.length) for (const line of [...tableOf(entries), ...summary(entries)]) io.stdout(line)
+    if (client && entries.length) for (const line of [...tableOf(entries), ...summary(client)]) io.stdout(line)
   }
 }

@@ -7,7 +7,7 @@
 import type { Access, Manifest, Recorded, Resource, TypeFilters } from 'decoupled-drupal-mock'
 import { relinker } from 'decoupled-drupal-mock'
 import { createClient } from '../site/client.ts'
-import type { ClientOptions, SiteClient } from '../site/client.ts'
+import type { ClientOptions, Politeness, SiteClient } from '../site/client.ts'
 import type { BuildAccess } from '../site/token.ts'
 import { createSnapshot } from '../write/snapshot.ts'
 import type { SnapshotWriter } from '../write/snapshot.ts'
@@ -38,8 +38,8 @@ export interface RecordOptions {
    * it records what a visitor may read.
    */
   auth?: BuildAccess
-  /** How the site is spared: the wait between requests, in milliseconds. */
-  politeness?: { delayMs?: number }
+  /** How the site is spared: the wait between requests, when to stop and what never to ask for. */
+  politeness?: Politeness
   /** Resource types to leave out, such as ones the site lists in its index and cannot answer. */
   skipTypes?: string[]
   /**
@@ -63,6 +63,9 @@ export interface RecordOptions {
   negotiation?: Manifest['negotiation']
   log?: (line: string) => void
 }
+
+/** A collection that answered its first page with a 5xx. */
+export interface BrokenCollection { langcode: string, href: string, status: number }
 
 /** One language of the site, as it is read. */
 export interface LanguageReading {
@@ -101,6 +104,8 @@ export interface RecordContext {
   /** The cache headers the site sends, which each recorded route's are kept apart from. */
   cache: Manifest['cache']
   exclusion: Exclusion
+  /** The collections that are left out as they fail. Without a list, one that fails stops the build. */
+  broken: BrokenCollection[] | undefined
   /** Each recorded route's answer, by its key. */
   recorded: Record<string, Recorded>
   /** Every path recorded as a visitor gets it, which each account is asked for too. */
@@ -141,10 +146,11 @@ export const createContext = async (options: RecordOptions, { started, ...setup 
   const base = options.baseUrl.replace(/\/+$/, '')
   const origin = (options.origin || PLACEHOLDER).replace(/\/+$/, '')
   const pathOf = pathsOn(base)
-  const client = createClient(base, { ...setup, access: options.auth, delayMs: options.politeness?.delayMs })
+  const client = createClient(base, { ...options.politeness, ...setup, access: options.auth })
   started?.(client)
   // Every form the origin is written in, as a link or encoded in a query value.
   const snapshot = createSnapshot({ out: options.out, oracleOut: options.oracleOut, relink: relinker(base, origin) })
+  const readOnly = setup.mode === 'read-only'
   await client.requestToken()
   return {
     options,
@@ -158,6 +164,7 @@ export const createContext = async (options: RecordOptions, { started, ...setup 
     // The first index the crawl reads.
     cache: await readCachePairs(client, indexPath(indexOrder(options.languages)[0]![1])),
     exclusion: { exclude: options.exclude, ids: new Set() },
+    broken: readOnly ? [] : undefined,
     recorded: {},
     asked: new Set(),
     languages: {},

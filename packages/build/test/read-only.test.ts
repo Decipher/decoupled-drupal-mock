@@ -129,7 +129,7 @@ const everything = (baseUrl: string): Required<Omit<RecordOptions, 'auth'>> => {
     drupal: { core: '11', profile: 'x', modules: {} },
     origin: 'https://drupal.test',
     oracle: ['/session/token', '/jsonapi/node/page/{node--page:1}?include=uid', '/jsonapi/node/page?sort=title'],
-    politeness: { delayMs: 40 },
+    politeness: { delayMs: 40, userAgent: 'recorder/1' },
     skipTypes: ['node--order'],
     routes: ['/jsonapi/carts?include=items', '/old'],
     exclude: ({ attributes }) => (attributes as { name?: string } | undefined)?.name === 'builder',

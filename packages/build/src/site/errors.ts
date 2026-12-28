@@ -38,5 +38,11 @@ export class TokenRefusedError extends StopError {
 /** A site that went on answering 429 or 503, or asked for a longer wait than the client gives it. */
 export class SiteBusyError extends StopError {}
 
+/** A site that a rule of the config says to spare from here on. */
+export class StopRuleError extends StopError {}
+
+/** The cap on a run's requests. It is met by plan, and says nothing against the site. */
+export class RequestCapError extends StopError {}
+
 /** A request as an error names it: its method and its path, without the query. */
 export const nameOf = (method: string, url: string): string => `${method} ${new URL(url).pathname}`

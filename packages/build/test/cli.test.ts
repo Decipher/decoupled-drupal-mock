@@ -184,7 +184,7 @@ describe('a site that may be production', () => {
     expect(await record({ auth: client, allowProduction: false })).toMatchObject({ code: 4, asked: [] })
     const allowed = await record({ auth: client, allowProduction: true })
     expect(allowed.asked[0]).toBe(`POST ${client.tokenUrl}`)
-    expect(allowed.err.join()).not.toMatch(/may be production/)
+    expect(allowed.err[0]).toMatch(/may be production.*250 ms.*can be wrong/)
   })
 
   it('is read as a visitor with a warning and a delay, which the config can change', async () => {
@@ -277,7 +277,7 @@ describe('the record command', () => {
     expect(await record({ ...rest, name: preset, out, baseUrl: 'http://127.0.0.1:1' })).toMatchObject({
       code: 2,
       err: [expect.stringMatching(/^GET \/jsonapi: /)],
-      out: [UNSANITIZED, 'Requests sent:', '      1  GET     /jsonapi', 'GET and HEAD requests: 1. Token requests: 0.'],
+      out: [UNSANITIZED, 'Requests sent:', '      1  GET     /jsonapi', 'Requests in all: 1. Answers: no answer 1.', expect.stringMatching(/^ {2}Time: /), '  Size: 0 B in all, largest 0 B (GET /jsonapi), once decompressed', '  Waits: 0 between requests (0.0 s), 0 to send one again (0.0 s)', 'GET and HEAD requests: 1. Token requests: 0.'],
     })
   })
 

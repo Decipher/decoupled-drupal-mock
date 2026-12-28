@@ -31,6 +31,21 @@ const byName = (resources: Resource[]): Resource[] => {
 }
 
 /**
+ * Stops at a page in another language than it was asked in.
+ *
+ * Drupal translates configuration into the interface language. A site that ranks the account's own language above the
+ * prefix, as Umami does, would answer the build in that language under every prefix. A visitor has no language of its
+ * own, so one read in another language means the site detects it before the URL.
+ */
+const checkLanguage = (page: SiteAnswer, path: string, langcode: string, headers: Record<string, string>): void => {
+  const answered = page.headers['content-language']
+  // An account is read for what it may read, whatever language it reads it in.
+  if (page.status !== 200 || !answered || answered === langcode || headers.cookie) return
+  const advice = headers.authorization ? 'Give the account the build reads as no preferred language' : 'Put URL detection first in the site\'s language detection'
+  throw new SiteError(`GET ${path} answered the build in ${answered}, not ${langcode}. ${advice}, and build again.`)
+}
+
+/**
  * Every resource of a type, page by page, as the given user reads it.
  *
  * @param context - The recording.
@@ -40,7 +55,7 @@ const byName = (resources: Resource[]): Resource[] => {
  * @param omitted - Takes the ids Drupal reports as omitted, which it reads into a page and does not serve.
  * @returns The resources, or the status of a type that cannot be listed, `UNREADABLE` or `SINGLE`.
  */
-export const collect = async (context: Pick<RecordContext, 'client' | 'log' | 'pathOf'>, langcode: string, href: string, headers: Record<string, string>, omitted: Set<string>): Promise<Resource[] | number> => {
+export const collect = async (context: Pick<RecordContext, 'client' | 'log' | 'pathOf' | 'broken'>, langcode: string, href: string, headers: Record<string, string>, omitted: Set<string>): Promise<Resource[] | number> => {
   const { client, log, pathOf } = context
   const collection = pathOf(href)
   const start = `${collection}?page%5Blimit%5D=50`
@@ -53,13 +68,7 @@ export const collect = async (context: Pick<RecordContext, 'client' | 'log' | 'p
   while (next) {
     // A server's failure is tried again; one that stays, or a later page refused, would leave a type half read.
     const page = await getSteady(client, next, headers, ['content-language'])
-    // Drupal translates configuration into the interface language. A site that ranks the account's own language
-    // above the prefix, as Umami does, would answer the build in that language under every prefix. A visitor has
-    // no language of its own, so one read in another language means the site detects it before the URL.
-    const answered = page.headers['content-language']
-    const advice = headers.authorization ? 'Give the account the build reads as no preferred language' : 'Put URL detection first in the site\'s language detection'
-    // An account is read for what it may read, whatever language it reads it in.
-    if (page.status === 200 && answered && answered !== langcode && !headers.cookie) throw new SiteError(`GET ${next} answered the build in ${answered}, not ${langcode}. ${advice}, and build again.`)
+    checkLanguage(page, next, langcode, headers)
     // Drupal Canvas replaces the config entity query with one that cannot take JSON:API's offset, so a type past one
     // page is read in order of its id. Nothing readable so far means nothing the crawl could read of the rest.
     if (page.status >= 500 && !first && !byId && /array_slice/.test(JSON.stringify(page.body))) {
@@ -68,6 +77,12 @@ export const collect = async (context: Pick<RecordContext, 'client' | 'log' | 'p
       resources.length = 0
       next = startById
       continue
+    }
+    // A collection that fails from its first page on is broken by itself: the client stops when it is the site. A preset
+    // is recorded from a site its author can repair, so there it stops the build.
+    if (page.status >= 500 && first && context.broken) {
+      context.broken.push({ langcode, href, status: page.status })
+      return page.status
     }
     if (page.status >= 500 || (!first && page.status !== 200)) throw new SiteError(`GET ${next} answered ${page.status}: the build would hold part of ${href}.`)
     if (page.status !== 200) return page.status

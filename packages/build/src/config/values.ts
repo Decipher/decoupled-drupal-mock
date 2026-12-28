@@ -12,13 +12,15 @@ const checkAddress = (key: string, value: string): void => {
 }
 
 /**
- * Checks the addresses and the token of a config.
+ * Checks the addresses, the token and the politeness of a config.
  *
  * @param config - A valid config.
  * @throws {ConfigError} When one cannot be used.
  */
-export const checkValues = ({ baseUrl, auth }: Pick<RecordOptions, 'baseUrl' | 'auth'>): void => {
+export const checkValues = ({ baseUrl, auth, politeness }: Pick<RecordOptions, 'baseUrl' | 'auth' | 'politeness'>): void => {
   checkAddress('baseUrl', baseUrl)
+  const { userAgent } = politeness ?? {}
+  if (userAgent !== undefined && !/^[\x21-\x7e](?:[\x20-\x7e]*[\x21-\x7e])?$/.test(userAgent)) throw new ConfigError('`politeness.userAgent` is empty, or holds a character no header may have.')
   if (!auth) return
   if ('tokenUrl' in auth) checkAddress('access.tokenUrl', auth.tokenUrl)
   // Node's error for a header it cannot send prints the header.

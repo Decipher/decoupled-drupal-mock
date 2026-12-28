@@ -1,14 +1,22 @@
 // Whether a site may be production, by its host name alone. It sends no request and resolves no name.
 // It can be wrong both ways, and whatever is printed because of it says so.
+import type { Politeness } from './site/client.ts'
+import { SLOW_MS } from './site/rules.ts'
 
 /** Said wherever the check decides something. */
 export const BY_NAME = 'This check reads only the host name, and can be wrong.'
 
 /**
- * The delay between requests to a site that may be production, in milliseconds, where the config names none.
- * It is provisional: nothing was measured yet, and the number is set from a measurement later.
+ * How a site that may be production is read, where the config does not say. The numbers are provisional: nothing was
+ * measured yet, and they are set from a measurement later.
  */
-export const DEFAULT_DELAY_MS = 250
+export const PRODUCTION_POLITENESS = {
+  delayMs: 250,
+  stopOn503: true,
+  stopAfterErrors: 3,
+  stopAfterSlow: 5,
+  slowMs: SLOW_MS,
+} satisfies Politeness
 
 /** The domains that only resolve on a developer's machine or network. */
 const DEVELOPMENT_DOMAINS = ['localhost', 'test', 'local', 'ddev.site']

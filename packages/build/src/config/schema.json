@@ -199,9 +199,42 @@
       "additionalProperties": false,
       "properties": {
         "delayMs": {
-          "description": "The wait before each request but the first, in milliseconds. 0 by default, and 250 when `record` reads as a visitor from a site that may be production.",
+          "description": "The wait before each request but the first, in milliseconds. 0 by default, and 250 when `record` reads a site that may be production.",
           "type": "number",
           "minimum": 0
+        },
+        "maxRequests": {
+          "description": "The most requests to send in all, the ones sent again among them. A run that meets it stops, writes no snapshot and exits with 4. No cap by default.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "stopOn503": {
+          "description": "Whether to stop at the first 503. Without it the request is sent again after a wait. True by default when `record` reads a site that may be production.",
+          "type": "boolean"
+        },
+        "stopAfterErrors": {
+          "description": "How many requests in a row may fail before the run asks whether the site still answers. A 5xx is a failure, and so is no answer. The check is one request that had answered before. The run stops when that fails too, or at four times as many failures in a row. 0 never stops. 3 by default when `record` reads a site that may be production, and 0 otherwise.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "stopAfterSlow": {
+          "description": "How many answers in a row may take longer than `slowMs` before the run stops. 0 never stops. 5 by default when `record` reads a site that may be production, and 0 otherwise.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "slowMs": {
+          "description": "How long an answer takes to count as slow, in milliseconds. 3000 by default.",
+          "type": "number",
+          "minimum": 1
+        },
+        "timeoutMs": {
+          "description": "How long a request may take until its answer is read whole, in milliseconds. One that takes longer is given up, and counts as a failure for `stopAfterErrors`. 60000 by default.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "userAgent": {
+          "description": "What the requests call themselves. `record` names this tool and its version by default.",
+          "type": "string"
         }
       }
     },

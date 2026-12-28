@@ -1,15 +1,23 @@
 /**
  * The requests a build sends to the Drupal it records. It owns `fetch`: every request goes through `send`, and nothing
- * else in the crawl calls `fetch`. It refuses what its mode does not allow, counts what it sends and holds the build's
- * token. It renews that token on a 401 and sends a request again on a 429 or a 503. It decides nothing else about an
- * answer.
+ * else in the crawl calls `fetch`. It counts and measures what it sends, and holds the build's token. It renews that token on a 401 and sends a request again on a 429 or a 503. It decides nothing else
+ * about an answer.
  */
 
-import { nameOf, ReadOnlyError, SiteError, TokenRefusedError } from './errors.ts'
-import { createLedger } from './ledger.ts'
-import type { LedgerEntry } from './ledger.ts'
+import { isPublic } from 'decoupled-drupal-mock'
+import { hold, responseOf } from './answers.ts'
+import { startDeadline, TIMEOUT_MS } from './deadline.ts'
+import { nameOf, SiteError, StopError, TokenRefusedError } from './errors.ts'
+import { createGate, methodOf, READS } from './gate.ts'
+import type { GateOptions, Outgoing, SendOptions } from './gate.ts'
+import { createLedger, familyOf } from './ledger.ts'
+import type { Ledger, LedgerEntry } from './ledger.ts'
+import { createMeter } from './meter.ts'
+import type { Meter } from './meter.ts'
 import { createPace } from './pace.ts'
 import type { PaceOptions } from './pace.ts'
+import { createRules } from './rules.ts'
+import type { Rules, StopRules } from './rules.ts'
 import { createBuildToken } from './token.ts'
 import type { BuildAccess } from './token.ts'
 
@@ -19,7 +27,15 @@ import type { BuildAccess } from './token.ts'
  */
 export type ClientMode = 'read-only' | 'authoring'
 
-export interface ClientOptions extends PaceOptions {
+/** How a config spares the site. */
+export interface Politeness extends Pick<PaceOptions, 'delayMs'>, StopRules {
+  /** How long a request may take until its answer is read whole, in milliseconds. A minute by default. */
+  timeoutMs?: number | undefined
+  /** What the client calls itself. Node's own name by default. */
+  userAgent?: string | undefined
+}
+
+export interface ClientOptions extends PaceOptions, Politeness {
   mode: ClientMode
   /** Where the build's token comes from. Without it the client reads as a visitor. */
   access?: BuildAccess | undefined
@@ -32,16 +48,14 @@ export interface SiteAnswer {
   body: unknown
 }
 
-export interface SendOptions {
-  /** Takes a 503 that stays for the answer, after fewer tries, where the build would stop at it. */
-  keepUnavailable?: boolean
-}
+
+export type { SendOptions }
 
 export interface SiteClient {
   /** Sends a request to a full URL, such as the token endpoint a config names. Every other method here sends through it. */
   send: (url: string, init?: RequestInit, options?: SendOptions) => Promise<Response>
   /** Sends a request to a path on the site, put after the base URL as it is. */
-  request: (path: string, init?: RequestInit) => Promise<Response>
+  request: (path: string, init?: RequestInit, options?: SendOptions) => Promise<Response>
   /** Reads a path on the site, with or without its leading slash. `keep` names the headers kept beyond the content type. */
   get: (path: string, headers?: Record<string, string>, keep?: string[], options?: SendOptions) => Promise<SiteAnswer>
   /** Asks for the build's token, where the client has credentials. Every request `authorized` is for comes after it. */
@@ -50,9 +64,9 @@ export interface SiteClient {
   authorized: () => Record<string, string>
   /** What was sent so far, by method and path family. A request that was refused is not in it. */
   ledger: () => LedgerEntry[]
+  /** What the requests cost so far, in lines to print. */
+  summary: () => string[]
 }
-
-const READS = new Set(['GET', 'HEAD'])
 
 const RENEWED = 'A new token was refused too. Check the consumer, its user and its scope on the site, and build again.'
 const GIVEN = 'The token was given to the build, which cannot renew it. Give one that outlasts the build, or a client id and secret to ask with, and build again.'
@@ -75,39 +89,99 @@ const parsed = (text: string, request: string): unknown => {
 /** Why the site refused a token, which Simple OAuth says in the header of a 401. */
 const reasonOf = (answer: Response): string | undefined => /\berror_description="([^"]+)"/.exec(answer.headers.get('www-authenticate') ?? '')?.[1]
 
-const methodOf = (init: RequestInit | undefined): string => (init?.method ?? 'GET').toUpperCase()
+/** Counts and measures the requests of a client. */
+interface Books { ledger: Ledger, meter: Meter }
+
+/** Whether a request carries nobody's credentials. */
+const isVisitor = (init: RequestInit | undefined): boolean => {
+  const headers = new Headers(init?.headers)
+  return !headers.has('authorization') && !headers.has('cookie')
+}
+
+/**
+ * Makes what sends a request in its turn. This is the one place a request leaves from.
+ *
+ * @param base - The site's URL.
+ * @param options - How the site is spared.
+ * @param books - What each request is counted in.
+ */
+const createDispatch = (base: string, { mode, delayMs, sleep, now = Date.now, timeoutMs = TIMEOUT_MS, userAgent, ...stops }: ClientOptions, { ledger, meter }: Books): GateOptions['dispatch'] => {
+  const rules = createRules(stops)
+  const pace = createPace({ delayMs, sleep, now }, { next: rules.next, waited: meter.waited })
+  const familyIn = ({ method, url }: Outgoing): string => `${method} ${familyOf(base, url)}`
+  /** A visitor's GET that was answered, to check the site with. One no cache may keep is taken over one it may. */
+  let proof: { request: Outgoing, uncached: boolean } | undefined
+
+  /** Sends a request once and measures it. */
+  const exchange = async (request: Outgoing, went: Rules['went']): Promise<Response> => {
+    const { method, url, init } = request
+    const family = familyIn(request)
+    const headers = new Headers(init?.headers)
+    if (userAgent) headers.set('user-agent', userAgent)
+    ledger.count(method, url)
+    const started = now()
+    const over = (status: number | undefined, bytes: number): void => {
+      const ms = now() - started
+      meter.took({ family, ms, bytes, status })
+      went(family, status, ms)
+    }
+    const deadline = startDeadline(timeoutMs)
+    const lost = (Failure: typeof SiteError) => (err: unknown): never => {
+      deadline.met()
+      over(undefined, 0)
+      throw new Failure(unanswered(nameOf(method, url), err).message)
+    }
+    const answer = await fetch(url, { ...init, headers, signal: deadline.signal }).catch(lost(SiteError))
+    if (mode === 'authoring') {
+      over(answer.status, 0)
+      return answer
+    }
+    // Read whole, so its size and time are known. Half an answer stops the build, as it would pass for a whole one.
+    const whole = await hold(answer).catch(lost(StopError))
+    deadline.met()
+    over(whole.status, whole.body.byteLength)
+    return responseOf(whole)
+  }
+
+  const inTurn = (request: Outgoing, send: () => Promise<Response>): Promise<Response> => pace({
+    name: nameOf(request.method, request.url), family: familyIn(request), repeatable: request.own || READS.has(request.method), keepUnavailable: request.options.keepUnavailable,
+  }, send)
+
+  /** Asks the site again for what it answered before, to tell broken routes from a site in trouble. */
+  const check = async (): Promise<void> => {
+    if (!proof) return rules.checked(undefined, undefined)
+    const { request } = proof
+    meter.checked()
+    const answer = await inTurn({ ...request, options: { keepUnavailable: true } }, () => exchange(request, rules.checked))
+    await answer.body?.cancel()
+  }
+
+  return async (request) => {
+    try {
+      const answer = await inTurn(request, () => exchange(request, rules.went))
+      const control = answer.headers.get('cache-control')
+      const uncached = !!control && !isPublic(control)
+      if (answer.ok && request.method === 'GET' && !proof?.uncached && (!proof || uncached) && isVisitor(request.init)) proof = { request, uncached }
+      return answer
+    } finally {
+      if (rules.inDoubt()) await check()
+    }
+  }
+}
 
 /**
  * The client for one site.
  *
  * @param base - The site's URL, with no trailing slash.
- * @param options - What it may send, as whom it reads and how long it waits.
+ * @param options - What it may send, as whom it reads and how it spares the site.
  */
-export const createClient = (base: string, { mode, access, ...paced }: ClientOptions): SiteClient => {
-  const ledger = createLedger(base)
-  const pace = createPace(paced)
-
-  /**
-   * Stops a request the mode does not allow. The one POST a read-only client sends is its own token request. A POST to
-   * that URL from anywhere else is refused, as it could sign an account in with its password.
-   */
-  const guard = (method: string, url: string, own: boolean): void => {
-    if (mode === 'authoring' || own || READS.has(method)) return
-    throw new ReadOnlyError(`${nameOf(method, url)} was refused before it was sent: this recording only reads the site.`)
-  }
-
-  // The one place a request leaves from. A refused one waits for nothing.
-  const leave = async (url: string, init: RequestInit | undefined, { keepUnavailable }: SendOptions = {}, own = false): Promise<Response> => {
-    const method = methodOf(init)
-    guard(method, url, own)
-    return pace({ name: nameOf(method, url), repeatable: own || READS.has(method), keepUnavailable }, () => {
-      ledger.count(method, url)
-      return fetch(url, init).catch((err: unknown) => { throw unanswered(nameOf(method, url), err) })
-    })
-  }
-
+export const createClient = (base: string, options: ClientOptions): SiteClient => {
+  const { mode, access } = options
+  const readOnly = mode === 'read-only'
+  const books = { ledger: createLedger(base), meter: createMeter() }
   // A redirect can repeat a POST elsewhere, so a read-only client follows none from the token URL.
-  const token = createBuildToken(access, (url, init) => leave(url, mode === 'read-only' ? { ...init, redirect: 'manual' } : init, {}, true))
+  const token = createBuildToken(access, (url, init) => leave(url, readOnly ? { ...init, redirect: 'manual' } : init, {}, true))
+  const leave = createGate({ readOnly, dispatch: createDispatch(base, options, books) })
 
   const send: SiteClient['send'] = async (url, init, options) => {
     if (!token.carriedBy(init)) return leave(url, init, options)
@@ -122,7 +196,7 @@ export const createClient = (base: string, { mode, access, ...paced }: ClientOpt
     return again
   }
 
-  const request: SiteClient['request'] = (path, init) => send(`${base}${path}`, init)
+  const request: SiteClient['request'] = (path, init, options) => send(`${base}${path}`, init, options)
 
   const get: SiteClient['get'] = async (path, headers = {}, keep = [], options) => {
     const url = path.startsWith('/') ? `${base}${path}` : `${base}/${path}`
@@ -134,5 +208,5 @@ export const createClient = (base: string, { mode, access, ...paced }: ClientOpt
     return { status: response.status, headers: { 'content-type': type.split(';')[0]!.trim(), ...kept }, body }
   }
 
-  return { send, request, get, requestToken: token.request, authorized: token.authorized, ledger: ledger.entries }
+  return { send, request, get, requestToken: token.request, authorized: token.authorized, ledger: books.ledger.entries, summary: books.meter.lines }
 }
