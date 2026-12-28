@@ -80,6 +80,8 @@ export interface SiteClient {
   ledger: () => LedgerEntry[]
   /** What was left out so far, as the config skips it. */
   skipped: () => LedgerEntry[]
+  /** Leaves out every path on the site that a test says yes to, beside the ones the config names. */
+  leaveOut: (test: (path: string) => boolean) => void
   /** Whether a repeated GET is answered from this run. */
   asksOnce: boolean
   /** What the requests cost so far, in lines to print. */
@@ -232,5 +234,5 @@ export const createClient = (base: string, options: ClientOptions): SiteClient =
     return { status: response.status, headers: { 'content-type': type.split(';')[0]!.trim(), ...kept, ...(away ? { location: away } : {}) }, body }
   }
 
-  return { send, request, get, requestToken: token.request, authorized: token.authorized, ledger: books.ledger.entries, skipped: skipped.entries, asksOnce, summary: books.meter.lines }
+  return { send, request, get, requestToken: token.request, authorized: token.authorized, ledger: books.ledger.entries, skipped: skipped.entries, leaveOut: bounds.leaveOut, asksOnce, summary: books.meter.lines }
 }

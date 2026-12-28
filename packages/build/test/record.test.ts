@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createContext, pathsOn } from '../src/record/context'
 import { apart } from '../src/record/cache'
 import { recordCanvas } from '../src/record/canvas'
+import { NO_SKIPS } from '../src/record/skip-types'
 import { excluded, scrub } from '../src/record/exclude'
 import { publicFilesOf, recordFiles } from '../src/record/files'
 import { recordSite } from '../src/record/index'
@@ -155,7 +156,7 @@ describe('Canvas Headless', () => {
     const asked: string[] = []
     const lines: string[] = []
     const client = { get: (path: string) => { asked.push(path); return Promise.resolve(answer({})) } } as unknown as SiteClient
-    const context = { client, log: (line: string) => lines.push(line), recorded: {}, asked: new Set(), exclusion: { exclude: undefined, ids: new Set() } } as unknown as RecordContext
+    const context = { client, log: (line: string) => lines.push(line), recorded: {}, asked: new Set(), exclusion: { exclude: undefined, ids: new Set() }, skips: NO_SKIPS } as unknown as RecordContext
     await recordCanvas(context, { present: true }, ['/'], {
       'canvas_page--canvas_page': [resource('canvas_page--canvas_page', 'c', { drupal_internal__id: 3 }), { type: 'canvas_page--canvas_page', id: 'd' }],
       'node--page': [{ type: 'node--page', id: 'a' }, resource('node--page', 'b', { drupal_internal__nid: 2 })],

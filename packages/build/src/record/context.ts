@@ -15,6 +15,8 @@ import { readCachePairs } from './cache.ts'
 import type { Exclusion } from './exclude.ts'
 import { indexOrder, indexPath } from './indexes.ts'
 import type { IndexLinks } from './indexes.ts'
+import { NO_SKIPS, typeSkips } from './skip-types.ts'
+import type { TypeSkips } from './skip-types.ts'
 import type { Tail } from './tail.ts'
 
 /** What a recording that only reads the site takes. */
@@ -40,7 +42,10 @@ export interface RecordOptions {
   auth?: BuildAccess
   /** How the site is spared: the wait between requests, when to stop and what never to ask for. */
   politeness?: Politeness
-  /** Resource types to leave out, such as ones the site lists in its index and cannot answer. */
+  /**
+   * Resource types to leave out, such as ones the site lists in its index and cannot answer. A recording that only reads
+   * leaves out every resource of them, wherever it is met.
+   */
   skipTypes?: string[]
   /**
    * Paths to record as a visitor gets them, besides the ones the crawl finds: a route a module adds, which nothing the
@@ -104,6 +109,8 @@ export interface RecordContext {
   /** The cache headers the site sends, which each recorded route's are kept apart from. */
   cache: Manifest['cache']
   exclusion: Exclusion
+  /** What is left out of a type in `skipTypes`, beside its collection. */
+  skips: TypeSkips
   /** The collections that are left out as they fail. Without a list, one that fails stops the build. */
   broken: BrokenCollection[] | undefined
   /** Each recorded route's answer, by its key. */
@@ -151,6 +158,10 @@ export const createContext = async (options: RecordOptions, { started, ...setup 
   // Every form the origin is written in, as a link or encoded in a query value.
   const snapshot = createSnapshot({ out: options.out, oracleOut: options.oracleOut, relink: relinker(base, origin) })
   const readOnly = setup.mode === 'read-only'
+  const languages: RecordContext['languages'] = {}
+  // A preset is recorded with the resources of these types that an answer carries, so only `record` drops them.
+  const skips = readOnly ? typeSkips(options.skipTypes ?? [], options, languages, pathOf) : NO_SKIPS
+  client.leaveOut(skips.leads)
   await client.requestToken()
   return {
     options,
@@ -164,9 +175,10 @@ export const createContext = async (options: RecordOptions, { started, ...setup 
     // The first index the crawl reads.
     cache: await readCachePairs(client, indexPath(indexOrder(options.languages)[0]![1])),
     exclusion: { exclude: options.exclude, ids: new Set() },
+    skips,
     broken: readOnly ? [] : undefined,
     recorded: {},
     asked: new Set(),
-    languages: {},
+    languages,
   }
 }

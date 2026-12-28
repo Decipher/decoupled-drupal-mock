@@ -42,6 +42,10 @@ const small = ({ url }: Seen, more: Record<string, Answer> = {}): Answer | undef
     '/jsonapi': { headers: { 'cache-control': 'max-age=60, public' }, body: { links: Object.fromEntries(['node/page', 'user/user', 'file/file'].map((name) => [name.replace('/', '--'), { href: `${lang}/jsonapi/${name}` }])) } },
     '/jsonapi/node/page': { body: { data: [page('a'), page('b')] } },
     '/jsonapi/user/user': { body: { data: [ann] } },
+    '/jsonapi/user/user/ann': { body: { data: ann } },
+    '/jsonapi/node/page/a/uid': { body: { data: ann } },
+    '/jsonapi/node/page/gone/uid': { body: { data: ann } },
+    '/jsonapi/node/page/a/relationships/uid': { body: { data: by.data, links: {} } },
     '/jsonapi/file/file': { body: { data: [file('a'), file('b')] } },
     ...more,
   }
@@ -187,6 +191,76 @@ describe('politeness no request can be made with', () => {
     [{ politeness: { skipPaths: ['/oauth/'] }, access: { level: 'administrator', tokenUrl: `${baseUrl}/oauth/token`, clientId: 'c', clientSecret: 's' } }, '`access.tokenUrl` is below a path of `politeness.skipPaths`, so no token could be asked for. Take the path out, or give a token as `access.token`.'],
   ])('exits 1 before anything is sent: %#', async (values, message) => {
     expect(await record({ baseUrl, ...values })).toMatchObject({ code: 1, err: [message] })
+  })
+})
+
+describe('a type the config skips', () => {
+  const skipTypes = ['user--user']
+  const included = [ann, file('a')]
+  const shared = { ...page('a'), relationships: { uid: by } }
+  const more: Record<string, Answer> = {
+    '/jsonapi/shop': { body: { data: shared, included } },
+    '/jsonapi/views/who/block': { body: { data: [ann, page('b')], meta: { count: 9 } } },
+    '/jsonapi/me': { body: { data: ann } },
+    '/router/translate-path?path=%2Fann': { body: { entity: { uuid: 'ann' }, label: 'ann', jsonapi: { resourceName: 'user--user' } } },
+    '/text': { headers: { 'content-type': 'text/plain' }, body: 'text' },
+  }
+  const routes = ['/jsonapi/shop', '/jsonapi/views/who/block', '/jsonapi/me', '/router/translate-path?path=%2Fann', '/text',
+    '/jsonapi/user/user/ann', '/jsonapi/user/user?sort=name', '/es/jsonapi/user/user', '/jsonapi/node/page/a/uid', '/jsonapi/node/page/gone/uid', '/es/jsonapi/node/page/a/uid',
+    '/jsonapi/node/page/a/relationships/uid', '/jsonapi/node/page/a/tags', '/jsonapi/node/page/a/parent']
+  const languages = { en: '', es: 'es' }
+
+  it('is asked for by no route that leads to it, and is in no file, while what points at it stays', async () => {
+    const { base, seen } = await site(more)
+    const { code, dir, dump } = await record({ baseUrl: base, languages, skipTypes, routes })
+    expect(code).toBe(0)
+    expect(lines(seen).filter((line) => /\/jsonapi\/user\/|\/[^/]+\/uid$/.test(line) && !line.includes('relationships'))).toEqual([])
+    expect(lines(seen)).toEqual(expect.arrayContaining(['GET /jsonapi/node/page/a/tags', 'GET /jsonapi/node/page/a/parent']))
+    const recorded = read(dump, 'recorded/routes.json.gz') as Record<string, Recorded>
+    expect(Object.keys(recorded).filter((key) => routes.includes(key.slice(4)))).toEqual(['GET /jsonapi/shop', 'GET /jsonapi/views/who/block', 'GET /text', 'GET /jsonapi/node/page/a/relationships/uid', 'GET /jsonapi/node/page/a/tags', 'GET /jsonapi/node/page/a/parent'])
+    expect(recorded['GET /jsonapi/shop']!.body).toEqual({ data: shared, included: [file('a')] })
+    expect(recorded['GET /jsonapi/views/who/block']!.body).toEqual({ data: [page('b')], meta: { count: 8 } })
+    expect(recorded['GET /jsonapi/node/page/a/relationships/uid']!.body).toMatchObject({ data: by.data })
+    expect(existsSync(join(dump, 'resources/en/user--user.json.gz'))).toBe(false)
+    expect(read(dump, 'resources/en/node--page.json.gz')).toEqual([page('a'), page('b')])
+    expect(existsSync(join(dir, 'oracle'))).toBe(false)
+  })
+
+  it('is in no answer of Canvas Headless, as what it is about or as a component', async () => {
+    const shown = (entityType: string, slots = {}) => ({ element: 'js-entity', props: { entityType, bundle: entityType === 'user' ? 'user' : 'page', uuid: 'x' }, slots })
+    const content = (inner: unknown[], single = {}) => ({ element: 'js-page', slots: { default: [{ element: 'drupal-markup', slots: { default: 'text', ...single } }, ...inner] } })
+    const canvas = (entityType: string, body: unknown): Answer => ({ body: { route: { entity: { entityType, bundle: entityType, id: '1' } }, content: body } })
+    const { base } = await site({
+      '/canvas/content-api?requestUri=/': { body: {} },
+      '/canvas/content-api?requestUri=%2Fann': canvas('user', content([])),
+      '/canvas/content-api/entity?type=user&id=3': { body: { managedByCanvas: false, entity: { entityType: 'user', bundle: 'user', id: '3' } } },
+      '/canvas/content-api?requestUri=%2Fa': canvas('node', content([shown('user'), shown('node', { default: [shown('user')] })], { by: shown('user') })),
+      '/canvas/content-api?requestUri=%2Fold': { body: { redirect: { url: '/a', statusCode: 301 } } },
+    })
+    const paths = ['?requestUri=%2Fann', '/entity?type=user&id=3', '?requestUri=%2Fa', '?requestUri=%2Fold'].map((path) => `/canvas/content-api${path}`)
+    const { code, dump } = await record({ baseUrl: base, skipTypes, routes: paths })
+    expect(code).toBe(0)
+    const recorded = read(dump, 'recorded/routes.json.gz') as Record<string, Recorded>
+    expect(Object.keys(recorded).filter((key) => /ann|user/.test(key))).toEqual([])
+    expect(recorded['GET /canvas/content-api?requestUri=%2Fa']!.body).toMatchObject({ content: content([shown('node', { default: [] })]) })
+    expect(JSON.stringify(recorded['GET /canvas/content-api?requestUri=%2Fa'])).not.toContain('"user"')
+    expect(recorded['GET /canvas/content-api?requestUri=%2Fold']!.body).toEqual({ redirect: { url: '/a', statusCode: 301 } })
+  })
+
+  it('is taken out of the requests file\'s answers too', async () => {
+    const { base } = await site(more)
+    const requests = join(mkdtempSync(join(tmpdir(), 'polite-')), 'requests.txt')
+    writeFileSync(requests, '/jsonapi/shop\n/jsonapi/me\n/jsonapi/user/user/{user--user:0}\n')
+    const { dir } = await record({ baseUrl: base, skipTypes, requests })
+    expect(read(join(dir, 'oracle'), 'reads.json.gz')).toMatchObject([{ request: '/jsonapi/shop', body: { data: shared, included: [file('a')] } }])
+  })
+
+  it('is left out by `author` as a collection alone, as the presets are recorded', async () => {
+    const { base, seen } = await site(more)
+    const out = join(mkdtempSync(join(tmpdir(), 'polite-')), 'dump')
+    await crawl({ baseUrl: base, out, preset: 't', languages, defaultLanguage: 'en', drupal: { core: '11', profile: 'x', modules: {} }, skipTypes, routes, log: () => undefined })
+    expect(lines(seen)).not.toContain('GET /jsonapi/user/user?page%5Blimit%5D=50')
+    expect((read(out, 'recorded/routes.json.gz') as Record<string, Recorded>)['GET /jsonapi/shop']!.body).toEqual({ data: shared, included })
   })
 })
 

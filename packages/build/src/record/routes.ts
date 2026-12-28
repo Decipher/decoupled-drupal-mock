@@ -17,7 +17,7 @@ export const keyOf = (path: string): string => {
 }
 
 /**
- * Records a GET under its key. Nothing is recorded of one the config skips.
+ * Records a GET under its key. Nothing is recorded of one the config skips, or that answers with a resource it skips.
  *
  * @param context - The recording.
  * @param path - The path, with its query string.
@@ -26,9 +26,10 @@ export const keyOf = (path: string): string => {
  */
 export const record = async (context: RecordContext, path: string, headers: Record<string, string> = {}, marker = ''): Promise<Recorded> => {
   const entry = apart(scrub(await context.client.get(path, headers, CACHED), context.exclusion), context.cache)
-  if (entry.status !== SKIPPED) context.recorded[`${keyOf(path)}${marker}`] = entry
+  const kept = entry.status === SKIPPED ? undefined : context.skips.strip(entry)
+  if (kept) context.recorded[`${keyOf(path)}${marker}`] = kept
   if (!marker && !path.startsWith('/canvas/')) context.asked.add(path)
-  return entry
+  return kept ?? entry
 }
 
 /** The system path of every resource of the types that start with a name, by the attribute that holds its id. */

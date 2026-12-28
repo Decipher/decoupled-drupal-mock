@@ -8,6 +8,8 @@ export interface Bounds {
   onSite: (url: string) => boolean
   /** Whether a URL on the site is one to leave out. */
   skips: (url: string) => boolean
+  /** Leaves out more: every path on the site, with its query, that a test says yes to. */
+  leaveOut: (test: (path: string) => boolean) => void
 }
 
 const REDIRECTS = new Set([301, 302, 303, 307, 308])
@@ -52,15 +54,18 @@ export const createBounds = (base: string, skipPaths: string[] = [], prefixes: s
   const root = site.pathname.replace(/\/+$/, '')
   const tops = skipPaths.map(plain)
   const languages = prefixes.filter(Boolean).map((prefix) => plain(`/${prefix}`))
+  const tests: Array<(path: string) => boolean> = []
   const onSite = (url: string): boolean => new URL(url).origin === site.origin
   return {
     onSite,
     skips: (url) => {
       if (!onSite(url)) return false
-      const { pathname } = new URL(url)
-      const path = plain(root && within(pathname, root) ? pathname.slice(root.length) : pathname)
+      const { pathname, search } = new URL(url)
+      const below = root && within(pathname, root) ? pathname.slice(root.length) : pathname
+      const path = plain(below)
       const paths = [path, ...languages.filter((prefix) => within(path, prefix)).map((prefix) => path.slice(prefix.length))]
-      return tops.some((top) => paths.some((candidate) => within(candidate, top)))
+      return tops.some((top) => paths.some((candidate) => within(candidate, top))) || tests.some((test) => test(`${below}${search}`))
     },
+    leaveOut: (test) => { tests.push(test) },
   }
 }

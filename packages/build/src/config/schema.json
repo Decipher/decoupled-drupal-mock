@@ -250,7 +250,7 @@
       }
     },
     "skipTypes": {
-      "description": "Resource types to leave out, such as `node--order`.",
+      "description": "Resource types to leave out, such as `node--order`. `author` leaves out their collections. `record` asks for no resource of them by any route, and takes them out of every answer it keeps.",
       "type": "array",
       "items": {
         "type": "string"

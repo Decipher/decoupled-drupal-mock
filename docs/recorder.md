@@ -102,6 +102,7 @@ A failure exits with the code of its class, and `exit.ts` is the one place that 
 | `record/requests.ts`          | The oracle's reads                                                                 |
 | `record/files.ts`             | The public files the content names                                                 |
 | `record/exclude.ts`           | Taking excluded resources out of an answer                                         |
+| `record/skip-types.ts`        | Which paths lead to a type in `skipTypes`, and taking such a type out of an answer |
 | `record/cache.ts`             | The cache headers kept with an answer                                              |
 | `authoring/sessions.ts`       | Signing accounts in and out                                                        |
 | `authoring/flood.ts`          | Stopping the build when flood control has blocked a login                          |
@@ -114,7 +115,7 @@ A failure exits with the code of its class, and `exit.ts` is the one place that 
 
 ## Recording another route
 
-Record it from `record/routes.ts`, or from a new file in `record/` when a module has several. Call it from `record/index.ts`. Use the `record` function in `record/routes.ts` rather than the client, as it takes excluded resources out and keeps the route's cache headers.
+Record it from `record/routes.ts`, or from a new file in `record/` when a module has several. Call it from `record/index.ts`. Use the `record` function in `record/routes.ts` rather than the client, as it takes excluded resources and skipped types out, and keeps the route's cache headers.
 
 Test it in `packages/build/test/crawl.test.ts`, which runs a whole crawl against a small fake Drupal over HTTP. Then add the route to the fake Drupal in `read-only.test.ts` and to its `FEATURES`. That test runs every reading feature and fails on any request that is not a read. Nothing needs a real site:
 

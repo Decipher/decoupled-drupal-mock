@@ -56,8 +56,8 @@ export const recordRequests = async (context: RecordContext, cookieFor?: (name: 
     }
     // Drupal names the language it answered in, and how long a cache may keep the answer, which the oracle holds the
     // engine to.
-    const entry = withoutToken(await client.get(resolved, as ? { cookie: cookies.get(as)! } : {}, ['content-language', ...CACHED]))
-    if (entry.status === SKIPPED) continue
+    const entry = context.skips.strip(withoutToken(await client.get(resolved, as ? { cookie: cookies.get(as)! } : {}, ['content-language', ...CACHED])))
+    if (!entry || entry.status === SKIPPED) continue
     entries.push({ request: resolved, ...(as ? { as } : {}), ...entry, ...(isSessionToken(resolved) ? { body: '<token>' } : {}) })
     if (as) continue
     // A type that refuses reads is recorded by its path, so the engine refuses it as Drupal does. A query refused

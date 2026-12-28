@@ -1,0 +1,104 @@
+/**
+ * The resource types a recording leaves out whole: which paths would give a resource of one, and what an answer is
+ * without them. An identifier of one in a relationship stays as Drupal gave it. It sends no request and writes nothing.
+ */
+
+import type { Recorded, Resource } from 'decoupled-drupal-mock'
+import type { RecordContext, RecordOptions } from './context.ts'
+
+export interface TypeSkips {
+  /** Whether a path on the site would give a resource of a type that is left out. */
+  leads: (path: string) => boolean
+  /** An answer without the resources of such a type, or nothing when it was about one alone. */
+  strip: <T extends Recorded>(entry: T) => T | undefined
+}
+
+type Identifier = { type: string, id: string }
+
+/** The skips of a recording that leaves no type out whole. */
+export const NO_SKIPS: TypeSkips = { leads: () => false, strip: (entry) => entry }
+
+/** Whether an item is a resource, and not an identifier, which has a type and an id alone. */
+const isResource = (item: Resource): boolean => ['attributes', 'relationships', 'links'].some((key) => key in item)
+
+/** An entity as Canvas Headless names one, in what an answer is about and in the props of a component that shows it. */
+interface CanvasEntity { entityType?: string, bundle?: string }
+
+const canvasTypeOf = (entity: CanvasEntity | undefined): string => `${entity?.entityType}--${entity?.bundle}`
+
+/** Canvas content without the components that match, at any depth of its slots. */
+const withoutComponents = (content: unknown, matches: (component: unknown) => boolean): unknown => {
+  if (!content || typeof content !== 'object') return content
+  if (Array.isArray(content)) return content.filter((item) => !matches(item)).map((item) => withoutComponents(item, matches))
+  return Object.fromEntries(Object.entries(content).filter(([, value]) => !matches(value)).map(([key, value]) => [key, withoutComponents(value, matches)]))
+}
+
+const targetsOf = (resource: Resource, field: string): Identifier[] => {
+  const data = resource.relationships?.[field]?.data
+  return data ? [data].flat() : []
+}
+
+/**
+ * The skips for a list of types.
+ *
+ * @param types - The types.
+ * @param options - The languages of the recording.
+ * @param languages - What was read of each, which is filled in as the recording goes. A path below a resource leads
+ *   where that resource's relationship does.
+ * @param pathOf - Gives a link as a path on the site.
+ */
+export const typeSkips = (types: string[], { languages: prefixes, defaultLanguage }: Pick<RecordOptions, 'languages' | 'defaultLanguage'>, languages: RecordContext['languages'], pathOf: RecordContext['pathOf']): TypeSkips => {
+  if (!types.length) return NO_SKIPS
+  const left = new Set(types)
+  const isLeft = ({ type }: Identifier): boolean => left.has(type)
+
+  /** The paths a type's collection has in a language: the one its index links, and the one JSON:API gives by default. */
+  const collectionsOf = (langcode: string, type: string): string[] => {
+    const lang = prefixes[langcode] ? `/${prefixes[langcode]}` : ''
+    const link = languages[langcode]?.links[type]
+    const paths = [`${lang}/jsonapi/${type.replace('--', '/')}`, ...(link ? [pathOf(link.href).split('?')[0]!] : [])]
+    // The default language answers without its prefix too.
+    return langcode === defaultLanguage && lang ? [...paths, ...paths.map((path) => path.slice(lang.length))] : paths
+  }
+
+  /** Whether a path is a resource's related route, and that relationship leads to a type that is left out. */
+  const relates = (pathname: string): boolean => Object.values(languages).some(({ langcode, resources }) => Object.entries(resources).some(([type, list]) => collectionsOf(langcode, type).some((collection) => {
+    const [id, field, ...rest] = pathname.startsWith(`${collection}/`) ? pathname.slice(collection.length + 1).split('/') : []
+    if (!id || !field || rest.length) return false
+    // One the recording does not have is judged by the others of its type.
+    const own = list.find((resource) => resource.id === id)
+    return (own ? [own] : list).some((resource) => targetsOf(resource, field).some(isLeft))
+  })))
+
+  const leads = (path: string): boolean => {
+    const pathname = path.split('?')[0]!.replace(/\/+$/, '')
+    return Object.keys(prefixes).some((langcode) => types.some((type) => collectionsOf(langcode, type).some((collection) => pathname === collection || pathname.startsWith(`${collection}/`)))) || relates(pathname)
+  }
+
+  const isLeftInCanvas = (component: unknown): boolean => left.has(canvasTypeOf((component as { props?: CanvasEntity } | null)?.props))
+
+  const strip: TypeSkips['strip'] = (entry) => {
+    const body = entry.body as { content?: unknown, entity?: CanvasEntity, route?: { entity?: CanvasEntity }, data?: Resource[] | Resource | null, included?: Resource[], meta?: { count?: number }, jsonapi?: { resourceName?: string } } | null
+    if (!body || typeof body !== 'object') return entry
+    // Decoupled Router names the type of the entity a path leads to, and gives its label.
+    if (left.has(String(body.jsonapi?.resourceName))) return undefined
+    // Canvas Headless names it by its parts, for a path and at its entity endpoint.
+    if ([body.entity, body.route?.entity].some((entity) => left.has(canvasTypeOf(entity)))) return undefined
+    const keeps = (item: Resource): boolean => !(isLeft(item) && isResource(item))
+    const { data, included, meta } = body
+    if (data && !Array.isArray(data) && data.type && !keeps(data)) return undefined
+    const kept = Array.isArray(data) ? data.filter((item) => !item?.type || keeps(item)) : data
+    const gone = Array.isArray(data) ? data.length - (kept as Resource[]).length : 0
+    return {
+      ...entry,
+      body: {
+        ...body,
+        ...('content' in body ? { content: withoutComponents(body.content, isLeftInCanvas) } : {}),
+        ...(gone ? { data: kept } : {}),
+        ...(gone && typeof meta?.count === 'number' ? { meta: { ...meta, count: meta.count - gone } } : {}),
+        ...(Array.isArray(included) ? { included: included.filter(keeps) } : {}),
+      },
+    }
+  }
+  return { leads, strip }
+}
