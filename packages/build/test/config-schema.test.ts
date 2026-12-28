@@ -31,10 +31,13 @@ const sample = (item: Schema): unknown => {
   if (item.type === 'number') return 5
   return item.type === 'boolean' ? true : 'text'
 }
-/** Every key at once. The old names come out of the properties, as a config has one name of a setting. */
-const full = (olds: boolean): Record<string, unknown> => {
+/** Every key at once, but for the old names or the new, as a config has one name of a setting. It has a client, or the token that is `given` in its place. */
+const full = (olds: boolean, given = false): Record<string, unknown> => {
   const left = new Set<string>(olds ? Object.values(RENAMES) : Object.keys(RENAMES))
-  return Object.fromEntries(Object.entries(sample(schema) as Record<string, unknown>).filter(([key]) => !left.has(key)))
+  const config = Object.fromEntries(Object.entries(sample(schema) as Record<string, unknown>).filter(([key]) => !left.has(key)))
+  if (olds) return config
+  const { token, ...client } = config.access as Record<string, unknown>
+  return { ...config, access: given ? { level: client.level, token } : client }
 }
 /** A copy of a value with the one at a path changed. */
 const changed = (root: unknown, path: string, change: (holder: Record<string, unknown>, key: string) => void): unknown => {
@@ -45,7 +48,7 @@ const changed = (root: unknown, path: string, change: (holder: Record<string, un
   return copy
 }
 /** The full config that has the key a path starts with. */
-const holding = (path: string): Record<string, unknown> => full(Object.hasOwn(RENAMES, path.split(/[.[]/)[0]!))
+const holding = (path: string): Record<string, unknown> => full(Object.hasOwn(RENAMES, path.split(/[.[]/)[0]!), path === 'access.token')
 
 describe('the shipped schema and the validator', () => {
   it('use the same keywords, so nothing the schema asks goes unchecked', () => {
@@ -56,6 +59,7 @@ describe('the shipped schema and the validator', () => {
   it('accept a config with every key, under its old names and its new', () => {
     expect(validate(full(true), schema)).toEqual([])
     expect(validate(full(false), schema)).toEqual([])
+    expect(validate(full(false, true), schema)).toEqual([])
   })
 
   it('refuse a wrong type at every key the schema has', () => {
@@ -171,6 +175,15 @@ describe('what a problem says', () => {
     const client = { tokenUrl: 't', clientId: 'c', clientSecret: 's' }
     expect(validate({ ...base, preset: 'p', auth: client, access: { level: 'administrator', ...client }, oracleFile: 'a', requests: 'a' }, schema)).toEqual([['preset', 'name'], ['auth', 'access'], ['oracleFile', 'requests']]
       .map(([old, name]) => `\`${old}\` and \`${name}\` are two names of one setting. Keep \`${name}\`.`))
+  })
+
+  it('takes a token or a client, and never both', () => {
+    const level = 'administrator'
+    const client = { tokenUrl: 't', clientId: 'c', clientSecret: 's' }
+    expect(validate({ ...base, access: { level } }, schema)).toEqual(['tokenUrl', 'clientId', 'clientSecret'].map((key) => `\`access.${key}\` is required.`))
+    expect(validate({ ...base, access: { level, clientId: 'c' } }, schema)).toEqual(['`access.tokenUrl` is required.', '`access.clientSecret` is required.'])
+    expect(validate({ ...base, access: { level, token: 'hush', ...client, scope: 'x' } }, schema)).toEqual(['tokenUrl', 'clientId', 'clientSecret', 'scope'].map((key) => `\`access.token\` and \`access.${key}\` cannot both be given. A token is used as it is, and the client is for asking for one.`))
+    expect(validate({ ...base, auth: { token: 'hush' } }, schema)).toContain('`auth.token` is not a known key.')
   })
 
   it('asks for the new name when neither is given', () => {

@@ -72,6 +72,9 @@ const parsed = (text: string, request: string): unknown => {
   }
 }
 
+/** Why the site refused a token, which Simple OAuth says in the header of a 401. */
+const reasonOf = (answer: Response): string | undefined => /\berror_description="([^"]+)"/.exec(answer.headers.get('www-authenticate') ?? '')?.[1]
+
 const methodOf = (init: RequestInit | undefined): string => (init?.method ?? 'GET').toUpperCase()
 
 /**
@@ -111,11 +114,11 @@ export const createClient = (base: string, { mode, access, ...paced }: ClientOpt
     const answer = await leave(url, token.current(init), options)
     if (answer.status !== 401) return answer
     await answer.body?.cancel()
-    const refused = (advice: string): TokenRefusedError => new TokenRefusedError(nameOf(methodOf(init), url), advice)
-    if (!token.renewable) throw refused(GIVEN)
+    const refused = (advice: string, by: Response): TokenRefusedError => new TokenRefusedError(nameOf(methodOf(init), url), advice, undefined, reasonOf(by))
+    if (!token.renewable) throw refused(GIVEN, answer)
     await token.request()
     const again = await leave(url, token.current(init), options)
-    if (again.status === 401) throw refused(RENEWED)
+    if (again.status === 401) throw refused(RENEWED, again)
     return again
   }
 

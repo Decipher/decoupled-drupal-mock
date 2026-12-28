@@ -148,10 +148,10 @@ const notAllowed = (seen: Seen[]): string[] => lines(seen.filter(({ method, url,
   method !== 'GET' && method !== 'HEAD' && !(method === 'POST' && url === '/oauth/token' && body === 'grant_type=client_credentials&client_id=build&client_secret=hush')))
 
 /** Records the whole site, and gives what the site received. */
-const recordAll = async (options: (base: string) => Partial<RecordOptions>, setup: Partial<ClientSetup> = {}) => {
+const recordAll = async (options: (base: string) => Partial<RecordOptions>) => {
   const { base, seen } = await drupal()
   const waits: number[] = []
-  const context = await createContext({ ...everything(base), ...options(base) }, { mode: 'read-only', sleep: async (ms) => { waits.push(ms) }, ...setup })
+  const context = await createContext({ ...everything(base), ...options(base) }, { mode: 'read-only', sleep: async (ms) => { waits.push(ms) } })
   await recordSite(context)
   return { context, seen, waits }
 }
@@ -212,7 +212,7 @@ describe('a read-only recording with everything on', () => {
   })
 
   it('sends GETs alone with a token it was given', async () => {
-    const { seen } = await recordAll(() => ({}), { token: 'given' })
+    const { seen } = await recordAll(() => ({ auth: { token: 'given' } }))
     expect(new Set(seen.map(({ method }) => method))).toEqual(new Set(['GET']))
     expect(missed(seen)).toEqual([])
     expect(new Set(seen.map(({ headers }) => headers.authorization))).toEqual(new Set([undefined, 'Bearer given']))
@@ -253,6 +253,19 @@ describe('the record command with everything on', () => {
     expect(missed(seen)).toEqual([])
     expect(out.at(-1)).toBe(last(seen, seen.filter(({ method }) => method === 'POST').length))
     expect(out.join('\n')).not.toMatch(/hush|Bearer|\bt\d\b/)
+    // The token is tried on the index before any content is read.
+    const read = seen.findIndex(({ url }) => url.startsWith('/en/jsonapi/'))
+    expect(seen.slice(0, read).filter(({ url, headers }) => url === '/en/jsonapi' && headers.authorization)).not.toEqual([])
+  })
+
+  it('sends GETs alone with a token it was given', async () => {
+    const { code, seen, out } = await runRecord(() => ({ access: { level: 'administrator', token: 'given' } }))
+    expect(code, out.join('\n')).toBe(0)
+    expect(new Set(seen.map(({ method }) => method))).toEqual(new Set(['GET']))
+    expect(new Set(seen.map(({ headers }) => headers.authorization))).toEqual(new Set([undefined, 'Bearer given']))
+    expect(missed(seen)).toEqual([])
+    expect(out.at(-1)).toBe(last(seen, 0))
+    expect(out.join('\n')).not.toMatch(/Bearer|\bgiven\b/)
   })
 })
 

@@ -17,6 +17,8 @@ export class ReadOnlyError extends StopError {}
 export class TokenRefusedError extends StopError {
   /** What the operator can do about it. */
   readonly advice: string
+  /** Why the site refused the token, in its own words, where it said. */
+  readonly reason: string | undefined
 
   /**
    * Words the refusal.
@@ -24,10 +26,12 @@ export class TokenRefusedError extends StopError {
    * @param request - The request, by its method and path.
    * @param advice - What the operator can do about it.
    * @param loss - What the build would be without, where whoever asked knows.
+   * @param reason - Why the site refused it, where it said.
    */
-  constructor (request: string, advice: string, loss?: string) {
+  constructor (request: string, advice: string, loss?: string, reason?: string) {
     super(`${request} answered 401 with the build's token${loss ? `: ${loss}` : ''}. ${advice}`)
     this.advice = advice
+    this.reason = reason
   }
 }
 

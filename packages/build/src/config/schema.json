@@ -123,7 +123,43 @@
     "access": {
       "description": "How the site is read. Without it the site is read as a visitor.",
       "type": "object",
-      "required": ["level", "tokenUrl", "clientId", "clientSecret"],
+      "required": ["level"],
+      "allOf": [
+        {
+          "anyOf": [
+            {
+              "required": ["token"]
+            },
+            {
+              "required": ["tokenUrl", "clientId", "clientSecret"]
+            }
+          ]
+        },
+        {
+          "description": "A token is used as it is, and the client is for asking for one.",
+          "not": {
+            "required": ["token", "tokenUrl"]
+          }
+        },
+        {
+          "description": "A token is used as it is, and the client is for asking for one.",
+          "not": {
+            "required": ["token", "clientId"]
+          }
+        },
+        {
+          "description": "A token is used as it is, and the client is for asking for one.",
+          "not": {
+            "required": ["token", "clientSecret"]
+          }
+        },
+        {
+          "description": "A token is used as it is, and the client is for asking for one.",
+          "not": {
+            "required": ["token", "scope"]
+          }
+        }
+      ],
       "additionalProperties": false,
       "properties": {
         "level": {
@@ -145,6 +181,10 @@
         },
         "scope": {
           "description": "The scope to ask for.",
+          "type": "string"
+        },
+        "token": {
+          "description": "A token to read the site with, in place of a client. It is not renewed, so it has to outlast the recording. Name an environment variable here, as `${NAME}`.",
           "type": "string"
         }
       }

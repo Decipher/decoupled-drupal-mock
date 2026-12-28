@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { Identities } from 'decoupled-drupal-mock'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { accountScript, consumerScript } from '../src/accounts'
 import { UNSANITIZED, USAGE } from '../src/args'
 import { main } from '../src/cli'
@@ -14,6 +14,10 @@ import { NEGOTIATION_SCRIPT } from '../src/negotiation'
 import { DEBUG_SCRIPT } from '../src/site/drush'
 import { ReadOnlyError, SiteError, TokenRefusedError } from '../src/site/errors'
 import type { DrushSite } from '../src/site/drush'
+import { closeServers, lines, serve } from './serve'
+import type { Answer } from './serve'
+
+afterEach(closeServers)
 
 const base = { baseUrl: 'http://site.test', out: '/out', preset: 'p', languages: { en: '' }, defaultLanguage: 'en', drupal: { core: '11.0.0', profile: 'minimal', modules: {} } }
 const site = { bin: '/site/vendor/bin/drush', cwd: '/site' }
@@ -211,6 +215,65 @@ describe('the record command', () => {
       code: 2,
       err: [expect.stringMatching(/^GET \/jsonapi: /)],
       out: [UNSANITIZED, 'Requests sent:', '      1  GET     /jsonapi', 'GET and HEAD requests: 1. Token requests: 0.'],
+    })
+  })
+
+  describe('as an administrator', () => {
+    const page = (id: string, title: string) => ({ type: 'node--page', id, attributes: { title } })
+    /** Runs `record` against a site with two pages, of which a visitor reads some. */
+    const administer = async (access: (base: string) => Record<string, unknown>, { visitor = 2, refuse, grant = { body: { access_token: 'granted' } } }: { visitor?: number, refuse?: Answer, grant?: Answer } = {}) => {
+      const { base: baseUrl, seen } = await serve(({ url, headers }) => {
+        if (url === '/oauth/token') return grant
+        if (headers.authorization && refuse) return refuse
+        if (url === '/jsonapi') return { body: { links: { 'node--page': { href: '/jsonapi/node/page' } } } }
+        if (url.startsWith('/jsonapi/node/page?')) return { body: { data: [page('a', 'A'), page('b', 'B')].slice(0, headers.authorization ? 2 : visitor) } }
+        return undefined
+      })
+      const result = await record({ ...rest, name: preset, out: join(files({}), 'dump'), baseUrl, access: { level: 'administrator', ...access(baseUrl) } })
+      expect([...result.out, ...result.err].join('\n')).not.toMatch(/hush|granted/)
+      return { ...result, seen: lines(seen) }
+    }
+    const client = (baseUrl: string) => ({ tokenUrl: `${baseUrl}/oauth/token`, clientId: 'build', clientSecret: 'hush' })
+    const token = () => ({ token: 'hush' })
+    const added = expect.stringMatching(/^The administrator read added nothing/)
+
+    it('says when the token read no more than a visitor', async () => {
+      const same = await administer(token)
+      expect(same.code).toBe(0)
+      expect(same.out).toContainEqual(added)
+      const more = await administer(token, { visitor: 1 })
+      expect(more.code).toBe(0)
+      expect(more.out).not.toContainEqual(added)
+    })
+
+    it('exits 2 with what Simple OAuth answered when it refuses the client, and reads nothing', async () => {
+      const { code, err, seen } = await administer(client, { grant: { status: 401, body: { error: 'invalid_client', error_description: 'Client authentication failed' } } })
+      expect({ code, err, seen }).toEqual({ code: 2, err: ['The token request failed: Client authentication failed.'], seen: ['POST /oauth/token'] })
+    })
+
+    it('exits 2 with the reason of a site that refuses a given token, before it reads content', async () => {
+      const refuse = { status: 401, headers: { 'www-authenticate': 'Bearer realm="OAuth", error="access_denied", error_description="The JWT string must have two dots"' } }
+      const { code, err, seen } = await administer(token, { refuse })
+      expect(code).toBe(2)
+      expect(err).toEqual([expect.stringMatching(/^GET \/jsonapi answered 401 with the build's token\. .*cannot renew it.*The site said: The JWT string must have two dots$/)])
+      expect(seen).toEqual(['GET /jsonapi', 'GET /jsonapi'])
+    })
+
+    it('exits 2 for an index the token may not read, with a reason where there is one', async () => {
+      const said = await administer(token, { refuse: { status: 403, body: { errors: [{ detail: 'No access.' }] } } })
+      expect(said).toMatchObject({ code: 2, err: ['GET /jsonapi answered 403 with the build\'s token. The site said: No access.'] })
+      expect(await administer(token, { refuse: { status: 401 } })).toMatchObject({ code: 2, err: [expect.stringMatching(/build again\.$/)] })
+      expect(await administer(token, { refuse: { status: 404, body: {} } })).toMatchObject({ code: 2, err: ['GET /jsonapi answered 404 with the build\'s token.'] })
+    })
+
+    it.each([
+      [{ baseUrl: 'staging.example.org' }, '`baseUrl` must be a full address, such as https://staging.example.org.'],
+      [{ baseUrl: 'ftp://hush.test' }, '`baseUrl` must be a full address, such as https://staging.example.org.'],
+      [{ baseUrl: 'https://me:hush@site.test' }, '`baseUrl` holds a user name or a password, which this tool cannot send. Take them out of the address.'],
+      [{ access: { level: 'administrator', ...client('hush') } }, '`access.tokenUrl` must be a full address, such as https://staging.example.org.'],
+      [{ access: { level: 'administrator', token: 'hush\nhush' } }, '`access.token` holds a space, a line break or another character no token has.'],
+    ])('exits 1 for a value no request can be made of, and does not print it: %#', async (values, message) => {
+      expect(await record({ ...rest, name: preset, ...values })).toMatchObject({ code: 1, err: [message] })
     })
   })
 

@@ -23,7 +23,7 @@ export interface Schema {
   anyOf?: Schema[]
   /** Names of one setting, as `{ required: [name] }` each, with the name to use first. Exactly one is given. */
   oneOf?: Array<{ required: [string] }>
-  /** Two names of one setting, with the name to use first. At most one is given. */
+  /** Two keys that are not given together. They are two names of one setting, with the name to use first, unless the schema has a description that says otherwise. */
   not?: { required: [string, string] }
 }
 
@@ -88,7 +88,11 @@ const CHECKS: Record<string, Check> = {
     if (!given.length) return [`\`${at(path, names[0]!)}\` is required.`]
     return given.length > 1 ? [twoNames(path, given)] : []
   },
-  not: (value, schema, path) => isFields(value) && schema.not!.required.every((name) => Object.hasOwn(value, name)) ? [twoNames(path, schema.not!.required)] : [],
+  not: (value, schema, path) => {
+    const [name, other] = schema.not!.required
+    if (!isFields(value) || !Object.hasOwn(value, name) || !Object.hasOwn(value, other)) return []
+    return [schema.description ? `\`${at(path, name)}\` and \`${at(path, other)}\` cannot both be given. ${schema.description}` : twoNames(path, [name, other])]
+  },
 }
 
 /** Every keyword that decides whether a value is valid. A schema with any other would not be checked in full. */

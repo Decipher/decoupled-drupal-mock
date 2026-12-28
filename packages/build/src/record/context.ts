@@ -8,7 +8,7 @@ import type { Access, Manifest, Recorded, Resource, TypeFilters } from 'decouple
 import { relinker } from 'decoupled-drupal-mock'
 import { createClient } from '../site/client.ts'
 import type { ClientOptions, SiteClient } from '../site/client.ts'
-import type { Credentials } from '../site/token.ts'
+import type { BuildAccess } from '../site/token.ts'
 import { createSnapshot } from '../write/snapshot.ts'
 import type { SnapshotWriter } from '../write/snapshot.ts'
 import { readCachePairs } from './cache.ts'
@@ -33,9 +33,10 @@ export interface RecordOptions {
   oracle?: string[]
   /**
    * Credentials that read everything, for the dump: a Simple OAuth client with the client credentials grant and a
-   * scope that gives an administrator's roles. The anonymous crawl beside it records what a visitor may read.
+   * scope that gives an administrator's roles, or a token as it is, which cannot be renewed. The anonymous crawl beside
+   * it records what a visitor may read.
    */
-  auth?: Credentials
+  auth?: BuildAccess
   /** How the site is spared: the wait between requests, in milliseconds. */
   politeness?: { delayMs?: number }
   /** Resource types to leave out, such as ones the site lists in its index and cannot answer. */
@@ -122,8 +123,6 @@ export const pathsOn = (base: string): RecordContext['pathOf'] => {
 
 /** What a recording's client is made with, which no config names. */
 export interface ClientSetup extends Pick<ClientOptions, 'mode' | 'sleep' | 'now'> {
-  /** The build's token, given as it is. It is used in place of `auth`, and cannot be renewed. */
-  token?: string
   /** Takes the client before it sends anything, so what it sent is known however the recording ends. */
   started?: (client: SiteClient) => void
 }
@@ -132,13 +131,13 @@ export interface ClientSetup extends Pick<ClientOptions, 'mode' | 'sleep' | 'now
  * Starts a recording: clears what an earlier build left, then asks the site for a token and for its cache headers.
  *
  * @param options - What to record, and where from.
- * @param setup - What its client may send, and a token to send it with.
+ * @param setup - What its client may send, and what a caller replaces of it.
  */
-export const createContext = async (options: RecordOptions, { token, started, ...setup }: ClientSetup): Promise<RecordContext> => {
+export const createContext = async (options: RecordOptions, { started, ...setup }: ClientSetup): Promise<RecordContext> => {
   const base = options.baseUrl.replace(/\/+$/, '')
   const origin = (options.origin || PLACEHOLDER).replace(/\/+$/, '')
   const pathOf = pathsOn(base)
-  const client = createClient(base, { ...setup, access: token === undefined ? options.auth : { token }, delayMs: options.politeness?.delayMs })
+  const client = createClient(base, { ...setup, access: options.auth, delayMs: options.politeness?.delayMs })
   started?.(client)
   // Every form the origin is written in, as a link or encoded in a query value.
   const snapshot = createSnapshot({ out: options.out, oracleOut: options.oracleOut, relink: relinker(base, origin) })

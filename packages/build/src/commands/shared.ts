@@ -7,6 +7,7 @@ import type { ComposerJson } from '../composer.ts'
 import { readConfig } from '../config/index.ts'
 import type { Config } from '../config/index.ts'
 import { readJson } from '../config/json.ts'
+import { checkValues } from '../config/values.ts'
 import { ConfigError } from '../exit.ts'
 import type { ClientSetup, RecordOptions } from '../record/context.ts'
 import type { SiteClient } from '../site/client.ts'
@@ -39,6 +40,7 @@ export const loadConfig = (path: string, env: Environment, io: CommandIo, check?
   check?.(given)
   const read = readConfig(given, env)
   if ('problems' in read) throw new ConfigError([`${path} has ${read.problems.length === 1 ? 'a problem' : `${read.problems.length} problems`}:`, ...read.problems.map((problem) => `  ${problem}`)].join('\n'))
+  checkValues(read.config)
   for (const notice of read.notices) io.stdout(notice)
   return read.config
 }

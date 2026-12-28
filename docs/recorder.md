@@ -20,6 +20,7 @@ The paths are under `packages/build/src`. The rules are in [`eslint.config.js`](
 | `commands/author.ts` | The `author` command: it asks drush its questions and starts the crawl          | Send a request, run a process or write a file                                        | The import rules, and the ban on `fetch`        |
 | `commands/shared.ts` | What both commands do with a config, and printing the counts of a run           | The same as `commands/record.ts`                                                     | `no-restricted-imports`, and `cli.test.ts`      |
 | `config/`            | The config's schema, its checks, its old keys and its environment references    | Send a request, run a process or write a file                                        | The import rules, and the ban on `fetch`        |
+|                      |                                                                                 | Print a value of the config                                                          | Review, and `cli.test.ts`                       |
 | `crawl.ts`           | One whole build of `author`: it joins `record/` to `authoring/`                 | Send a request, run a process or write a file                                        | The import rules, and the ban on `fetch`        |
 | `site/client.ts`     | Every HTTP request, which ones its mode allows, and renewing the token on a 401 | Run a process or write a file                                                        | `no-restricted-imports`                         |
 |                      |                                                                                 | Decide what an answer means                                                          | Review                                          |
@@ -48,29 +49,30 @@ A failure exits with the code of its class, and `exit.ts` is the one place that 
 
 ## Inside `record/` and `authoring/`
 
-| File                          | What it owns                                                                    |
-| ----------------------------- | ------------------------------------------------------------------------------- |
-| `record/index.ts`             | The order the parts run in                                                      |
-| `record/manifest.ts`          | The manifest, which makes a recording a finished build                          |
-| `record/context.ts`           | What the parts share, and the first requests of a build                         |
-| `record/indexes.ts`           | Each language's JSON:API index                                                  |
-| `record/collections.ts`       | Every type an index links, and which types are left out                         |
-| `record/pages.ts`             | One collection, read to its last page, and the second try of a page that failed |
-| `record/access.ts`            | What a visitor or an account may read of each type                              |
-| `record/filters.ts`           | What Drupal answers a filter on each field                                      |
-| `record/routes.ts`            | Router lookups, menus, views and the paths in `routes`                          |
-| `record/canvas.ts`            | Canvas Headless's routes                                                        |
-| `record/requests.ts`          | The oracle's reads                                                              |
-| `record/files.ts`             | The public files the content names                                              |
-| `record/exclude.ts`           | Taking excluded resources out of an answer                                      |
-| `record/cache.ts`             | The cache headers kept with an answer                                           |
-| `authoring/sessions.ts`       | Signing accounts in and out                                                     |
-| `authoring/flood.ts`          | Stopping the build when flood control has blocked a login                       |
-| `authoring/account-access.ts` | Reading the site again as each account in `accountAccess`                       |
-| `authoring/canvas-preview.ts` | The token Canvas drafts are read with                                           |
-| `authoring/write-scripts.ts`  | Running the write scripts, and deleting what they created                       |
-| `authoring/identities.ts`     | The `identities.json` file, and whether the site has the password grant         |
-| `authoring/options.ts`        | The options these files take                                                    |
+| File                          | What it owns                                                                       |
+| ----------------------------- | ---------------------------------------------------------------------------------- |
+| `record/index.ts`             | The order the parts run in                                                         |
+| `record/manifest.ts`          | The manifest, which makes a recording a finished build                             |
+| `record/context.ts`           | What the parts share, and the first requests of a build                            |
+| `record/reader.ts`            | Whether the build's token reads the index, and whether it read more than a visitor |
+| `record/indexes.ts`           | Each language's JSON:API index                                                     |
+| `record/collections.ts`       | Every type an index links, and which types are left out                            |
+| `record/pages.ts`             | One collection, read to its last page, and the second try of a page that failed    |
+| `record/access.ts`            | What a visitor or an account may read of each type                                 |
+| `record/filters.ts`           | What Drupal answers a filter on each field                                         |
+| `record/routes.ts`            | Router lookups, menus, views and the paths in `routes`                             |
+| `record/canvas.ts`            | Canvas Headless's routes                                                           |
+| `record/requests.ts`          | The oracle's reads                                                                 |
+| `record/files.ts`             | The public files the content names                                                 |
+| `record/exclude.ts`           | Taking excluded resources out of an answer                                         |
+| `record/cache.ts`             | The cache headers kept with an answer                                              |
+| `authoring/sessions.ts`       | Signing accounts in and out                                                        |
+| `authoring/flood.ts`          | Stopping the build when flood control has blocked a login                          |
+| `authoring/account-access.ts` | Reading the site again as each account in `accountAccess`                          |
+| `authoring/canvas-preview.ts` | The token Canvas drafts are read with                                              |
+| `authoring/write-scripts.ts`  | Running the write scripts, and deleting what they created                          |
+| `authoring/identities.ts`     | The `identities.json` file, and whether the site has the password grant            |
+| `authoring/options.ts`        | The options these files take                                                       |
 
 ## Recording another route
 
