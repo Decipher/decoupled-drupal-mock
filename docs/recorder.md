@@ -21,7 +21,7 @@ The paths are under `packages/build/src`. The rules are in [`eslint.config.js`](
 | `site/errors.ts`    | The client's failures that stop a whole build                                   | Name a query, a header or a body                         | Review                                          |
 | `site/drush.ts`     | Every process the recorder starts, which is always the site's drush             | Send a request or write a file                           | `no-restricted-imports`, and the ban on `fetch` |
 | `record/`           | What is read from the site, and the order it is read in                         | Import `authoring/` or `site/drush.ts`                   | `no-restricted-imports`                         |
-|                     |                                                                                 | Send anything but a GET, after the request for its token | Review                                          |
+|                     |                                                                                 | Send anything but a GET, after the request for its token | `read-only.test.ts`                             |
 | `authoring/`        | Everything that signs an account in or changes the site's content               | Clear the site's `flood` table                           | Review                                          |
 | `write/snapshot.ts` | Every file of the dump and its oracle, with their hashes                        | Send a request or run a process                          | `no-restricted-imports`, and the ban on `fetch` |
 |                     |                                                                                 | Decide what is recorded                                  | Review                                          |
@@ -63,7 +63,7 @@ ESLint also limits the length of a file and of a function, and a function's comp
 
 Record it from `record/routes.ts`, or from a new file in `record/` when a module has several. Call it from `record/index.ts`. Use the `record` function in `record/routes.ts` rather than the client, as it takes excluded resources out and keeps the route's cache headers.
 
-Test it in `packages/build/test/crawl.test.ts`, which runs a whole crawl against a small fake Drupal over HTTP. Nothing needs a real site:
+Test it in `packages/build/test/crawl.test.ts`, which runs a whole crawl against a small fake Drupal over HTTP. Then add the route to the fake Drupal in `read-only.test.ts` and to its `FEATURES`. That test runs every reading feature and fails on any request that is not a read. Nothing needs a real site:
 
 ```sh
 yarn vitest run packages/build
