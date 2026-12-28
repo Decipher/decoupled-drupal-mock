@@ -203,12 +203,18 @@ The rules were held against the recorded filters of the seven presets, which hav
 
 Nothing calls this folder yet. `record` writes what it reads until a later change joins the two.
 
+A replacement is made from the resource's type, its stable key and the field, and never from the original. `replaceValues` returns the originals with their replacements, so its result must not be printed or written.
+
 | File                         | What it owns                                                                      |
 | ---------------------------- | --------------------------------------------------------------------------------- |
 | `sanitize/names.ts`          | Matching a name to a pattern, and undoing the ways a module writes a field's name |
 | `sanitize/policy.ts`         | The action of each type, and the rule a config has for a field                    |
 | `sanitize/defaults.ts`       | The built-in table                                                                |
 | `sanitize/defaults-table.ts` | That table as Markdown, for [Sanitizing a snapshot](sanitization.md)              |
+| `sanitize/keys.ts`           | The stable key of each resource, which its replacements are made from             |
+| `sanitize/field-rules.ts`    | Which fields are replaced: by kind of resource, by name and by storage type       |
+| `sanitize/values.ts`         | The made-up values, and keeping the JSON shape of what they replace               |
+| `sanitize/replace.ts`        | The values of one resource, and the list of what was replaced                     |
 
 ## Recording another route
 
