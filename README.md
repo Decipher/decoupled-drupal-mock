@@ -12,29 +12,97 @@ It was built for [Druxt](https://druxtjs.org), the decoupled Drupal and Nuxt fra
 
 ## Presets
 
-Each preset is a recording of one real Drupal site. Most have a [Druxt example](https://github.com/druxt/druxt-examples) you can open in your browser.
+Each preset is a recording of one real Drupal site. The pictures are of its [Druxt example](https://github.com/druxt/druxt-examples), a frontend that runs on the recording. Open Social's is still being built.
 
-[![The Umami front page: three recipe and article cards under the site header](https://raw.githubusercontent.com/druxt/druxt-example-umami/1.0.x/docs/poster-wide.webp)](https://www.npmjs.com/package/decoupled-drupal-mock-umami)
+<!-- One small table for each preset, so that they wrap on a phone. The captions
+     have the same number of lines, so that the rows line up, and no line is
+     wider than its picture, so that the tables are one width. -->
 
-[**Umami**](https://www.npmjs.com/package/decoupled-drupal-mock-umami) is Drupal's food magazine, in English and Spanish. [Open it in StackBlitz](https://stackblitz.com/github/druxt/druxt-example-umami/tree/1.0.x), or visit [the live site](https://umami.demo.druxtjs.org).
+<table align="left">
+  <tr>
+    <td>
+      <a href="https://www.npmjs.com/package/decoupled-drupal-mock-umami"><img width="246" src="https://raw.githubusercontent.com/druxt/druxt-example-umami/1.0.x/docs/poster.webp" alt="The Umami front page: recipe cards under the magazine's name"></a><br>
+      <strong><a href="https://www.npmjs.com/package/decoupled-drupal-mock-umami">Umami</a></strong><br>
+      Drupal's food magazine,<br>
+      in English and Spanish<br>
+      <a href="https://stackblitz.com/github/druxt/druxt-example-umami/tree/1.0.x">Open in StackBlitz</a> · <a href="https://umami.demo.druxtjs.org">Live site</a>
+    </td>
+  </tr>
+</table>
 
-| Dashi                                                                                                                                                                                                                                              | Haven                                                                                                                                                                                                                              |
-| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [![The Dashi front page, with a vegetarian pasta bake recipe at the top](https://raw.githubusercontent.com/druxt/druxt-example-dashi/1.0.x/docs/poster.webp)](https://www.npmjs.com/package/decoupled-drupal-mock-dashi)                           | [![The Haven front page, with a headline about the Amazon over a rainforest photo](https://raw.githubusercontent.com/druxt/druxt-example-haven/1.0.x/docs/poster.webp)](https://www.npmjs.com/package/decoupled-drupal-mock-haven) |
-| Drupal CMS's food magazine in Drupal Canvas, in English and Spanish<br>[Preset](https://www.npmjs.com/package/decoupled-drupal-mock-dashi) · [Open in StackBlitz](https://stackblitz.com/github/druxt/druxt-example-dashi/tree/1.0.x?file=DEMO.md) | Drupal CMS's climate non-profit in Drupal Canvas<br>[Preset](https://www.npmjs.com/package/decoupled-drupal-mock-haven) · [Open in StackBlitz](https://stackblitz.com/github/druxt/druxt-example-haven/tree/1.0.x?file=DEMO.md)    |
+<table align="left">
+  <tr>
+    <td>
+      <a href="https://www.npmjs.com/package/decoupled-drupal-mock-commerce"><img width="246" src="https://raw.githubusercontent.com/druxt/druxt-example-commerce/1.0.x/docs/poster.webp" alt="The shop's front page: its welcome banner under a search box"></a><br>
+      <strong><a href="https://www.npmjs.com/package/decoupled-drupal-mock-commerce">Commerce</a></strong><br>
+      Commerce Kickstart's store:<br>
+      31 products and a blog<br>
+      <a href="https://stackblitz.com/github/druxt/druxt-example-commerce/tree/1.0.x">Open in StackBlitz</a> · <a href="https://commerce.demo.druxtjs.org">Live site</a>
+    </td>
+  </tr>
+</table>
 
-| Mercury                                                                                                                                                                                                                                                       | Commerce                                                                                                                                                                                                                                                                                |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [![The Mercury front page: the headline "Designed for flexibility, built for speed" on a blue background](https://raw.githubusercontent.com/druxt/druxt-example-mercury/1.0.x/docs/poster.webp)](https://www.npmjs.com/package/decoupled-drupal-mock-mercury) | [![The catalogue: product cards with photos and prices, beside filters for category and price](https://raw.githubusercontent.com/Decipher/decoupled-drupal-mock/1.0.x/docs/images/commerce.webp)](https://www.npmjs.com/package/decoupled-drupal-mock-commerce)                         |
-| Drupal CMS's component library in Drupal Canvas<br>[Preset](https://www.npmjs.com/package/decoupled-drupal-mock-mercury) · [Open in StackBlitz](https://stackblitz.com/github/druxt/druxt-example-mercury/tree/1.0.x?file=DEMO.md)                            | Drupal Commerce Kickstart's demo store: 31 products and a blog<br>[Preset](https://www.npmjs.com/package/decoupled-drupal-mock-commerce) · [Open in StackBlitz](https://stackblitz.com/github/druxt/druxt-example-commerce/tree/1.0.x) · [Live shop](https://commerce.demo.druxtjs.org) |
+<table align="left">
+  <tr>
+    <td>
+      <a href="https://www.npmjs.com/package/decoupled-drupal-mock-localgov"><img width="246" src="https://raw.githubusercontent.com/druxt/druxt-example-localgov/1.0.x/docs/poster.webp" alt="The council's front page, with a welcome heading above a photo of a lake"></a><br>
+      <strong><a href="https://www.npmjs.com/package/decoupled-drupal-mock-localgov">LocalGov</a></strong><br>
+      LocalGov's demo council:<br>
+      its services and guides<br>
+      <a href="https://github.com/druxt/druxt-example-localgov">Druxt example</a>
+    </td>
+  </tr>
+</table>
 
-[![LocalGov Drupal's demo site: a wide photo of a lake with a welcome message over it](https://raw.githubusercontent.com/Decipher/decoupled-drupal-mock/1.0.x/docs/images/localgov-wide.webp)](https://www.npmjs.com/package/decoupled-drupal-mock-localgov)
+<table align="left">
+  <tr>
+    <td>
+      <a href="https://www.npmjs.com/package/decoupled-drupal-mock-opensocial"><img width="246" src="https://raw.githubusercontent.com/Decipher/decoupled-drupal-mock/1.0.x/docs/images/opensocial.webp" alt="A member's front page: their profile beside posts and events"></a><br>
+      <strong><a href="https://www.npmjs.com/package/decoupled-drupal-mock-opensocial">Open Social</a></strong><br>
+      A community of 14 members,<br>
+      with groups and events<br>
+      <a href="https://github.com/Decipher/decoupled-drupal-mock/blob/1.0.x/docs/presets/opensocial.md">What it holds</a>
+    </td>
+  </tr>
+</table>
 
-[**LocalGov**](https://www.npmjs.com/package/decoupled-drupal-mock-localgov) is LocalGov Drupal's demo council site: services, guides, directories and alerts, built from paragraphs. It has no Druxt example yet.
+<table align="left">
+  <tr>
+    <td>
+      <a href="https://www.npmjs.com/package/decoupled-drupal-mock-haven"><img width="246" src="https://raw.githubusercontent.com/druxt/druxt-example-haven/1.0.x/docs/poster.webp" alt="The Haven front page, with a rainforest behind its headline"></a><br>
+      <strong><a href="https://www.npmjs.com/package/decoupled-drupal-mock-haven">Haven</a></strong><br>
+      A climate non-profit,<br>
+      in Drupal CMS and Canvas<br>
+      <a href="https://stackblitz.com/github/druxt/druxt-example-haven/tree/1.0.x?file=DEMO.md">Open in StackBlitz</a>
+    </td>
+  </tr>
+</table>
 
-[![Open Social's demo community: a welcome banner over the public posts and the upcoming events](https://raw.githubusercontent.com/Decipher/decoupled-drupal-mock/1.0.x/docs/images/opensocial-wide.webp)](https://www.npmjs.com/package/decoupled-drupal-mock-opensocial)
+<table align="left">
+  <tr>
+    <td>
+      <a href="https://www.npmjs.com/package/decoupled-drupal-mock-mercury"><img width="246" src="https://raw.githubusercontent.com/druxt/druxt-example-mercury/1.0.x/docs/poster.webp" alt="The Mercury front page, with a white headline on deep blue"></a><br>
+      <strong><a href="https://www.npmjs.com/package/decoupled-drupal-mock-mercury">Mercury</a></strong><br>
+      Drupal CMS's components,<br>
+      in Drupal Canvas<br>
+      <a href="https://stackblitz.com/github/druxt/druxt-example-mercury/tree/1.0.x?file=DEMO.md">Open in StackBlitz</a>
+    </td>
+  </tr>
+</table>
 
-[**Open Social**](https://www.npmjs.com/package/decoupled-drupal-mock-opensocial) is Open Social's demo community: groups, events, topics and posts. Each of its 14 members reads what Drupal lets them read. It has no Druxt example yet.
+<table align="left">
+  <tr>
+    <td>
+      <a href="https://www.npmjs.com/package/decoupled-drupal-mock-dashi"><img width="246" src="https://raw.githubusercontent.com/druxt/druxt-example-dashi/1.0.x/docs/poster.webp" alt="The Dashi front page: a featured pasta bake recipe"></a><br>
+      <strong><a href="https://www.npmjs.com/package/decoupled-drupal-mock-dashi">Dashi</a></strong><br>
+      Drupal CMS's food magazine,<br>
+      in English and Spanish<br>
+      <a href="https://stackblitz.com/github/druxt/druxt-example-dashi/tree/1.0.x?file=DEMO.md">Open in StackBlitz</a>
+    </td>
+  </tr>
+</table>
+
+<br clear="all">
 
 ## Install
 
