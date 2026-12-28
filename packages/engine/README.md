@@ -19,7 +19,7 @@ npx decoupled-drupal-mock-umami@alpha --port 3005
 
 ## Presets
 
-Each preset is a recording of one real Drupal site. All but the newest have a [Druxt example](https://github.com/druxt/druxt-examples) you can open in your browser.
+Each preset is a recording of one real Drupal site. Most have a [Druxt example](https://github.com/druxt/druxt-examples) you can open in your browser.
 
 [![The Umami front page: three recipe and article cards under the site header](https://raw.githubusercontent.com/druxt/druxt-example-umami/1.0.x/docs/poster-wide.webp)](https://www.npmjs.com/package/decoupled-drupal-mock-umami)
 
@@ -38,6 +38,10 @@ Each preset is a recording of one real Drupal site. All but the newest have a [D
 [![LocalGov Drupal's demo site: a wide photo of a lake with a welcome message over it](https://raw.githubusercontent.com/Decipher/decoupled-drupal-mock/1.0.x/docs/images/localgov-wide.webp)](https://www.npmjs.com/package/decoupled-drupal-mock-localgov)
 
 [**LocalGov**](https://www.npmjs.com/package/decoupled-drupal-mock-localgov) is LocalGov Drupal's demo council site: services, guides, directories and alerts, built from paragraphs. It has no Druxt example yet.
+
+[![Open Social's demo community: a welcome banner over the public posts and the upcoming events](https://raw.githubusercontent.com/Decipher/decoupled-drupal-mock/1.0.x/docs/images/opensocial-wide.webp)](https://www.npmjs.com/package/decoupled-drupal-mock-opensocial)
+
+[**Open Social**](https://www.npmjs.com/package/decoupled-drupal-mock-opensocial) is Open Social's demo community: groups, events, topics and posts. Each of its 14 members reads what Drupal lets them read. It has no Druxt example yet.
 
 ## Use it in a test
 

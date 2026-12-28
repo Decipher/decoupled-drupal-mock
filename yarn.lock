@@ -6016,6 +6016,16 @@ __metadata:
   languageName: unknown
   linkType: soft
 
+"decoupled-drupal-mock-opensocial@workspace:presets/opensocial":
+  version: 0.0.0-use.local
+  resolution: "decoupled-drupal-mock-opensocial@workspace:presets/opensocial"
+  peerDependencies:
+    decoupled-drupal-mock: ^1.0.0-alpha.6
+  bin:
+    decoupled-drupal-mock-opensocial: bin.js
+  languageName: unknown
+  linkType: soft
+
 "decoupled-drupal-mock-umami@workspace:^, decoupled-drupal-mock-umami@workspace:presets/umami":
   version: 0.0.0-use.local
   resolution: "decoupled-drupal-mock-umami@workspace:presets/umami"

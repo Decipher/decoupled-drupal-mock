@@ -1,3 +1,4 @@
+import { hasOwn } from './own.js'
 import type { Identity, Session } from './identity.js'
 import type { Store } from './store.js'
 import type { Resource, ResourceIdentifier } from './types.js'
@@ -7,8 +8,14 @@ export interface WriteError { status: number, title: string, detail: string, poi
 const attributesOf = (resource: Resource | undefined): Record<string, unknown> => (resource?.attributes || {}) as Record<string, unknown>
 
 /** The field definitions of a bundle, from the dump's `field_config` and `field_storage_config`. */
-export interface FieldDefinition { name: string, type: string, required: boolean, cardinality: number, reference?: boolean }
+export interface FieldDefinition { name: string, type: string, required: boolean, cardinality: number, reference?: boolean, initial?: unknown }
 
+/** What only someone who administers comments sets of a comment, whoever wrote it. */
+const COMMENT_ADMIN_FIELDS = ['uid', 'status', 'created']
+/** What Drupal sets of a comment, and nobody else does. */
+const COMMENT_SET_FIELDS = ['changed', 'thread']
+/** What a comment is on and what it answers: given when it is posted, and nobody's to change after. */
+const COMMENT_PLACE_FIELDS = ['comment_type', 'entity_id', 'entity_type', 'field_name', 'pid']
 /** A node's fields only someone who may administer nodes sets. */
 const OWNER_FIELDS = ['uid', 'revision_uid', 'created', 'status', 'promote', 'sticky', 'revision_timestamp', 'revision_log']
 
@@ -34,7 +41,13 @@ export class Writes {
         const attributes = attributesOf(field)
         const storage = attributesOf(storages.get(`${entityType}.${attributes.field_name}`))
         const type = String(attributes.field_type || storage.type || 'string')
-        return { name: String(attributes.field_name), type, required: !!attributes.required, cardinality: Number(storage.cardinality ?? 1), reference: ['entity_reference', 'image', 'file', 'entity_reference_revisions'].includes(type) }
+        const cardinality = Number(storage.cardinality ?? 1)
+        // The field's default, where it is a plain value. A date's is worked out from the day, and an address's from the site.
+        const defaults = ((attributes.default_value as Array<Record<string, unknown>> | null | undefined) || [])
+          .filter((item) => type === 'comment' || Object.keys(item).join() === 'value')
+          .map((item) => type === 'comment' ? item : type === 'boolean' ? !!Number(item.value) : item.value)
+        const initial = cardinality === 1 ? defaults[0] : defaults.length ? defaults : undefined
+        return { name: String(attributes.field_name), type, required: !!attributes.required, cardinality, initial, reference: ['entity_reference', 'image', 'file', 'entity_reference_revisions'].includes(type) }
       })
   }
 
@@ -88,6 +101,10 @@ export class Writes {
       case 'media': allowed = has('administer media') || has('update any media') || (has('update media') && this.owns(session, resource)); break
       case 'block_content': allowed = has('administer block content') || has(`edit any ${bundle} block content`); break
       case 'menu_link_content': allowed = has('administer menu'); break
+      case 'comment':
+        allowed = has('administer comments') || (has('edit own comments') && this.owns(session, resource) && !!attributesOf(resource).status)
+        detail = "The 'edit own comments' permission is required, the user must be the comment author, and the comment must be published."
+        break
       case 'user': allowed = has('administer users') || (!!session.user && session.user.id === resource.id); break
       default: allowed = false
     }
@@ -118,10 +135,13 @@ export class Writes {
         case 'media': return has('administer media') || has('delete any media') || (has('delete media') && this.owns(session, resource))
         case 'block_content': return has('administer block content') || has(`delete any ${bundle} block content`)
         case 'menu_link_content': return has('administer menu')
+        // Core lets no author delete a comment. A site that does, such as Open Social, has this permission.
+        case 'comment': return has('administer comments') || (has('delete own comments') && this.owns(session, resource))
         default: return false
       }
     })()
-    return allowed ? { allowed: true } : { allowed: false, detail: 'The current user is not allowed to DELETE the selected resource.' }
+    // A comment's access gives no reason to refuse a deletion, so Drupal's detail is empty.
+    return allowed ? { allowed: true } : { allowed: false, detail: entityType === 'comment' ? '' : 'The current user is not allowed to DELETE the selected resource.' }
   }
 
   /** The 422s Drupal answers for the required fields left empty, each its own error. */
@@ -133,7 +153,7 @@ export class Writes {
     const invalid = (name: string, kind: string): WriteError => ({ status: 422, title: 'Unprocessable Content', detail: `${name}: This value should not be null.`, pointer: `/data/${kind}/${name}` })
     return [
       ...this.requiredBase(entityType).filter(missing).map((name) => invalid(name, 'attributes')),
-      ...this.fields(entityType, bundle).filter((field) => field.required && missing(field.name)).map((field) => invalid(field.name, field.reference ? 'relationships' : 'attributes')),
+      ...this.fields(entityType, bundle).filter((field) => field.required && missing(field.name) && (field.name in attributes || field.initial === undefined)).map((field) => invalid(field.name, field.reference ? 'relationships' : 'attributes')),
     ]
   }
 
@@ -170,6 +190,7 @@ export class Writes {
     if (name === 'status' && this.workflow(entityType, bundle)) return refuse(' Cannot edit the published field of moderated entities.')
     const { admin, has } = this.identity.permissions(session)
     if (entityType === 'node' && !admin && !has('administer nodes') && OWNER_FIELDS.includes(name)) return refuse()
+    if (entityType === 'comment' && (COMMENT_SET_FIELDS.includes(name) || (COMMENT_ADMIN_FIELDS.includes(name) && !admin && !has('administer comments')))) return refuse()
     return undefined
   }
 
@@ -179,6 +200,8 @@ export class Writes {
     const { admin, has } = this.identity.permissions(session)
     if (entityType === 'node' && OWNER_FIELDS.includes(name) && !admin && !has('administer nodes')) return "The current user is not allowed to edit this relationship. The 'administer nodes' permission is required."
     if (entityType === 'user' && name === 'roles' && !admin && !has('administer users')) return 'The current user is not allowed to edit this relationship.'
+    if (entityType === 'comment' && COMMENT_PLACE_FIELDS.includes(name)) return 'The current user is not allowed to edit this relationship.'
+    if (entityType === 'comment' && COMMENT_ADMIN_FIELDS.includes(name) && !admin && !has('administer comments')) return "The current user is not allowed to edit this relationship. The 'administer comments' permission is required."
     return undefined
   }
 
@@ -202,6 +225,7 @@ export class Writes {
     const { admin, has } = this.identity.permissions(session)
     // A user's roles are the administrator's to give, or anyone could give themselves any.
     if (entityType === 'user' && name === 'roles' && !admin && !has('administer users')) return { status: 403, title: 'Forbidden', detail: 'The current user is not allowed to PATCH the selected field (roles).', pointer: '/data/attributes/roles' }
+    if (entityType === 'comment' && (COMMENT_SET_FIELDS.includes(name) || COMMENT_PLACE_FIELDS.includes(name) || (COMMENT_ADMIN_FIELDS.includes(name) && !admin && !has('administer comments')))) return { status: 403, title: 'Forbidden', detail: `The current user is not allowed to PATCH the selected field (${name}).`, pointer: `/data/${hasOwn(resource.relationships || {}, name) ? 'relationships' : 'attributes'}/${name}` }
     const owner = OWNER_FIELDS.includes(name)
     if (owner && entityType === 'node' && !admin && !has('administer nodes')) return { status: 403, title: 'Forbidden', detail: `The current user is not allowed to PATCH the selected field (${name}).`, pointer: `/data/${name === 'uid' || name === 'revision_uid' ? 'relationships' : 'attributes'}/${name}` }
     return undefined
@@ -263,6 +287,15 @@ export class Writes {
         rels.uid = { data: user }
         break
       }
+      case 'comment': {
+        const cid = this.store.nextId(this.langcode, 'comment', 'drupal_internal__cid')
+        const { admin, has } = this.identity.permissions(session)
+        Object.assign(base, { drupal_internal__cid: cid, langcode: this.langcode, status: admin || has('skip comment approval'), name: null, homepage: null, created: stamp, changed: stamp, default_langcode: true })
+        bundleRelationship('comment_type')
+        rels.uid = { data: user }
+        rels.pid = { data: null }
+        break
+      }
       case 'contact_message': {
         // As Contact Storage answers a visitor's message: stored with an id and the sender's address, and no copy asked for.
         const id = this.store.nextId(this.langcode, 'contact_message', 'drupal_internal__id')
@@ -283,10 +316,10 @@ export class Writes {
         Object.assign(base, { langcode: this.langcode, status: true, changed: stamp })
       }
     }
-    // Every field of the bundle, empty, then what the request set.
+    // Every field of the bundle, empty or with its default, then what the request set.
     for (const field of this.fields(entityType, bundle)) {
       if (field.reference) rels[field.name] = { data: field.cardinality === 1 ? null : [] }
-      else base[field.name] = field.cardinality === 1 ? null : []
+      else base[field.name] = field.initial ?? (field.cardinality === 1 ? null : [])
     }
     for (const [name, value] of Object.entries(attributes)) if (!(name in rels)) base[name] = value
     // A state asked for sets the published flag, as content moderation does.
@@ -302,7 +335,7 @@ export class Writes {
       if (identifier.meta?.drupal_internal__target_id !== undefined) return identifier
       const target = (this.store.get(this.langcode, identifier.type) || []).find((candidate) => candidate.id === identifier.id)
       const attributes = attributesOf(target)
-      const internal = attributes.drupal_internal__nid ?? attributes.drupal_internal__tid ?? attributes.drupal_internal__uid ?? attributes.drupal_internal__mid ?? attributes.drupal_internal__fid ?? attributes.drupal_internal__id
+      const internal = attributes.drupal_internal__nid ?? attributes.drupal_internal__tid ?? attributes.drupal_internal__uid ?? attributes.drupal_internal__mid ?? attributes.drupal_internal__fid ?? attributes.drupal_internal__cid ?? attributes.drupal_internal__id
       return internal === undefined ? identifier : { ...identifier, meta: { ...(identifier.meta || {}), drupal_internal__target_id: internal } }
     }
     if (Array.isArray(data)) return data.map(one) as T

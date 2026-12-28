@@ -511,3 +511,64 @@ describe('a new resource\'s bundle', () => {
   })
 })
 
+
+describe('a signed-in member\'s own content', () => {
+  const roles = dump.resources.en!['user_role--user_role']!.map((role) => role.id === 'role-auth' ? { ...role, attributes: { ...role.attributes, permissions: ['access content', 'post comments', 'edit own comments', 'delete own comments', 'skip comment approval'] } } : role)
+  const field = (name: string, bundle: string, type: string, defaults: object[]): Resource => ({ type: 'field_config--field_config', id: `f-${name}`, attributes: { field_name: name, entity_type: bundle === 'page' ? 'node' : bundle, bundle, field_type: type, required: true, default_value: defaults } })
+  const fields = [...dump.resources.en!['field_config--field_config']!, field('field_method', 'page', 'list_integer', [{ value: 1 }]), field('field_open', 'page', 'boolean', [{ value: 0 }]), field('field_day', 'page', 'datetime', [{ default_date_type: 'now', default_date: 'now' }])]
+  const site = () => createDrupal({ ...dump, resources: { ...dump.resources, en: { ...dump.resources.en!, 'user_role--user_role': roles, 'field_config--field_config': fields, 'comment--comment': [] } } }, { baseUrl: BASE })
+  const send = (d: ReturnType<typeof site>, as: string, method: string, path: string, data?: object) => {
+    const answer = d.handle(method, `${BASE}${path}`, { ...JSON_API, ...bearer(d.tokenFor(as).access) }, data && JSON.stringify({ data }))
+    return { status: answer.status, body: answer.body as Document }
+  }
+
+  it('is a comment in their name, which they may change and delete', () => {
+    const d = site()
+    const made = send(d, 'umami', 'POST', '/jsonapi/comment/comment', { type: 'comment--comment', attributes: { subject: 'Hello' } })
+    expect(made.status).toBe(201)
+    const comment = made.body.data as Resource
+    expect(comment.attributes).toMatchObject({ subject: 'Hello', status: true, drupal_internal__cid: 1 })
+    expect(comment.relationships!.uid!.data).toMatchObject({ type: 'user--user', id: 'u-1' })
+    const path = `/jsonapi/comment/comment/${comment.id}`
+    expect(send(d, 'umami', 'PATCH', path, { type: comment.type, id: comment.id, attributes: { subject: 'Again' } }).status).toBe(200)
+    expect(send(d, 'umami', 'DELETE', path).status).toBe(204)
+  })
+
+  it('is a comment whose author, status and place they may not set', () => {
+    const d = site()
+    const type = 'comment--comment'
+    const post = (more: object, as = 'umami') => send(d, as, 'POST', '/jsonapi/comment/comment', { type, ...more })
+    const someone = { data: { type: 'user--user', id: 'u-2' } }
+    const detail = (answer: ReturnType<typeof post>) => [answer.status, answer.body.errors?.[0]?.detail]
+    expect(detail(post({ relationships: { uid: someone } }))).toEqual([403, 'The current user is not allowed to POST the selected field (uid).'])
+    expect(detail(post({ attributes: { status: true } }))).toEqual([403, 'The current user is not allowed to POST the selected field (status).'])
+    expect(detail(post({ attributes: { changed: '2026-01-01T00:00:00+00:00' } }, 'admin'))).toEqual([403, 'The current user is not allowed to POST the selected field (changed).'])
+
+    const first = post({ attributes: { subject: 'First' } }).body.data as Resource
+    const answer = post({ attributes: { subject: 'Answer' }, relationships: { pid: { data: { type, id: first.id } } } }).body.data as Resource
+    expect(answer.relationships!.pid!.data).toEqual({ type, id: first.id, meta: { drupal_internal__target_id: 1 } })
+
+    const path = `/jsonapi/comment/comment/${answer.id}`
+    const patch = (more: object, as = 'umami') => detail(send(d, as, 'PATCH', path, { type, id: answer.id, ...more }))
+    expect(patch({ relationships: { uid: someone } })).toEqual([403, 'The current user is not allowed to PATCH the selected field (uid).'])
+    expect(patch({ attributes: { status: false } })).toEqual([403, 'The current user is not allowed to PATCH the selected field (status).'])
+    // Nobody moves a comment, not even an administrator. A field sent as it is goes through.
+    expect(patch({ relationships: { pid: { data: null } } }, 'admin')).toEqual([403, 'The current user is not allowed to PATCH the selected field (pid).'])
+    expect(patch({ attributes: { status: true }, relationships: { pid: { data: { type, id: first.id } } } })).toEqual([200, undefined])
+
+    const relate = (name: string, data: object | null, as = 'umami') => detail(send(d, as, 'PATCH', `${path}/relationships/${name}`, data as object))
+    expect(relate('uid', someone.data)).toEqual([403, "The current user is not allowed to edit this relationship. The 'administer comments' permission is required."])
+    expect(relate('pid', { type, id: answer.id }, 'admin')).toEqual([403, 'The current user is not allowed to edit this relationship.'])
+    expect(relate('uid', someone.data, 'admin')[0]).toBe(204)
+    // It has another author now, so it is no longer theirs.
+    expect(patch({ attributes: { subject: 'Mine' } })[0]).toBe(403)
+  })
+
+  it('gets the defaults of the fields it does not set, except those Drupal works out', () => {
+    const made = send(site(), 'admin', 'POST', '/jsonapi/node/page', { type: 'node--page', attributes: { title: 'New' } })
+    expect(made.status).toBe(422)
+    expect(made.body.errors!.map((problem) => problem.detail)).toEqual(['field_day: This value should not be null.'])
+    const ok = send(site(), 'admin', 'POST', '/jsonapi/node/page', { type: 'node--page', attributes: { title: 'New', field_day: '2026-01-01' } })
+    expect((ok.body.data as Resource).attributes).toMatchObject({ field_method: 1, field_open: false, field_day: '2026-01-01' })
+  })
+})

@@ -1,0 +1,267 @@
+[
+  {
+    "name": "a member signs in through Simple OAuth, and reads as themselves",
+    "as": "anonymous",
+    "steps": [
+      {
+        "method": "POST",
+        "path": "/oauth/token",
+        "form": {
+          "grant_type": "client_credentials",
+          "client_id": "decoupled-drupal-mock-chrishall",
+          "client_secret": "decoupled-drupal-mock-chrishall",
+          "scope": "verified"
+        }
+      },
+      {
+        "method": "GET",
+        "path": "/jsonapi/node/topic?sort=title&fields%5Bnode--topic%5D=title",
+        "bearer": "{1.access_token}"
+      },
+      {
+        "method": "GET",
+        "path": "/jsonapi/node/topic?sort=title&fields%5Bnode--topic%5D=title"
+      },
+      {
+        "method": "POST",
+        "path": "/oauth/token",
+        "form": {
+          "grant_type": "client_credentials",
+          "client_id": "decoupled-drupal-mock-chrishall",
+          "client_secret": "wrong"
+        }
+      }
+    ]
+  },
+  {
+    "name": "a member signs in with a password",
+    "as": "anonymous",
+    "steps": [
+      {
+        "method": "POST",
+        "path": "/user/login?_format=json",
+        "json": {
+          "name": "chrishall",
+          "pass": "chrishall"
+        }
+      },
+      {
+        "method": "POST",
+        "path": "/user/login?_format=json",
+        "json": {
+          "name": "benflorez",
+          "pass": "benflorez"
+        }
+      },
+      {
+        "method": "POST",
+        "path": "/user/login?_format=json",
+        "json": {
+          "name": "chrishall",
+          "pass": "wrong"
+        }
+      }
+    ]
+  },
+  {
+    "name": "a member may not change what is another's",
+    "as": "chrishall",
+    "steps": [
+      {
+        "method": "PATCH",
+        "path": "/jsonapi/node/topic/{node--topic:5}",
+        "body": {
+          "data": {
+            "type": "node--topic",
+            "id": "{node--topic:5}",
+            "attributes": {
+              "title": "Changed"
+            }
+          }
+        }
+      },
+      {
+        "method": "PATCH",
+        "path": "/jsonapi/node/topic/{node--topic:4}",
+        "body": {
+          "data": {
+            "type": "node--topic",
+            "id": "{node--topic:4}",
+            "attributes": {
+              "title": "Changed"
+            }
+          }
+        }
+      },
+      {
+        "method": "DELETE",
+        "path": "/jsonapi/node/topic/{node--topic:5}"
+      },
+      {
+        "method": "POST",
+        "path": "/jsonapi/node/page",
+        "body": {
+          "data": {
+            "type": "node--page",
+            "attributes": {
+              "title": "A page"
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a member writes a topic, changes it and deletes it",
+    "as": "chrishall",
+    "steps": [
+      {
+        "method": "POST",
+        "path": "/jsonapi/node/topic?fields%5Bnode--topic%5D=title%2Cstatus%2Cfield_content_visibility%2Cfield_topic_type%2Cuid",
+        "body": {
+          "data": {
+            "type": "node--topic",
+            "attributes": {
+              "title": "A topic",
+              "field_content_visibility": "community",
+              "body": {
+                "value": "<p>Hello.</p>",
+                "format": "basic_html"
+              }
+            },
+            "relationships": {
+              "field_topic_type": {
+                "data": [
+                  {
+                    "type": "taxonomy_term--topic_types",
+                    "id": "{taxonomy_term--topic_types:0}"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      },
+      {
+        "method": "GET",
+        "path": "/jsonapi/node/topic/{1.data.id}?fields%5Bnode--topic%5D=title%2Cstatus%2Cfield_content_visibility%2Cfield_topic_type%2Cuid"
+      },
+      {
+        "method": "PATCH",
+        "path": "/jsonapi/node/topic/{1.data.id}?fields%5Bnode--topic%5D=title%2Cstatus%2Cfield_content_visibility%2Cfield_topic_type%2Cuid",
+        "body": {
+          "data": {
+            "type": "node--topic",
+            "id": "{1.data.id}",
+            "attributes": {
+              "title": "Another topic"
+            }
+          }
+        }
+      },
+      {
+        "method": "DELETE",
+        "path": "/jsonapi/node/topic/{1.data.id}"
+      }
+    ]
+  },
+  {
+    "name": "a member writes an event, changes it and deletes it",
+    "as": "chrishall",
+    "steps": [
+      {
+        "method": "POST",
+        "path": "/jsonapi/node/event?fields%5Bnode--event%5D=title%2Cstatus%2Cfield_content_visibility%2Cfield_event_date%2Cfield_event_date_end%2Cfield_event_enroll%2Cfield_enroll_method%2Cuid",
+        "body": {
+          "data": {
+            "type": "node--event",
+            "attributes": {
+              "title": "An event",
+              "field_content_visibility": "community",
+              "body": {
+                "value": "<p>Hello.</p>",
+                "format": "basic_html"
+              },
+              "field_event_date": "2027-02-01T10:00:00+00:00",
+              "field_event_date_end": "2027-02-01T11:00:00+00:00"
+            }
+          }
+        }
+      },
+      {
+        "method": "GET",
+        "path": "/jsonapi/node/event/{1.data.id}?fields%5Bnode--event%5D=title%2Cstatus%2Cfield_content_visibility%2Cfield_event_date%2Cfield_event_date_end%2Cfield_event_enroll%2Cfield_enroll_method%2Cuid"
+      },
+      {
+        "method": "PATCH",
+        "path": "/jsonapi/node/event/{1.data.id}?fields%5Bnode--event%5D=title%2Cstatus%2Cfield_content_visibility%2Cfield_event_date%2Cfield_event_date_end%2Cfield_event_enroll%2Cfield_enroll_method%2Cuid",
+        "body": {
+          "data": {
+            "type": "node--event",
+            "id": "{1.data.id}",
+            "attributes": {
+              "title": "Another event"
+            }
+          }
+        }
+      },
+      {
+        "method": "DELETE",
+        "path": "/jsonapi/node/event/{1.data.id}"
+      }
+    ]
+  },
+  {
+    "name": "a member writes a comment, changes it and deletes it",
+    "as": "chrishall",
+    "steps": [
+      {
+        "method": "POST",
+        "path": "/jsonapi/comment/comment?fields%5Bcomment--comment%5D=subject%2Cstatus%2Centity_type%2Cfield_name%2Centity_id%2Cuid%2Cpid",
+        "body": {
+          "data": {
+            "type": "comment--comment",
+            "attributes": {
+              "subject": "A comment",
+              "entity_type": "node",
+              "field_name": "field_topic_comments",
+              "field_comment_body": {
+                "value": "<p>Hello.</p>",
+                "format": "basic_html"
+              }
+            },
+            "relationships": {
+              "entity_id": {
+                "data": {
+                  "type": "node--topic",
+                  "id": "{node--topic:7}"
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "method": "GET",
+        "path": "/jsonapi/comment/comment/{1.data.id}?fields%5Bcomment--comment%5D=subject%2Cstatus%2Centity_type%2Cfield_name%2Centity_id%2Cuid%2Cpid"
+      },
+      {
+        "method": "PATCH",
+        "path": "/jsonapi/comment/comment/{1.data.id}?fields%5Bcomment--comment%5D=subject%2Cstatus%2Centity_type%2Cfield_name%2Centity_id%2Cuid%2Cpid",
+        "body": {
+          "data": {
+            "type": "comment--comment",
+            "id": "{1.data.id}",
+            "attributes": {
+              "subject": "Another comment"
+            }
+          }
+        }
+      },
+      {
+        "method": "DELETE",
+        "path": "/jsonapi/comment/comment/{1.data.id}"
+      }
+    ]
+  }
+]
