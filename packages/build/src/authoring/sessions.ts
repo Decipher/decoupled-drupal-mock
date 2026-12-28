@@ -7,6 +7,7 @@ import type { Identities } from 'decoupled-drupal-mock'
 import { askedAs } from '../record/requests.ts'
 import type { RecordOptions } from '../record/context.ts'
 import type { SiteClient } from '../site/client.ts'
+import { stopOnFlood } from './flood.ts'
 import type { AuthoringOptions } from './options.ts'
 
 /** The password of an account of the identities, where it has one. */
@@ -49,7 +50,10 @@ export const createSessions = (client: SiteClient): Sessions => {
   const signIn: Sessions['signIn'] = async (name, password) => {
     const login = await client.request('/user/login?_format=json', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name, pass: password }) })
     const cookie = (login.headers.get('set-cookie') || '').split(';')[0]!
-    if (login.status !== 200 || !cookie) throw new Error(`${name} could not sign in: /user/login answered ${login.status}.`)
+    if (login.status !== 200 || !cookie) {
+      stopOnFlood(`the sign-in of ${name}`, login.status, await login.text())
+      throw new Error(`${name} could not sign in: /user/login answered ${login.status}.`)
+    }
     // Drupal's logout takes the token login gives for it. The session's CSRF token is refused, and the session stays open.
     const logoutToken = (await login.json().catch(() => undefined) as { logout_token?: string } | undefined)?.logout_token
     if (!logoutToken) throw new Error(`/user/login gave ${name} no logout_token to sign out with, so its session stays open on the site.`)

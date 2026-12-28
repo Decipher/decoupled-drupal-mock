@@ -34,6 +34,20 @@ describe('the sessions of a build', () => {
   })
 })
 
+describe('a sign-in the site refuses', () => {
+  const refusing = (status: number, body: string): Promise<unknown> => createSessions({ request: () => Promise.resolve(new Response(body, { status })) } as unknown as SiteClient).signIn('ann', 'a')
+
+  it('names flood control when that is what refused it', async () => {
+    const refused = refusing(403, '{"message":"Too many failed login attempts from your IP address. This IP address is temporarily blocked."}')
+    await expect(refused).rejects.toThrow('Drupal\'s flood control blocked the sign-in of ann, after too many failed logins')
+    await expect(refused).rejects.toThrow('empty the `flood` table')
+  })
+
+  it('names the status when anything else did', async () => {
+    await expect(refusing(400, '{"message":"Unrecognized username or password."}')).rejects.toThrow('ann could not sign in: /user/login answered 400.')
+  })
+})
+
 describe('the accounts a build reads as', () => {
   const identities = { accounts: [{ name: 'ann', password: 'a' }, { name: 'bob' }], consumers: [] }
   const auth = { tokenUrl: 'http://site.test/oauth/token', clientId: 'c', clientSecret: 's' }

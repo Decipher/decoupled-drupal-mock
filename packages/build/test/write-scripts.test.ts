@@ -34,6 +34,37 @@ const start = (deleted = 204): { context: RecordContext, requests: string[], rec
   return { context, requests, recorded: () => recorded }
 }
 
+/** A site whose login refuses a wrong password five times, then answers as flood control does. */
+const flooding = (refusal: { status: number, body: string }): ReturnType<typeof start> => {
+  const site = start()
+  const { request } = site.context.client
+  let failed = 0
+  site.context.client.request = (path, init) => {
+    if (path !== '/user/login?_format=json') return request(path, init)
+    const answer = ++failed > 5 ? refusal : { status: 400, body: '{"message":"Unrecognized username or password."}' }
+    return Promise.resolve(new Response(answer.body, { status: answer.status, headers: { 'content-type': 'application/json' } }))
+  }
+  return site
+}
+const signIn: WriteScript = { name: 'sign-in', as: 'anonymous', steps: [create, { method: 'POST', path: '/user/login?_format=json', json: { name: 'editor', pass: 'wrong' } }] }
+
+describe('a login that flood control has blocked', () => {
+  const blocked = { status: 403, body: '{"message":"Too many failed login attempts from your IP address. This IP address is temporarily blocked."}' }
+
+  it('stops the sixth recording of a wrong password, and records nothing', async () => {
+    const { context, requests, recorded } = flooding(blocked)
+    for (let run = 1; run <= 5; run++) await runScripts(context, [signIn], identities)
+    const fifth = recorded()
+    expect(fifth?.[0]?.answers[1]).toMatchObject({ status: 400, body: { message: 'Unrecognized username or password.' } })
+    const sixth = runScripts(context, [{ ...signIn, name: 'first', steps: [create] }, signIn], identities)
+    await expect(sixth).rejects.toThrow('Drupal\'s flood control blocked step 2 of the script "sign-in" (POST /user/login?_format=json), after too many failed logins: "Too many failed login attempts from your IP address."')
+    await expect(sixth).rejects.toThrow('The block lasts up to six hours by default. On a throwaway site, empty the `flood` table to end it now.')
+    // Still the fifth recording: neither script of the sixth reached the oracle, and its page was cleaned up.
+    expect(recorded()).toBe(fifth)
+    expect(requests.at(-1)).toBe('DELETE /jsonapi/node/page/new Bearer build')
+  })
+})
+
 describe('a write script', () => {
   it('sends each step with its account\'s one token, and deletes what it created as the build', async () => {
     const { context, requests, recorded } = start()

@@ -9,6 +9,7 @@ import type { Answer, RecordedWrite, Step, WriteScript } from 'decoupled-drupal-
 import type { RecordContext } from '../record/context.ts'
 import { isSessionToken, resourceIds } from '../record/requests.ts'
 import type { SiteClient } from '../site/client.ts'
+import { stopOnFlood } from './flood.ts'
 
 /** The token a script's step is sent with: none for `anonymous`, and one from the consumer that acts as any other account. */
 const tokenFor = async (client: SiteClient, identities: Identities | undefined, name: string): Promise<string | undefined> => {
@@ -31,8 +32,8 @@ const clean = async ({ client, log, authorized }: RecordContext, created: string
   }
 }
 
-/** Sends a step, once its placeholders are resolved, and gives the answer as it is recorded. */
-const send = async (client: SiteClient, step: Step, token: string | undefined): Promise<Answer> => {
+/** Sends a step, once its placeholders are resolved, and gives the answer as it is recorded. `asked` names the step in an error. */
+const send = async (client: SiteClient, step: Step, token: string | undefined, asked: string): Promise<Answer> => {
   const headers: Record<string, string> = { accept: 'application/vnd.api+json, application/json;q=0.9, */*;q=0.8' }
   const bearer = step.bearer ?? token
   if (bearer) headers.authorization = `Bearer ${bearer}`
@@ -42,6 +43,7 @@ const send = async (client: SiteClient, step: Step, token: string | undefined): 
   else if (step.body !== undefined) { headers['content-type'] = 'application/vnd.api+json'; body = JSON.stringify(step.body) }
   const response = await client.request(step.path, { method: step.method, headers, ...(body !== undefined ? { body } : {}), redirect: 'manual' })
   const text = await response.text()
+  stopOnFlood(asked, response.status, text)
   const type = response.headers.get('content-type') || ''
   return { status: response.status, headers: Object.fromEntries(KEPT_HEADERS.map((name) => [name, response.headers.get(name)]).filter(([, value]) => value).map(([name, value]) => [name, name === 'content-type' ? String(value).split(';')[0]!.trim() : String(value)])), body: type.includes('json') && text ? JSON.parse(text) : text }
 }
@@ -53,10 +55,10 @@ const runScript = async (context: RecordContext, script: WriteScript, identities
   const tokens = new Map<string, string | undefined>()
   const created: string[] = []
   try {
-    for (const step of script.steps) {
+    for (const [index, step] of script.steps.entries()) {
       const as = step.as || script.as
       if (!tokens.has(as)) tokens.set(as, await tokenFor(client, identities, as))
-      const answer = await send(client, resolve(step, answers, resourceIds(context)), tokens.get(as))
+      const answer = await send(client, resolve(step, answers, resourceIds(context)), tokens.get(as), `step ${index + 1} of the script "${script.name}" (${step.method} ${step.path})`)
       answers.push(answer)
       if (answer.status === 201 && answer.headers.location) created.push(pathOf(answer.headers.location).split('?')[0]!)
     }
