@@ -8,7 +8,7 @@ const REPLACED = 'Personal values are replaced in the fields the rules know, and
 /** Said by the usage and by `record` as it starts. */
 export const SANITIZED = `${PROFILE} ${REPLACED}`
 
-export const USAGE = `Usage: decoupled-drupal-mock-crawl <command> [options]
+export const USAGE = `Usage: decoupled-drupal-mock-snapshot <command> [options]
 
 Commands:
   init [config]    Asks about a site, writes the config for \`record\` and can start it. It needs a terminal, and only

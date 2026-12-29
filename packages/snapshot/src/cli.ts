@@ -1,4 +1,4 @@
-#!/usr/bin/env -S node --experimental-strip-types
+#!/usr/bin/env node
 // The command: reads the command line, runs the command it names and gives the exit code.
 // It must not start a process or send a request itself.
 import { existsSync, realpathSync } from 'node:fs'
@@ -40,7 +40,7 @@ const run = async (argv: string[], env: Environment, io: Io): Promise<void> => {
 }
 
 /**
- * Runs the command. `config/schema.json` lists the keys of a config, and each `${NAME}` in it is read from the
+ * Runs the command. `schema.json` at the root of the package lists the keys of a config, and each `${NAME}` in it is read from the
  * environment. A config with a problem stops the command before it asks the site anything, and so does an account it
  * reads as without a password. What the files it names hold may be found out later.
  *

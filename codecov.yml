@@ -8,15 +8,15 @@ coverage:
       default:
         informational: true
 
-# The engine is what npm users get. The crawler is not published, so it is measured on its own.
+# The engine is what a test installs. The recorder is a tool of its own, so it is measured apart.
 component_management:
   individual_components:
     - component_id: engine
       name: engine
       paths:
         - packages/engine/src/**
-    - component_id: build
-      name: build
+    - component_id: snapshot
+      name: snapshot
       paths:
         - packages/snapshot/src/**
 

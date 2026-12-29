@@ -1,0 +1,12 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "outDir": "dist",
+    "rootDir": "src",
+    "noEmit": false,
+    "rewriteRelativeImportExtensions": true
+  },
+  "include": ["src"],
+  // Scripts of this repository, which run from their source.
+  "exclude": ["src/overlay.ts", "src/overlay-cli.ts", "src/rebuild-summary.ts"]
+}

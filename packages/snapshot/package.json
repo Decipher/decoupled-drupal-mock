@@ -1,15 +1,48 @@
 {
-  "name": "decoupled-drupal-mock-build",
-  "version": "1.0.0-alpha.0",
-  "private": true,
+  "name": "decoupled-drupal-mock-snapshot",
+  "version": "1.0.0-alpha.7",
+  "description": "Records a Drupal site into a snapshot that decoupled-drupal-mock serves. It only reads the site, and replaces personal values before it writes a file.",
+  "keywords": [
+    "drupal",
+    "decoupled",
+    "jsonapi",
+    "mock",
+    "snapshot",
+    "testing",
+    "fixtures"
+  ],
   "type": "module",
-  "description": "Builds a preset dump by crawling a Drupal site's JSON:API.",
-  "bin": {
-    "decoupled-drupal-mock-crawl": "./src/cli.ts",
-    "decoupled-drupal-mock-overlay": "./src/overlay-cli.ts"
+  "bin": "dist/cli.js",
+  "exports": {
+    "./schema.json": "./schema.json",
+    "./package.json": "./package.json"
   },
-  "dependencies": {
-    "decoupled-drupal-mock": "workspace:^"
+  "files": [
+    "dist",
+    "schema.json"
+  ],
+  "scripts": {
+    "build": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && tsc -p tsconfig.build.json",
+    "prepack": "yarn build"
   },
-  "license": "GPL-2.0-or-later"
+  "peerDependencies": {
+    "decoupled-drupal-mock": "^1.0.0-alpha.7"
+  },
+  "devDependencies": {
+    "decoupled-drupal-mock": "^1.0.0-alpha.7",
+    "typescript": "^5.9.0"
+  },
+  "license": "GPL-2.0-or-later",
+  "engines": {
+    "node": ">=20"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Decipher/decoupled-drupal-mock.git",
+    "directory": "packages/snapshot"
+  },
+  "homepage": "https://github.com/Decipher/decoupled-drupal-mock#readme",
+  "bugs": {
+    "url": "https://github.com/Decipher/decoupled-drupal-mock/issues"
+  }
 }

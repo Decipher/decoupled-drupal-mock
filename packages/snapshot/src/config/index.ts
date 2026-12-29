@@ -37,8 +37,8 @@ export const AUTHORING_KEYS = Object.keys({ identities: 1, accountAccess: 1, can
 /** The config as the commands use it: the options of a recording, and what a command turns into them. */
 export type Config = Omit<GivenOptions, 'sanitize' | 'drupal'> & { drupal?: Partial<RecordOptions['drupal']> } & AuthoringConfig & { sanitize?: SanitizeConfig, allowProduction?: boolean, allowHttpCredentials?: boolean, oracleFile?: string, composerDir?: string, patched?: boolean, excludeUsers?: string[] }
 
-/** The schema of the config file, which an editor can use too. */
-export const schema = JSON.parse(readFileSync(new URL('./schema.json', import.meta.url), 'utf8')) as Schema
+/** The schema of the config file, which an editor can use too. It is at the root of the package, as far from `dist/config/` as from here. */
+export const schema = JSON.parse(readFileSync(new URL('../../schema.json', import.meta.url), 'utf8')) as Schema
 
 /** What `author` takes no config without. `record` learns some of it from the site, and says itself what it cannot. */
 export const AUTHOR_NEEDS: Schema = {

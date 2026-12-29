@@ -34,7 +34,7 @@ describe('the snapshot block', () => {
     expect(run.code, run.out.join('\n')).toBe(0)
     expect(run.manifest().format).toBe(1)
     expect(blockOf(run)).toMatchObject({
-      tool: { name: 'decoupled-drupal-mock-build', version: expect.stringMatching(/^\d+\.\d+\.\d+/) as string },
+      tool: { name: 'decoupled-drupal-mock-snapshot', version: expect.stringMatching(/^\d+\.\d+\.\d+/) as string },
       access: 'administrator',
       readOnly: true,
       sanitize: {
