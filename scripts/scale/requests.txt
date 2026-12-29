@@ -1,0 +1,8 @@
+# What a frontend asks of the generated site. `verify` replays these.
+/jsonapi/node/article?page[limit]=10&sort=-created
+/jsonapi/node/article?page[limit]=10&sort=-created&include=field_picture.field_media_image,field_tags,field_category
+/jsonapi/node/article?page[limit]=10&filter[title][operator]=CONTAINS&filter[title][value]=harbour
+/jsonapi/node/event?page[limit]=25&sort=field_starts
+/jsonapi/taxonomy_term/category?sort=name
+/jsonapi/menu_items/main
+/router/translate-path?path=/article/1
