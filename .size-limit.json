@@ -9,5 +9,6 @@
     "name": "entry points, the loader, the server and the CLI",
     "path": "packages/engine/dist/{index,load,serve,serve-command,daemon,cli,banner,args}.js",
     "limit": "20 KB"
-  }
+  },
+  { "name": "snapshot, all of its compiled code", "path": "packages/snapshot/dist/**/*.js", "limit": "250 KB" }
 ]
