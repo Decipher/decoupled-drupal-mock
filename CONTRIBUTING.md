@@ -59,7 +59,9 @@ Check what a real Drupal answers first. To cover it with a recording, add the re
 
 `packages/snapshot` is split into modules, and lint rules hold each to its job. [Inside the recorder](docs/recorder.md) names them, and says where to add a recorded route and its test.
 
-## A change to a command
+## A change to a command or a page
+
+The pages for users say snapshot, preset, record and recorded requests, as the [terms](README.md#terms) define them. `yarn lint:words` refuses the old words there. A name in the code, such as `loadDump`, goes in backticks.
 
 `yarn test:recipes` runs the commands of the recipes in `examples/ci/` against the Umami preset, once both packages are built. It needs a free port, 9260 unless `--port` names another, and publishes nothing.
 

@@ -78,6 +78,15 @@ lint:private:
     - yarn lint:private
     - section_end "private-refs"
 
+# A page for users says snapshot and record. The words the project used before must not come back.
+lint:words:
+  extends: .node
+  stage: lint
+  script:
+    - section_start "words" "Checking the pages for old words"
+    - yarn lint:words
+    - section_end "words"
+
 lint:knip:
   extends: .node
   stage: lint
