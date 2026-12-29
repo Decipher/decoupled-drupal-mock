@@ -4,7 +4,7 @@ import type { Access, Resource } from 'decoupled-drupal-mock'
 import { idOf } from './keys.ts'
 import { decideType, fieldsOf } from './policy.ts'
 import type { Policy, TypeDecision } from './policy.ts'
-import { canBeUnpublished, draftReason } from './unpublished.ts'
+import { canBeUnpublished, draftReason, isUnpublished } from './unpublished.ts'
 import type { Unreferenced } from './unreferenced.ts'
 
 /** What was read of the site in one language. */
@@ -70,10 +70,10 @@ const standingsOf = (type: string, languages: LanguageRead[]): Map<string, Stand
     const seen = visible && new Set(visible)
     const unread = new Set(phantom)
     for (const resource of resources[type] ?? []) {
-      const { id, attributes } = resource
+      const { id } = resource
       if (unread.has(id)) continue
       const { visible: before, unpublished } = standings.get(id) ?? { visible: false, unpublished: true }
-      standings.set(id, { visible: before || (!forbidden && (!seen || seen.has(id))), unpublished: unpublished && attributes?.status === false, privateFile: isPrivateFile(resource) })
+      standings.set(id, { visible: before || (!forbidden && (!seen || seen.has(id))), unpublished: unpublished && isUnpublished(resource), privateFile: isPrivateFile(resource) })
     }
   }
   return standings

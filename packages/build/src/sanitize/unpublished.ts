@@ -1,5 +1,6 @@
 // Who reads an unpublished resource: the rules Drupal goes by, as data, and what becomes of one that no rule covers. It
-// reads names alone, and no resource.
+// reads names, and of a resource its `status` alone.
+import type { Resource } from 'decoupled-drupal-mock'
 import type { Policy } from './policy.ts'
 
 /** One way to read a resource: the account holds each permission, and is its author where `own` is set. */
@@ -81,6 +82,12 @@ const OTHER_STATUS = new Set(['user', 'file'])
 
 /** Whether the `status` of a type's resources can say that they are published. That of configuration cannot either. */
 export const canBeUnpublished = (type: string): boolean => !OTHER_STATUS.has(entityOf(type))
+
+/**
+ * Whether a copy of a resource says that it is unpublished. This is the one place that reads it, for a type that
+ * `canBeUnpublished`. JSON:API gives a boolean.
+ */
+export const isUnpublished = ({ attributes }: Resource): boolean => attributes?.status === false
 
 const numbersOf = (version: string): number[] => version.split('.').map((part) => Number.parseInt(part, 10) || 0)
 

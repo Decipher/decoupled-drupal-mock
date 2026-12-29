@@ -5,7 +5,7 @@
 
 import type { Access, Resource } from 'decoupled-drupal-mock'
 import type { Policy } from '../sanitize/policy.ts'
-import { ANY_UNPUBLISHED, canBeUnpublished, entityOf, isGoverned, rulesFor } from '../sanitize/unpublished.ts'
+import { ANY_UNPUBLISHED, canBeUnpublished, entityOf, isGoverned, isUnpublished, rulesFor } from '../sanitize/unpublished.ts'
 import type { ReadingRules } from '../sanitize/unpublished.ts'
 import type { LanguageReading, RecordContext } from './context.ts'
 import { isConfigType } from './hidden-fields.ts'
@@ -20,8 +20,6 @@ export interface GovernedAccess extends Access {
 export const AS_ADMINISTRATOR = '#administrator'
 /** The marker of a visitor's own answer for a resource, which is no answer for anyone who signs in. */
 export const AS_VISITOR = '#visitor'
-
-const isUnpublished = ({ attributes }: Resource): boolean => attributes?.status === false
 
 /** The unpublished copies among what a language holds, by type. */
 const copiesIn = (context: RecordContext, { resources }: LanguageReading): Array<[string, Resource[]]> => Object.entries(resources)
