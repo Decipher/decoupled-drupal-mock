@@ -75,6 +75,8 @@ export interface Dump {
   identities?: { accounts: Array<{ name: string, password?: string, roles?: string[] }>, consumers: Array<{ clientId: string, secret?: string, confidential?: boolean, grants: Array<'client_credentials' | 'password' | 'authorization_code' | 'refresh_token'>, scopes?: Record<string, string>, user?: string, pkce?: boolean, redirectUris?: string[] }>, passwordGrant?: boolean }
   /** What Drupal answered the build's filter probes, per resource type: a dump built before them has none. */
   filters?: Record<string, TypeFilters>
+  /** What Drupal answered a filter or sort by a field a reader does not see, by type, reader and field: only a recording that asked has it. */
+  hiddenFields?: HiddenFields
   /** What the anonymous user may read, per langcode and type. A type not named is readable in full. */
   access?: Record<string, Record<string, Access>>
   /**
@@ -114,6 +116,22 @@ export interface Access {
   /** The fields an account may not filter or sort by, of the ones a visitor may not. */
   unsortable?: string[]
 }
+
+/** What Drupal answered a filter or a sort by one field. */
+export interface HiddenOutcome {
+  /**
+   * `refused` is a 403 and `failed` a 500, with Drupal's words in `detail`, and `missing` its 400 for a field that does
+   * not exist. `empty` and `allowed` are lists, without and with resources, of every one that has a value.
+   */
+  state: 'refused' | 'missing' | 'failed' | 'empty' | 'allowed'
+  detail?: string
+}
+
+/** What Drupal answered by a field a reader does not see, or by what a path to it must end with. */
+export type HiddenField = (HiddenOutcome & { sort?: HiddenOutcome }) | { state: 'incomplete', specifiers: string[], below?: HiddenOutcome & { path: string, sort?: HiddenOutcome } }
+
+/** The fields each reader does not see, by resource type, reader and field, as `filters.json.gz` holds them beside the types. */
+export type HiddenFields = Record<string, { visitor?: Record<string, HiddenField>, administrator?: Record<string, HiddenField> }>
 
 /** What the build learned of a type's filter paths by asking Drupal, as `filters.json.gz` holds it. */
 export interface TypeFilters {

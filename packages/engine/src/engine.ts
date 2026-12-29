@@ -443,6 +443,13 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
     },
     // A signed-in reader is refused only another person's account fields, unless they administer users.
     refuses: (type) => !all || (type === 'user--user' && !viewer.administersUsers),
+    // The recording asked as a visitor and as an administrator. What it knows of an account's own refusals is in its access.
+    hidden: (type, field) => {
+      if (viewer.access) return undefined
+      const reader = all && (type !== 'user--user' || viewer.administersUsers) ? 'administrator' : 'visitor'
+      const fields = dump.hiddenFields?.[type]?.[reader]
+      return fields && hasOwn(fields, field) ? fields[field] : undefined
+    },
   })
 
   /** The field names a type has, from its resources: a filter on another is Drupal's 400. */
@@ -742,9 +749,9 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
     if (dump.filters) {
       // Drupal resolves the filter's paths in the order the query names them, then the sort's.
       const schema = pathSchema(langcode, all)
-      const paths = [...Object.values(filter.conditions).map((condition) => condition.path), ...sort.map((item) => item.replace(/^-/, ''))]
-      for (const path of paths) {
-        const problem = checkPath(schema, type, path)
+      const paths = [...Object.values(filter.conditions), ...sort.map((item) => ({ path: item.replace(/^-/, ''), sorts: true }))]
+      for (const { path, ...use } of paths) {
+        const problem = checkPath(schema, type, path, use)
         if (problem) return refuse(problem)
       }
     } else {
@@ -776,10 +783,9 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
       if (!crossing.has(key)) crossing.set(key, crossesUnfilterable(langcode, type, path))
       return crossing.get(key)!
     }
-    const reader: typeof readAny = all ? readAny : (resource, path) => crosses(resource.type, path) ? [] : readAny(resource, path)
     // JSON:API's query guard answers a visitor's filter on a type no module lets a visitor filter with an empty list.
     const guarded = !all && Object.keys(filter.conditions).length > 0 && !!accessOf(langcode, type)?.unfilterable
-    let matched = guarded ? [] : collection.filter((resource) => passes(resource, filter, reader))
+    let matched = guarded ? [] : collection.filter((resource) => passes(resource, filter, readAny, (path) => !all && crosses(resource.type, path)))
     if (sort.length) {
       const keys = sort.map((item) => ({ path: item.replace(/^-/, '').split('.'), direction: item.startsWith('-') ? -1 : 1 }))
       // Drupal's entity query groups a node's translations: an ascending sort reads the lowest value of any of them, a

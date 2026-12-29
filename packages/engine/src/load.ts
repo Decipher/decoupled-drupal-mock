@@ -4,7 +4,7 @@ import { basename, join, relative, resolve } from 'node:path'
 import { gunzipSync } from 'node:zlib'
 import { useRandomSource } from './bytes.js'
 import { UNSAFE_KEYS } from './own.js'
-import type { Document, Dump, Manifest, Recorded, Resource } from './types.js'
+import type { Document, Dump, HiddenFields, Manifest, Recorded, Resource } from './types.js'
 import type { Extension, RecordedOverlay } from './extend.js'
 import { DUMP_FORMAT } from './format.js'
 
@@ -69,7 +69,10 @@ export const loadDump = (dir: string): Dump => {
     } else if (kind === 'accounts.json.gz') {
       dump.accounts = parsed<NonNullable<Dump['accounts']>>(file)
     } else if (kind === 'filters.json.gz') {
-      dump.filters = parsed<NonNullable<Dump['filters']>>(file)
+      // Every other key is a resource type, whose name always has a `--`.
+      const { hiddenFields, ...filters } = parsed<NonNullable<Dump['filters']> & { hiddenFields?: HiddenFields }>(file)
+      dump.filters = filters
+      if (hiddenFields) dump.hiddenFields = hiddenFields
     } else if (kind === 'identities.json') {
       dump.identities = parsed<NonNullable<Dump['identities']>>(file)
     } else if (kind === 'recorded') {
