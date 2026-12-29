@@ -76,9 +76,11 @@ A file can only be renamed on its own disk. Where an output folder is a mount, o
 `setup` runs one PHP script on the site through drush. The script checks everything first, then saves two things:
 
 - **A scope** that grants one role, for the client credentials grant only. The role is `administrator` unless `--role` names another.
-- **A confidential consumer** with that grant and that scope, which acts as an account that has the role. It is the first active one unless `--user` names another. Simple OAuth reads as an administrator only when the scope and the account both have the role.
+- **A confidential consumer** with that grant and that scope, which acts as the account that `--user` names. That one has to have the role. Simple OAuth reads as an administrator only when the scope and the account both have the role.
 
-It doesn't create or change a role, an account or a key pair. The names of the two come from `access` in the config, or are `snapshot` when that has none. The secret is made on the site, so it is in no script and on no command line. `setup` prints it once.
+`setup` stops without `--user`, and so does `setup --print`. The first account with the role is usually user 1, whom Drupal lets do anything by default, so the command doesn't pick one. It takes user 1 when that is the one named, and prints a warning. `teardown` doesn't take an account, as it finds the client by its UUID.
+
+`setup` doesn't create or change a role, an account or a key pair. The names of the two come from `access` in the config, or are `snapshot` when that has none. The secret is made on the site, so it is in no script and on no command line. `setup` prints it once.
 
 Both have a UUID made from their name. That is how `teardown` knows them. It deletes nothing else, and leaves a consumer or a scope of the same name that has another UUID. It refuses when another consumer uses the scope. Simple OAuth deletes the client's tokens with the consumer.
 

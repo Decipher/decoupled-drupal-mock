@@ -37,9 +37,10 @@ Options of setup and teardown, which take the config \`record\` does and refuse 
   --site-dir=<dir>  The Composer project of the site, with drush in it.
 
 Options of setup:
+  --user=<name>     The account to read as, which has to have the role. It is needed, with --print too. No account is
+                    picked for you, and it should not be user 1.
   --print           Prints the script and the drush command to run on the site's host yourself, and runs nothing.
   --role=<role>     The role to read as. It is administrator by default, and has to exist.
-  --user=<name>     The account to read as, which has to have the role. By default it is the first active one that does.
 
 Options:
   --help     Prints this.

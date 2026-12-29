@@ -6,13 +6,13 @@ import { createHash } from 'node:crypto'
 export interface ReadClient { baseUrl: string, clientId: string, scope: string }
 
 /** What `setup` gives the client: the role its scope grants, and the account it acts as, by name. */
-export interface Reader { role: string, user?: string | undefined }
+export interface Reader { role: string, user: string }
 
 /** Why a script changed nothing. The command exits by it: the command's mistake, the site's fault or a guard. */
 export interface Refusal { refused: 'mistake' | 'site' | 'guard', message: string }
 
-/** What `setup`'s script prints. `created` is empty for a site that has the client. Without `keys` no token can be made. */
-export interface SetUp { created: string[], account: string, keys: boolean, secret?: string }
+/** What `setup`'s script prints. `created` is empty for a site that has the client. Without `keys` no token can be made. `warning` is there when the account is user 1. */
+export interface SetUp { created: string[], account: string, keys: boolean, secret?: string, warning?: string }
 
 /** What `teardown`'s script prints. `left` is what has the client's names and was made by somebody else. */
 export interface TornDown { removed: string[], left: string[] }
@@ -108,8 +108,7 @@ const script = ({ baseUrl }: ReadClient, body: string): string => `print json_en
  */
 export const setupScript = (client: ReadClient, { role, user }: Reader): string => script(client, `${names(client)}
   $role = ${quoted(role)};
-  // NULL takes the first active account that has the role.
-  $user_name = ${user === undefined ? 'NULL' : quoted(user)};
+  $user_name = ${quoted(user)};
   $refuse = static fn (string $why, string $message): array => ['refused' => $why, 'message' => $message];
 
   if (!$types->hasDefinition('consumer') || !$types->hasDefinition('oauth2_scope')) return $refuse('site', 'The site has no OAuth scopes and consumers. Enable Simple OAuth 6 and Consumers on it.');
@@ -119,19 +118,18 @@ ${FIND}
   if ($foreign) return $refuse('guard', 'The site has ' . implode(' and ', $foreign) . ', which setup did not create. Nothing was changed. Name another client or scope in the config.');
 
   $users = $types->getStorage('user');
-  if ($consumer) $account = $consumer->get('user_id')->entity;
-  elseif ($user_name !== NULL) $account = current($users->loadByProperties(['name' => $user_name])) ?: NULL;
-  else $account = $users->load(current($users->getQuery()->accessCheck(FALSE)->condition('status', 1)->condition('roles', $role)->sort('uid')->range(0, 1)->execute()) ?: 0);
+  $account = $consumer ? $consumer->get('user_id')->entity : (current($users->loadByProperties(['name' => $user_name])) ?: NULL);
   $reads = $account && $account->isActive() && $account->hasRole($role);
 
   // What is there must be as this script would make it.
   $changed = [];
   if ($scope && ($scope->id() !== $scope_id || $scope->get('granularity_configuration') !== ['role' => $role] || !$scope->isGrantTypeEnabled('client_credentials'))) $changed[] = 'the scope';
-  if ($consumer && (!$reads || ($user_name !== NULL && $account->getAccountName() !== $user_name) || $consumer->get('client_id')->value !== $client_id || !$consumer->get('confidential')->value || array_column($consumer->get('grant_types')->getValue(), 'value') !== ['client_credentials'] || array_column($consumer->get('scopes')->getValue(), 'scope_id') !== [$scope_id])) $changed[] = 'the consumer';
+  if ($consumer && (!$reads || $account->getAccountName() !== $user_name || $consumer->get('client_id')->value !== $client_id || !$consumer->get('confidential')->value || array_column($consumer->get('grant_types')->getValue(), 'value') !== ['client_credentials'] || array_column($consumer->get('scopes')->getValue(), 'scope_id') !== [$scope_id])) $changed[] = 'the consumer';
   if ($changed) return $refuse('mistake', 'Setup created ' . implode(' and ', $changed) . ' before, with other options or changed since. Nothing was changed now. Run teardown, then setup again.');
-  if (!$reads) return $refuse('mistake', $user_name === NULL ? "No active account has the role $role. Give it to one, or name another role with --role." : "The account $user_name is not there, is blocked or lacks the role $role. Name another with --user.");
+  if (!$reads) return $refuse('mistake', "The account $user_name is not there, is blocked or lacks the role $role. Name another with --user.");
 
   $made = ['created' => [], 'account' => $account->getAccountName()];
+  if ((int) $account->id() === 1) $made['warning'] = "The account $user_name is user 1, whom Drupal lets do anything by default. The client works, but another account with the role $role is safer. For one, run teardown, then setup with --user.";
   $description = 'Reads the site for a snapshot. Created by the setup command of decoupled-drupal-mock-snapshot.';
   if (!$scope) {
     $scopes->create([
