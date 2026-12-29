@@ -9,6 +9,7 @@ import { main } from '../src/cli'
 import { readConfig } from '../src/config/index'
 import * as production from '../src/production'
 import { commandLine } from '../src/version'
+import { SHOWN_FOR_NOW } from '../src/wizard/content-steps'
 import { row, serveSite } from './sanitize-site'
 import { scripted } from './scripted'
 import { closeServers, lines, serve } from './serve'
@@ -388,6 +389,11 @@ describe('an administrator\'s access', () => {
     expect(left.config).toMatchObject({ sanitize: { unpublished: 'drop' } })
     const kept = await init(base, { ...admin, 'read every draft': 'yes' })
     expect(kept.text).toContain('Unpublished content is kept.')
+    // The engine does not apply the rules yet, so the wizard says what the page on sanitizing says.
+    expect(kept.text).toContain(`Unpublished content can be kept. The files of the snapshot hold it for anyone who opens them. ${SHOWN_FOR_NOW}`)
+    expect(kept.text).not.toContain('permissions allow')
+    const page = readFileSync(join(import.meta.dirname, '../../../docs/sanitization.md'), 'utf8')
+    expect(page.split('\n').find((line) => line.startsWith('- **The files hold [unpublished content]'))).toMatch(new RegExp(`${SHOWN_FOR_NOW}$`))
     expect(kept.config).not.toHaveProperty('sanitize')
   })
 })
