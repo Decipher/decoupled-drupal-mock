@@ -3,6 +3,7 @@
 import { existsSync } from 'node:fs'
 import { ConfigError } from '../exit.ts'
 import { totalsOf } from '../site/ledger.ts'
+import { commandLine } from '../version.ts'
 import { accessStep } from '../wizard/access-step.ts'
 import { configOf, holdsSecret, variablesOf } from '../wizard/config.ts'
 import { filesStep, outputStep, requestsStep, sanitizeStep, sizeStep } from '../wizard/content-steps.ts'
@@ -59,25 +60,25 @@ const finalStep = (path: string, state: { replacing: boolean, reported: boolean 
   const { io, questions, draft, known } = session
   const text = `${JSON.stringify(configOf(draft), null, 2)}\n`
   if (holdsSecret(text, [...known])) {
-    throw new ConfigError('One of the answers has a secret in it, so nothing was written. Run `init` again and give that answer without it.')
+    throw new ConfigError(`One of the answers has a secret in it, so nothing was written. Run \`${commandLine('init')}\` again and give that answer without it.`)
   }
   writeConfig(path, text, state.replacing)
   state.replacing = true
   io.stdout(`Wrote ${path}.`)
   const example = nameVariables(path, variablesOf(text))
   io.stdout(example.written ? `Wrote ${example.path}.` : `${example.path} has what it needs, and was left as it is.`)
-  io.stdout('A path in the config is taken from the folder that a command runs in. Run `record` in this folder.')
+  io.stdout('A path in the config is taken from the folder that a command runs in, so run them in this one.')
   if (!state.reported) printSent(session)
   state.reported = true
   if (draft.secretMissing) {
-    io.stdout(`Set what ${example.path} names, then run \`record ${path} --plan\`.`)
+    io.stdout(`Set what ${example.path} names, then run \`${commandLine(`record ${path} --plan`)}\`.`)
     return
   }
   io.stdout('')
   await recordCommand(path, withSecrets(session), io, new Map([['--plan', '']]))
   io.stdout('')
   if (await questions.confirm('Record now?', !draft.access)) await recordCommand(path, withSecrets(session), io, new Map())
-  else io.stdout(`Run \`record ${path}\` when you are ready.`)
+  else io.stdout(`Run \`${commandLine(`record ${path}`)}\` when you are ready.`)
 }
 
 /**
@@ -89,7 +90,7 @@ const finalStep = (path: string, state: { replacing: boolean, reported: boolean 
  * @throws {ConfigError} When there is no terminal to ask on.
  */
 export const initCommand = async (path: string, env: Environment, io: InitIo): Promise<void> => {
-  if (!io.prompter) throw new ConfigError('`init` asks questions, and there is no terminal to ask them on. An unattended run uses `record <config>`.')
+  if (!io.prompter) throw new ConfigError(`\`init\` asks questions, and there is no terminal to ask them on. An unattended run uses \`${commandLine('record <config>')}\`.`)
   const known: Session['known'] = new Set()
   const questions = createQuestions(io.prompter, io.stdout, (answer) => holdsSecret(JSON.stringify(answer), [...known]))
   const session: Session = { questions, io, env, draft: {}, secrets: {}, known, clients: [] }

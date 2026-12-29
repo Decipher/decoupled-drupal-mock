@@ -2,6 +2,7 @@
 import { checkValues } from '../config/values.ts'
 import { mayBeProduction } from '../production.ts'
 import type { BuildAccess } from '../site/token.ts'
+import { commandLine } from '../version.ts'
 import { testAccess } from './access.ts'
 import { mendable, openSite } from './session.ts'
 import type { Session, WrittenAccess } from './session.ts'
@@ -20,10 +21,10 @@ const WAYS = { client: 'an OAuth client with a secret, as `setup` makes one', to
 const HOW = [
   'The site needs Simple OAuth 6, Consumers and a key pair. It also needs an account with the role administrator, made for this. Do not use user 1.',
   'Choose `client` here and leave the secret empty. The config is then written, and `setup` reads the address of the site from it:',
-  '  1. Run `setup --user=<name> --site-dir=<folder of the site>` with that config. It writes to the site, so it refuses one that may be production.',
-  '     For a site on another host, `setup --user=<name> --print` prints a script to read and run there.',
+  `  1. Run \`${commandLine('setup --user=<name> --site-dir=<folder of the site>')}\` with that config. It writes to the site, so it refuses one that may be production.`,
+  `     For a site on another host, \`${commandLine('setup --user=<name> --print')}\` prints a script to read and run there.`,
   `  2. It prints the secret once. Set it as ${CLIENT_SECRET} in the environment.`,
-  '  3. Run `record --plan`, which tries the client. Run `teardown` when you need it no more.',
+  `  3. Run \`${commandLine('record --plan')}\`, which tries the client. Run \`${commandLine('teardown')}\` when you need it no more.`,
 ]
 
 /** Why the config could not be used with a credential for its site, or nothing. */
@@ -140,7 +141,7 @@ export const accessStep = async (session: Session): Promise<void> => {
   }
   for (;;) {
     const { written, usable, variable, place } = await askWay(session)
-    if (!usable) io.stdout(`The access was not tried. Set ${variable} before you run \`record\`.`)
+    if (!usable) io.stdout(`The access was not tried. Set ${variable} before you record.`)
     const then = !usable || await isOfUse(session, usable) ? 'keep' : await questions.choose('What now', AGAIN, 'again')
     if (then === 'visitor') {
       draft.allowProduction = undefined

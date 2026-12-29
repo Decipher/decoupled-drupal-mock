@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { dirname, join, relative } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { commandLine } from '../src/version'
 
 const root = join(import.meta.dirname, '..')
 const manifest = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as { files: string[], bin: string, exports: Record<string, string> }
@@ -29,5 +30,15 @@ describe('the package', () => {
     expect(manifest.bin).toBe('dist/cli.js')
     expect(existsSync(join(root, 'src/cli.ts'))).toBe(true)
     expect(manifest.exports['./schema.json']).toBe('./schema.json')
+  })
+})
+
+describe('a command in a message', () => {
+  const name = 'decoupled-drupal-mock-snapshot'
+
+  it('names the tag of a prerelease, as npx takes another version without it', () => {
+    expect(commandLine('record', { name, version: '1.0.0-alpha.7' })).toBe(`npx ${name}@alpha record`)
+    expect(commandLine('record', { name, version: '1.0.0' })).toBe(`npx ${name} record`)
+    expect(commandLine('init')).toMatch(/^npx decoupled-drupal-mock-snapshot\S* init$/)
   })
 })

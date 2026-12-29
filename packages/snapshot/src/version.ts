@@ -1,4 +1,4 @@
-// The name and the version of this package, from its own package.json. It reads nothing else.
+// The name and the version of this package, from its own package.json, and how its commands are typed. It reads nothing else.
 import { readFileSync } from 'node:fs'
 
 /** The name and the version of this package. */
@@ -9,3 +9,15 @@ export const tool = (): { name: string, version: string } => {
 
 /** The version of this package. */
 export const version = (): string => tool().version
+
+/**
+ * A command as somebody types it, for a message that says what to run. A prerelease is published under a tag of its
+ * own, as `alpha` in `1.0.0-alpha.7`, and `npx` runs another version without it.
+ *
+ * @param words - The command of this tool and what it is given.
+ * @param given - The name and the version of this package.
+ */
+export const commandLine = (words: string, given = tool()): string => {
+  const tag = /-([a-z]+)/.exec(given.version)?.[1]
+  return `npx ${given.name}${tag ? `@${tag}` : ''} ${words}`
+}

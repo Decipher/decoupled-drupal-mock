@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { main } from '../src/cli'
 import { readConfig } from '../src/config/index'
 import * as production from '../src/production'
+import { commandLine } from '../src/version'
 import { row, serveSite } from './sanitize-site'
 import { scripted } from './scripted'
 import { closeServers, lines, serve } from './serve'
@@ -83,7 +84,7 @@ describe('where `init` runs', () => {
   it('needs a terminal, and names `record` without one', async () => {
     const err: string[] = []
     expect(await main(['init'], {}, { stdout: never, stderr: (line) => err.push(line), drush: never, crawl: never })).toBe(1)
-    expect(err.join()).toContain('An unattended run uses `record <config>`.')
+    expect(err.join()).toContain(`An unattended run uses \`${commandLine('record <config>')}\`.`)
   })
 
   it('is what a terminal gets without a command', async () => {
@@ -307,9 +308,9 @@ describe('an administrator\'s access', () => {
     const { base, seen } = await site(oneLanguage(['node--page']))
     const { code, text, example, asked } = await init(base, { ...admin, How: ['how', 'client'] })
     expect(code).toBe(0)
-    expect(text).toContain('`setup --user=<name> --print` prints a script')
-    expect(text).toContain('The access was not tried. Set SNAPSHOT_CLIENT_SECRET before you run `record`.')
-    expect(text).toMatch(/Set what .*\.env\.example names, then run `record .*snapshot\.config\.json --plan`\./)
+    expect(text).toContain(`\`${commandLine('setup --user=<name> --print')}\` prints a script`)
+    expect(text).toContain('The access was not tried. Set SNAPSHOT_CLIENT_SECRET before you record.')
+    expect(text).toMatch(/Set what .*\.env\.example names, then run `npx decoupled-drupal-mock-snapshot\S* record .*snapshot\.config\.json --plan`\./)
     expect(text).not.toContain('This is a plan.')
     expect(example).toContain('SNAPSHOT_CLIENT_SECRET=\n')
     expect(asked.at(-1)).toContain('Folder to write it to')
