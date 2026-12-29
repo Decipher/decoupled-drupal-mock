@@ -151,6 +151,7 @@ A failure exits with the code of its class, and `exit.ts` is the one place that 
 | `record/tail.ts`              | The last page of each collection, which `authoring/left-behind.ts` reads again       |
 | `record/access.ts`            | What a visitor or an account may read of each type                                   |
 | `record/omissions.ts`         | What Drupal says it omits, which resource that is, and that `jsonapi.debug` is on    |
+| `record/phantom-values.ts`    | The values of what Drupal omits, from the filters that matched it                    |
 | `record/filters.ts`           | What Drupal answers a filter on each field                                           |
 | `record/hidden-fields.ts`     | What Drupal answers a filter or a sort by a field the reader cannot see              |
 | `record/failing-probes.ts`    | Which filters need not be tried, as the site failed at one like them                 |
@@ -184,6 +185,8 @@ With `jsonapi.debug` on, a list names the resources that it omits. `access/<lang
 
 - `omitted` has the ones that take a place in a visitor's page.
 - `phantom` has the ones that the build's own reader could not read either. Each also has a place among the resources of its type, without data. The mock answers 403 for it.
+
+A phantom has the values that a recorded request filtered by when Drupal named it in the answer. They are on its row as `attributes`, so the mock names it for the same filter. `record/phantom-values.ts` learns them from the requests file and from `routes`. It takes an `=` in the root group or in groups of AND, and nothing from an answer with `include`, as that also names what a relationship leads to. A learned value is sanitized like any other. One that a rule or the sweep replaces is taken back, as its request is left out too.
 
 A recording without a token has a visitor as its own reader, so there `phantom` can have a resource that an administrator reads. A preset recorded without a token has neither key.
 

@@ -12,6 +12,7 @@ import type { LanguageReading, RecordContext } from './context.ts'
 import { recordFiles } from './files.ts'
 import { linksOf, readIndexes } from './indexes.ts'
 import { filesOf, publicPathOf, recordPublicFiles } from './public-files.ts'
+import { keepUnchanged, learnValues } from './phantom-values.ts'
 import { recordRequests } from './requests.ts'
 import { record, recordMenus, recordRouter, recordViews } from './routes.ts'
 
@@ -88,7 +89,9 @@ export const recordSite = async (context: RecordContext, hooks: RecordHooks = {}
   // After the requests, as one that is refused records its path among the routes.
   context.snapshot.write('recorded/routes.json.gz', context.recorded)
   // Before the files are fetched, and the last thing done to what was read before it is written.
+  const learned = context.readOnly ? learnValues(context) : undefined
   const cleaned = context.sanitizer?.finish(context)
+  if (learned) keepUnchanged(context, learned)
   context.findings = cleaned?.findings
   if (!context.readOnly) return recordFiles(context)
   if (!context.sanitizer) context.publicPath = publicPathOf(filesOf(context), options)

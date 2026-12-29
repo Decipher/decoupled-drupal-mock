@@ -301,7 +301,7 @@ What is dropped is in no collection and no recorded answer, and a relationship t
 
 #### Resources that Drupal names and nobody could read
 
-A site with `jsonapi.debug` on names each resource that it omits from a list, by its UUID. When nobody could read it, nothing tells a draft from a hidden page or a block. So its type decides, and the UUID stays only when the type's action is `keep`. To have the drafts of a type named too, set the type to `keep`.
+A site with `jsonapi.debug` on names each resource that it omits from a list, by its UUID. When nobody could read it, nothing tells a draft from a hidden page or a block. So its type decides, and the UUID stays only when the type's action is `keep`. To have the drafts of a type named too, set the type to `keep`. The values that a recorded request filtered such a resource by go or stay with its UUID.
 
 A site can rename its types, so the table also names fields. They are used for a type whose name is not in the table. A row marked unverified comes from reading source code, and no live site has confirmed it.
 
