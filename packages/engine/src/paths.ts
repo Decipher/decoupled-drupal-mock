@@ -88,7 +88,7 @@ export const checkPath = (schema: Schema, type: string, path: string, { sorts = 
     if (refusedBelow) return refusal(refusedBelow.detail, field, [...named, ...rest].join('.'))
     const failedBelow = asked.find((entry) => entry.state === 'failed')
     if (failedBelow) return failure(failedBelow.detail || UNSAID)
-    if (asked.length === types.size && asked.every((entry) => entry.state === 'missing')) return missing(rest.at(-1) || field, path)
+    if (asked.length === types.size && asked.every((entry) => entry.state === 'missing')) return missing(rest[rest.length - 1] || field, path)
     // Every type the relationship reaches from any type so far, so the order of the data changes nothing.
     const reached = [...types].map((current) => schema.targets(current, field)).filter((set): set is Set<string> => !!set)
     // A relationship the reader does not see is known by what a path to it must end with, and its types are not.
