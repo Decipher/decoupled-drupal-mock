@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { bannerLines } from '../src/banner'
+import type { Snapshot } from '../src/types'
 import { dump } from './dump'
 
 describe('what serve prints under the line that says where it listens', () => {
@@ -34,6 +35,17 @@ describe('what serve prints under the line that says where it listens', () => {
   it('leaves out the accounts when the preset signs in none', () => {
     const lines = bannerLines({ ...dump, identities: { ...dump.identities!, accounts: [] } }, 'http://127.0.0.1:3005')
     expect(lines.at(-1)).toContain('OAuth token')
+  })
+
+  it('says whether a snapshot of a site was sanitized, and by which profile', () => {
+    const first = (snapshot: unknown) => bannerLines({ ...dump, manifest: { ...dump.manifest, snapshot: snapshot as Snapshot } }, 'http://127.0.0.1:3005')[0]
+    expect(first({ sanitize: { sanitized: true, profile: 'default' } })).toBe('  Snapshot          sanitized with the default profile')
+    expect(first({ sanitize: { sanitized: true } })).toBe('  Snapshot          sanitized')
+    const unsanitized = "  Snapshot          unsanitized: it can hold the site's private data"
+    expect(first({ sanitize: { sanitized: false, profile: 'off' } })).toBe(unsanitized)
+    // One that does not say so is not taken for a safe one.
+    expect(first({})).toBe(unsanitized)
+    expect(first({ sanitize: { sanitized: 'yes' } })).toBe(unsanitized)
   })
 
   it('dims the labels for a terminal', () => {
