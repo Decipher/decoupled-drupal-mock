@@ -230,8 +230,12 @@ describe('gaps that are found in the default order and not by id', () => {
 
 describe('a list that the reader may see nothing of', () => {
   it.each([2, 3, 50, 51, 120])('has all of its %d places at the start', async (count) => {
-    const { gaps, resources, report } = await run(siteOf(x(count)))
+    const { gaps, gapsById, sorted, out, resources, report } = await run(siteOf(x(count)))
     expect(gaps()).toEqual({ '': count })
+    // Every order of a list that shows nothing is the same, so it is not asked for by id.
+    expect(gapsById()).toEqual({ '': count })
+    expect(sorted()).toEqual([])
+    expect([...out, ...report()!.json.lacks].join()).not.toContain('by id')
     expect(resources(TYPE)).toBeUndefined()
     expect(report()!.json.types).toMatchObject([{ type: TYPE, read: 0, kept: 0 }])
   })
@@ -285,6 +289,18 @@ describe('a gap after a resource that is left out', () => {
     expect(gaps('en', 'file--file')).toEqual({ a: 3 })
     const first = await run({ types: { 'file--file': [file('b', 'private'), hidden, file('c', 'public'), hidden] }, pages: ['file--file'] })
     expect(first.gaps('en', 'file--file')).toEqual({ '': 1, c: 1 })
+  })
+
+  it('is at the start of both orders where no resource stays, even with no order by id known', async () => {
+    const files = [file('a', 'private'), hidden, file('b', 'private'), hidden, hidden]
+    const known = files.map((one, index) => ({ ...one, resource: { ...one.resource, attributes: { ...one.resource.attributes, drupal_internal__fid: 9 - index } } }))
+    for (const rows of [files, known]) {
+      const { gaps, gapsById, resources, report } = await run({ types: { 'file--file': rows }, pages: ['file--file'] })
+      expect(resources('file--file') ?? []).toEqual([])
+      expect(gaps('en', 'file--file')).toEqual({ '': 3 })
+      expect(gapsById('en', 'file--file')).toEqual({ '': 3 })
+      expect(report()!.json.lacks.join()).not.toContain('in the lists by id')
+    }
   })
 
   it('goes where its type is left out', async () => {

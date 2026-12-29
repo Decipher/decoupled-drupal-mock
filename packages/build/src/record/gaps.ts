@@ -32,7 +32,7 @@ export interface GapReading {
   types: Record<string, { listed: FoundGaps, byId?: FoundGaps | undefined }>
   /** The types whose gaps could not be placed. */
   unplaced: string[]
-  /** The types whose gaps are placed in the default order alone. */
+  /** The types whose gaps were found in the default order alone. One that keeps no resource needs no other. */
   notById: string[]
   requests: number
 }
@@ -197,6 +197,8 @@ const pagesById = async (part: AskPart, key: string, { order }: FoundGaps, place
 
 /** Finds the gaps of a list in the order of its id, given the ones in its default order. It gives why they are not known instead. */
 const placeById = async (part: AskPart, listed: FoundGaps, resources: Resource[]): Promise<FoundGaps | string> => {
+  // With nothing to read, both orders have all of their places at the start.
+  if (!listed.order.length) return listed
   const key = idKeyOf(resources)
   if (!key) return 'no resource of it shows which number is its id'
   const missing = missingIn(listed)
@@ -273,7 +275,10 @@ export const accessWithGaps = (reading: LanguageReading): Record<string, ListedA
     const { forbidden, omitted, phantom } = access[type] ?? {}
     if (forbidden || omitted || phantom) continue
     const kept = new Set((reading.resources[type] ?? []).map(({ id }) => id))
-    access[type] = { ...access[type], gaps: placed(listed, kept), ...(byId ? { gapsById: placed(byId, kept) } : {}) }
+    const gaps = placed(listed, kept)
+    // Where no resource stays, all of the places are at the start in any order, so the one by id is known too.
+    const gapsById = byId ? placed(byId, kept) : kept.size ? undefined : gaps
+    access[type] = { ...access[type], gaps, ...(gapsById ? { gapsById } : {}) }
   }
   return access
 }

@@ -148,7 +148,9 @@ const lacksOf = ({ languages, options, broken = [], hasToken, omissions }: Recor
   const phantoms = new Set(readings.flatMap(({ access }) => Object.entries(access).flatMap(([type, { phantom = [] }]) => phantom.map((id) => idOf({ type, id })))).filter((id) => !hidden.has(id))).size
   const unread = types.filter(({ read, action }) => read === 0 && action !== 'drop').map(({ type }) => type)
   const failed = [...new Set(broken.map(({ langcode, href }) => Object.entries(languages[langcode]!.links).find(([, link]) => link?.href === href)![0]))]
-  const [unplaced, notById] = (['unplaced', 'notById'] as const).map((which) => [...new Set(readings.flatMap(({ gaps }) => gaps[which]))]) as [string[], string[]]
+  const unplaced = [...new Set(readings.flatMap(({ gaps }) => gaps.unplaced))]
+  // A type that keeps no resource has its places in both orders.
+  const notById = [...new Set(readings.flatMap(({ gaps, resources }) => gaps.notById.filter((type) => resources[type]?.length)))]
   return [
     ...(readings.length > 1 && !options.negotiation ? ['The order the site detects its language in. The mock goes by the prefix of the URL.'] : []),
     ...(options.drupal.jsonapiDebug || omissions?.named() ? [] : ['The names of what JSON:API omits. No answer had one, so nothing tells whether the site has `jsonapi.debug` on.']),

@@ -242,7 +242,8 @@ Drupal cuts one more list in the same way: the one sorted by the type's own nume
 
 Its keys are the resource with the next lower id, and an empty key for the places below the lowest one. It is of the rising order. The falling one has the same places backwards.
 
-- **Which id:** the one attribute that starts with `drupal_internal__` and has a number on every resource of the type, apart from the id of a revision (`drupal_internal__vid` or `drupal_internal__revision_id`). Where there is none or more than one, or Drupal refuses the sort, the type has `gaps` alone. The log and the report say so. That goes for a type that the reader sees no resource of too.
+- **Which id:** the one attribute that starts with `drupal_internal__` and has a number on every resource of the type, apart from the id of a revision (`drupal_internal__vid` or `drupal_internal__revision_id`). Where there is none or more than one, or Drupal refuses the sort with a 400 or 403, the type has `gaps` alone. The log and the report say so.
+- **No resource in the snapshot:** all the places are at the start, whatever the order. The type has the same count under the empty key of both maps, and no request is sent for the second one.
 - **Cost:** the whole list once more in pages of 50, then as many requests for a gap as above. A type without gaps in the default order has none by id, so it is not asked.
 - **Limit:** 200 requests of its own, besides the pages. When the search fails or needs more, the type gets neither map.
 
