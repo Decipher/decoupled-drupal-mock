@@ -116,6 +116,18 @@ describe('the report', () => {
     expect(out.some((line) => /^Fields that were kept and look personal: 1\. .*dump\.report\/report\.md$/.test(line))).toBe(true)
   })
 
+  it.each([['an administrator', false], ['a visitor', true]])('of %s\'s reading does not offer the anonymous account to sign in as', async (_, visitor) => {
+    const nobody: Row = { resource: resource('user--user', 'nobody', { drupal_internal__uid: 0, name: '', display_name: 'Anonymous' }), visitor: resource('user--user', 'nobody', { display_name: 'Anonymous' }) }
+    const comment = row('node--page', 'c', { status: true }, { uid: { data: { type: 'user--user', id: 'nobody', meta: { drupal_internal__target_id: 0 } } } })
+    const both = await recordSiteOf({ types: { 'node--page': [...site.types['node--page']!, comment], 'user--user': [sam, nobody] } }, {}, { visitor })
+    expect(both.resources('user--user')!.map(({ id }) => id)).toEqual(['nobody', 'sam'])
+    expect(Object.values(both.report()!.json.accounts)).toEqual([['user-7']])
+    expect(both.report()!.markdown).not.toContain('user-0')
+    const alone = (await recordSiteOf({ types: { 'node--page': [comment], 'user--user': [nobody] } }, {}, { visitor })).report()!
+    expect(alone.json.accounts).toEqual({})
+    expect(alone.markdown).toContain('No account to sign in as was kept.')
+  })
+
   it('has nothing to say of an empty site', async () => {
     const { report } = await recordSiteOf({ types: {} }, { languages: { en: '' }, hiddenFields: true })
     const { json, markdown } = report()!

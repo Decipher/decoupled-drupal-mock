@@ -29,6 +29,9 @@ import { unusedRules } from '../sanitize/unused.ts'
 import type { RecordContext } from './context.ts'
 import { HIDDEN_FIELDS } from './hidden-fields.ts'
 
+/** The internal id of the account Drupal has for whoever is not signed in. */
+const ANONYMOUS = '0'
+
 /** The rules a snapshot is cleaned by. */
 export interface CleanRules {
   policy: Policy
@@ -191,10 +194,13 @@ const sweepAll = ({ snapshot, options }: Recording, { left }: CleanRules, rules:
   return kept
 }
 
-/** The names of the kept accounts by role. One that kept its own name is given by its id. */
+/**
+ * The names by role of the kept accounts that a test can sign in as, which the anonymous one is not. One that kept its
+ * own name is given by its id.
+ */
 const accountsByRole = (kept: Resource[], { kindOf, keyOf }: Replacements): Findings['accounts'] => {
   const roles = new Map<string, Set<string>>()
-  for (const resource of kept.filter(({ type }) => kindOf(type) === 'user')) {
+  for (const resource of kept.filter((found) => kindOf(found.type) === 'user' && keyOf(found) !== ANONYMOUS)) {
     const { attributes, relationships } = resource
     const made = `user-${keyOf(resource)}`
     const name = [attributes?.name, attributes?.display_name].includes(made) ? made : `the account ${keyOf(resource)}`

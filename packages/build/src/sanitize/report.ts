@@ -92,7 +92,7 @@ const fieldSections = ({ replaced, invalid, personal, keptByRule, accounts }: Re
   ['## Replacements that are not valid for their field', 'These fields had a link, a date or a choice from a list, and now have the word `redacted`. A frontend that reads one can fail on it.',
     ...list(invalid.map(code), 'None.')],
   ['## Accounts by role', 'A test can sign in as one of these.',
-    ...table(['Role', 'Accounts'], Object.entries(accounts).map(([role, names]) => [code(role), names.join(', ')]), 'No account was kept.')],
+    ...table(['Role', 'Accounts'], Object.entries(accounts).map(([role, names]) => [code(role), names.join(', ')]), 'No account to sign in as was kept.')],
 ]
 
 const sweepSection = ({ sweep }: Report): string[] => ['## The search for replaced values', `${soughtLine(sweep)}.`, ...hitsOf(sweep).flatMap(([outcome, places]) => [
