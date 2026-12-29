@@ -72,7 +72,7 @@ A run sends thousands of requests, even for a small site. When the host name doe
 
 Start as a visitor, and look at what your frontend misses. A frontend that reads its display settings from JSON:API often needs the administrator level, as a visitor may not read those.
 
-For an administrator the site needs Simple OAuth 6 with a key pair, and an account with the role `administrator` that is made for this. Don't use user 1. Give the account no preferred language, or a site with several languages can answer in the wrong one.
+For an administrator the site needs Simple OAuth 6 with a key pair, and an account with the role `administrator` that is made for this. Don't use user 1. A site with several languages can detect one by the account, as Umami does. Drupal then answers in the account's preferred language, whatever a path asks for. `setup` refuses an account that has one there, and prints the command that takes it off.
 
 `setup` creates the OAuth scope and the client through drush, and prints the secret once:
 

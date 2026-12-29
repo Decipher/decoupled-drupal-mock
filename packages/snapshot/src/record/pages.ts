@@ -4,6 +4,7 @@
  */
 
 import type { Document, Resource } from 'decoupled-drupal-mock'
+import { TAKE_OFF } from '../preferred-language.ts'
 import type { SendOptions, SiteAnswer, SiteClient } from '../site/client.ts'
 import { SiteError } from '../site/errors.ts'
 import { NO_ANSWER } from './context.ts'
@@ -88,7 +89,7 @@ const checkLanguage = (page: SiteAnswer, path: string, langcode: string, headers
   const answered = page.headers['content-language']
   // An account is read for what it may read, whatever language it reads it in.
   if (page.status !== 200 || !answered || answered === langcode || headers.cookie) return
-  const advice = headers.authorization ? 'Give the account the recording reads as no preferred language' : 'Put URL detection first in the site\'s language detection'
+  const advice = headers.authorization ? `The likely cause is the preferred language of the account that the recording reads as. Take it off with \`${TAKE_OFF}\` on the site, where \`<uid>\` is the id of the account` : 'Put URL detection first in the site\'s language detection'
   throw new SiteError(`GET ${path} answered in ${answered}, not ${langcode}. ${advice}, and record again.`)
 }
 

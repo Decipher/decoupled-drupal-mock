@@ -19,6 +19,7 @@ The paths are under `packages/snapshot/src`. The rules are in [`eslint.config.js
 | `cli.ts`                   | Which command runs, and the exit code                                                       | Send a request, run a process or write a file                                        | The import rules, and the ban on `fetch`                  |
 | `args.ts`                  | The command line and the usage                                                              | Read a file or print                                                                 | Review                                                    |
 | `exit.ts`                  | Each exit code, and which failures have it                                                  | Print, or stop the process                                                           | Review                                                    |
+| `preferred-language.ts`    | The command that takes the preferred language off an account                                | Run it                                                                               | Review                                                    |
 | `ai-use.ts`                | What the project says of how it is built with AI, in one place                              | Print                                                                                | `scripts/ai-use.test.mjs`                                 |
 | `own-network.ts`           | Whether a host is on somebody's own machine or network, by its name                         | Import anything, or resolve a name                                                   | Review, and `production.test.ts`                          |
 | `production.ts`            | Whether a host name may be production's, and how politely such a site is read               | Send a request or resolve a name                                                     | Review, and `production.test.ts`                          |
@@ -98,6 +99,8 @@ A file can only be renamed on its own disk. Where an output folder is a mount, o
 - **A confidential consumer** with that grant and that scope, which acts as the account that `--user` names. That one has to have the role. Simple OAuth reads as an administrator only when the scope and the account both have the role.
 
 `setup` stops without `--user`, and so does `setup --print`. The first account with the role is usually user 1, whom Drupal lets do anything by default, so the command doesn't pick one. It takes user 1 when that is the one named, and prints a warning. `teardown` doesn't take an account, as it finds the client by its UUID.
+
+The script refuses an account with a preferred language when the site has several languages and detects one by the account, for any type of language. Drupal gives a new account the site's default as its preferred language, and the form for an account has no choice for none. So the message has a drush command that takes it off, and `record` prints the same one when it is answered in another language.
 
 `setup` doesn't create or change a role, an account or a key pair. The names of the two come from `access` in the config, or are `snapshot` when that has none. The secret is made on the site, so it is in no script and on no command line. `setup` prints it once.
 
