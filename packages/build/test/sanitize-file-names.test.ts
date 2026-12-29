@@ -159,11 +159,11 @@ describe('a recording of public files', () => {
 })
 
 describe('the --strict option', () => {
-  const by = { uid: { data: { type: 'user--user', id: 'jane', meta: { drupal_internal__target_id: 7 } } } }
+  const by = { uid: { data: { type: 'user--user', id: 'u7', meta: { drupal_internal__target_id: 7 } } } }
   const siteAt = (path: string, url = `${PATH}${path}`): Site => ({
     types: {
       'node--page': [row('node--page', 'a', { status: true }, by)],
-      'user--user': [row('user--user', 'jane', { drupal_internal__uid: 7, name: 'Jane Smith', preferred_langcode: 'en' })],
+      'user--user': [row('user--user', 'u7', { drupal_internal__uid: 7, name: 'Jane Smith', preferred_langcode: 'en' })],
       'file--file': [row('file--file', 'f', { filename: path.split('/').at(-1), uri: { value: `public://${path}`, url } })],
     },
     more: { [url]: { body: 'bytes' } },
