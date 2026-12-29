@@ -1,0 +1,192 @@
+/**
+ * Gathers the contents report of a finished recording and hands it to the snapshot, which writes it beside the dump. It
+ * reads what the parts of the recording counted. It must not put a value of the site in the report, and takes the
+ * originals out of its text once more before it is written.
+ */
+
+import type { Access } from 'decoupled-drupal-mock'
+import type { Drops } from '../sanitize/drops.ts'
+import { totalOf } from '../sanitize/findings.ts'
+import type { Findings } from '../sanitize/findings.ts'
+import { matches } from '../sanitize/names.ts'
+import { decideType } from '../sanitize/policy.ts'
+import type { Policy, TypeDecision } from '../sanitize/policy.ts'
+import { markdownOf } from '../sanitize/report.ts'
+import type { Report, TypeReport } from '../sanitize/report.ts'
+import { routeFamily } from '../sanitize/sweep-body.ts'
+import { version } from '../version.ts'
+import type { RecordContext } from './context.ts'
+import { NOTHING_ADDED, readMore } from './reader.ts'
+
+/** Why a type has its action. */
+export const whyOf = ({ by, rule }: TypeDecision): string => {
+  if (by === 'never') return 'it is never read'
+  if (by === 'config') return `the config's rule ${rule}`
+  if (by === 'name') return `the built-in rule ${rule}`
+  if (by === 'fields') return `its fields fit the built-in rule ${rule}`
+  return by === 'reading' ? 'decided after reading' : 'no rule names it'
+}
+
+/** The setting that keeps a type. */
+export const settingOf = (type: string): string => `"sanitize": { "types": { "${type}": "keep" } }`
+
+/** What became of a type the index names and nothing was read of. */
+const emptyType = (policy: Policy, skipTypes: string[], type: string): TypeReport => {
+  if (skipTypes.some((pattern) => matches(pattern, type))) return { type, action: 'drop', why: '`skipTypes` of the config', kept: 0 }
+  const decision = decideType(policy, type, { read: 0, visible: 0, unpublished: 0, fields: new Set() })
+  return { type, action: decision.action!, why: whyOf(decision), read: 0, visible: 0, kept: 0 }
+}
+
+const typesOf = ({ languages, options }: RecordContext, policy: Policy, { decisions, counts }: Drops, { kept }: Findings): TypeReport[] => {
+  const read = [...decisions].map(([type, decision]): TypeReport => {
+    const count = counts.get(type)
+    const action = decision.action!
+    return {
+      type,
+      action,
+      why: whyOf(decision),
+      ...(count ? { read: count.read, visible: count.visible } : {}),
+      kept: kept.get(type) ?? 0,
+      ...(count && action !== 'drop' ? { left: { 'published and hidden from visitors': count.hidden, unpublished: count.drafts }, unpublished: count.unpublished - count.drafts } : {}),
+    }
+  })
+  const rest = new Set(Object.values(languages).flatMap(({ links }) => Object.keys(links)).filter((type) => type !== 'self' && !decisions.has(type)))
+  return [...read, ...[...rest].map((type) => emptyType(policy, options.skipTypes ?? [], type))].sort((a, b) => a.type < b.type ? -1 : 1)
+}
+
+/** The fields each type has that a visitor reads on no resource, in any language. */
+const administratorOnly = (languages: RecordContext['languages'], kept: Findings['kept']): Report['administratorOnly'] => {
+  const fields = new Map<string, Set<string>>()
+  for (const { access } of Object.values(languages)) {
+    for (const [type, { hidden = [] }] of Object.entries(access) as Array<[string, Access]>) {
+      if (kept.has(type) && hidden.length) fields.set(type, new Set([...fields.get(type) ?? [], ...hidden]))
+    }
+  }
+  return Object.fromEntries([...fields].sort(([a], [b]) => a < b ? -1 : 1).map(([type, names]) => [type, [...names].sort()]))
+}
+
+/** The requests by method and family. A path is not named, as a redirect can lead to one with a name in it. */
+const requestsOf = ({ client, options }: RecordContext): Report['requests'] => {
+  const families = new Map<string, Report['requests'][number]>()
+  for (const { method, path, count } of client.ledger()) {
+    const family = method === 'POST' ? 'the token' : path.includes('/sites/default/files/') ? 'files' : routeFamily(path.split('?')[0]!, Object.values(options.languages))
+    const entry = families.get(`${method} ${family}`) ?? { method, family, count: 0 }
+    entry.count += count
+    families.set(`${method} ${family}`, entry)
+  }
+  return [...families.values()]
+}
+
+/** The types the built-in table leaves out and a rule of the config keeps. */
+const keptAgainstTable = (policy: Policy, { decisions }: Drops): string[] => [...decisions]
+  .filter(([type, { action, by }]) => by === 'config' && action !== 'drop' && decideType({ ...policy, types: [] }, type).action === 'drop').map(([type]) => type)
+
+/** Some counts by field, as a list in the order of their names. */
+const fieldCounts = (counts: ReadonlyMap<string, number>): Report['outside'] => [...counts].map(([field, count]) => ({ field, count })).sort((a, b) => a.field < b.field ? -1 : 1)
+
+/** How many fields look personal. One can do so by its name and by a value. */
+const personalCount = (personal: Report['personal']): number => new Set(personal.map(({ field }) => field)).size
+
+/** Takes the originals out of every name and text, and leaves the counts alone. */
+const masked = (value: unknown, mask: Findings['mask']): unknown => {
+  if (typeof value === 'string') return mask(value)
+  if (Array.isArray(value)) return value.map((item) => masked(item, mask))
+  if (typeof value !== 'object' || value === null) return value
+  return Object.fromEntries(Object.entries(value).filter(([, item]) => item !== undefined).map(([key, item]) => [mask(key), masked(item, mask)]))
+}
+
+const warningsOf = (context: RecordContext, policy: Policy, drops: Drops, { personal, hasStorage }: Findings, types: TypeReport[]): string[] => {
+  const drafts = types.reduce((sum, { unpublished = 0 }) => sum + unpublished, 0)
+  const against = keptAgainstTable(policy, drops)
+  return [
+    ...(context.hasToken ? ['The site was read as an administrator. The snapshot has configuration and fields that a visitor does not get.'] : []),
+    ...(context.hasToken && !readMore(context) ? [NOTHING_ADDED] : []),
+    ...(drafts ? [`Unpublished resources in the snapshot: ${drafts}. Whoever has the files can read them. Set a type to \`seen\` to leave its unpublished ones out.`] : []),
+    ...(against.length ? [`The config keeps types that are left out by default, as they can hold private data: ${against.join(', ')}. Check that they may be shared.`] : []),
+    ...(personal.length ? [`Kept fields that look personal: ${personalCount(personal)}. Read their list below before you share the snapshot.`] : []),
+    ...(hasStorage ? [] : ['The field storage was not read, so rules by the type of a field were not used. A telephone number in a field with another name was kept.']),
+  ]
+}
+
+const lacksOf = ({ languages, options, broken = [], hasToken }: RecordContext, types: TypeReport[]): string[] => {
+  const readings = Object.values(languages)
+  const phantoms = new Set(readings.flatMap(({ access }) => Object.values(access).flatMap(({ phantom = [] }) => phantom))).size
+  const unread = types.filter(({ read, action }) => read === 0 && action !== 'drop').map(({ type }) => type)
+  const failed = [...new Set(broken.map(({ langcode, href }) => Object.entries(languages[langcode]!.links).find(([, link]) => link?.href === href)![0]))]
+  return [
+    ...(readings.length > 1 && !options.negotiation ? ['The order the site detects its language in. The mock goes by the prefix of the URL.'] : []),
+    ...(phantoms ? [`The data of resources that JSON:API gives to nobody: ${phantoms}. A collection only reports them as omitted.`] : []),
+    ...(failed.length ? [`Types whose collection the site failed to answer: ${failed.join(', ')}`] : []),
+    ...(options.hiddenFields ? [] : ['What Drupal answers a filter by a field that the reader cannot see.']),
+    ...(types.some(({ unpublished }) => unpublished) ? ['Who may read each unpublished resource. The mock shows one to any account that signs in.'] : []),
+    ...(hasToken ? [] : ['Everything that a visitor cannot read, such as most configuration.', ...(unread.length ? [`Types that a visitor reads nothing of: ${unread.join(', ')}`] : [])]),
+    'Accounts to sign in with a password. A test can sign one in with `tokenFor`.',
+  ]
+}
+
+/** What the report takes that the recording does not know. */
+export interface ReportSetup {
+  /** What the command warned of before it read anything. */
+  warnings: string[]
+  /** When the report is made. */
+  date: Date
+}
+
+/**
+ * Gathers the report of a sanitized recording.
+ *
+ * @param context - The recording, once its files are fetched.
+ * @param setup - What the command adds.
+ * @returns The report, or nothing for a recording that is not sanitized.
+ */
+export const reportOf = (context: RecordContext, { warnings, date }: ReportSetup): Report | undefined => {
+  const { findings, sanitizer, files = { kept: 0, bytes: 0, left: {} } } = context
+  if (!findings || !sanitizer) return undefined
+  const { policy, drops } = sanitizer.decided()
+  const types = typesOf(context, policy, drops, findings)
+  const report: Report = {
+    tool: `decoupled-drupal-mock-snapshot ${version()}`,
+    date: date.toISOString(),
+    access: context.hasToken ? 'administrator' : 'visitor',
+    warnings: [...warnings, ...warningsOf(context, policy, drops, findings, types)],
+    requests: requestsOf(context),
+    types,
+    leftByDefault: types.filter(({ type, action }) => action === 'drop' && drops.decisions.get(type)?.by === 'fallback').map(({ type, read = 0 }) => ({ type, read, keepWith: settingOf(type) })),
+    replaced: [...findings.replaced].sort(([a], [b]) => a < b ? -1 : 1).map(([field, { by, rule, own, repeated }]) => ({ field, rule: by === 'config' ? `the config's rule ${rule}` : rule, resources: own, answers: repeated })),
+    invalid: [...findings.replaced].filter(([, { invalid }]) => invalid).map(([field]) => field).sort(),
+    personal: findings.personal,
+    keptByRule: fieldCounts(findings.keptByRule),
+    administratorOnly: administratorOnly(context.languages, findings.kept),
+    accounts: Object.fromEntries(findings.accounts),
+    sweep: findings.sweep,
+    recordings: { routesRewritten: findings.routes.rewritten, routesLeft: findings.routes.left, referencesEmptied: findings.taken.reference, pagesReplaced: findings.pages, requestsLeft: findings.requests },
+    files,
+    unusedRules: findings.unusedRules,
+    outside: fieldCounts(findings.outside),
+    lacks: lacksOf(context, types),
+  }
+  return masked(report, findings.mask) as Report
+}
+
+/** The lines a run ends with. */
+export const summaryOf = ({ types, replaced, sweep, recordings, personal }: Report, folder: string): string[] => [
+  `Kept: ${types.reduce((sum, { kept }) => sum + kept, 0)} resources of ${types.filter(({ kept }) => kept).length} types. Types left out: ${types.filter(({ action }) => action === 'drop').length}.`,
+  `Values replaced: ${replaced.reduce((sum, { resources, answers }) => sum + resources + answers, 0)}, and ${totalOf(sweep.hits.replaced)} more in the rest of the snapshot. Recorded requests left out: ${totalOf(recordings.requestsLeft)}.`,
+  `Fields that were kept and look personal: ${personalCount(personal)}. Read the report before you share the snapshot: ${folder}/report.md`,
+]
+
+/**
+ * Hands the report to the snapshot.
+ *
+ * @param context - The recording, once its files are fetched.
+ * @param setup - What the command adds.
+ * @returns The lines a run ends with, or none for a recording that is not sanitized.
+ */
+export const keepReport = (context: RecordContext, setup: ReportSetup): string[] => {
+  const report = reportOf(context, setup)
+  if (!report) return []
+  const { snapshot } = context
+  snapshot.writeReport('report.md', markdownOf(report))
+  snapshot.writeReport('report.json', `${JSON.stringify(report, null, 2)}\n`)
+  return summaryOf(report, snapshot.reportOut)
+}

@@ -9,11 +9,13 @@ import { BY_NAME, mayBeProduction } from '../production.ts'
 import { createContext } from '../record/context.ts'
 import type { RecordContext } from '../record/context.ts'
 import { probeCount } from '../record/hidden-fields.ts'
-import { totalOf } from '../record/clean.ts'
 import { recordSite } from '../record/index.ts'
 import { finish } from '../record/manifest.ts'
-import { checkToken, readMore } from '../record/reader.ts'
+import { planOf } from '../record/plan.ts'
+import { checkToken, NOTHING_ADDED, readMore } from '../record/reader.ts'
+import { keepReport } from '../record/report.ts'
 import { askedAs } from '../record/requests.ts'
+import { totalOf } from '../sanitize/findings.ts'
 import type { SanitizeRules } from '../sanitize/policy.ts'
 import { skippedTable, totalsOf } from '../site/ledger.ts'
 import { noticesOf, politenessOf } from './politeness.ts'
@@ -21,9 +23,6 @@ import { loadConfig, optionsOf, withLedger } from './shared.ts'
 import type { CommandIo, Environment } from './shared.ts'
 
 const AUTHOR = 'The `author` command does that. `record` only reads the site.'
-
-/** Printed until there is a report to hold it. */
-const NOTHING_ADDED = 'The administrator read added nothing: the token reads the same resources and fields as a visitor. Check its scope on the site, and the roles of its user.'
 
 /** The types whose collection the site failed to answer, each once with the languages it failed in. */
 const brokenTable = ({ broken = [], languages }: RecordContext): string[] => {
@@ -91,7 +90,7 @@ const refuseFindings = ({ findings }: RecordContext): void => {
 
 /**
  * Runs `record <config>`. A config without `access` is read as a visitor, and no credentials are sent. One with it is
- * read as an administrator, then again as a visitor.
+ * read as an administrator, then again as a visitor. With `--plan` it reads the index alone, and prints what it would do.
  *
  * @param path - The config's file.
  * @param env - The environment its references are read from.
@@ -103,18 +102,25 @@ export const recordCommand = async (path: string, env: Environment, io: CommandI
   const config = guardProduction(loadConfig(path, env, io, refuseAuthoring), io)
   const { sanitize = {}, ...given } = optionsOf(config, io.stdout)
   const options = { hiddenFields: true, ...given, ...(io.unsanitized ? {} : { sanitize }) }
+  const warnings = [...(mayBeProduction(config.baseUrl) ? ['The site may be production. Record a copy of it where there is one.'] : []), ...accountWarnings(sanitize.users ?? {})]
   if (!io.unsanitized) for (const warning of accountWarnings(sanitize.users ?? {})) io.stderr(warning)
   if (!options.hiddenFields) io.stdout(HIDDEN_FIELDS_OFF)
   refuseAccounts(options.oracle)
+  if (flags.has('--plan')) {
+    await withLedger(io, async (setup) => { for (const line of await planOf(options, { ...setup, mode: 'read-only' }, warnings)) io.stdout(line) })
+    return
+  }
   let context: RecordContext | undefined
   await withLedger(io, async (setup) => {
     context = await createContext(options, { ...setup, mode: 'read-only' })
     if (context.hasToken) await checkToken(context)
     await recordSite(context)
     if (flags.has('--strict')) refuseFindings(context)
+    const summary = keepReport(context, { warnings, date: new Date() })
     const manifest = finish(context)
     io.stdout(`recorded ${manifest.preset} from Drupal ${manifest.drupal.core}: ${Object.keys(manifest.files).length} files`)
     if (context.hasToken && !readMore(context)) io.stdout(NOTHING_ADDED)
+    for (const line of summary) io.stdout(line)
   }, (client) => {
     // The client refuses every other request that is not a read, so what is left is for the token.
     const { reads, others } = totalsOf(client.ledger())

@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { gunzipSync } from 'node:zlib'
 import type { Access, Recorded, Resource } from 'decoupled-drupal-mock'
 import { main } from '../src/cli'
+import type { Report } from '../src/sanitize/report'
 import { lines, serve } from './serve'
 import type { Answer } from './serve'
 
@@ -90,7 +91,11 @@ export const recordSiteOf = async (site: Site, config: Record<string, unknown> =
     recorded: () => read<Record<string, Recorded>>(dump, 'recorded/routes.json.gz')!,
     reads: () => read<Array<Recorded & { request: string }>>(join(dir, 'oracle'), 'reads.json.gz')!,
     /** Everything that was written or printed. */
-    everything: () => [textOf(dump), textOf(join(dir, 'oracle')), ...out].join('\n'),
+    everything: () => [textOf(dump), textOf(`${dump}.report`), textOf(join(dir, 'oracle')), ...out].join('\n'),
+    /** The report, as JSON and as Markdown, or nothing where there is none. */
+    report: () => existsSync(`${dump}.report`) ? { json: JSON.parse(readFileSync(`${dump}.report/report.json`, 'utf8')) as Report, markdown: readFileSync(`${dump}.report/report.md`, 'utf8') } : undefined,
+    /** What is beside the config once the command is done. */
+    beside: () => readdirSync(dir).sort(),
     files: () => existsSync(join(dump, 'files')) ? readdirSync(join(dump, 'files')) : [],
   }
 }

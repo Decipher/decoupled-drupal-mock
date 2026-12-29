@@ -197,3 +197,9 @@ describe('a recording with names in its text', () => {
     expect(out).toContain('  user_role--user_role.label: 2')
   })
 })
+
+it('takes the values out of a text about the snapshot without a count', () => {
+  const sweeper = sweeperOf([user('1', { name: 'Sam Planted', mail: 'sam@planted.test' })])
+  expect(sweeper.mask('Sam Planted <SAM@planted.test> has 3')).toBe('user-1 <user-1@example.com> has 3')
+  expect(sweeper.counts().hits.replaced).toEqual({})
+})

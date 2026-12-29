@@ -432,7 +432,7 @@ describe('the record command', () => {
       second = true
       const result = await record(config(secret))
       expect(sums(dir)).toEqual(before)
-      expect(readdirSync(dir).sort()).toEqual(['dump', 'dump.oracle', 'requests.txt'])
+      expect(readdirSync(dir).sort()).toEqual(['dump', 'dump.oracle', 'dump.report', 'requests.txt'])
       return result
     }
 

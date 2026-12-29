@@ -27,6 +27,7 @@ costillas
 cspell
 darrenjohnson
 dashi
+daterange
 dbaeumer
 dcdce
 ddev

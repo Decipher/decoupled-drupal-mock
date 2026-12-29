@@ -42,6 +42,10 @@ export interface SnapshotWriter {
   write: (file: string, body: unknown) => void
   /** Keeps an oracle recording. It is written gzipped, with its origin rewritten and its tokens masked. */
   recordOracle: (file: string, body: unknown) => void
+  /** Keeps a file of the report, which goes beside the dump and not in it. It is written as it is. */
+  writeReport: (file: string, text: string) => void
+  /** The folder the report goes to. */
+  reportOut: string
   /**
    * Passes each JSON body it holds through a function, those of the oracle too, and holds what that gives instead. A
    * file it gives nothing for is left out. Bytes are not passed.
@@ -62,6 +66,9 @@ const MANIFEST = 'manifest.json'
 const UNFINISHED = '.unfinished'
 /** Every name an oracle recording has had. One this build does not make would be replayed against the wrong dump. */
 const ORACLE_FILES = ['reads.json.gz', 'writes.json.gz', 'graphql.json.gz']
+
+/** The files of a report. A build that writes none takes an earlier one's away, as it is about other files. */
+const REPORT_FILES = ['report.md', 'report.json']
 
 const sha256 = (bytes: Buffer): string => createHash('sha256').update(bytes).digest('hex')
 
@@ -89,11 +96,12 @@ const earlierFiles = (out: string): string[] => {
 }
 
 /** Where a build's files go. The oracle is kept outside the dump: a consumer loads the dump, and only the engine's tests read the oracle. */
-const rootsOf = (options: Pick<SnapshotOptions, 'out' | 'oracleOut'>): { out: string, oracleOut: string } => {
+const rootsOf = (options: Pick<SnapshotOptions, 'out' | 'oracleOut'>): { out: string, oracleOut: string, reportOut: string } => {
   const out = resolve(options.out)
   const oracleOut = resolve(options.oracleOut || `${out}.oracle`)
-  checkApart(out, oracleOut)
-  return { out, oracleOut }
+  const reportOut = `${out}.report`
+  checkApart([out, reportOut], oracleOut)
+  return { out, oracleOut, reportOut }
 }
 
 /**
@@ -103,8 +111,8 @@ const rootsOf = (options: Pick<SnapshotOptions, 'out' | 'oracleOut'>): { out: st
  * @param options - Where the dump and its oracle are.
  */
 export const withdrawManifest = (options: Pick<SnapshotOptions, 'out' | 'oracleOut'>): void => {
-  const { out, oracleOut } = rootsOf(options)
-  recover([out, oracleOut], join(out, UNFINISHED))
+  const { out, oracleOut, reportOut } = rootsOf(options)
+  recover([out, oracleOut, reportOut], join(out, UNFINISHED))
   const listed = earlierFiles(out)
   if (!existsSync(join(out, MANIFEST))) return
   writeFileSync(join(out, UNFINISHED), listed.map((file) => `${file}\n`).join(''))
@@ -121,18 +129,20 @@ export const withdrawManifest = (options: Pick<SnapshotOptions, 'out' | 'oracleO
  */
 export const createSnapshot = (options: SnapshotOptions): SnapshotWriter => {
   const { relink, log = () => {} } = options
-  const { out, oracleOut } = rootsOf(options)
+  const { out, oracleOut, reportOut } = rootsOf(options)
   const note = join(out, UNFINISHED)
-  recover([out, oracleOut], note)
+  recover([out, oracleOut, reportOut], note)
   const earlier = earlierFiles(out)
-  const partials = new Map([out, oracleOut].map((root) => [root, partialFor(root)]))
+  const partials = new Map([out, oracleOut, reportOut].map((root) => [root, partialFor(root)]))
 
   const dump = new Map<string, Held>()
   const oracle = new Map<string, Held>()
+  const report = new Map<string, Buffer>()
 
   const writeBytes: SnapshotWriter['writeBytes'] = (file, bytes) => { dump.set(file, { bytes }) }
   const write: SnapshotWriter['write'] = (file, body) => { dump.set(file, { body }) }
   const recordOracle: SnapshotWriter['recordOracle'] = (file, body) => { oracle.set(file, { body }) }
+  const writeReport: SnapshotWriter['writeReport'] = (file, text) => { report.set(file, Buffer.from(text)) }
   const revise: SnapshotWriter['revise'] = (change) => {
     for (const files of [dump, oracle]) {
       for (const [file, held] of files) {
@@ -156,10 +166,12 @@ export const createSnapshot = (options: SnapshotOptions): SnapshotWriter => {
   const finish: SnapshotWriter['finish'] = (manifestOf) => {
     try {
       const manifest = manifestOf({ files: stageAll(out, dump, (body) => JSON.stringify(body)), oracleFiles: stageAll(oracleOut, oracle, maskedText) })
+      for (const [file, bytes] of report) stage(reportOut, file, bytes)
       stage(out, MANIFEST, Buffer.from(JSON.stringify(manifest, null, 2)))
       const folders: Folder[] = [
         // The manifest goes last, as a folder without one is no finished build.
         { root: oracleOut, partial: partials.get(oracleOut)!, earlier: ORACLE_FILES, files: [...oracle.keys()] },
+        ...(report.size || REPORT_FILES.some((file) => existsSync(join(reportOut, file))) ? [{ root: reportOut, partial: partials.get(reportOut)!, earlier: REPORT_FILES, files: [...report.keys()] }] : []),
         { root: out, partial: partials.get(out)!, earlier: [MANIFEST, ...earlier], files: [...dump.keys(), MANIFEST] },
       ]
       notePlacing(folders, note)
@@ -173,5 +185,5 @@ export const createSnapshot = (options: SnapshotOptions): SnapshotWriter => {
     }
   }
 
-  return { writeBytes, write, recordOracle, revise, finish }
+  return { writeBytes, write, recordOracle, writeReport, reportOut, revise, finish }
 }

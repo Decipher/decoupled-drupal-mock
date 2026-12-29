@@ -97,8 +97,8 @@ export const vocabularyOf = (resources: Iterable<Resource>, isConfig: (resource:
   return { words, values }
 }
 
-/** The strings of a value that were replaced, each with what took its place and the property it was in. */
-const leavesOf = (original: unknown, replacement: unknown, property?: string): Array<{ text: string, replacement: string, property: string | undefined }> => {
+/** The strings of a value that were replaced, each with what took its place and the property it was in. They are originals. */
+export const leavesOf = (original: unknown, replacement: unknown, property?: string): Array<{ text: string, replacement: string, property: string | undefined }> => {
   if (typeof original === 'string') {
     const text = original.trim()
     if (!text || original === replacement) return []

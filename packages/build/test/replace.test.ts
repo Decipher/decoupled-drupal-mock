@@ -55,3 +55,28 @@ describe('a replacement that fails', () => {
     expect(Object.keys(read(dir))).toEqual(Object.keys(before))
   })
 })
+
+describe('the report beside a snapshot', () => {
+  const withReport = (out: string, text?: string): void => {
+    const { write, writeReport, finish, reportOut } = createSnapshot({ out, relink: () => 'relinked' })
+    expect(reportOut).toBe(`${out}.report`)
+    write('a.json', 'a')
+    if (text) writeReport('report.md', text)
+    finish(({ files }) => ({ files }) as Manifest)
+  }
+
+  it('is written as it is, and is not in the manifest', () => {
+    const { dir, out } = start()
+    withReport(out, 'What it holds')
+    expect(fs.readFileSync(join(dir, 'dump.report/report.md'), 'utf8')).toBe('What it holds')
+    expect(fs.readFileSync(join(out, 'manifest.json'), 'utf8')).not.toContain('report')
+  })
+
+  it('goes when the next build has none, and what the operator put there stays', () => {
+    const { dir, out } = start()
+    withReport(out, 'What it holds')
+    fs.writeFileSync(join(dir, 'dump.report/notes.md'), 'mine')
+    withReport(out)
+    expect(fs.readdirSync(join(dir, 'dump.report'))).toEqual(['notes.md'])
+  })
+})

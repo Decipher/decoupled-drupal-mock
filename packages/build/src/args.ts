@@ -17,6 +17,7 @@ Commands:
                    Removes the scope and the consumer that \`setup\` created, and nothing else.
 
 Options of record:
+  --plan    Prints what it would do and writes nothing. It asks the site for its index alone.
   --strict  Writes nothing and exits with 3 when a replaced value is left somewhere, or a rule matched nothing.
 
 Options of author:
@@ -55,7 +56,7 @@ export type Asked = { command: 'help' } | { command: 'version' } | { command: Co
 
 /** The options of each command, besides the two that all have, and whether each takes a value. */
 const OPTIONS: Record<Command, Record<string, boolean>> = {
-  record: { '--strict': false },
+  record: { '--plan': false, '--strict': false },
   author: { '--allow-production-writes': false },
   setup: { '--print': false, '--site-dir': true, '--role': true, '--user': true },
   teardown: { '--site-dir': true },

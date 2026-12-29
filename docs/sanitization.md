@@ -4,6 +4,32 @@ The `record` command leaves out what a visitor cannot read and replaces personal
 
 A value that was replaced is then looked for in the rest of the snapshot. That finds an author's name in a body or in the title of a menu link. It cannot find a person who has no account and no field, so read a snapshot before you share it.
 
+## Before a recording
+
+`--plan` prints what `record` would do and writes nothing. It asks the site for its index and tries the token. A type whose action depends on what a visitor reads is shown as decided after reading.
+
+```sh
+decoupled-drupal-mock-snapshot record snapshot.json --plan
+```
+
+## The report
+
+`record` writes a report beside the snapshot. For an `out` of `dump` that is `dump.report/report.md`, and `report.json` holds the same. The report is not part of the snapshot, and it holds names and counts without a value from the site.
+
+Start with the fields that were kept and look personal. The tool goes by the name of a field, and by an email address or a telephone number in its text. It does not know what a text means, so a story about a person is not in the list.
+
+| Section of the report                     | What to do with it                                                           |
+| ----------------------------------------- | ---------------------------------------------------------------------------- |
+| Types left out by default                 | Copy the setting beside a type to keep it                                    |
+| Fields only an administrator reads        | Check that whoever gets the snapshot may read them                           |
+| Fields kept by a rule of the config       | Check that each is meant to be shared                                        |
+| Replacements that are not valid           | Expect `redacted` in a link, a date or metatags, or set a rule for the field |
+| Accounts by role                          | Pick an account that a test signs in as                                      |
+| The search for replaced values            | Look at what was left in configuration, file names and longer words          |
+| References to what is not in the snapshot | Know that the ids of drafts are in the files                                 |
+
+A recording that takes the place of an earlier one takes the place of its report too.
+
 ## Accounts
 
 An account is kept when a kept resource refers to it through a relationship. Its name becomes `user-<uid>` and its address `user-<uid>@example.com`. Its picture is not fetched, and the router is not asked for its path.

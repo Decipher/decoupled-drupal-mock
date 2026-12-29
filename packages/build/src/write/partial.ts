@@ -28,15 +28,15 @@ export const isBelow = (folder: string, file: string): boolean => {
 }
 
 /**
- * Refuses folders of which one would be removed with another's partial one.
+ * Refuses an oracle's folder that would be removed with another's partial one, or the other way round.
  *
- * @param out - The folder of the dump.
+ * @param own - The folder of the dump, and the others that go by its name.
  * @param oracleOut - The folder of the oracle.
- * @throws {ConfigError} When they are the same, or one is a partial folder of the other or below it.
+ * @throws {ConfigError} When it is one of the others, or either is a partial folder of the other or below it.
  */
-export const checkApart = (out: string, oracleOut: string): void => {
+export const checkApart = (own: string[], oracleOut: string): void => {
   const holds = (root: string, other: string): boolean => partialsOf(root).some((partial) => other === partial || isBelow(partial, relative(partial, other)))
-  if (out === oracleOut || holds(out, oracleOut) || holds(oracleOut, out)) throw new ConfigError(`\`oracleOut\` is ${oracleOut}, which a build into ${out} uses for itself. Give another folder.`)
+  if (own.some((root) => root === oracleOut || holds(root, oracleOut) || holds(oracleOut, root))) throw new ConfigError(`\`oracleOut\` is ${oracleOut}, which a build into ${own[0]} uses for itself. Give another folder.`)
 }
 
 /** Puts a file in a folder by way of its partial one, and removes both. */

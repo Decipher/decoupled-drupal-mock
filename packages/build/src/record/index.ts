@@ -87,5 +87,5 @@ export const recordSite = async (context: RecordContext, hooks: RecordHooks = {}
   // Before the files are fetched, and the last thing done to what was read before it is written.
   const cleaned = context.sanitizer?.finish(context)
   context.findings = cleaned?.findings
-  await recordFiles(context, cleaned?.unusedFiles)
+  context.files = await recordFiles(context, cleaned?.unusedFiles)
 }

@@ -9,16 +9,17 @@ import { relinker } from 'decoupled-drupal-mock'
 import { createClient } from '../site/client.ts'
 import type { ClientOptions, Politeness, SiteClient } from '../site/client.ts'
 import { DEFAULTS, NEVER_READ } from '../sanitize/defaults.ts'
+import type { Findings } from '../sanitize/findings.ts'
 import { createPolicy } from '../sanitize/policy.ts'
 import type { SanitizeRules } from '../sanitize/policy.ts'
 import type { BuildAccess } from '../site/token.ts'
 import { createSnapshot } from '../write/snapshot.ts'
 import type { SnapshotWriter } from '../write/snapshot.ts'
 import { readCachePairs } from './cache.ts'
-import type { Findings } from './clean.ts'
 import type { Exclusion } from './exclude.ts'
 import { createFailingProbes } from './failing-probes.ts'
 import type { FailingProbes } from './failing-probes.ts'
+import type { FileCounts } from './files.ts'
 import type { HiddenReading } from './hidden-fields.ts'
 import { indexOrder, indexPath } from './indexes.ts'
 import type { IndexLinks } from './indexes.ts'
@@ -136,6 +137,8 @@ export interface RecordContext {
   sanitizer: Sanitizer | undefined
   /** What sanitizing did, once it is done. */
   findings?: Findings | undefined
+  /** What became of the site's public files, once they are fetched. */
+  files?: FileCounts | undefined
   /** The collections that are left out as they fail. Without a list, one that fails stops the build. */
   broken: BrokenCollection[] | undefined
   /** What is known of the filters that the site fails at. None for a build of a preset, which asks them all. */
@@ -169,6 +172,13 @@ export interface ClientSetup extends Pick<ClientOptions, 'mode' | 'sleep' | 'now
   started?: (client: SiteClient) => void
 }
 
+/** The client a recording asks the site with. It has sent nothing yet. */
+export const openClient = (options: RecordOptions, { started, ...setup }: ClientSetup): SiteClient => {
+  const client = createClient(options.baseUrl.replace(/\/+$/, ''), { ...options.politeness, ...setup, access: options.auth, prefixes: Object.values(options.languages) })
+  started?.(client)
+  return client
+}
+
 /**
  * Starts a recording: checks where it is to be written, then asks the site for a token and for its cache headers. An
  * earlier build there stays as it is until this one is finished.
@@ -176,15 +186,14 @@ export interface ClientSetup extends Pick<ClientOptions, 'mode' | 'sleep' | 'now
  * @param options - What to record, and where from.
  * @param setup - What its client may send, and what a caller replaces of it.
  */
-export const createContext = async (options: RecordOptions, { started, ...setup }: ClientSetup): Promise<RecordContext> => {
+export const createContext = async (options: RecordOptions, setup: ClientSetup): Promise<RecordContext> => {
   const base = options.baseUrl.replace(/\/+$/, '')
   const origin = (options.origin || PLACEHOLDER).replace(/\/+$/, '')
   const pathOf = pathsOn(base)
   const readOnly = setup.mode === 'read-only'
   // A rule with a mistake stops the recording before it asks the site anything.
   const sanitizer = readOnly && options.sanitize ? createSanitizer(createPolicy(options.sanitize, DEFAULTS)) : undefined
-  const client = createClient(base, { ...options.politeness, ...setup, access: options.auth, prefixes: Object.values(options.languages) })
-  started?.(client)
+  const client = openClient(options, setup)
   const log = options.log || ((line: string) => console.log(line))
   // Every form the origin is written in, as a link or encoded in a query value.
   const snapshot = createSnapshot({ out: options.out, oracleOut: options.oracleOut, relink: relinker(base, origin), log })

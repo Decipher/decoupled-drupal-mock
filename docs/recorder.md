@@ -143,6 +143,8 @@ A failure exits with the code of its class, and `exit.ts` is the one place that 
 | `record/sanitize.ts`          | Deciding what is dropped, before a route is asked for                                |
 | `record/users.ts`             | Reading the accounts that are kept, each by its id                                   |
 | `record/clean.ts`             | Applying `sanitize/` to everything the snapshot holds                                |
+| `record/report.ts`            | Gathering the report of a sanitized snapshot                                         |
+| `record/plan.ts`              | What `--plan` prints                                                                 |
 | `record/cache.ts`             | The cache headers kept with an answer                                                |
 | `authoring/sessions.ts`       | Signing accounts in and out                                                          |
 | `authoring/flood.ts`          | Stopping the build when flood control has blocked a login                            |
@@ -238,6 +240,8 @@ A replacement is made from the resource's type, its stable key and the field, an
 
 No value of configuration is replaced for being the same as somebody's name. `admin` is an account, and it can also be a theme or a role. `isConfig` in `record/clean.ts` tells configuration from content by the probe of a type's filters.
 
+`cleanSnapshot` returns what it did as `Findings`, which has names and counts. `record/report.ts` makes the report from those, once the files are fetched. The report's texts pass through the sweeper's `mask`, in case the name of a type or a role holds an original. A new part of the report must name a field or a family of routes, and never a path or a value. `write/snapshot.ts` puts the report in place together with the snapshot. The report has no line in the manifest.
+
 | File                         | What it owns                                                                          |
 | ---------------------------- | ------------------------------------------------------------------------------------- |
 | `sanitize/names.ts`          | Matching a name to a pattern, and undoing the ways a module writes a field's name     |
@@ -258,6 +262,9 @@ No value of configuration is replaced for being the same as somebody's name. `ad
 | `sanitize/requests.ts`       | Which recorded requests the snapshot can no longer answer as the site did             |
 | `sanitize/themed.ts`         | Knowing an HTML page of the site, and the fixed page in its place                     |
 | `sanitize/unused.ts`         | The rules of a config that matched nothing                                            |
+| `sanitize/personal.ts`       | Which kept fields look personal, and which replacements do not fit their field        |
+| `sanitize/findings.ts`       | What the cleaning did in names and counts, and the lines a run prints of it           |
+| `sanitize/report.ts`         | The shape of the report, and the report as Markdown                                   |
 
 ## Recording another route
 

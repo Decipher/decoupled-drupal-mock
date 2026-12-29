@@ -25,6 +25,9 @@ export interface Sweeper {
   text: (text: string, place: string, part: Part) => string
   /** Whether a text has a value that is looked for, in any form. */
   holds: (text: string) => boolean
+  /** Gives a text with every original replaced, and counts nothing. For a text about the snapshot. */
+  mask: (text: string) => string
+  /** The counts as they are now. */
   counts: () => SweepCounts
 }
 
@@ -132,6 +135,7 @@ export const createSweeper = ({ sought, passed, counts: values }: Sorted): Sweep
       swept(text, () => { held = true })
       return held
     },
-    counts: () => ({ values: { sought: sought.length, ...values }, hits }),
+    mask: (text) => swept(text, () => undefined),
+    counts: () => structuredClone({ values: { sought: sought.length, ...values }, hits }),
   }
 }

@@ -14,7 +14,7 @@ import { checkIndex, indexOrder, indexPath } from './indexes.ts'
  * @param context - A recording with a token.
  * @throws {SiteError} When the token does not read the index. It gives the site's reason, where the site gave one.
  */
-export const checkToken = async ({ client, options, authorized }: RecordContext): Promise<void> => {
+export const checkToken = async ({ client, options, authorized }: Pick<RecordContext, 'client' | 'options' | 'authorized'>): Promise<void> => {
   const path = indexPath(indexOrder(options.languages)[0]![1])
   const answer = await client.get(path, authorized()).catch((err: unknown) => {
     throw err instanceof TokenRefusedError && err.reason ? new SiteError(`${err.message} The site said: ${err.reason}`) : err
@@ -28,6 +28,9 @@ export const checkToken = async ({ client, options, authorized }: RecordContext)
 
 /** Whether a visitor is kept from something of a type the administrator read. */
 const keepsBack = ({ visible, hidden, withheld, forbidden }: Access, count: number): boolean => !!(visible || hidden || withheld || (forbidden && count))
+
+/** What is said where the token was of no use. */
+export const NOTHING_ADDED = 'The administrator read added nothing: the token reads the same resources and fields as a visitor. Check its scope on the site, and the roles of its user.'
 
 /** Whether the build's token read a resource or a field that a visitor did not. */
 export const readMore = ({ languages }: Pick<RecordContext, 'languages'>): boolean =>

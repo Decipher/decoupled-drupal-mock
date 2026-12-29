@@ -10,9 +10,10 @@ import type { Drops } from '../sanitize/drops.ts'
 import { idOf } from '../sanitize/keys.ts'
 import { decideType } from '../sanitize/policy.ts'
 import type { Policy, TypeDecision } from '../sanitize/policy.ts'
+import { linesOf as cleaningLines } from '../sanitize/findings.ts'
+import type { RequestsLeft } from '../sanitize/findings.ts'
 import type { Reason } from '../sanitize/requests.ts'
 import { cleanSnapshot } from './clean.ts'
-import type { RequestsLeft } from './clean.ts'
 import type { LanguageReading, RecordContext } from './context.ts'
 import { readUsers } from './users.ts'
 
@@ -30,6 +31,8 @@ export interface Sanitizer {
   judge: (context: RecordContext) => Promise<void>
   /** Counts a recorded request that is left out as it is read. */
   leaveOutRequest: (reason: Reason) => void
+  /** The rules, and what they left out. */
+  decided: () => { policy: Policy, drops: Drops }
   /** Takes out what is dropped and replaces the values the rules name, in everything the snapshot holds. It gives what it did, and the ids of the files that are not to be fetched. */
   finish: (context: RecordContext) => ReturnType<typeof cleanSnapshot>
 }
@@ -79,7 +82,7 @@ const prune = ({ resources }: LanguageReading, isDropped: (target: ResourceIdent
  * @param policy - The rules.
  */
 export const createSanitizer = (policy: Policy): Sanitizer => {
-  let drops: Drops = { decisions: new Map(), hidden: new Set() }
+  let drops: Drops = { decisions: new Map(), hidden: new Set(), counts: new Map() }
   const decisionOf = (type: string): TypeDecision => drops.decisions.get(type) ?? decideType(policy, type)
   const leavesOut: Sanitizer['leavesOut'] = (type) => decisionOf(type).action === 'drop'
   const left: RequestsLeft = { dropped: 0, replaced: 0, named: 0, skipped: 0 }
@@ -105,7 +108,8 @@ export const createSanitizer = (policy: Policy): Sanitizer => {
     const types = [...new Set(readings.flatMap(({ links }) => Object.keys(links)))].filter((type) => readsLater(type) && !drops.decisions.has(type) && !options.skipTypes?.includes(type))
     const { keep, named } = policy.users
     users = await readUsers(context, { types, isAccount, referenced: keep === 'referenced', named })
-    const { decisions, hidden } = findDrops(policy, readings, isConfig, new Set(types))
+    const { decisions, hidden, counts } = findDrops(policy, readings, isConfig, new Set(types))
+    for (const [type, count] of counts) drops.counts.set(type, count)
     for (const [type, decision] of decisions) drops.decisions.set(type, decision)
     for (const id of hidden) drops.hidden.add(id)
     for (const reading of readings) prune(reading, isDropped)
@@ -117,14 +121,19 @@ export const createSanitizer = (policy: Policy): Sanitizer => {
     hidesPath: (type) => policy.users.anonymise && isAccount(type),
     judge,
     leaveOutRequest: (reason) => { left[reason]++ },
-    finish: (context) => cleanSnapshot(context, {
-      policy,
-      decisions: drops.decisions,
-      isDropped,
-      loses: (type) => (users !== undefined && isAccount(type)) || [...drops.hidden].some((id) => id.startsWith(`${type}:`)),
-      left,
-      // A type that only an answer holds was not asked about. What configuration has and content has not is its dependencies.
-      isConfig: ({ type, attributes }) => configOf(context, type) ?? Object.hasOwn(attributes ?? {}, 'dependencies'),
-    }),
+    decided: () => ({ policy, drops }),
+    finish: (context) => {
+      const cleaned = cleanSnapshot(context, {
+        policy,
+        decisions: drops.decisions,
+        isDropped,
+        loses: (type) => (users !== undefined && isAccount(type)) || [...drops.hidden].some((id) => id.startsWith(`${type}:`)),
+        left,
+        // A type that only an answer holds was not asked about. What configuration has and content has not is its dependencies.
+        isConfig: ({ type, attributes }) => configOf(context, type) ?? Object.hasOwn(attributes ?? {}, 'dependencies'),
+      })
+      for (const line of cleaningLines(cleaned.findings)) context.log(cleaned.findings.mask(line))
+      return cleaned
+    },
   }
 }

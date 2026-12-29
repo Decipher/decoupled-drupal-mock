@@ -13,11 +13,25 @@ export interface LanguageRead {
   access: Record<string, Access>
 }
 
+/** How many resources of a type were read, by their ids. */
+export interface TypeCounts {
+  read: number
+  /** How many of them a visitor reads. */
+  visible: number
+  /** How many are unpublished, and no visitor reads. */
+  unpublished: number
+  /** How many are left out of a type that stays as they are published and hidden, and as they are unpublished. */
+  hidden: number
+  drafts: number
+}
+
 export interface Drops {
   /** What was decided of each type that was read. */
   decisions: Map<string, TypeDecision>
   /** The resources that are left out of types that stay, as `idOf` names them. */
   hidden: Set<string>
+  /** What was read of each type. */
+  counts: Map<string, TypeCounts>
 }
 
 /** What the languages say of one resource together. */
@@ -53,22 +67,33 @@ const standingsOf = (type: string, languages: LanguageRead[]): Map<string, Stand
 export const findDrops = (policy: Policy, languages: LanguageRead[], isConfig: (type: string) => boolean, types = new Set(languages.flatMap(({ resources }) => Object.keys(resources)))): Drops => {
   const decisions: Drops['decisions'] = new Map()
   const hidden: Drops['hidden'] = new Set()
+  const counts: Drops['counts'] = new Map()
   for (const type of types) {
     const config = isConfig(type)
     const standings = [...standingsOf(type, languages)]
     const unpublished = ({ unpublished: said }: Standing): boolean => said && !config
-    const decision = decideType(policy, type, {
+    const count: TypeCounts = {
       read: standings.length,
       visible: standings.filter(([, { visible }]) => visible).length,
-      unpublished: standings.filter(([, standing]) => unpublished(standing)).length,
+      unpublished: standings.filter(([, standing]) => unpublished(standing) && !standing.visible).length,
+      hidden: 0,
+      drafts: 0,
+    }
+    counts.set(type, count)
+    const decision = decideType(policy, type, {
+      ...count,
       fields: fieldsOf(languages.flatMap(({ resources }) => resources[type] ?? [])),
     })
     decisions.set(type, decision)
     if (decision.action !== 'seen' && decision.action !== 'permitted') continue
     // An unpublished one stays under `permitted`, whatever type it is of. Who may read it is not recorded yet.
-    for (const [id, standing] of standings) if (!standing.visible && !(decision.action === 'permitted' && unpublished(standing))) hidden.add(idOf({ type, id }))
+    for (const [id, standing] of standings) {
+      if (standing.visible || (decision.action === 'permitted' && unpublished(standing))) continue
+      hidden.add(idOf({ type, id }))
+      count[unpublished(standing) ? 'drafts' : 'hidden']++
+    }
   }
-  return { decisions, hidden }
+  return { decisions, hidden, counts }
 }
 
 /** The record of what a reader may see of one type, without the resources that are dropped. */
