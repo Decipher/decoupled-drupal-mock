@@ -82,7 +82,7 @@ It prints how many it found by file, type and field, and never a value:
 - An email address outside `example.com`. The made-up ones are there, so a real one there is not counted either.
 - A value under a key that names a secret, as [Configuration](#configuration) lists them.
 - What looks like a telephone number.
-- An IP address outside the ranges for documentation.
+- An IP address. Loopback addresses, `0.0.0.0` and the ranges for documentation are nobody's, so they do not count. One in a private range does.
 
 With `--strict` it exits with 3 when it finds any, so a pipeline can stop before a snapshot is published. It exits with 1 for a folder that lacks its manifest or a file.
 

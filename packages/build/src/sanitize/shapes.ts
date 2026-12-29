@@ -1,6 +1,6 @@
 // Finds the values in a file of a finished snapshot that look personal or secret, by their shape or their key. It knows
 // nothing of the site or its config. It gives the shape and the place of each, and never the value.
-import { isIP } from 'node:net'
+import { BlockList, isIP } from 'node:net'
 import type { Resource } from 'decoupled-drupal-mock'
 import { isSecretKey, SECRET } from './config-values.ts'
 import { isFields, isResource } from './document.ts'
@@ -12,7 +12,7 @@ export const SHAPES = {
   address: 'Email addresses outside example.com',
   secret: 'Values under a key that names a secret',
   telephone: 'What looks like a telephone number',
-  ip: 'IP addresses outside the ranges for documentation',
+  ip: 'IP addresses, apart from loopback ones and the ranges for documentation',
 } as const
 export type Shape = keyof typeof SHAPES
 
@@ -25,13 +25,18 @@ const MADE_UP = new Set([SECRET, '<token>', 'redacted'])
 /** What may be an address of either version, with no other word joined to it. `isIP` decides. */
 const IP = /(?<![\w.:-])(?:\d{1,3}(?:\.\d{1,3}){3}(?!\.?[\w-])|(?=[a-f:]*\d)[\da-f]{0,4}(?::[\da-f]{0,4}){2,7}(?![\w:]))/gi
 
-/** The ranges that are kept for documentation, one of which the made-up address is from. */
-const DOCUMENTATION = /^(192\.0\.2\.|198\.51\.100\.|203\.0\.113\.|2001:0?db8:)/i
+/**
+ * The addresses that are nobody's: loopback, the unspecified one, and the ranges that are kept for documentation, one of
+ * which the made-up address is from. A private range is not here, as it tells of the network of a site.
+ */
+const UNOWNED = new BlockList()
+for (const [net, prefix] of [['127.0.0.0', 8], ['0.0.0.0', 32], ['192.0.2.0', 24], ['198.51.100.0', 24], ['203.0.113.0', 24]] as const) UNOWNED.addSubnet(net, prefix, 'ipv4')
+for (const [net, prefix] of [['::1', 128], ['::', 128], ['2001:db8::', 32]] as const) UNOWNED.addSubnet(net, prefix, 'ipv6')
 
 /** The path of a drawing in HTML. Its numbers are written as `1.2.3.4` too. */
 const DRAWING = /\sd=(["'])[^"']*\1/g
 
-const hasIp = (text: string): boolean => [...text.matchAll(IP)].some(([found]) => isIP(found) > 0 && !DOCUMENTATION.test(found))
+const hasIp = (text: string): boolean => [...text.matchAll(IP)].some(([found]) => isIP(found) > 0 && !UNOWNED.check(found, isIP(found) === 4 ? 'ipv4' : 'ipv6'))
 
 /** The files whose keys are the names of types, fields and modules. One can be called `token`, and holds none. */
 const NAMES_FILE = /^(index|access|accounts)\/|^(filters|manifest)\./

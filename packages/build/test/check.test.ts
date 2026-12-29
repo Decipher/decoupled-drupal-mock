@@ -63,10 +63,12 @@ describe('what a value is found by', () => {
     ['Write to sam@planted.test', 'address'], ['mailto:sam%40planted.test', 'address'], ['sam@example.com.au', 'address'], ['sam@mail.example.com', 'address'],
     ['Call +44 20 7946 0958', 'telephone'], ['+120255501001', 'telephone'],
     ['From 10.1.2.3.', 'ip'], ['http://8.8.4.4:8080/x', 'ip'], ['fe80::1', 'ip'], ['2a00:1450:4009:80b::200e', 'ip'], ['at 1:2:3:4:5:6:7:8 now', 'ip'],
+    ['172.16.0.9', 'ip'], ['192.168.1.20', 'ip'], ['128.0.0.1', 'ip'], ['0.0.0.1', 'ip'], ['::2', 'ip'], ['2001:db9::1', 'ip'], ['127.0.0.1 and 10.1.2.3', 'ip'],
   ])('has %s as %s', (text, shape) => { expect(found({ note: [text] })).toEqual([shape]) })
 
   it.each([
-    'user-7@example.com', 'Ask a@example.com.', 'logo@2x.png', '555-0100', '+12025550100', '192.0.2.1', '198.51.100.7', '203.0.113.9', '2001:db8::1', '2001:0db8::1',
+    'user-7@example.com', 'Ask a@example.com.', 'logo@2x.png', '555-0100', '+12025550100', '192.0.2.1', '198.51.100.7', '203.0.113.9', '2001:db8::1', '2001:0db8::1', '2001:DB8:1::7',
+    '127.0.0.1', 'http://127.4.5.6:8080/x', '0.0.0.0', '::1', 'http://[::1]:8080/x', '0:0:0:0:0:0:0:1', '0:0:0:0:0:0:0:0',
     '10.300.1.2', 'v10.1.2.3', '10.1.2.3.4', '1.2.3', '12:34:56', '2024-01-02T12:34:56+00:00', 'Foo::add', 'a::before', '::', '<path d="M1 10.1.2.3 0 1"/>', "<path d='M1 10.1.2.3 0 1'/>",
   ])('has nothing in %s', (text) => { expect(found({ note: text })).toEqual([]) })
 
@@ -122,7 +124,7 @@ describe('the check command', () => {
       'Files checked: 5', 'Files with no text in them, such as pictures, which this cannot check: 2',
       'Email addresses outside example.com: 5', '  files in a name: 1', '  files: 1', '  manifest.json: 1', '  resources/en/node--page.json.gz node--page.body: 2',
       'Values under a key that names a secret: 1', '  reads.json.gz other routes: 1',
-      'IP addresses outside the ranges for documentation: 1', '  resources/en/node--page.json.gz node--page.body: 1', LOOK,
+      'IP addresses, apart from loopback ones and the ranges for documentation: 1', '  resources/en/node--page.json.gz node--page.body: 1', LOOK,
     ])
     expect(out.join()).not.toMatch(/planted|10\.1/)
   })
