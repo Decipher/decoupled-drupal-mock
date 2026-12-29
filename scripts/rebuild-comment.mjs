@@ -49,7 +49,7 @@ export const postRebuildComment = async ({ summary, rebuilt, repository, pr, tok
 
 if (process.argv[1]?.endsWith('rebuild-comment.mjs')) {
   const summary = readFileSync(process.argv[2], 'utf8')
-  const { NO_REBUILD } = await import('../packages/build/src/rebuild-summary.ts')
+  const { NO_REBUILD } = await import('../packages/snapshot/src/rebuild-summary.ts')
   const done = await postRebuildComment({ summary, rebuilt: summary !== NO_REBUILD, repository: process.env.GITHUB_REPOSITORY, pr: process.env.PR, token: process.env.GITHUB_TOKEN })
   console.log(`rebuild comment: ${done}`)
 }

@@ -1,6 +1,6 @@
 # Inside the recorder
 
-`packages/build` records a Drupal site into a dump. This page is for changing that code. [Building a preset](building-a-preset.md) is for running it.
+`packages/snapshot` records a Drupal site into a dump. This page is for changing that code. [Building a preset](building-a-preset.md) is for running it.
 
 `cli.ts` runs one of eight commands. `init` asks an operator about a site and writes the config that `record` reads. `author` records a preset and writes to its site: `yarn crawl` runs it. `setup` creates the client that `record` reads as an administrator with, and `teardown` removes it. `record` only reads a site, and cannot reach the code that does anything else. `check`, `diff` and `verify` work from the files of a snapshot and send the site nothing. An import rule keeps every module but those of `author`, `setup` and `teardown` from importing what signs in, writes or runs drush, and a test in `cli.test.ts` follows each import from `commands/record.ts` to its end.
 
@@ -10,7 +10,7 @@ Reading as an administrator still leaves two marks on the site. Drupal updates t
 
 ## The modules
 
-The paths are under `packages/build/src`. The rules are in [`eslint.config.js`](../eslint.config.js). A boundary marked review is left to whoever reviews the change.
+The paths are under `packages/snapshot/src`. The rules are in [`eslint.config.js`](../eslint.config.js). A boundary marked review is left to whoever reviews the change.
 
 | Module                     | What it owns                                                                            | What it must not do                                                                  | What holds it to that                                     |
 | -------------------------- | --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ | --------------------------------------------------------- |
@@ -529,14 +529,14 @@ No value of configuration is replaced for being the same as somebody's name. `ad
 
 Record it from `record/routes.ts`, or from a new file in `record/` when a module has several. Call it from `record/index.ts`. Use the `record` function in `record/routes.ts` rather than the client, as it takes excluded resources and skipped types out, and keeps the route's cache headers.
 
-Test it in `packages/build/test/crawl.test.ts`, which runs a whole crawl against a small fake Drupal over HTTP. Then add the route to the fake Drupal in `read-only.test.ts` and to its `FEATURES`. That test runs every reading feature and fails on any request that is not a read.
+Test it in `packages/snapshot/test/crawl.test.ts`, which runs a whole crawl against a small fake Drupal over HTTP. Then add the route to the fake Drupal in `read-only.test.ts` and to its `FEATURES`. That test runs every reading feature and fails on any request that is not a read.
 
 `sanitize-planted.test.ts` records a site that has a personal value in every place, and reads each byte that was written. That site answers a path it does not know with such a value, so a new route is in the test as soon as it is recorded. Add the route to `planted-site.ts` where it takes a real answer to get that far. When a rule covers a new kind of value, plant one there.
 
 Nothing needs a real site:
 
 ```sh
-yarn vitest run packages/build
+yarn vitest run packages/snapshot
 ```
 
 `yarn test:coverage` holds the package to a coverage floor of its own, in `vitest.config.ts`.

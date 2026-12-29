@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Stands up the site a Drupal CMS preset is built from, as that preset's page in docs/presets/ describes it.
 #
-# Usage: packages/build/drupal-cms/site.sh <preset directory> <site directory> <port>
+# Usage: packages/snapshot/drupal-cms/site.sh <preset directory> <site directory> <port>
 #
 # Each Drupal CMS preset has its own site.sh, which runs this with its own directory. The preset's build.json names the
 # Drupal CMS release and the site template, under `site`. This installs Drupal CMS at that release from the template,

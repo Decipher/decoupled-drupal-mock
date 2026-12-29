@@ -4,7 +4,7 @@ The reference for [`decoupled-drupal-mock-haven`](../../presets/haven/README.md)
 
 Drupal CMS's Haven site template as fixtures for `decoupled-drupal-mock`, with Drupal Canvas and its headless content API. Haven is a climate non-profit's site, with blog posts, projects and a person profile, their images and tags, and Canvas pages for its home, about, careers and leadership pages. A frontend has real content to theme and test against. It was recorded from a Drupal CMS 2.3.0 install of Haven 1.1.1, on Drupal 11.5.1. Canvas Headless, Decoupled Router, JSON:API Menu Items, JSON:API Views and Decoupled Settings are on the site, all from released versions.
 
-The site also has the shared recipe and content in `packages/build/drupal-cms/` applied, so it differs from a plain Haven install. The recipe enables Canvas Headless and the Druxt module, and grants visitors `access druxt resources` and `read decoupled settings`, so a visitor can read configuration such as displays. It also turns off JSON:API's read-only mode. The content adds one Canvas page, `/canvas-external`, built from components the frontend renders, and `content.php` in `presets/haven/` adds an unpublished draft of the About us page. Everything else is Haven's own.
+The site also has the shared recipe and content in `packages/snapshot/drupal-cms/` applied, so it differs from a plain Haven install. The recipe enables Canvas Headless and the Druxt module, and grants visitors `access druxt resources` and `read decoupled settings`, so a visitor can read configuration such as displays. It also turns off JSON:API's read-only mode. The content adds one Canvas page, `/canvas-external`, built from components the frontend renders, and `content.php` in `presets/haven/` adds an unpublished draft of the About us page. Everything else is Haven's own.
 
 ```js
 import { createDrupal } from 'decoupled-drupal-mock';
@@ -101,7 +101,7 @@ The preset is the stock site only. A site with a contrib module or a patch the p
 
 ## Rebuilding it
 
-`site.sh` stands up the site from `drupal/cms` at the release `build.json` names, with the site template it names under `site`. It installs Haven, then applies the recipe and the content in `packages/build/drupal-cms/`, which every Drupal CMS preset shares. Every module the recipe installs is pinned to a release in its `composer.json`. The site's address and directory come from the environment, and so does the build client's secret:
+`site.sh` stands up the site from `drupal/cms` at the release `build.json` names, with the site template it names under `site`. It installs Haven, then applies the recipe and the content in `packages/snapshot/drupal-cms/`, which every Drupal CMS preset shares. Every module the recipe installs is pinned to a release in its `composer.json`. The site's address and directory come from the environment, and so does the build client's secret:
 
 ```sh
 export DECOUPLED_DRUPAL_MOCK_CLIENT_SECRET=$(openssl rand -hex 24)

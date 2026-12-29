@@ -18,7 +18,7 @@ component_management:
     - component_id: build
       name: build
       paths:
-        - packages/build/src/**
+        - packages/snapshot/src/**
 
 ignore:
   - examples/**

@@ -1,6 +1,6 @@
 # Agent instructions
 
-Drupal's decoupled APIs without a Drupal site, answered from recordings of a real one. `packages/engine` serves the mock's answers. `packages/build` records presets from a real site, and `presets/` stores them. `examples/` holds projects that use the mock as a consumer would.
+Drupal's decoupled APIs without a Drupal site, answered from recordings of a real one. `packages/engine` serves the mock's answers. `packages/snapshot` records presets from a real site, and `presets/` stores them. `examples/` holds projects that use the mock as a consumer would.
 
 ## Rules
 

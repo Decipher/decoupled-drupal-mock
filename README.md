@@ -133,7 +133,7 @@ With Yarn, `yarn add --dev decoupled-drupal-mock@alpha decoupled-drupal-mock-uma
 
 - `decoupled-drupal-mock`, the engine. `createDrupal(dump, { baseUrl })` serves the JSON:API index, individual and related resources, and collections with Drupal's filter, sort, page, sparse fieldset and include rules, under each language prefix. Anonymous requests see only what Drupal shows a visitor, with the same resources left out. A signed-in request sees what its account may read, where the build recorded that, and everything otherwise. Router lookups, menus and views are answered from what the build recorded, under each language prefix too. Every answer has the site's cache headers and a `content-language` header.
 - `decoupled-drupal-mock-umami`, `-dashi`, `-haven`, `-mercury`, `-commerce`, `-localgov` and `-opensocial`, the [presets](#presets). Each README has its accounts, and [`docs/presets/`](docs/presets) has the detail, such as how to follow a Canvas draft preview.
-- `packages/build`, the crawler that records a preset from a running Drupal. It is part of this repository and is not published.
+- `packages/snapshot`, the crawler that records a preset from a running Drupal. It is part of this repository and is not published.
 
 The engine runs on Node, including under a test runner's jsdom environment, and its root entry also runs in a browser or a service worker. `loadDump` and the server need Node, so read the dump there and pass the object to `createDrupal` in the page. `drupal.fetch` and `createMock().fetch` build a `Request` and a `Response`, which Node provides from version 18. On Node 16, and in Jest's jsdom environment on any Node, use the axios entry point or a fetch polyfill.
 
