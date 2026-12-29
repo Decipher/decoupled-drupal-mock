@@ -22,6 +22,7 @@ import { createSweeper } from '../sanitize/sweep.ts'
 import type { Outcome, SweepCounts, Sweeper } from '../sanitize/sweep.ts'
 import { routeFamily, sweepBody } from '../sanitize/sweep-body.ts'
 import type { SweepRules } from '../sanitize/sweep-body.ts'
+import { withoutTheme } from '../sanitize/themed.ts'
 import type { RecordContext } from './context.ts'
 import { HIDDEN_FIELDS } from './hidden-fields.ts'
 
@@ -55,11 +56,13 @@ const decideRest = ({ policy, decisions }: CleanRules, resources: Resource[]): v
 /** What was done, in counts. */
 const tally = () => {
   const taken = { resource: 0, reference: 0 }
+  let pages = 0
   /** The values replaced of each type and field: in the resources, and in the answers that repeat them. */
   const values = new Map<string, [own: number, repeated: number]>()
   const total = (index: 0 | 1): number => [...values.values()].reduce((sum, counts) => sum + counts[index], 0)
   return {
     dropped: (what: keyof typeof taken): void => { taken[what]++ },
+    page: (): void => { pages++ },
     replaced: (name: string, own: boolean): void => {
       const counts = values.get(name) ?? [0, 0]
       counts[own ? 0 : 1]++
@@ -70,6 +73,7 @@ const tally = () => {
       `Taken out of the files: ${taken.resource} copies of resources, and ${taken.reference} references to one that is left out`,
       `Values replaced: ${total(0)} in resources, and ${total(1)} where recorded answers repeat them`,
       ...[...values.keys()].sort().map((name) => `  ${name}: ${values.get(name)!.join(' and ')}`),
+      ...(pages ? [`HTML pages of the site replaced by a fixed one: ${pages}`] : []),
     ],
   }
 }
@@ -173,7 +177,7 @@ export const cleanSnapshot = (context: Pick<RecordContext, 'snapshot' | 'log' | 
   const replacements: Replacements = { policy, kindOf, keyOf: stableKeys(resources, (type) => kindOf(type) === 'user'), storageOf: storageTypes(resources), isConfig }
   if (!replacements.storageOf) log('No field storage was read, so fields are known by their names alone and not by their types.')
   const isLeft = (type: string): boolean => decisions.get(type)?.action === 'drop'
-  const { dropped, replaced, names, lines } = tally()
+  const { dropped, replaced, page, names, lines } = tally()
   const originals = createOriginals()
   const emptied = new Set<string>()
   const clean = (body: unknown, own: boolean): unknown => cleanBody(body, { isDropped, dropped, change: (given) => {
@@ -190,9 +194,9 @@ export const cleanSnapshot = (context: Pick<RecordContext, 'snapshot' | 'log' | 
   snapshot.revise((file, body) => {
     if (file.startsWith('access/')) return pruneAccess(body as Record<string, Access>, (type, id) => id === undefined ? isLeft(type) : isDropped({ type, id }))
     if (file === 'filters.json.gz') return prunedFilters(body as Record<string, unknown>, isLeft)
-    if (file === 'recorded/routes.json.gz') return clean(Object.fromEntries(Object.entries(body as Record<string, Recorded>).filter(([, answer]) => !isAboutDropped(answer.body, isDropped))), false)
+    if (file === 'recorded/routes.json.gz') return clean(Object.fromEntries(Object.entries(body as Record<string, Recorded>).filter(([, answer]) => !isAboutDropped(answer.body, isDropped)).map(([key, answer]) => [key, withoutTheme(answer, page)])), false)
     // A route is rewritten, as the mock has to answer it. A request is evidence of what Drupal answered, so it goes.
-    if (file === 'reads.json.gz') return clean(withRequests(body as Request[], (request) => isAboutDropped(request.body, isDropped) || heldDropped(request.body, isDropped, rules.loses) ? 'dropped' : undefined), false)
+    if (file === 'reads.json.gz') return clean(withRequests(body as Request[], (request) => isAboutDropped(request.body, isDropped) || heldDropped(request.body, isDropped, rules.loses) ? 'dropped' : undefined).map((request) => withoutTheme(request, page)), false)
     const cleaned = clean(body, file.startsWith('resources/'))
     return Array.isArray(cleaned) && !cleaned.length ? undefined : cleaned
   })

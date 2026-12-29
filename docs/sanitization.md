@@ -62,6 +62,10 @@ A request whose answer only had values replaced stays, with the same replacement
 
 A type in `skipTypes` counts as left out here too.
 
+## HTML pages
+
+A site answers some paths with a page of its theme, such as a 404. The snapshot keeps the status and the headers of that answer. A short fixed page takes the place of the body, so none of the site's markup or inline settings is in the files.
+
 ## Rules
 
 The config changes what happens to a type or a field:
