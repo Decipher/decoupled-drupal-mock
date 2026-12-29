@@ -244,7 +244,7 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
    * Whether a filter or a sort passes over a draft, which it does for a reader whom only `view any unpublished content`
    * lets read it: JSON:API's own check on a list doesn't know of that permission.
    */
-  const isUnlisted = (resource: Resource): boolean => isDraft(resource) && !viewer.has('bypass node access') && !viewer.has('administer nodes') && !isOwnDraft(resource)
+  const isUnlisted = (resource: Resource): boolean => isDraft(resource) && !viewer.has('bypass node access') && !isOwnDraft(resource)
   const visible = (langcode: string, resource: Resource): boolean => {
     if (isPending(resource) || isRefusedDraft(resource)) return false
     const access = accessOf(langcode, resource.type)
@@ -647,7 +647,10 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
     if (!numbered.length) return undefined
     const entity = numbered.find((resource) => String(resource.attributes![own.key]) === id)
     if (!entity) return { status: 404, headers, body: { message: `The "${own.entity}" parameter was not converted for the path "${own.route}" (route name: "entity.${own.entity}.canonical")` } }
-    if (isWithheld(langcode, entity) || (!all && !reachable(langcode, entity))) return { status: 403, headers, body: { message: 'Access denied for entity.', details: 'This user does not have access to view the resolved entity. Please authenticate and try again.' } }
+    // Druxt's module builds the route's URL again without the entity, and its error takes the refusal's place.
+    const refused = isWithheld(langcode, entity) || (!all && !reachable(langcode, entity))
+    if (refused && dump.manifest.drupal.modules.druxt) return { status: 500, headers, body: { message: 'Unable to build route URL.', details: `Some mandatory parameters are missing ("${own.entity}") to generate a URL for route "entity.${own.entity}.canonical".` } }
+    if (refused) return { status: 403, headers, body: { message: 'Access denied for entity.', details: 'This user does not have access to view the resolved entity. Please authenticate and try again.' } }
     return undefined
   }
 

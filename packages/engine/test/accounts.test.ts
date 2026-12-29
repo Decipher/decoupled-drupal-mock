@@ -331,6 +331,16 @@ describe('what no recording knows of', () => {
     expect([read.status, detail(read.body)]).toEqual([403, "The current user is not allowed to GET the selected resource. The 'access content' permission is required."])
   })
 
+  it('leaves no gap in a filtered list, even for who administers nodes', () => {
+    for (const core of ['11.2.3', '11.5.1']) {
+      const drupal = permitting({ editor: WRITES }, {}, { manifest: { ...dump.manifest, drupal: { ...dump.manifest.drupal, core } } })
+      draft(drupal)
+      draft(drupal)
+      const { body } = ask(drupal, '/jsonapi/node/page?filter[title]=Draft&page[limit]=1', 'umami')
+      expect([core, ids(body), 'next' in body.links!]).toEqual([core, [], false])
+    }
+  })
+
   it('is read by everyone once it is published', () => {
     const drupal = permitting({ editor: WRITES })
     const { id } = draft(drupal)
@@ -431,6 +441,12 @@ describe('an entity\'s own path, asked of the router', () => {
     expect(lookup(drupal, '/user/1')).toEqual(refusal)
     expect(lookup(drupal, '/node/4')).toEqual(refusal)
     expect(lookup(drupal, '/node/5', 'admin')).toEqual(refusal)
+  })
+
+  it('is a 500 there on a site with the Druxt module, which loses the refusal', () => {
+    const drupal = on(site({}, { manifest: { ...dump.manifest, drupal: { ...dump.manifest.drupal, modules: { decoupled_router: '2.1.0', druxt: '1.3.1' } } }, access: { en: { 'node--recipe': { visible: ['r-1'] } } } }))
+    expect(lookup(drupal, '/node/4')).toEqual({ status: 500, body: { message: 'Unable to build route URL.', details: 'Some mandatory parameters are missing ("node") to generate a URL for route "entity.node.canonical".' } })
+    expect(lookup(drupal, '/node/999').status).toBe(404)
   })
 
   it('says that it cannot resolve the path where the dump cannot tell: an entity the reader may view, a kind with no numbers, or a longer path', () => {
