@@ -22,6 +22,8 @@ const missing = (field: string, path: string): PathError => nested(`The field ${
 const elided = (property: string, path: string, kept: string, given: string): PathError => nested(`The property ${tick(property)}, given in the path ${tick(path)}, does not exist. Filter by ${tick(kept)}, not ${tick(given)} (the JSON:API module elides property names from single-property fields).`)
 const failure = (detail: string): PathError => ({ status: 500, detail })
 
+/** For a failure whose words a recording does not have. */
+const UNSAID = 'Drupal failed to answer.'
 /** Drupal's refusal as it gave it, which can end with a reason of its own, naming this path. */
 const refusal = (detail: string | undefined, field: string, path: string): PathError => ({
   status: 403,
@@ -64,17 +66,22 @@ export const checkPath = (schema: Schema, type: string, path: string, { sorts = 
     const outcomes = hidden.map((entry): HiddenField | HiddenOutcome => (sorts && 'sort' in entry && entry.sort) || entry)
     const refused = outcomes.find((entry): entry is HiddenOutcome => entry.state === 'refused')
     if (refused) return refusal(refused.detail, field, named.join('.'))
+    // Drupal's own answer stands, whether or not the dump has a resource to read the fields of.
+    if (outcomes.length === types.size && outcomes.every((entry) => entry.state === 'missing')) return missing(field, path)
     if (known(types, field) === false && outcomes.every((entry) => entry.state === 'missing')) return missing(field, path)
     const filters = filtersOf(types)
     if ([...types].some((current, at) => schema.refuses(current) && filters[at]?.refused?.includes(field))) return refusal(undefined, field, named.join('.'))
     const incomplete = outcomes.find((entry) => entry.state === 'incomplete')
     const specifiers = filters.find((entry) => entry?.specifiers?.[field])?.specifiers?.[field] || incomplete?.specifiers
     const failures = Object.assign({}, ...filters.map((entry) => entry?.failures || {})) as Record<string, string>
-    for (const entry of outcomes) {
-      if (entry.state === 'failed') failures[field] = entry.detail || ''
-      if (entry.state === 'incomplete' && entry.below?.state === 'failed') failures[entry.below.path] = entry.below.detail || ''
-    }
     const rest = segments.slice(index + 1)
+    for (const entry of outcomes) {
+      if (entry.state === 'failed') failures[field] = entry.detail || UNSAID
+      if (entry.state !== 'incomplete' || !entry.below) continue
+      const below = (sorts && entry.below.sort) || entry.below
+      if (below.state === 'failed') failures[entry.below.path] = below.detail || UNSAID
+      if (below.state === 'refused' && [field, ...rest].join('.') === entry.below.path) return refusal(below.detail, field, [...named, ...rest].join('.'))
+    }
     // Every type the relationship reaches from any type so far, so the order of the data changes nothing.
     const reached = [...types].map((current) => schema.targets(current, field)).filter((set): set is Set<string> => !!set)
     // A relationship the reader does not see is known by what a path to it must end with, and its types are not.

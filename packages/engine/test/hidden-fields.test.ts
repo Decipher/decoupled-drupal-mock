@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest'
 import { createDrupal } from '../src'
 import { loadDump } from '../src/load'
 import { checkPath } from '../src/paths'
-import type { Document, Dump, HiddenField, HiddenFields, Resource } from '../src'
+import type { Document, Dump, HiddenField, HiddenFields, HiddenOutcome, Resource } from '../src'
 import { dump } from './dump'
 
 // Drupal's own words, as a recording of Umami holds them.
@@ -120,10 +120,42 @@ describe('what a path to a hidden field must end with', () => {
 
   it('answers a field Drupal fails on or does not have, and a sort by its own answer', () => {
     expect(check({ odd: { state: 'failed', detail: 'Broken' } }, 'odd')).toEqual({ status: 500, detail: 'Broken' })
+    expect(check({ odd: { state: 'failed' } }, 'odd')).toEqual({ status: 500, detail: 'Drupal failed to answer.' })
     expect(check({ odd: { state: 'missing' } }, 'odd')).toMatchObject({ status: 400, detail: expect.stringContaining('does not exist') })
     const odd: HiddenField = { state: 'allowed', sort: { state: 'failed', detail: 'Not sortable' } }
     expect(check({ odd }, 'odd')).toBeUndefined()
     expect(check({ odd }, 'odd', true)).toEqual({ status: 500, detail: 'Not sortable' })
+  })
+})
+
+describe('what a recording says of a path below a hidden field', () => {
+  const below = (outcome: HiddenOutcome, sort?: HiddenOutcome): Record<string, HiddenField> => ({ link: { state: 'incomplete', specifiers: ['uri'], below: { path: 'link.uri', ...outcome, ...(sort ? { sort } : {}) } } })
+  const check = (hidden: Record<string, HiddenField>, path: string, sorts = false) => checkPath({ filters: () => ({}), fields: () => undefined, targets: () => undefined, refuses: () => true, hidden: (_, field) => hidden[field] }, 'node--page', path, { sorts })
+
+  it('refuses the path that was refused, in Drupal\'s words', () => {
+    expect(check(below({ state: 'refused', detail: MAIL }), 'link.uri')).toEqual({ status: 403, detail: MAIL.replace('path `mail`', 'path `link.uri`') })
+  })
+
+  it('answers a sort by what the sort was answered, and a filter by the filter', () => {
+    const [failed, allowed]: HiddenOutcome[] = [{ state: 'failed' }, { state: 'allowed' }]
+    for (const [hidden, filtered, sorted] of [[below(failed!, allowed), 500, undefined], [below(allowed!, failed), undefined, 500]] as const) {
+      expect(check(hidden, 'link.uri')?.status).toBe(filtered)
+      expect(check(hidden, 'link.uri', true)?.status).toBe(sorted)
+    }
+  })
+
+  it('says that a field is missing where the dump has no resource to tell by', () => {
+    expect(check({ odd: { state: 'missing' } }, 'odd')).toMatchObject({ status: 400 })
+  })
+
+  it('finds nothing by a field that some resources have, a missing value included', async () => {
+    const page = { 'node--page': { visitor: { revision_default: { state: 'allowed' }, revision_log: { state: 'empty' }, ...below({ state: 'allowed' }) } } } as HiddenFields
+    const ask = asked({ ...recording, hiddenFields: page })
+    const every = (await ask('node/page')).count
+    const without = (field: string) => ask(`node/page?filter[a][condition][path]=${field}&filter[a][condition][operator]=IS%20NULL`)
+    expect(await without('revision_default')).toEqual({ status: 200, count: 0 })
+    expect(await without('link.uri')).toEqual({ status: 200, count: 0 })
+    expect(await without('revision_log')).toEqual({ status: 200, count: every })
   })
 })
 
