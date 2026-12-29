@@ -72,7 +72,7 @@ The paths are under `packages/snapshot/src`. The rules are in [`eslint.config.js
 | `public-path.ts`           | Where Drupal has its public files                                                       | Hold anything else                                                                   | Review                                                    |
 | `composer.ts`              | The modules and patches the site's composer files name                                  | Write to them                                                                        | `no-restricted-imports`                                   |
 
-`overlay.ts` and `rebuild-summary.ts` work on finished builds and are not part of the recorder, nor of the published package. `overlay.ts` may write files, and `rebuild-summary.ts` may also run git and tar. The lint config exempts both by name. `rebuild-summary.ts` prints what `diff` does, for each preset that a change rebuilt.
+`overlay.ts`, `rebuild-summary.ts` and `preset-files.ts` are not part of the recorder, nor of the published package. The first two work on finished builds, and the third writes the package files of the presets. All three may write files, and `rebuild-summary.ts` may also run git and tar. The lint config exempts each by name. `rebuild-summary.ts` prints what `diff` does, for each preset that a change rebuilt.
 
 ESLint also limits the length of a file and of a function, and a function's complexity. The limits were measured from the code and only go down. Split a function that passes one.
 

@@ -8,7 +8,7 @@ import { ConfigError, GuardError } from '../exit.ts'
 import { recordingFiles, reportFiles, snapshotFiles } from '../pack/contents.ts'
 import { engineFor, hasReadingRules } from '../pack/engine.ts'
 import { readmeOf } from '../pack/readme.ts'
-import { ENGINE, packageFiles } from '../pack/template.ts'
+import { COMMAND_MODE, ENGINE, packageFiles } from '../pack/template.ts'
 import { checkFree, writePackage } from '../write/package.ts'
 import type { CommandIo } from './shared.ts'
 
@@ -88,6 +88,7 @@ export const packCommand = (path: string, io: Pick<CommandIo, 'stdout' | 'stderr
   const hasRules = hasReadingRules(opened)
   const engine = engineFor(hasRules)
   const generated = packageFiles({
+    kind: 'snapshot',
     name,
     version,
     description: `A snapshot of a Drupal site for ${ENGINE}${recorded ? `, recorded on ${recorded}` : ''}.`,
@@ -99,7 +100,7 @@ export const packCommand = (path: string, io: Pick<CommandIo, 'stdout' | 'stderr
     // npm asks for the registry of the scope first, so a scope that is set to another one would win over `registry`.
     ...(registry ? { more: { publishConfig: { registry, [`${name.split('/')[0]}:registry`]: registry } } } : { private: true }),
   })
-  writePackage(out, [...Object.entries(generated), ['README.md', readmeOf({ name, engine, recorded, recordings: !!recordings }, manifest)], ...held, ...recordings ?? [], ...report ?? []])
+  writePackage(out, [...Object.entries(generated), ['README.md', readmeOf({ name, engine, recorded, recordings: !!recordings }, manifest)], ...held, ...recordings ?? [], ...report ?? []], { 'bin.js': COMMAND_MODE })
 
   const unlisted = files.length - held.size
   if (unlisted) io.stderr(`Files left out, as the manifest does not list them: ${unlisted}.`)

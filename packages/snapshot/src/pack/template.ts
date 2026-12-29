@@ -4,8 +4,13 @@
 /** The package of the engine, which every package here has as its peer. */
 export const ENGINE = 'decoupled-drupal-mock'
 
+/** The mode of `bin.js`, so that a shell can run it from the folder too. */
+export const COMMAND_MODE = 0o755
+
 /** What tells one package from another. */
 export interface PackageFacts {
+  /** What its comments call it. A preset is a snapshot that this project publishes. */
+  kind: 'preset' | 'snapshot'
   name: string
   version: string
   description: string
@@ -24,23 +29,23 @@ export interface PackageFacts {
 /** The files that a package has by their names, apart from its snapshot. */
 export type PackageFiles = Record<string, string>
 
-const COMMAND = (name: string): string => `#!/usr/bin/env node
+const commandOf = ({ name, kind }: PackageFacts): string => `#!/usr/bin/env node
 import { fileURLToPath } from 'node:url'
 import { presetCommand } from '${ENGINE}/cli'
 import { dir } from './index.js'
 
-// \`npx ${name} [options]\` serves this snapshot, with the options \`${ENGINE} serve\` takes.
+// \`npx ${name} [options]\` serves this ${kind}, with the options \`${ENGINE} serve\` takes.
 // \`start\`, \`status\` and \`stop\` run it in the background.
 await presetCommand(dir, process.argv.slice(2), fileURLToPath(import.meta.url))
 `
 
-const ENTRY = `import { fileURLToPath } from 'node:url'
+const entryOf = ({ kind }: PackageFacts): string => `import { fileURLToPath } from 'node:url'
 import { loadDump } from '${ENGINE}/node'
 
-/** The folder of this snapshot. */
+/** The folder of this ${kind}. */
 export const dir = fileURLToPath(new URL('./dump/', import.meta.url))
 
-/** Reads the snapshot, verified against its manifest. */
+/** Reads the ${kind}, verified against its manifest. */
 export const load = () => loadDump(dir)
 
 export default load
@@ -78,7 +83,7 @@ const manifestOf = ({ name, version, description, keywords, engine, license, fol
  */
 export const packageFiles = (facts: PackageFacts): PackageFiles => ({
   'package.json': `${JSON.stringify(manifestOf(facts), null, 2)}\n`,
-  'bin.js': COMMAND(facts.name),
-  'index.js': ENTRY,
+  'bin.js': commandOf(facts),
+  'index.js': entryOf(facts),
   'index.d.ts': TYPES,
 })

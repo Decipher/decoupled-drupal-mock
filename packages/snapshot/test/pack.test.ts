@@ -1,7 +1,7 @@
 /** The `pack` command: which files a package has, what it refuses, and that the engine takes the package as a preset. */
 
 import { execFileSync } from 'node:child_process'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -288,6 +288,7 @@ describe('the folder of a package', () => {
     const dir = mkdtempSync(join(tmpdir(), 'pack-'))
     expect((await runOn('pack', snapshot(), NAME, `--out=${dir}`)).code).toBe(0)
     expect(listed(dir)).toEqual(sorted(...GENERATED, ...HELD))
+    expect(statSync(join(dir, 'bin.js')).mode & 0o111).toBe(0o111)
     const below = join(mkdtempSync(join(tmpdir(), 'pack-')), 'a/b')
     expect((await runOn('pack', snapshot(), NAME, `--out=${below}`)).code).toBe(0)
     expect(readdirSync(dirname(below))).toEqual(['b'])

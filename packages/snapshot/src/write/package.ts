@@ -24,15 +24,16 @@ export const checkFree = (out: string, snapshot: string): void => {
  *
  * @param out - Its folder, which `checkFree` has passed.
  * @param files - Its files, by their path there.
+ * @param modes - The mode of each file that has one of its own.
  */
-export const writePackage = (out: string, files: Iterable<[string, string | Buffer]>): void => {
+export const writePackage = (out: string, files: Iterable<[string, string | Buffer]>, modes: Record<string, number> = {}): void => {
   const root = resolve(out)
   const partial = `${root}.ddm-partial`
   rmSync(partial, { recursive: true, force: true })
   try {
     for (const [file, body] of files) {
       mkdirSync(dirname(join(partial, file)), { recursive: true })
-      writeFileSync(join(partial, file), body)
+      writeFileSync(join(partial, file), body, { mode: modes[file] })
     }
     if (existsSync(root)) rmdirSync(root)
     renameSync(partial, root)

@@ -1,10 +1,10 @@
-import { fileURLToPath } from 'node:url';
-import { loadDump } from 'decoupled-drupal-mock/node';
+import { fileURLToPath } from 'node:url'
+import { loadDump } from 'decoupled-drupal-mock/node'
 
-/** The build directory of this preset. */
-export const dir = fileURLToPath(new URL('./dump/', import.meta.url));
+/** The folder of this preset. */
+export const dir = fileURLToPath(new URL('./dump/', import.meta.url))
 
-/** Reads the preset's dump, verified against its manifest. */
-export const load = () => loadDump(dir);
+/** Reads the preset, verified against its manifest. */
+export const load = () => loadDump(dir)
 
-export default load;
+export default load
