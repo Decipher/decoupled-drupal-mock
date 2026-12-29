@@ -6,7 +6,8 @@ import { engineRange } from '../version.ts'
 
 /**
  * The first release of the engine that holds an account to the `unpublished` rules of an access record. No release does
- * yet. This is the one after the engine beside this code, and whoever adds the rules to the engine has to confirm it.
+ * yet, so this is the one after the engine beside this code. The owner of the engine raises or removes it with the change
+ * that applies the rules.
  */
 export const READS_RULES_FROM = '1.0.0-alpha.8'
 

@@ -47,7 +47,7 @@ Without `--registry` the package is private, and npm refuses to publish it. `npm
 
 ## The engine it needs
 
-The package has the engine as a peer, in the range that reads its format. A snapshot with [rules for who reads unpublished content](sanitization.md#unpublished-content) needs a later engine. An earlier one ignores the rules, and would show that content to every account that signs in. `pack` says so when it asks for the later one.
+The peer range on the engine starts at the version of the tool that packed the snapshot, because an older engine ignores what it doesn't know and could serve a limited list as if it were whole. A snapshot with [rules for who reads unpublished content](sanitization.md#unpublished-content) needs a later engine. An earlier one ignores the rules, and would show that content to every account that signs in. `pack` says so when it asks for the later one.
 
 ## Exit codes
 

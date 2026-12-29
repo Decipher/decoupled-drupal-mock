@@ -1,16 +1,20 @@
 // The name and the version of this package, from its own package.json, and how its commands are typed. It reads nothing else.
 import { readFileSync } from 'node:fs'
 
-const manifest = () => JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { name: string, version: string, peerDependencies: Record<string, string> }
-
 /** The name and the version of this package. */
 export const tool = (): { name: string, version: string } => {
-  const { name, version } = manifest()
+  const { name, version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { name: string, version: string }
   return { name, version }
 }
 
-/** The range of engines that read the format this package writes, which is the one of its own peer. */
-export const engineRange = (): string => manifest().peerDependencies['decoupled-drupal-mock']!
+/**
+ * The range of engines for a snapshot that this package packs: its own version or a later one. The two are released
+ * together, and an older engine ignores the keys it does not know, such as a limit. It would serve part of a list as the
+ * whole. The range of this package's own peer could be loosened by hand, so it is not used.
+ *
+ * @param given - The name and the version of this package.
+ */
+export const engineRange = (given = tool()): string => `^${given.version}`
 
 /** The version of this package. */
 export const version = (): string => tool().version

@@ -44,6 +44,14 @@ describe('writing the files of a preset', () => {
     expect(statSync(path('bin.js')).mode & 0o111).toBe(0o111)
   })
 
+  // Changesets writes the range of a preset at a release. So it does not go by the version of the tool, as the range of a
+  // packed snapshot does.
+  it('leaves the range on the engine as it is, whatever the version of the tool', () => {
+    const { root: dir, path } = repository({ peerDependencies: { 'decoupled-drupal-mock': '^0.1.0' } })
+    writePresetFiles(dir)
+    expect(JSON.parse(readFileSync(path('package.json'), 'utf8'))).toMatchObject({ peerDependencies: { 'decoupled-drupal-mock': '^0.1.0' } })
+  })
+
   it('leaves every other file of it alone', () => {
     const { root: dir, path } = repository()
     writePresetFiles(dir)

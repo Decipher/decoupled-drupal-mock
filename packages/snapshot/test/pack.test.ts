@@ -8,6 +8,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
 import { startMock } from 'decoupled-drupal-mock/testing'
 import { rangeFrom, READS_RULES_FROM } from '../src/pack/engine'
+import { engineRange } from '../src/version'
 import { finished, runOn } from './finished'
 import type { Files } from './finished'
 import { recordSiteOf, resource, row } from './sanitize-site'
@@ -18,7 +19,8 @@ afterEach(closeServers)
 
 const umami = fileURLToPath(new URL('../../../presets/umami/dump', import.meta.url))
 const engine = fileURLToPath(new URL('../../engine', import.meta.url))
-const { version: engineVersion } = JSON.parse(readFileSync(join(engine, 'package.json'), 'utf8')) as { version: string }
+/** The version of the tool, which a package asks for an engine from. */
+const { version: toolVersion } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string }
 
 const SANITIZED = { tool: { name: 't', version: '1' }, access: 'visitor', readOnly: true, sanitize: { sanitized: true, profile: 'default' }, files: 'bundle', limits: {}, lacks: [] }
 const BODIES = { 'index/en.json.gz': { links: {} }, 'files/a.png': 'image' }
@@ -67,7 +69,7 @@ describe('the pack command', () => {
       bin: 'bin.js',
       exports: { '.': { types: './index.d.ts', import: './index.js' }, './package.json': './package.json' },
       files: ['bin.js', 'index.js', 'index.d.ts', 'dump'],
-      peerDependencies: { 'decoupled-drupal-mock': `^${engineVersion}` },
+      peerDependencies: { 'decoupled-drupal-mock': `^${toolVersion}` },
       license: 'UNLICENSED',
       engines: { node: '>=16' },
     })
@@ -226,6 +228,11 @@ describe('what a package holds', () => {
 })
 
 describe('the engine a package asks for', () => {
+  it('starts at the version of the tool, whatever range the tool has on its own peer', () => {
+    expect(engineRange({ name: 'tool', version: '1.0.0-beta.2' })).toBe('^1.0.0-beta.2')
+    expect(engineRange()).toBe(`^${toolVersion}`)
+  })
+
   const RULES = { read: [{ permissions: ['bypass node access'] }], listed: [] }
   /** Packs a snapshot with an access record for each language, and gives the range and what was printed. */
   const asked = async (access: Files) => {
@@ -246,7 +253,7 @@ describe('the engine a package asks for', () => {
   it('is that one for what `record` writes of a site with drafts', async () => {
     const page = (id: string, nid: number, status: boolean) => resource('node--page', id, { drupal_internal__nid: nid, title: `Page ${nid}`, status })
     const site: Site = { types: { 'node--page': [row('node--page', 'a', { drupal_internal__nid: 1, title: 'Page 1', status: true }), { resource: page('b', 2, false), visitor: 'none' }] } }
-    for (const [visitor, from] of [[false, READS_RULES_FROM], [true, engineVersion]] as const) {
+    for (const [visitor, from] of [[false, READS_RULES_FROM], [true, toolVersion]] as const) {
       const { code, folder } = await recordSiteOf(site, {}, { visitor })
       expect(code).toBe(0)
       expect((await runOn('pack', join(folder, 'dump'), NAME)).code).toBe(0)
@@ -254,10 +261,10 @@ describe('the engine a package asks for', () => {
     }
   })
 
-  it('is any that reads the format, when no type has rules', async () => {
+  it('is one of the version of the tool or a later one, when no type has rules', async () => {
     for (const access of [{}, { 'access/en.json.gz': { 'node--page': { status: 200, ids: ['unpublished'], gaps: { a: 1 } }, 'node--none': null } }]) {
       const { range, out } = await asked(access)
-      expect(range).toBe(`^${engineVersion}`)
+      expect(range).toBe(`^${toolVersion}`)
       expect(out.join()).not.toContain('rules')
     }
   })
@@ -324,7 +331,7 @@ describe('the README of a package', () => {
 
   it('says how to run it and what was done to it, and names no site', async () => {
     const text = await readme({ preset: 'hush' })
-    expect(text).toContain(`npm install --save-dev "decoupled-drupal-mock@^${engineVersion}" @acme/site`)
+    expect(text).toContain(`npm install --save-dev "decoupled-drupal-mock@^${toolVersion}" @acme/site`)
     expect(text).toContain('npx @acme/site --port 3005')
     expect(text).toContain('It was sanitized with the default profile')
     expect(text).toContain('| Read as | A visitor |')
