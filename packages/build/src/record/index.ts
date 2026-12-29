@@ -13,7 +13,7 @@ import { recordFiles } from './files.ts'
 import { linksOf, readIndexes } from './indexes.ts'
 import { filesOf, publicPathOf, recordPublicFiles } from './public-files.ts'
 import { keepUnchanged, learnValues } from './phantom-values.ts'
-import { recordRequests } from './requests.ts'
+import { logRequests, recordRequests } from './requests.ts'
 import { record, recordMenus, recordRouter, recordViews } from './routes.ts'
 import { recordDraftLookups, recordRefusals } from './unpublished.ts'
 
@@ -97,6 +97,7 @@ export const recordSite = async (context: RecordContext, hooks: RecordHooks = {}
   const cleaned = context.sanitizer?.finish(context)
   if (learned) keepUnchanged(context, learned)
   context.findings = cleaned?.findings
+  logRequests(context)
   if (!context.readOnly) return recordFiles(context)
   if (!context.sanitizer) context.publicPath = publicPathOf(filesOf(context), options)
   context.files = await recordPublicFiles(context, cleaned)

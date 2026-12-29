@@ -54,6 +54,9 @@ const keptWarnings = ({ users: { keep, anonymise } = {}, files }: SanitizeRules)
   ...(files?.hashNames === false ? ['With `sanitize.files.hashNames` off, the public files keep their names, which can be the names of people.'] : []),
 ]
 
+/** Printed when the config says where the recorded requests go and names none to record. */
+const NO_REQUESTS = 'The config has `oracleOut` and no `requests`, so no request is recorded and nothing is written there. Name the file of requests in `requests`, or take `oracleOut` out.'
+
 /** Refuses a config with a key of the `author` command, before its references are read, as a reader may not have them. */
 const refuseAuthoring = (given: unknown): void => {
   const found = AUTHORING_KEYS.filter((key) => Object.hasOwn(Object(given) as object, key)).map((key) => `\`${key}\``)
@@ -120,6 +123,7 @@ export const recordCommand = async (path: string, env: Environment, io: CommandI
   const kept = keptWarnings(sanitize)
   const warnings = [...(mayBeProduction(config.baseUrl) ? ['The site may be production. Record a copy of it where there is one.'] : []), ...(off ? [UNSANITIZED] : kept)]
   for (const warning of kept) io.stderr(warning)
+  if (config.oracleOut !== undefined && config.oracleFile === undefined) io.stderr(NO_REQUESTS)
   if (!options.hiddenFields) io.stdout(HIDDEN_FIELDS_OFF)
   refuseAccounts(options.oracle)
   if (flags.has('--plan')) {

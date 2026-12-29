@@ -97,8 +97,8 @@ export const recordSiteOf = async (site: Site, config: Record<string, unknown> =
   const dump = join(dir, 'dump')
   if (requests) writeFileSync(join(dir, 'requests.txt'), requests.join('\n'))
   writeFileSync(join(dir, 'config.json'), JSON.stringify({
-    name: 's', baseUrl: base, out: dump, oracleOut: join(dir, 'oracle'), languages: { en: '', es: 'es' }, defaultLanguage: 'en', drupal: { core: '11.0.0', profile: 'minimal', modules: {} }, hiddenFields: false,
-    ...(visitor ? {} : { access: { level: 'administrator', token: 'given' } }), ...(requests ? { requests: join(dir, 'requests.txt') } : {}), ...config, ...(unsanitized ? { sanitize: OFF } : {}),
+    name: 's', baseUrl: base, out: dump, languages: { en: '', es: 'es' }, defaultLanguage: 'en', drupal: { core: '11.0.0', profile: 'minimal', modules: {} }, hiddenFields: false,
+    ...(visitor ? {} : { access: { level: 'administrator', token: 'given' } }), ...(requests ? { requests: join(dir, 'requests.txt'), oracleOut: join(dir, 'oracle') } : {}), ...config, ...(unsanitized ? { sanitize: OFF } : {}),
   }))
   const out: string[] = []
   const never = (): never => { throw new Error('called') }

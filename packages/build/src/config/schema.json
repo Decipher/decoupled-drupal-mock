@@ -471,7 +471,7 @@
       "type": "string"
     },
     "oracleOut": {
-      "description": "The directory the recorded requests are written to. Beside `out` by default.",
+      "description": "The directory the recorded requests are written to. Beside `out` by default. `record` writes nothing there without `requests`.",
       "type": "string"
     },
     "routes": {
