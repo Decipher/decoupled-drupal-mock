@@ -331,6 +331,18 @@ describe('what no recording knows of', () => {
     expect([read.status, detail(read.body)]).toEqual([403, "The current user is not allowed to GET the selected resource. The 'access content' permission is required."])
   })
 
+  it('takes the numbers Drupal takes for a boolean, so none of them opens a draft', () => {
+    const drupal = permitting({ editor: WRITES })
+    const write = (method: string, path: string, attributes: object, id?: string) => ask(drupal, path, 'admin', method, { data: { type: 'node--page', ...(id ? { id } : {}), attributes } }).body.data as Resource
+    for (const [given, stored] of [[0, false], ['0', false], [1, true], ['1', true]] as const) {
+      const made = write('POST', '/jsonapi/node/page', { title: 'Numbered', status: given })
+      const path = `/jsonapi/node/page/${made.id}`
+      expect([given, made.attributes!.status, ask(drupal, path).status]).toEqual([given, stored, stored ? 200 : 403])
+      const edited = write('PATCH', path, { status: stored ? '0' : 1 }, made.id)
+      expect([given, edited.attributes!.status, ask(drupal, path).status]).toEqual([given, !stored, stored ? 403 : 200])
+    }
+  })
+
   it('leaves no gap in a filtered list, even for who administers nodes', () => {
     for (const core of ['11.2.3', '11.5.1']) {
       const drupal = permitting({ editor: WRITES }, {}, { manifest: { ...dump.manifest, drupal: { ...dump.manifest.drupal, core } } })

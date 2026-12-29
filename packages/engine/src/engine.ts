@@ -1129,7 +1129,7 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
       if (!may.allowed) return forbidden(may.detail)
       // Both kinds of field are refused by one line of Drupal's: the error names the resource, not the request.
       const refusedBody = (refused: WriteError) => ({ status: 403, headers, body: error(JSONAPI, 403, 'Forbidden', refused.detail, own, refused.pointer ? { pointer: refused.pointer } : undefined) })
-      const attributes = data?.attributes || {}
+      const attributes = writes.stored(entityType, bundle, resource.attributes || {}, data?.attributes || {})
       const relationships = data?.relationships || {}
       for (const name of Object.keys(attributes)) {
         if (!hasOwn(resource.attributes || {}, name)) return { status: 422, headers, body: { jsonapi: JSONAPI, errors: [{ title: 'Unprocessable Content', status: '422', detail: `The attribute ${name} does not exist on the ${type} resource type.`, links: { via: { href: via } } }] } }

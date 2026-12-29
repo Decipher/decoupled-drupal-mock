@@ -265,7 +265,7 @@ export class Writes {
       case 'node': {
         const nid = this.store.nextId(this.langcode, 'node', 'drupal_internal__nid')
         const vid = this.store.nextId(this.langcode, 'node', 'drupal_internal__vid')
-        Object.assign(base, { drupal_internal__nid: nid, drupal_internal__vid: vid, langcode: this.langcode, revision_timestamp: stamp, revision_log: null, status: published, title: attributes.title, created: stamp, changed: stamp, promote: attributes.promote ?? !!(this.baseDefault('node', bundle, 'promote') ?? false), sticky: attributes.sticky ?? !!(this.baseDefault('node', bundle, 'sticky') ?? false), default_langcode: true, revision_translation_affected: true, ...(moderation ? { moderation_state: moderation } : {}), path: { alias: null, pid: null, langcode: this.langcode }, content_translation_source: 'und', content_translation_outdated: false })
+        Object.assign(base, { drupal_internal__nid: nid, drupal_internal__vid: vid, langcode: this.langcode, revision_timestamp: stamp, revision_log: null, status: published, title: attributes.title, created: stamp, changed: stamp, promote: !!(this.baseDefault('node', bundle, 'promote') ?? false), sticky: !!(this.baseDefault('node', bundle, 'sticky') ?? false), default_langcode: true, revision_translation_affected: true, ...(moderation ? { moderation_state: moderation } : {}), path: { alias: null, pid: null, langcode: this.langcode }, content_translation_source: 'und', content_translation_outdated: false })
         bundleRelationship('node_type')
         rels.revision_uid = { data: user }
         rels.uid = { data: user }
@@ -321,12 +321,21 @@ export class Writes {
       if (field.reference) rels[field.name] = { data: field.cardinality === 1 ? null : [] }
       else base[field.name] = field.initial ?? (field.cardinality === 1 ? null : [])
     }
-    for (const [name, value] of Object.entries(attributes)) if (!(name in rels)) base[name] = value
+    for (const [name, value] of Object.entries(this.stored(entityType, bundle, base, attributes))) if (!(name in rels)) base[name] = value
     // A state asked for sets the published flag, as content moderation does.
     const state = (attributesOf(workflow).type_settings as { states?: Record<string, { published?: boolean }> } | undefined)?.states?.[String(base.moderation_state)]
     if (state?.published !== undefined) base.status = state.published
     for (const [name, value] of Object.entries(relationships)) if (value) rels[name] = { data: this.withMeta(value.data) }
     return { type, id: this.identity.uuid(), attributes: base, relationships: rels }
+  }
+
+  /** The attributes sent, as Drupal stores them: a boolean may come as a number or its digit, and is kept as a boolean. */
+  stored(entityType: string, bundle: string, current: Record<string, unknown>, attributes: Record<string, unknown>): Record<string, unknown> {
+    const booleans = new Set(this.fields(entityType, bundle).filter((field) => field.type === 'boolean').map((field) => field.name))
+    return Object.fromEntries(Object.entries(attributes).map(([name, value]) => {
+      const digit = [0, '0', 1, '1'].includes(value as string | number)
+      return [name, digit && (typeof current[name] === 'boolean' || booleans.has(name)) ? Number(value) === 1 : value]
+    }))
   }
 
   /** Identifiers with `meta.drupal_internal__target_id`, as Drupal writes a relationship. */
