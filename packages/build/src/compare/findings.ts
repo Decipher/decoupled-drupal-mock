@@ -1,6 +1,7 @@
 // What `diff` finds, as `--format json` prints it. docs/comparing.md documents each key, so a change here is one there.
 
 import type { Manifest } from 'decoupled-drupal-mock'
+import type { SnapshotBlock } from '../record/manifest.ts'
 
 /** What something was in the old snapshot, and what it is in the new one. */
 export interface Change<T = string> { from: T, to: T }
@@ -40,8 +41,8 @@ export interface Shape {
   statuses: { routes: StatusChange[], requests: StatusChange[], writes: Array<Change<number[]> & { script: string }> }
 }
 
-/** Some entities of a type, with the label of each. */
-export interface Entities { count: number, labels: string[] }
+/** Some entities of a type, with the label of each. A type that is limited has no labels for the ones that came or went. */
+export interface Entities { count: number, labels?: string[] }
 
 /** What changed among the resources of a type in one language. `from` and `to` are how many there are, or null where the side has no such type. */
 export interface TypeChanges { type: string, language: string, from: number | null, to: number | null, added: Entities, removed: Entities, changed: Entities, /** How many resources differ in each field. */ fields: Record<string, number> }
@@ -68,7 +69,19 @@ export interface Content {
   writes: { added: string[], removed: string[] }
 }
 
+/** One thing that the two snapshots were made with differently. `unknown` is a side that does not say how it was made. */
+export type Unlike =
+  | { what: 'unknown', from: 'recorded' | null, to: 'recorded' | null }
+  | { what: 'policy' } & Change<Pick<SnapshotBlock['sanitize'], 'sanitized' | 'policy'>>
+  | { what: 'access' } & Change<SnapshotBlock['access']>
+  | { what: 'limits' } & Change<SnapshotBlock['limits']>
+  | { what: 'files' } & Change<SnapshotBlock['files']>
+
 export interface Findings {
+  /** How the two were made differently. It is no change of the site. */
+  unlike: Unlike[]
+  /** The types that either snapshot has only some resources of. */
+  limited: string[]
   /** What was not compared, as only one of the snapshots has it. */
   notCompared: string[]
   shape: Shape

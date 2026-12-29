@@ -220,6 +220,64 @@ describe('a change of the shape', () => {
   })
 })
 
+describe('snapshots that were not made alike', () => {
+  const HASHES = { one: '1'.repeat(64), two: '2'.repeat(64) }
+  const made = (block: Files = {}, files: Files = {}) => finished(files, { snapshot: { access: 'visitor', sanitize: { sanitized: true, policy: HASHES.one }, files: 'bundle', limits: {}, ...block } })
+  const first = (text: string) => text.slice(0, text.indexOf('## Shape')).trim().split('\n')
+  const HEAD = 'These two were not made alike, so what follows can come from that and not from the site:'
+
+  it('says so before anything else, --shape or not', async () => {
+    const [from, to] = [made(), made({ access: 'administrator', sanitize: { sanitized: false, policy: HASHES.two }, files: 'none', limits: { files: { maxFileBytes: 5 } } })]
+    const lines = [
+      HEAD, '',
+      '- Access level: visitor to administrator. An administrator reads types, fields and unpublished content that a visitor does not.',
+      '- Sanitization policy: sanitized (`111111111111`) to not sanitized. Fields that were replaced show as changed, and what was left out shows as added or removed.',
+      '- Limits: none to `{"files":{"maxFileBytes":5}}`',
+      '- Public files: bundle to none',
+    ]
+    for (const flags of [[], ['--shape']]) expect(first((await runOn('diff', from, to, ...flags)).text)).toEqual(lines)
+    const { unlike, shape } = await found(from, to, '--shape')
+    expect(unlike).toEqual([
+      { what: 'access', from: 'visitor', to: 'administrator' },
+      { what: 'policy', from: { sanitized: true, policy: HASHES.one }, to: { sanitized: false, policy: HASHES.two } },
+      { what: 'limits', from: {}, to: { files: { maxFileBytes: 5 } } },
+      { what: 'files', from: 'bundle', to: 'none' },
+    ])
+    // It is about how they were made, so it is no change of the site.
+    expect(shape.changed).toBe(false)
+  })
+
+  it('says it of two sanitized with other rules, and not of two made alike', async () => {
+    expect(first((await runOn('diff', made(), made({ sanitize: { sanitized: true, policy: HASHES.two } }))).text)[2]).toBe('- Sanitization policy: sanitized (`111111111111`) to sanitized (`222222222222`). Fields that were replaced show as changed, and what was left out shows as added or removed.')
+    expect((await runOn('diff', made(), made())).text).toMatch(/^## Shape/)
+    expect((await found(made(), made())).unlike).toEqual([])
+  })
+
+  it('says it when one alone says how it was made, as a preset does not', async () => {
+    expect(first((await runOn('diff', made(), finished())).text)).toEqual([HEAD, '', '- The new one does not say how it was made, as a preset does not.'])
+    expect(first((await runOn('diff', finished(), made())).text)).toEqual([HEAD, '', '- The old one does not say how it was made, as a preset does not.'])
+    expect((await found(finished(), made())).unlike).toEqual([{ what: 'unknown', from: null, to: 'recorded' }])
+  })
+
+  it.each([[0], [1]])('counts the resources of a type that is limited, given at %i, and names none', async (at) => {
+    const files = [{ [ARTICLES]: [article(1), article(2)] }, { [ARTICLES]: [article(2, { title: 'Later' }), article(3)] }]
+    const [from, to] = files.map((entry, side) => made(side === at ? { limits: { 'node--article': { newest: 2 } } } : {}, entry)) as [string, string]
+    const { limited, shape, content } = await found(from, to)
+    expect({ limited, changed: shape.changed }).toEqual({ limited: ['node--article'], changed: false })
+    expect(content!.resources).toEqual([{ type: 'node--article', language: 'en', from: 2, to: 2, added: { count: 1 }, removed: { count: 1 }, changed: { count: 1, labels: ['2 (Later), was 2 (Article 2)'] }, fields: { title: 1 } }])
+    const { text } = await runOn('diff', from, to)
+    expect(first(text)).toContain('Limited to some of their resources, so the ones that came or went are counted and not named: `node--article`.')
+    expect(parts(text).content).toContain('- `node--article`, en: changed 2 (Later), was 2 (Article 2)')
+    expect(text).not.toMatch(/Article [13]/)
+  })
+
+  it('says which types are limited in both by the same rule', async () => {
+    const limits = { limits: { 'node--article': { newest: 2 } } }
+    expect((await found(made(limits), made(limits))).unlike).toEqual([])
+    expect(first((await runOn('diff', made(limits), made(limits))).text)).toEqual(['Limited to some of their resources, so the ones that came or went are counted and not named: `node--article`.'])
+  })
+})
+
 describe('what the manifest says of the site\'s answers', () => {
   const cache = (lifetime: string, vary: string, expires?: string) => ({ cache: { public: { 'cache-control': lifetime, vary, ...(expires ? { expires } : {}) }, private: { 'cache-control': 'no-cache, private' } } })
   const detection = (...methods: string[]) => ({ negotiation: { interface: methods } })

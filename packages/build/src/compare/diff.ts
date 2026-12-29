@@ -4,6 +4,7 @@ import type { HiddenFields, Recorded, Resource, TypeFilters } from 'decoupled-dr
 import type { RecordedWrite } from 'decoupled-drupal-mock/recorded-writes'
 import { compareTypes, knownOf } from './access.ts'
 import type { Entry, Known } from './access.ts'
+import { compareMaking, limitedTypes } from './alike.ts'
 import { byRequest, compareAnswers, compareWrites } from './answers.ts'
 import type { RecordedRead } from './answers.ts'
 import type { Content, Findings, Shape } from './findings.ts'
@@ -42,7 +43,7 @@ const compareAccess = (sides: Sides, known: Map<string, Known>): Part<Shape['acc
 }
 
 /** The resources of each type, then what each reader may read of them. */
-const compareResources = (sides: Sides): Part<Pick<Shape, 'fields' | 'access'>, Pick<Content, 'resources' | 'access'>> => {
+const compareResources = (sides: Sides, limited: string[]): Part<Pick<Shape, 'fields' | 'access'>, Pick<Content, 'resources' | 'access'>> => {
   const fields = fieldComparer()
   const resources: Content['resources'] = []
   const known = new Map<string, Known>()
@@ -52,7 +53,7 @@ const compareResources = (sides: Sides): Part<Pick<Shape, 'fields' | 'access'>, 
       const pair = pairOf(type, langcode, ...sides.pair<Resource[]>(`resources/${langcode}/${type}.json.gz`))
       const phantoms = access.map((entries) => new Set(entries?.[type]?.phantom)) as [Set<string>, Set<string>]
       fields.add(pair, (side, id) => !phantoms[side].has(id))
-      const found = compareEntities(pair)
+      const found = compareEntities(pair, limited.includes(type))
       if (found) resources.push(found)
       if (pair.from && pair.to) known.set(`${langcode} ${type}`, knownOf(pair))
     }
@@ -114,11 +115,14 @@ const holds = (value: unknown): boolean => Array.isArray(value) ? value.length >
  */
 export const compareSnapshots = (from: Side, to: Side): Findings & Required<Pick<Findings, 'content'>> => {
   const sides = openSides(from, to)
-  const resources = compareResources(sides)
+  const limited = limitedTypes(sides)
+  const resources = compareResources(sides, limited)
   const filters = compareFilters(sides)
   const recordings = compareRecordings(sides, isMoved(resources.content.resources))
   const shape = { drupal: compareDrupal(sides), languages: compareLanguages(sides), types: compareIndex(sides), ...resources.shape, filters: filters.shape, cache: compareCache(sides), ...compareDetection(sides), statuses: recordings.shape }
   return {
+    unlike: compareMaking(sides),
+    limited,
     notCompared: [...(!sides.first && profileIsUnknown(sides) ? ['the install profile'] : []), ...filters.lacks, ...manifestLacks(sides), ...recordings.lacks],
     shape: { changed: holds(shape), ...shape },
     content: { ...resources.content, ...recordings.content },

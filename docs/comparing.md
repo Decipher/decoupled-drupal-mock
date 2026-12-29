@@ -35,6 +35,19 @@ UUIDs and install times are different in every install of a site. `diff` matches
 
 What only one of the snapshots has a record of isn't compared. The first lines say what that is. `record` can't learn the order of language detection, so `diff` says nothing of it when both snapshots were made that way.
 
+## Snapshots made in different ways
+
+A difference can come from how a snapshot was made and not from the site. So `diff` first says when the two differ in one of these, which it reads from the [`snapshot` block](sanitization.md#the-snapshot-block-of-the-manifest) of the manifest:
+
+- The access level.
+- The sanitization policy. A field that is replaced in one of them alone shows as changed.
+- The limits.
+- The mode of the public files.
+
+That alone is no change of shape. But a type or a field that only one of them kept is, so give both the same config before you use `--exit-code`.
+
+When a type is limited in either snapshot, the resources that came or went are counted and not named. They may still be on the site.
+
 ## Options
 
 | Option          | What it does                        |
@@ -57,22 +70,24 @@ A mistake in the command exits with 1 too, and so does a folder that has no whol
 
 Every list is whole, where the Markdown cuts a long one of the content. `from` is the old snapshot and `to` is the new one.
 
-| Key                           | What it has                                                                                                                                                               |
-| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `notCompared`                 | What only one snapshot has a record of                                                                                                                                    |
-| `shape.changed`               | Whether anything of the shape changed. `--exit-code` goes by it                                                                                                           |
-| `shape.drupal`                | `core` and `profile` as `{ from, to }` when they changed, `modules` and the modules in `patches`                                                                          |
-| `shape.languages`             | `added`, `removed`, `prefixes` and `default`                                                                                                                              |
-| `shape.types`                 | By language, the types that were `added`, `removed` or `moved`                                                                                                            |
-| `shape.fields`                | By type, the fields that were `added` or `removed`, and `kinds` with the kinds of each side                                                                               |
-| `shape.access`                | The types under `visitor`, by language, and the ids of `accounts`                                                                                                         |
-| `shape.filters`               | The `types` whose filters changed, and those under `hiddenFields` whose hidden fields did                                                                                 |
-| `shape.cache`                 | `{ answers, header, from, to }` for each cache header that changed, with `null` where a side has none. `answers` is `public` for the ones a cache may keep, and `private` |
-| `shape.languageDetection`     | `{ from, to }` when it changed, as the manifests have it under `negotiation`                                                                                              |
-| `shape.statuses`              | `{ request, from, to }` for each of `routes` and `requests`. `writes` has the write scripts of a preset                                                                   |
-| `content.resources`           | For each type and language, how many there were and are, and what was `added`, `removed` or `changed`                                                                     |
-| `content.routes`, `.requests` | What was `added` or `removed`, the `statuses` that follow the content, and the `bodies` that differ                                                                       |
-| `content.access`              | As `shape.access`, for the types a reader gets other resources of                                                                                                         |
-| `content.writes`              | The write scripts that were `added` or `removed`                                                                                                                          |
+| Key                           | What it has                                                                                                                                                                  |
+| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `unlike`                      | `{ what, from, to }` for each thing the two were made with differently. `what` is `access`, `policy`, `limits` or `files`, or `unknown` when one doesn't say how it was made |
+| `limited`                     | The types that either snapshot has only some resources of                                                                                                                    |
+| `notCompared`                 | What only one snapshot has a record of                                                                                                                                       |
+| `shape.changed`               | Whether anything of the shape changed. `--exit-code` goes by it                                                                                                              |
+| `shape.drupal`                | `core` and `profile` as `{ from, to }` when they changed, `modules` and the modules in `patches`                                                                             |
+| `shape.languages`             | `added`, `removed`, `prefixes` and `default`                                                                                                                                 |
+| `shape.types`                 | By language, the types that were `added`, `removed` or `moved`                                                                                                               |
+| `shape.fields`                | By type, the fields that were `added` or `removed`, and `kinds` with the kinds of each side                                                                                  |
+| `shape.access`                | The types under `visitor`, by language, and the ids of `accounts`                                                                                                            |
+| `shape.filters`               | The `types` whose filters changed, and those under `hiddenFields` whose hidden fields did                                                                                    |
+| `shape.cache`                 | `{ answers, header, from, to }` for each cache header that changed, with `null` where a side has none. `answers` is `public` for the ones a cache may keep, and `private`    |
+| `shape.languageDetection`     | `{ from, to }` when it changed, as the manifests have it under `negotiation`                                                                                                 |
+| `shape.statuses`              | `{ request, from, to }` for each of `routes` and `requests`. `writes` has the write scripts of a preset                                                                      |
+| `content.resources`           | For each type and language, how many there were and are, and what was `added`, `removed` or `changed` as `{ count, labels }`                                                 |
+| `content.routes`, `.requests` | What was `added` or `removed`, the `statuses` that follow the content, and the `bodies` that differ                                                                          |
+| `content.access`              | As `shape.access`, for the types a reader gets other resources of                                                                                                            |
+| `content.writes`              | The write scripts that were `added` or `removed`                                                                                                                             |
 
 `content` isn't there with `--shape`.

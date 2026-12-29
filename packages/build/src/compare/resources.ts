@@ -86,8 +86,13 @@ export const fieldComparer = () => {
   }
 }
 
-/** What changed among the entities of a type in one language, or nothing. */
-export const compareEntities = ({ type, language, from, to, common }: TypePair): TypeChanges | undefined => {
+/**
+ * What changed among the entities of a type in one language, or nothing.
+ *
+ * @param pair - The type.
+ * @param limited - Whether a side has only some of them, so that one is not there says nothing of the site.
+ */
+export const compareEntities = ({ type, language, from, to, common }: TypePair, limited: boolean): TypeChanges | undefined => {
   const [kept, still] = [new Set(common.map(([, is]) => is)), new Set(common.map(([was]) => was))]
   const added = (to ?? []).filter((resource) => !kept.has(resource))
   const removed = (from ?? []).filter((resource) => !still.has(resource))
@@ -98,15 +103,15 @@ export const compareEntities = ({ type, language, from, to, common }: TypePair):
     return differ.length
   })
   if (from && to && !added.length && !removed.length && !changed.length) return undefined
-  const named = (labels: string[]) => ({ count: labels.length, labels })
+  const named = (resources: Resource[]) => ({ count: resources.length, ...(limited ? {} : { labels: resources.map(labelOf) }) })
   return {
     type,
     language,
     from: from ? from.length : null,
     to: to ? to.length : null,
-    added: named(added.map(labelOf)),
-    removed: named(removed.map(labelOf)),
-    changed: named(changed.map(([was, is]) => labelOf(was) === labelOf(is) ? labelOf(is) : `${labelOf(is)}, was ${labelOf(was)}`)),
+    added: named(added),
+    removed: named(removed),
+    changed: { count: changed.length, labels: changed.map(([was, is]) => labelOf(was) === labelOf(is) ? labelOf(is) : `${labelOf(is)}, was ${labelOf(was)}`) },
     fields,
   }
 }

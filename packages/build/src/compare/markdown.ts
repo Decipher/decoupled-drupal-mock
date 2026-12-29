@@ -1,5 +1,5 @@
 // Writes what `diff` found as Markdown. It must not compare anything itself.
-import type { AnswerChanges, Change, Content, Findings, HeaderChange, Shape, StatusChange, TypeChanges } from './findings.ts'
+import type { AnswerChanges, Change, Content, Findings, HeaderChange, Shape, StatusChange, TypeChanges, Unlike } from './findings.ts'
 
 /** How many items a list of the content names before it gives the rest as a count. The shape is always whole. */
 const SHOWN = 8
@@ -80,7 +80,7 @@ const resourceLines = (resources: TypeChanges[], language: string | undefined): 
   const languages = [...new Set(resources.map((row) => row.language))].sort()
   const cell = (type: string, langcode: string): string => { const row = resources.find((one) => one.type === type && one.language === langcode); return row ? cellOf(row) : '' }
   // A change is usually the same in each language, so the entities are named in one.
-  const named = resources.filter((row) => row.language === (language ?? languages[0]) && row.from !== null && row.to !== null).map((row) => `- \`${row.type}\`, ${row.language}: ${(['added', 'removed', 'changed'] as const).filter((what) => row[what].count).map((what) => `${what} ${some(row[what].labels)}`).join('. ')}`)
+  const named = resources.filter((row) => row.language === (language ?? languages[0]) && row.from !== null && row.to !== null).map((row) => `- \`${row.type}\`, ${row.language}: ${(['added', 'removed', 'changed'] as const).flatMap((what) => row[what].count && row[what].labels ? [`${what} ${some(row[what].labels)}`] : []).join('. ')}`).filter((line) => !line.endsWith(': '))
   return [
     // One row per type, its languages together.
     `| Type | ${languages.join(' | ')} |`, `| --- | ${languages.map(() => '---').join(' | ')} |`,
@@ -111,14 +111,34 @@ const part = (title: string, sections: Section[]): string[] => {
   return [`## ${title}`, ...(found.length ? found.map(([name, lines]) => `### ${name}\n\n${lines.join('\n')}`) : ['No change.'])]
 }
 
+const policyLabel = ({ sanitized, policy }: Extract<Unlike, { what: 'policy' }>['from']): string => sanitized ? `sanitized (\`${policy.slice(0, 12)}\`)` : 'not sanitized'
+const limitsLabel = (limits: object): string => Object.keys(limits).length ? `\`${JSON.stringify(limits)}\`` : 'none'
+
+const unlikeLine = (entry: Unlike): string => {
+  switch (entry.what) {
+    case 'unknown': return `- The ${entry.from ? 'new' : 'old'} one does not say how it was made, as a preset does not.`
+    case 'access': return `- Access level: ${change(entry)}. An administrator reads types, fields and unpublished content that a visitor does not.`
+    case 'policy': return `- Sanitization policy: ${policyLabel(entry.from)} to ${policyLabel(entry.to)}. Fields that were replaced show as changed, and what was left out shows as added or removed.`
+    case 'limits': return `- Limits: ${limitsLabel(entry.from)} to ${limitsLabel(entry.to)}`
+    case 'files': return `- Public files: ${change(entry)}`
+  }
+}
+
+/** What a reader has to know before the findings. */
+const caveats = ({ unlike, limited, notCompared }: Findings): string[] => [
+  ...(unlike.length ? [`These two were not made alike, so what follows can come from that and not from the site:\n\n${unlike.map(unlikeLine).join('\n')}`] : []),
+  ...(limited.length ? [`Limited to some of their resources, so the ones that came or went are counted and not named: ${list(limited)}.`] : []),
+  ...(notCompared.length ? [`Not compared, as only one of the two has a record of it: ${notCompared.join(', ')}.`] : []),
+]
+
 /**
  * Writes the findings as Markdown, for a reviewer to read.
  *
  * @param findings - What was found. Without its content, the shape is written alone.
  * @param language - The language to name the entities in, which is the default one of the new snapshot.
  */
-export const markdownOf = ({ notCompared, shape, content }: Findings, language?: string): string => `${[
-  ...(notCompared.length ? [`Not compared, as only one of the two has a record of it: ${notCompared.join(', ')}.`] : []),
-  ...part('Shape', shapeSections(shape)),
-  ...(content ? part('Content', contentSections(content, language)) : []),
+export const markdownOf = (findings: Findings, language?: string): string => `${[
+  ...caveats(findings),
+  ...part('Shape', shapeSections(findings.shape)),
+  ...(findings.content ? part('Content', contentSections(findings.content, language)) : []),
 ].join('\n\n')}\n`
