@@ -11,6 +11,8 @@ import { apart, CACHED } from './cache.ts'
 import type { LanguageReading, RecordContext } from './context.ts'
 import { idOf, scrub } from './exclude.ts'
 import { probeFilters } from './filters.ts'
+import type { Answer } from './filters.ts'
+import { filtersFile, matchingFields, probeHidden } from './hidden-fields.ts'
 import { collect, getSteady, SINGLE, UNREADABLE } from './pages.ts'
 import { record } from './routes.ts'
 import { watchTail } from './tail.ts'
@@ -70,7 +72,11 @@ const recordType = async (context: RecordContext, reading: LanguageReading, type
   for (const resource of collected) if (!full.includes(resource)) exclusion.ids.add(idOf(resource))
   await readVisitor(context, reading, type, href, full)
   // A type a visitor may not list refuses every filter, which says nothing of its fields.
-  if (reading.langcode === options.defaultLanguage && full.length) reading.filters[type] = await probeFilters(context, href, fieldNames(full), !reading.access[type]?.forbidden)
+  if (reading.langcode === options.defaultLanguage) {
+    const asked = new Map<string, Answer>()
+    if (full.length) reading.filters[type] = await probeFilters(context, href, fieldNames(full), !reading.access[type]?.forbidden, asked)
+    if (options.hiddenFields) await probeHidden(context, reading, type, href, full, asked)
+  }
   reading.listed[type] = full
   if (full.length) {
     reading.resources[type] = full
@@ -113,6 +119,9 @@ export const recordCollections = async (context: RecordContext, reading: Languag
   }
   for (const path of singles) await record(context, path)
   if (Object.keys(access).length) snapshot.write(`access/${langcode}.json.gz`, access)
-  if (langcode === options.defaultLanguage) snapshot.write('filters.json.gz', reading.filters)
+  if (langcode === options.defaultLanguage) {
+    snapshot.write('filters.json.gz', filtersFile(reading))
+    for (const line of matchingFields(reading.hidden)) log(line)
+  }
   log(`${langcode}: ${Object.keys(resources).length} types, ${Object.values(resources).reduce((n, list) => n + list.length, 0)} resources, ${Object.keys(access).length} types with limited access`)
 }

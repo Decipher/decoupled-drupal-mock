@@ -272,6 +272,11 @@ describe('the record command', () => {
     expect(await record({ ...rest, name: preset, requests })).toMatchObject({ code: 1, err: [expect.stringContaining('asks as ann')] })
   })
 
+  it('says what is lost when the config turns the probe of hidden fields off', async () => {
+    const { out } = await record({ ...rest, name: preset, out: files({}), baseUrl: 'http://127.0.0.1:1', hiddenFields: false })
+    expect(out[1]).toMatch(/^With `hiddenFields` off, .*will say such a field does not exist/)
+  })
+
   it('exits 2 at a site that does not answer, and says which request failed', async () => {
     const out = files({})
     expect(await record({ ...rest, name: preset, out, baseUrl: 'http://127.0.0.1:1' })).toMatchObject({

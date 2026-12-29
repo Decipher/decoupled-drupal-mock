@@ -7,6 +7,7 @@ import { ConfigError, GuardError } from '../exit.ts'
 import { BY_NAME, mayBeProduction } from '../production.ts'
 import { createContext } from '../record/context.ts'
 import type { RecordContext } from '../record/context.ts'
+import { probeCount } from '../record/hidden-fields.ts'
 import { recordSite } from '../record/index.ts'
 import { finish } from '../record/manifest.ts'
 import { checkToken, readMore } from '../record/reader.ts'
@@ -30,6 +31,9 @@ const brokenTable = ({ broken = [], languages }: RecordContext): string[] => {
   }
   return found.size ? ['Collections the site failed to answer. They are left out, or taken as closed to visitors if the administrator read them:', ...[...found].map(([type, failures]) => `  ${type}: ${failures.join(', ')}`)] : []
 }
+
+/** Printed when the config turns the probe of hidden fields off. */
+const HIDDEN_FIELDS_OFF = 'With `hiddenFields` off, no filter or sort is tried by a field that a reader cannot see. The mock will say such a field does not exist, where Drupal may refuse it or answer an empty list.'
 
 /** Refuses a config with a key of the `author` command, before its references are read, as a reader may not have them. */
 const refuseAuthoring = (given: unknown): void => {
@@ -72,7 +76,8 @@ const guardProduction = (config: Config, io: CommandIo): Config => {
 export const recordCommand = async (path: string, env: Environment, io: CommandIo): Promise<void> => {
   io.stdout(UNSANITIZED)
   const config = guardProduction(loadConfig(path, env, io, refuseAuthoring), io)
-  const options = optionsOf(config, io.stdout)
+  const options = { hiddenFields: true, ...optionsOf(config, io.stdout) }
+  if (!options.hiddenFields) io.stdout(HIDDEN_FIELDS_OFF)
   refuseAccounts(options.oracle)
   let context: RecordContext | undefined
   await withLedger(io, async (setup) => {
@@ -85,6 +90,6 @@ export const recordCommand = async (path: string, env: Environment, io: CommandI
   }, (client) => {
     // The client refuses every other request that is not a read, so what is left is for the token.
     const { reads, others } = totalsOf(client.ledger())
-    return [...(context ? brokenTable(context) : []), ...skippedTable(client.skipped()), ...client.summary(), `GET and HEAD requests: ${reads}. Token requests: ${others}.`]
+    return [...(context ? brokenTable(context) : []), ...skippedTable(client.skipped()), ...(context ? probeCount(context.languages, options.defaultLanguage) : []), ...client.summary(), `GET and HEAD requests: ${reads}. Token requests: ${others}.`]
   })
 }

@@ -13,6 +13,7 @@ import { createSnapshot } from '../write/snapshot.ts'
 import type { SnapshotWriter } from '../write/snapshot.ts'
 import { readCachePairs } from './cache.ts'
 import type { Exclusion } from './exclude.ts'
+import type { HiddenReading } from './hidden-fields.ts'
 import { indexOrder, indexPath } from './indexes.ts'
 import type { IndexLinks } from './indexes.ts'
 import { NO_SKIPS, typeSkips } from './skip-types.ts'
@@ -42,6 +43,11 @@ export interface RecordOptions {
   auth?: BuildAccess
   /** How the site is spared: the wait between requests, when to stop and what never to ask for. */
   politeness?: Politeness
+  /**
+   * Asks what a filter and a sort answer by the fields a reader cannot see, such as a visitor's by a user's `mail`. The
+   * `record` command sets it, unless its config turns it off.
+   */
+  hiddenFields?: boolean
   /**
    * Resource types to leave out, such as ones the site lists in its index and cannot answer. A recording that only reads
    * leaves out every resource of them, wherever it is met.
@@ -91,6 +97,8 @@ export interface LanguageReading {
   access: Record<string, Access>
   /** What Drupal answers a filter on each field, per type. A path is the same in every language, so only the default one is asked. */
   filters: Record<string, TypeFilters>
+  /** What Drupal answers a filter on the fields a reader cannot see, in the default language alone. */
+  hidden: HiddenReading
 }
 
 export interface RecordContext {

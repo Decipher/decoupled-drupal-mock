@@ -34,8 +34,11 @@ export interface StopRules {
 export interface Rules {
   /** Counts a request that is next. It throws in place of one past the cap. */
   next: (family: string) => void
-  /** Takes how a request went: its status, or nothing where no answer came. It throws when a rule says to stop. */
-  went: (family: string, status: number | undefined, ms: number) => void
+  /**
+   * Takes how a request went: its status, or nothing where no answer came. It throws when a rule says to stop. A probe that
+   * the site answers with a 5xx puts the site in doubt, and is counted apart from the failures that stop a client.
+   */
+  went: (family: string, status: number | undefined, ms: number, probe?: boolean) => void
   /** Whether so many requests in a row have failed that the site has to be checked. It says so once for each time. */
   inDoubt: () => boolean
   /**
@@ -53,6 +56,7 @@ export interface Rules {
 export const createRules = ({ maxRequests, stopOn503, stopAfterErrors, stopAfterSlow, slowMs = SLOW_MS }: StopRules): Rules => {
   let sent = 0
   let failed = 0
+  let probed = 0
   let slow = 0
   let last = ''
   let doubt = false
@@ -62,14 +66,19 @@ export const createRules = ({ maxRequests, stopOn503, stopAfterErrors, stopAfter
       if (maxRequests && sent >= maxRequests) throw new RequestCapError(`Stopped by \`politeness.maxRequests\`: ${sent} requests were sent, and the next one would be ${family}. A run that meets its cap measures the site, and leaves no snapshot.`)
       sent++
     },
-    went: (family, status, ms) => {
-      failed = status === undefined || status >= 500 ? failed + 1 : 0
+    went: (family, status, ms, probe) => {
+      const isProbe = !!probe && status !== undefined
+      const isFailure = status === undefined || status >= 500
+      if (!isFailure) failed = probed = 0
+      else if (isProbe) probed++
+      else failed++
       slow = ms > slowMs ? slow + 1 : 0
       if (stopOn503 && status === 503) throw stop('stopOn503', family, 'the site answered 503')
-      if (stopAfterErrors && failed) {
-        last = `${failed} requests in a row failed, the last with ${status ?? 'no answer'}`
-        if (failed >= stopAfterErrors * PATIENCE) throw stop('stopAfterErrors', family, `${last}, though the site still answers a small request`)
-        if (failed % stopAfterErrors === 0) doubt = true
+      if (stopAfterErrors && isFailure) {
+        const inRow = isProbe ? probed : failed
+        last = `${inRow} requests in a row failed, the last with ${status ?? 'no answer'}`
+        if (!isProbe && failed >= stopAfterErrors * PATIENCE) throw stop('stopAfterErrors', family, `${last}, though the site still answers a small request`)
+        if (inRow % stopAfterErrors === 0) doubt = true
       }
       if (stopAfterSlow && slow >= stopAfterSlow) throw stop('stopAfterSlow', family, `${slow} answers in a row took longer than ${slowMs} ms`)
     },

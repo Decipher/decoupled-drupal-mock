@@ -179,7 +179,7 @@ const createDispatch = (base: string, { mode, delayMs, sleep, now = Date.now, ti
 
   return async (request, held) => {
     try {
-      const answer = await inTurn(request, () => exchange(request, rules.went, held))
+      const answer = await inTurn(request, () => exchange(request, (family, status, ms) => rules.went(family, status, ms, request.options.probe), held))
       const control = answer.headers.get('cache-control')
       const uncached = !!control && !isPublic(control)
       if (answer.ok && request.method === 'GET' && !proof?.uncached && (!proof || uncached) && isVisitor(request.init)) proof = { request, uncached }

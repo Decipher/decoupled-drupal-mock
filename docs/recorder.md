@@ -73,7 +73,7 @@ The keys are under `politeness` in the config, and `config/schema.json` describe
 
 A sound site can answer 500 several times in a row. Some modules' collections always do. So does a filter on some fields, which the recorder tries on every type. These look the same as a failing server, one answer at a time.
 
-So after three failures in a row the client asks again for something the site had answered before. It takes a visitor's GET that no cache may keep, which is `/session/token` on most sites. When that fails too the site is in trouble, and the run stops. When it answers, the failures belong to their routes and the run goes on. The run also stops at twelve failures in a row, whatever the check says, for a site that only manages its smallest answers. `stopAfterErrors` sets the three, and the twelve is four times that.
+So after three failures in a row the client asks again for something the site had answered before. It takes a visitor's GET that no cache may keep, which is `/session/token` on most sites. When that fails too the site is in trouble, and the run stops. When it answers, the failures belong to their routes and the run goes on. The run also stops at twelve failures in a row, whatever the check says, for a site that only manages its smallest answers. `stopAfterErrors` sets the three, and the twelve is four times that. A filter or a sort that the recorder only tries is not counted towards the twelve, as a sound site may fail at every one of a type. Three of those in a row still have the site checked.
 
 The check is the one URL `askOnce` lets the client repeat.
 
@@ -97,6 +97,8 @@ A failure exits with the code of its class, and `exit.ts` is the one place that 
 | `record/tail.ts`              | The last page of each collection, which `authoring/left-behind.ts` reads again     |
 | `record/access.ts`            | What a visitor or an account may read of each type                                 |
 | `record/filters.ts`           | What Drupal answers a filter on each field                                         |
+| `record/hidden-fields.ts`     | What Drupal answers a filter or a sort by a field the reader cannot see            |
+| `record/base-fields.ts`       | The base fields core gives each content entity type                                |
 | `record/routes.ts`            | Router lookups, menus, views and the paths in `routes`                             |
 | `record/canvas.ts`            | Canvas Headless's routes                                                           |
 | `record/requests.ts`          | The oracle's reads                                                                 |
@@ -112,6 +114,61 @@ A failure exits with the code of its class, and `exit.ts` is the one place that 
 | `authoring/left-behind.ts`    | Naming the types that the write scripts left with more or fewer resources          |
 | `authoring/identities.ts`     | The `identities.json` file, and whether the site has the password grant            |
 | `authoring/options.ts`        | The options these files take                                                       |
+
+## What `filters.json.gz` holds
+
+JSON:API answers a filter by the path it names, and the resources alone do not say how. So the recorder asks, in the default language, and keeps what it learned in the dump's `filters.json.gz`. Each key but one is a resource type:
+
+| Key of a type | What it holds                                                                                 |
+| ------------- | --------------------------------------------------------------------------------------------- |
+| `config`      | `true` for configuration, where Drupal checks a path's first field and no more                |
+| `refused`     | The fields a visitor may not filter by, of the ones the build read                            |
+| `missing`     | The fields that Drupal says do not exist, although resources carry them                       |
+| `specifiers`  | What a path must end with, for each field it may not end at                                   |
+| `failures`    | The words of Drupal's 500, for a field or for a field and one specifier, such as `path.alias` |
+
+These cover the fields the build read. A reader may filter by a field that they cannot see, and Drupal does not say that such a field is missing. A visitor who filters users by `mail` is refused, and one who filters them by `name` gets an empty list.
+
+The key `hiddenFields` holds those answers, by type, reader and field. It is not a resource type, as each of those has `--` in its name. Only the `record` command writes it. A dump without it is read as before.
+
+```json
+{
+  "hiddenFields": {
+    "user--user": {
+      "visitor": {
+        "mail": {
+          "state": "refused",
+          "detail": "The current user is not authorized to filter by the `mail` field, given in the path `mail`."
+        },
+        "name": { "state": "empty", "sort": { "state": "allowed" } }
+      }
+    }
+  }
+}
+```
+
+The readers are `visitor` and `administrator`. The second is there when the recording has a token.
+
+| `state`      | What Drupal answered                                                                                                                                        |
+| ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `refused`    | A 403, with its words in `detail`                                                                                                                           |
+| `missing`    | A 400 that says the field does not exist                                                                                                                    |
+| `failed`     | A 500, with its words in `detail`                                                                                                                           |
+| `empty`      | A 200 with no resource, even for `IS NOT NULL`. No value a client gives will match                                                                          |
+| `allowed`    | A 200, with resources for `IS NOT NULL`. The recording cannot say which value matches which resource                                                        |
+| `incomplete` | A 400 that lists what the path must end with, kept in `specifiers`. `below` has the state of the one path that was then asked, which it names in its `path` |
+
+`sort` is the state of a list sorted by the same path. It is asked for only where the filter gave a list, as Drupal refuses a path for both in the same way. A sort can be `allowed` where the filter is `empty`: JSON:API leaves out the users a visitor may not view from a filter, and not from a sort. The order then follows values that the recording does not have.
+
+`empty` has two causes. Either no resource has a value, or JSON:API lets the reader filter none of the type. The second is `unfilterable` in the reader's access, and then `IS NULL` finds nothing either.
+
+A path through a relationship, such as `uid.mail` on an article, is answered by the state of the field on the type it reaches. Drupal's refusal names the whole path, as `uid.entity:user.mail`, so the end of `detail` changes with it.
+
+The fields tried are the base fields in `record/base-fields.ts`, and those the other reader saw. A field that was added to the site and that no reader sees is not known to the recorder. Each is asked for with a made-up value, then with `IS NOT NULL` and a sort when the first request gets a list. The recorder keeps the state and Drupal's words for an error, and no resource.
+
+A type in `skipTypes` is not asked about, and has no entry. The summary of a run says how many of its requests were these.
+
+Set `"hiddenFields": false` in the config to leave these requests out. The mock then says that a hidden field does not exist.
 
 ## Recording another route
 

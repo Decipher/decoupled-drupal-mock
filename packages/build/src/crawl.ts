@@ -34,7 +34,8 @@ export const crawl = async (options: CrawlOptions, setup: Omit<ClientSetup, 'mod
   // A preset whose rebuild stopped must not pass for a finished one. `record` leaves the earlier build whole instead.
   withdrawManifest(options.out)
   const { identities, accountAccess, canvasPreview } = options
-  const context = await createContext(options, { ...setup, mode: 'authoring' })
+  // Only `record` asks about hidden fields for now, so a preset's recordings stay as they are.
+  const context = await createContext({ ...options, hiddenFields: false }, { ...setup, mode: 'authoring' })
   const sessions = createSessions(context.client)
   // Every session the crawl opens is signed out however it ends, as an open one keeps its token.
   try {

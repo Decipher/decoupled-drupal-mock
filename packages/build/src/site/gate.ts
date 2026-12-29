@@ -14,6 +14,11 @@ import type { Ledger } from './ledger.ts'
 export interface SendOptions {
   /** Takes a 503 that stays for the answer, after fewer tries, where the build would stop at it. */
   keepUnavailable?: boolean
+  /**
+   * Whether the request tries something the site may well fail at. A 5xx then still has the site checked, and does not
+   * count towards the most failures in a row that a client goes on past.
+   */
+  probe?: boolean
   /** Holds no copy of the answer for a repeat. For a file, which may be large and is asked for once. */
   forget?: boolean
 }
