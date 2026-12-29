@@ -3,7 +3,7 @@
   "title": "Snapshot config",
   "description": "What to record from a Drupal site, and where to write it. `${NAME}` in a string is read from the environment.",
   "type": "object",
-  "required": ["out", "languages", "defaultLanguage", "drupal"],
+  "required": ["out"],
   "allOf": [
     {
       "description": "The address of the site is missing. Give it as `site`, a string. An object there is the old name of `stock`.",
@@ -52,20 +52,6 @@
       "not": {
         "required": ["requests", "oracleFile"]
       }
-    },
-    {
-      "anyOf": [
-        {
-          "required": ["composerDir"]
-        },
-        {
-          "properties": {
-            "drupal": {
-              "required": ["core", "modules"]
-            }
-          }
-        }
-      ]
     }
   ],
   "additionalProperties": false,
@@ -101,20 +87,19 @@
       "type": "string"
     },
     "languages": {
-      "description": "Each langcode and its URL prefix. The prefix is empty for a language that has none.",
+      "description": "Each langcode and its URL prefix. The prefix is empty for a language that has none. `record` learns them from the site when this is left out, and `author` needs it.",
       "type": "object",
       "additionalProperties": {
         "type": "string"
       }
     },
     "defaultLanguage": {
-      "description": "The langcode of the default language.",
+      "description": "The langcode of the default language. `record` learns it from the site when this is left out, and `author` needs it.",
       "type": "string"
     },
     "drupal": {
-      "description": "What the site runs. `core` and `modules` are read from the lock file when `composerDir` is set.",
+      "description": "What the site runs. `core` and `modules` are read from the lock file when `composerDir` is set, and both are needed when it is not.",
       "type": "object",
-      "required": ["profile"],
       "additionalProperties": false,
       "properties": {
         "core": {
@@ -122,7 +107,7 @@
           "type": "string"
         },
         "profile": {
-          "description": "The install profile.",
+          "description": "The install profile. `author` needs it. `record` writes `unknown` for a config without it.",
           "type": "string"
         },
         "modules": {

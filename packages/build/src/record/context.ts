@@ -25,6 +25,7 @@ import type { GapReading } from './gaps.ts'
 import type { HiddenReading } from './hidden-fields.ts'
 import { indexOrder, indexPath } from './indexes.ts'
 import type { IndexLinks } from './indexes.ts'
+import { settleLanguages } from './languages.ts'
 import { watchOmissions } from './omissions.ts'
 import type { Omissions } from './omissions.ts'
 import type { FilesConfig } from './public-files.ts'
@@ -95,6 +96,9 @@ export interface RecordOptions {
   negotiation?: Manifest['negotiation']
   log?: (line: string) => void
 }
+
+/** The options as a config gives them. `record` learns the languages that it leaves out. */
+export type GivenOptions = Omit<RecordOptions, 'languages' | 'defaultLanguage'> & Partial<Pick<RecordOptions, 'languages' | 'defaultLanguage'>>
 
 /** What stands for the status of a page that did not come in the time a request gets. */
 export const NO_ANSWER = 'no answer in time'
@@ -193,8 +197,8 @@ export interface ClientSetup extends Pick<ClientOptions, 'mode' | 'sleep' | 'now
 }
 
 /** The client a recording asks the site with. It has sent nothing yet. */
-export const openClient = (options: RecordOptions, { started, ...setup }: ClientSetup): SiteClient => {
-  const client = createClient(options.baseUrl.replace(/\/+$/, ''), { ...options.politeness, ...setup, access: options.auth, prefixes: Object.values(options.languages) })
+export const openClient = (options: GivenOptions, { started, ...setup }: ClientSetup): SiteClient => {
+  const client = createClient(options.baseUrl.replace(/\/+$/, ''), { ...options.politeness, ...setup, access: options.auth, prefixes: Object.values(options.languages ?? {}) })
   started?.(client)
   return client
 }
@@ -206,24 +210,24 @@ export const openClient = (options: RecordOptions, { started, ...setup }: Client
  * @param given - What to record, and where from.
  * @param setup - What its client may send, and what a caller replaces of it.
  */
-export const createContext = async (given: RecordOptions, setup: ClientSetup): Promise<RecordContext> => {
-  const options = { ...given, skipTypes: skippedTypes(given.skipTypes) }
-  const base = options.baseUrl.replace(/\/+$/, '')
-  const origin = (options.origin || PLACEHOLDER).replace(/\/+$/, '')
+export const createContext = async (given: GivenOptions, setup: ClientSetup): Promise<RecordContext> => {
+  const base = given.baseUrl.replace(/\/+$/, '')
+  const origin = (given.origin || PLACEHOLDER).replace(/\/+$/, '')
   const pathOf = pathsOn(base)
   const readOnly = setup.mode === 'read-only'
   // A rule with a mistake stops the recording before it asks the site anything.
-  const sanitizer = readOnly && options.sanitize ? createSanitizer(createPolicy(options.sanitize, DEFAULTS)) : undefined
-  const opened = openClient(options, setup)
+  const sanitizer = readOnly && given.sanitize ? createSanitizer(createPolicy(given.sanitize, DEFAULTS)) : undefined
+  const opened = openClient(given, setup)
   const { client, omissions } = readOnly ? watchOmissions(opened) : { client: opened, omissions: undefined }
-  const log = options.log || ((line: string) => console.log(line))
+  const log = given.log || ((line: string) => console.log(line))
   // Every form the origin is written in, as a link or encoded in a query value.
-  const snapshot = createSnapshot({ out: options.out, oracleOut: options.oracleOut, relink: relinker(base, origin), log })
+  const snapshot = createSnapshot({ out: given.out, oracleOut: given.oracleOut, relink: relinker(base, origin), log })
+  await client.requestToken()
+  const options = await settleLanguages({ client, pathOf, log }, { ...given, skipTypes: skippedTypes(given.skipTypes) })
   const languages: RecordContext['languages'] = {}
   // A preset is recorded with the resources of these types that an answer carries, so only `record` drops them everywhere.
-  const skips = readOnly ? typeSkips([...NEVER_READ, ...options.skipTypes], options, languages, pathOf) : NO_SKIPS
+  const skips = readOnly ? typeSkips([...NEVER_READ, ...options.skipTypes ?? []], options, languages, pathOf) : NO_SKIPS
   client.leaveOut(skips.leads)
-  await client.requestToken()
   return {
     options,
     client,

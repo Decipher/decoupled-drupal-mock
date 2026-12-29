@@ -6,10 +6,11 @@ import { composerPatches, drupalModules } from '../composer.ts'
 import type { ComposerJson } from '../composer.ts'
 import { readConfig } from '../config/index.ts'
 import type { Config } from '../config/index.ts'
+import type { Schema } from '../config/validate.ts'
 import { readJson } from '../config/json.ts'
 import { checkValues } from '../config/values.ts'
 import { ConfigError } from '../exit.ts'
-import type { ClientSetup, RecordOptions } from '../record/context.ts'
+import type { ClientSetup, GivenOptions, RecordOptions } from '../record/context.ts'
 import type { SiteClient } from '../site/client.ts'
 import { tableOf } from '../site/ledger.ts'
 
@@ -32,23 +33,39 @@ export type Environment = Record<string, string | undefined>
  * @param env - The environment its references are read from.
  * @param io - Where the notices of its old keys are printed.
  * @param check - Looks at the config as it is written, before its references are read.
+ * @param needs - What the command asks for beyond the schema.
  * @throws {ConfigError} When it cannot be read, or has a problem.
  */
-export const loadConfig = (path: string, env: Environment, io: CommandIo, check?: (given: unknown) => void): Config => {
+export const loadConfig = (path: string, env: Environment, io: CommandIo, check?: (given: unknown) => void, needs?: Schema): Config => {
   const given = readJson(path)
   check?.(given)
-  const read = readConfig(given, env)
+  const read = readConfig(given, env, needs)
   if ('problems' in read) throw new ConfigError([`${path} has ${read.problems.length === 1 ? 'a problem' : `${read.problems.length} problems`}:`, ...read.problems.map((problem) => `  ${problem}`)].join('\n'))
   checkValues(read.config)
   for (const notice of read.notices) io.stdout(notice)
   return read.config
 }
 
+/** The install profile of a config that names none. No visitor can read it, and the mock does nothing with it. */
+const UNKNOWN_PROFILE = 'unknown'
+
+/** The versions a config states by hand, which the mock cannot do without. */
+const statedIn = ({ core, modules }: Partial<RecordOptions['drupal']>): Pick<RecordOptions['drupal'], 'core' | 'modules'> => {
+  if (core !== undefined && modules) return { core, modules }
+  const lacks = [...(core === undefined ? ['`drupal.core`'] : []), ...(modules ? [] : ['`drupal.modules`'])].join(' or ')
+  throw new ConfigError([
+    `The config has no ${lacks}, and no visitor can read what a site runs. Add \`composerDir\`, the directory with the composer.json and composer.lock of the site. Or add both by hand:`,
+    '  "drupal": { "core": "11.5.1", "modules": { "decoupled_router": "2.0.6" } }',
+    'The mock goes by `core` to say what it leaves out of a list, as Drupal releases differ in that. `modules` is each contributed module and its version, and can be empty. The mock names the router\'s address at its start when `decoupled_router` is there.',
+  ].join('\n'))
+}
+
 /** What the site really runs, from its own lock file, so a preset cannot misstate it. Patches are applied by composer. */
-const drupalOf = ({ drupal, composerDir, patched }: Config): Config['drupal'] => {
+const drupalOf = ({ drupal: given, composerDir, patched }: Config): RecordOptions['drupal'] => {
+  const drupal = { ...given, profile: given?.profile ?? UNKNOWN_PROFILE }
   if (!composerDir) {
     if (patched) throw new ConfigError('`patched` reads the patches from composer: set `composerDir` too.')
-    return drupal
+    return { ...drupal, ...statedIn(drupal) }
   }
   const { packages } = readJson(`${composerDir}/composer.lock`) as { packages: Array<{ name: string, version: string }> }
   const json = readJson(`${composerDir}/composer.json`) as ComposerJson
@@ -64,7 +81,7 @@ const drupalOf = ({ drupal, composerDir, patched }: Config): Config['drupal'] =>
  * @param config - The config.
  * @param log - Takes the lines of the recording.
  */
-export const optionsOf = (config: Config, log: (line: string) => void): RecordOptions => {
+export const optionsOf = (config: Config, log: (line: string) => void): GivenOptions => {
   const oracle = config.oracleFile ? readFileSync(config.oracleFile, 'utf8').split('\n').map((line) => line.trim()).filter((line) => line && !line.startsWith('#')) : undefined
   // The build's own user, which the site has only because the build crawls as it.
   const excludeUsers = new Set(config.excludeUsers || [])

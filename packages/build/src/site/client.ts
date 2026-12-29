@@ -82,6 +82,8 @@ export interface SiteClient {
   skipped: () => LedgerEntry[]
   /** Leaves out every path on the site that a test says yes to, beside the ones the config names. */
   leaveOut: (test: (path: string) => boolean) => void
+  /** Adds URL prefixes of the site's languages, for `skipPaths`. */
+  addPrefixes: (prefixes: string[]) => void
   /** Whether a repeated GET is answered from this run. */
   asksOnce: boolean
   /** What the requests cost so far, in lines to print. */
@@ -235,5 +237,5 @@ export const createClient = (base: string, options: ClientOptions): SiteClient =
     return { status: response.status, headers: { 'content-type': type.split(';')[0]!.trim(), ...kept, ...(away ? { location: away } : {}) }, body }
   }
 
-  return { send, request, get, requestToken: token.request, authorized: token.authorized, ledger: books.ledger.entries, skipped: skipped.entries, leaveOut: bounds.leaveOut, asksOnce, summary: books.meter.lines }
+  return { send, request, get, requestToken: token.request, authorized: token.authorized, ledger: books.ledger.entries, skipped: skipped.entries, leaveOut: bounds.leaveOut, addPrefixes: bounds.addPrefixes, asksOnce, summary: books.meter.lines }
 }

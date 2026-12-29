@@ -9,9 +9,10 @@ import { createPolicy, decideType } from '../sanitize/policy.ts'
 import type { Policy } from '../sanitize/policy.ts'
 import { sanitizedWith } from '../sanitize/report.ts'
 import { MOST_REQUESTS } from './gaps.ts'
-import type { ClientSetup, RecordOptions } from './context.ts'
+import type { ClientSetup, GivenOptions, RecordOptions } from './context.ts'
 import { openClient, pathsOn } from './context.ts'
 import { linksOf, readIndexes } from './indexes.ts'
+import { settleLanguages } from './languages.ts'
 import { checkToken } from './reader.ts'
 import { whyOf } from './report.ts'
 import { skippedTypes, whySkipped } from './skip-types.ts'
@@ -52,21 +53,23 @@ const familyLines = ({ languages, auth, drupal, hiddenFields, routes = [], oracl
 /**
  * Finds out what a recording would do.
  *
- * @param options - What it is to record.
+ * @param given - What it is to record.
  * @param setup - What its client may send.
  * @param warnings - What the command warns of.
  * @returns The plan, a line for each thing.
  */
-export const planOf = async (options: RecordOptions, setup: ClientSetup, warnings: string[]): Promise<string[]> => {
-  const { sanitize, languages, auth } = options
-  const skipTypes = skippedTypes(options.skipTypes)
+export const planOf = async (given: GivenOptions, setup: ClientSetup, warnings: string[]): Promise<string[]> => {
+  const { sanitize, auth } = given
+  const skipTypes = skippedTypes(given.skipTypes)
   // A rule with a mistake is refused before anything is sent, as it is by a recording.
   const policy = sanitize && createPolicy(sanitize, DEFAULTS)
-  const client = openClient(options, setup)
+  const client = openClient(given, setup)
   await client.requestToken()
+  const pathOf = pathsOn(given.baseUrl.replace(/\/+$/, ''))
+  const options = await settleLanguages({ client, pathOf, log: given.log ?? console.log }, given)
+  const { languages } = options
   const indexes = await readIndexes(client, languages)
   if (auth) await checkToken({ client, options, authorized: client.authorized })
-  const pathOf = pathsOn(options.baseUrl.replace(/\/+$/, ''))
   const links = Object.entries(languages).flatMap(([langcode, prefix]) => Object.keys(linksOf(indexes[langcode]!, langcode, prefix ? `/${prefix}` : '', pathOf)))
   const types = [...new Set(links)].filter((type) => type !== 'self').sort()
   const read = types.filter((type) => !skipTypes.some((pattern) => matches(pattern, type)) && !(policy && decideType(policy, type).action === 'drop'))

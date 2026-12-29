@@ -1,8 +1,8 @@
 // Checks the values of a config that its schema cannot, before a request is made of them.
 // No message holds a value, as each may hold a secret.
 import { ConfigError } from '../exit.ts'
-import type { RecordOptions } from '../record/context.ts'
 import { isOwnNetwork } from '../production.ts'
+import type { GivenOptions } from '../record/context.ts'
 import { createBounds } from '../site/bounds.ts'
 import type { Config } from './index.ts'
 
@@ -25,7 +25,7 @@ const checkEncrypted = (key: string, value: string, what: string): void => {
  * @param config - A valid config.
  * @throws {ConfigError} When one cannot be used.
  */
-export const checkValues = ({ baseUrl, auth, politeness, languages, identities, allowHttpCredentials }: Pick<RecordOptions, 'baseUrl' | 'auth' | 'politeness' | 'languages'> & Pick<Config, 'identities' | 'allowHttpCredentials'>): void => {
+export const checkValues = ({ baseUrl, auth, politeness, languages = {}, identities, allowHttpCredentials }: Pick<GivenOptions, 'baseUrl' | 'auth' | 'politeness' | 'languages'> & Pick<Config, 'identities' | 'allowHttpCredentials'>): void => {
   checkAddress('site', baseUrl)
   const { userAgent, skipPaths = [] } = politeness ?? {}
   if (userAgent !== undefined && !/^[\x21-\x7e](?:[\x20-\x7e]*[\x21-\x7e])?$/.test(userAgent)) throw new ConfigError('`politeness.userAgent` is empty, or holds a character no header may have.')

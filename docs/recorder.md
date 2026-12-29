@@ -148,6 +148,7 @@ A failure exits with the code of its class, and `exit.ts` is the one place that 
 | `record/context.ts`           | What the parts share, and the first requests of a build                              |
 | `record/reader.ts`            | Whether the build's token reads the index, and whether it read more than a visitor   |
 | `record/indexes.ts`           | Each language's JSON:API index                                                       |
+| `record/languages.ts`         | The languages of the site, where the config does not name them                       |
 | `record/collections.ts`       | Every type an index links, and which types are left out                              |
 | `record/pages.ts`             | One collection, read to its last page, and the second try of a page that failed      |
 | `record/tail.ts`              | The last page of each collection, which `authoring/left-behind.ts` reads again       |
@@ -182,6 +183,28 @@ A failure exits with the code of its class, and `exit.ts` is the one place that 
 | `authoring/left-behind.ts`    | Naming the types that the write scripts left with more or fewer resources            |
 | `authoring/identities.ts`     | The `identities.json` file, and whether the site has the password grant              |
 | `authoring/options.ts`        | The options these files take                                                         |
+
+## Optional keys of a config
+
+`record` learns some of the config from the site. This is enough for a site whose Composer directory is at hand:
+
+```json
+{
+  "name": "my-site",
+  "site": "https://staging.example.org",
+  "out": "build/my-site",
+  "composerDir": "../my-site"
+}
+```
+
+- **`defaultLanguage`:** the `content-language` header of a visitor's answer at a path without a prefix. When `languages` names one language, that is the default.
+- **`languages`:** the resources of `configurable_language--configurable_language`, without the two locked ones. A 404 there means one language without a prefix, as the language module is off.
+- **Prefixes:** the default language has the prefix that the site links it under. Another one has its langcode, once the index below that prefix answers in the language. A site with other prefixes stops the run, and the config has to name them.
+- **`drupal.profile`:** no visitor can read it, so the manifest says `unknown`. The mock does nothing with it.
+
+When the reader may not list the languages, the default one is recorded alone and the run says so. The version of core and the modules cannot be read by a visitor either. A config with neither those nor `composerDir` stops the run before a request is sent.
+
+`author` needs all of these keys. `AUTHOR_NEEDS` in `config/index.ts` has them, as `config/schema.json` is for both commands.
 
 ## What Drupal names and does not give
 

@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { readConfig, schema } from '../src/config'
+import { AUTHOR_NEEDS, readConfig, schema } from '../src/config'
 import type { Config } from '../src/config'
 import { RENAMES } from '../src/config/renames'
 import { KEYWORDS, validate } from '../src/config/validate'
@@ -204,10 +204,15 @@ describe('what a problem says', () => {
     expect(validate(without('name'), schema)).toEqual(['`name` is required.'])
   })
 
-  it('asks for the versions of the site unless composer has them', () => {
+  it('asks for the languages and for what the site runs when `author` reads it, and not otherwise', () => {
+    const { languages: _languages, defaultLanguage: _defaultLanguage, drupal: _drupal, ...bare } = base
+    const problems = (config: unknown) => (readConfig(config, {}, AUTHOR_NEEDS) as { problems?: string[] }).problems
+    expect(problems(bare)).toEqual(['languages', 'defaultLanguage', 'drupal'].map((key) => `\`${key}\` is required.`))
+    expect(problems({ ...base, drupal: { core: '11.5.1', modules: {} } })).toEqual(['`drupal.profile` is required.'])
     const drupal = { profile: 'minimal' }
-    expect(validate({ ...base, drupal }, schema)).toEqual(['`drupal.core` is required.', '`drupal.modules` is required.'])
-    expect(validate({ ...base, drupal, composerDir: '/site' }, schema)).toEqual([])
+    expect(problems({ ...base, drupal })).toEqual(['`drupal.core` is required.', '`drupal.modules` is required.'])
+    expect(problems({ ...base, drupal, composerDir: '/site' })).toBeUndefined()
+    expect(validate(bare, schema)).toEqual([])
   })
 
   it('refuses an empty composer directory, which has no versions to read', () => {
