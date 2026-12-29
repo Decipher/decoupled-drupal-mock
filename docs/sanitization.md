@@ -232,7 +232,7 @@ The requests file is evidence of what Drupal answered, and a sanitized snapshot 
 
 A request whose answer only had values replaced stays, with the same replacements as the resources. The run counts the requests left out, by reason. A route is different: the mock has to answer a view or a menu, so a recorded route is rewritten and stays.
 
-A type in `skipTypes` counts as left out here too.
+A type in `skipTypes` counts as left out here too, and so does a query that goes by a field of one, such as `filter[field_note.title]`. The references to such a type stay. So a filter by the `id` or the `meta` of one stays too, as the mock answers it like the site.
 
 ## HTML pages
 

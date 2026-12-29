@@ -10,11 +10,11 @@ afterEach(closeServers)
 const to = (type: string, id: string) => ({ data: { type, id } })
 const resources: Resource[] = [
   resource('node--page', 'a', {}, { uid: to('user--user', 'sam'), tags: { data: [{ type: 'taxonomy_term--tags', id: 't' }] }, none: { data: null } }),
-  resource('taxonomy_term--tags', 't', {}, { uid: to('user--user', 'sam') }),
+  resource('taxonomy_term--tags', 't', {}, { uid: to('user--user', 'sam'), parent: { data: [{ type: 'node--page', id: 'a' }] } }),
   resource('user--user', 'sam'),
 ]
 const relations = relationsOf(resources)
-const rules = { relations, emptied: new Set(['node--page.owner']), replaced: new Map([['user--user', new Set(['name', 'mail'])], ['node--page', new Set(['settings.token'])]]) }
+const rules = { relations, emptied: new Set(['node--page.owner']), replaced: new Map([['user--user', new Set(['name', 'mail'])], ['node--page', new Set(['settings.token'])]]), isSkipped: (type: string) => type === 'taxonomy_term--tags' }
 
 describe('the paths a query goes by', () => {
   it.each([
@@ -34,9 +34,15 @@ describe('a query', () => {
     ['sort=name.value', 'user--user', 'replaced'],
     ['filter[uid.name]=x', 'node--page', 'replaced'],
     ['filter[uid.entity:user.name]=x', 'node--page', 'replaced'],
-    ['filter[tags.0.entity.uid.mail]=x', 'node--page', 'replaced'],
+    ['filter[parent.0.entity.uid.mail]=x', 'taxonomy_term--tags', 'replaced'],
+    ['filter[tags.0.entity.uid.mail]=x', 'node--page', 'dropped'],
     ['filter[settings]=x', 'node--page', 'replaced'],
     ['filter[owner.id]=x', 'node--page', 'dropped'],
+    ['filter[tags.name]=x', 'node--page', 'dropped'],
+    ['filter[tags.0.entity:taxonomy_term.id]=x', 'node--page', 'dropped'],
+    ['filter[tags.0.meta.drupal_internal__target_id]=1&filter[tags.id]=t', 'node--page', undefined],
+    // One that asks for the type itself goes by nothing that leads to it.
+    ['sort=name', 'taxonomy_term--tags', undefined],
     ['filter[uid.entity:node.name]=x', 'node--page', undefined],
     ['filter[settings.other]=x', 'node--page', undefined],
     ['sort=names', 'user--user', undefined],

@@ -122,6 +122,39 @@ describe('a request that filters by a target the visitor does not read', () => {
   })
 })
 
+describe('a request that goes by a field of a type the config skips', () => {
+  const skipTypes = ['acme--*']
+  /** Drupal gives page `a` alone to each, as it is the one with that note. */
+  const filters = [
+    'filter[field_note.title]=Note',
+    'filter[t][condition][path]=field_note.entity:acme.title&filter[t][condition][value]=Note',
+    'filter[field_note.entity.id]=note',
+    'filter[t][condition][path]=field_note.title&filter[t][condition][operator]=IS NOT NULL',
+  ].map((query) => `/jsonapi/node/page?${query}`)
+
+  it('would get an empty list from the mock, as the snapshot has no resource to read the field of', async () => {
+    const ask = async (config: Record<string, unknown>) => {
+      const drupal = createDrupal(loadDump(join((await run({}, true, config)).folder, 'dump')))
+      return filters.map((path) => ((drupal.handle('GET', path).body as Document).data as Resource[]).map(({ id }) => id))
+    }
+    expect(await ask({})).toEqual(filters.map(() => ['a']))
+    expect(await ask({ skipTypes })).toEqual(filters.map(() => []))
+  })
+
+  it.each(readers)('is left out of a recording of %s, and one that sorts by it too', async (_, visitor) => {
+    const { answered, out } = await run(answers([...filters, '/jsonapi/node/page?sort=field_note.title'], ['a']), visitor, { skipTypes })
+    expect(answered).toEqual({})
+    expect(out).toContain(`  5: ${DROPPED}`)
+  })
+
+  it('stays where the type is not skipped, or where the path names another type', async () => {
+    const requests = answers(filters, ['a'])
+    expect((await run(requests, true)).answered).toEqual(requests)
+    const other = answers(['/jsonapi/node/page?filter[field_note.entity:other.title]=Note'], [])
+    expect((await run(other, true, { skipTypes })).answered).toEqual(other)
+  })
+})
+
 describe('what is learned of a field', () => {
   it('has no value of a relationship for a resource that Drupal names and nobody reads', async () => {
     const requests = [...shapes('field_lone', 'open', 11), ...shapes('field_lone', 'shut', 12)]

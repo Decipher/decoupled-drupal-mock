@@ -23,6 +23,8 @@ export interface QueryRules {
   emptied: ReadonlySet<string>
   /** The path of each replaced value, by type. */
   replaced: ReadonlyMap<string, ReadonlySet<string>>
+  /** Whether the config skips a type. The references to one stay, and the snapshot has no resource of it. */
+  isSkipped: (type: string) => boolean
 }
 
 /** Finds the types each relationship of some resources leads to. */
@@ -82,16 +84,19 @@ export const askedPaths = (search: string): string[] => {
 
 const overlap = (one: string, other: string): boolean => one === other || one.startsWith(`${other}.`) || other.startsWith(`${one}.`)
 
-/** Follows one path from a type, through its relationships. */
-const judgePath = (path: string[], types: Iterable<string>, rules: QueryRules): Reason | undefined => {
+/** Follows one path from a type, through its relationships. `reached` is set for the types that one leads to. */
+const judgePath = (path: string[], types: Iterable<string>, rules: QueryRules, reached = false): Reason | undefined => {
   const [field, ...rest] = path
   if (field === undefined) return undefined
   const [entity, only] = field.split(':')
-  if (entity === 'entity') return judgePath(rest, only ? [...types].filter((type) => type.split('--')[0] === only) : types, rules)
+  if (entity === 'entity') return judgePath(rest, only ? [...types].filter((type) => type.split('--')[0] === only) : types, rules, reached)
   for (const type of types) {
+    if (reached && rules.isSkipped(type)) return 'dropped'
     if (rules.emptied.has(`${type}.${field}`)) return 'dropped'
     if ([...rules.replaced.get(type) ?? []].some((replaced) => overlap(replaced, path.join('.')))) return 'replaced'
-    const reason = judgePath(rest, rules.relations.get(type)?.get(field) ?? [], rules)
+    // The id and the meta of a target are in the reference itself. Anything else is read of the target.
+    const targets = rest[0] === 'id' || rest[0] === 'meta' ? [] : rules.relations.get(type)?.get(field) ?? []
+    const reason = judgePath(rest, targets, rules, true)
     if (reason) return reason
   }
   return undefined
@@ -99,7 +104,7 @@ const judgePath = (path: string[], types: Iterable<string>, rules: QueryRules): 
 
 /**
  * Finds why the query of a request cannot be answered as the site did: it goes by a field with a replaced value, or
- * through a relationship that lost a reference.
+ * through a relationship that lost a reference or leads to a type that was not read.
  *
  * @param search - The query, without its `?`.
  * @param types - The types it asks for.
