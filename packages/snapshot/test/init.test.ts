@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFil
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { AI_USE_PAGE, SANITIZATION, STATEMENT } from '../src/ai-use'
 import { main } from '../src/cli'
 import { readConfig } from '../src/config/index'
 import * as production from '../src/production'
@@ -60,7 +61,7 @@ describe('return through every question', () => {
     expect(text).toContain('This is a plan. Nothing but the index was read, and nothing is written.\n')
     expect(text).toContain('Read as: a visitor')
     // The first screen has the statements, and no output has an escape sequence.
-    expect(text).toContain('Built by a human using an AI assistant.')
+    expect(text).toContain(`\n${STATEMENT}\n${SANITIZATION}\n  ${AI_USE_PAGE}\n`)
     expect(text).toContain('Whoever makes it and whoever shares it is responsible for it.')
     expect(text).toContain('docs/sanitization.md')
     expect(text).not.toContain('\u001b')

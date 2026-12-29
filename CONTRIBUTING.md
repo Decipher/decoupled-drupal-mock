@@ -49,6 +49,8 @@ Merge requests are squash-merged, so give yours the title you would give its com
 
 ## AI use
 
+[AI use](docs/ai-use.md) says how the project itself is built with AI, and how that is checked.
+
 This project follows [Drupal.org's policy on AI-generated contributions](https://www.drupal.org/docs/develop/issues/issue-procedures-and-etiquette/issue-etiquette#s-ai-generated-content). If an AI tool wrote code, tests, documentation or recordings in your change, say so in the description's AI disclosure section, and name the tool and what it did. Single-line autocomplete doesn't need disclosing. Whoever opens the merge request is responsible for all of it, however it was written, and a change to what the mock answers is still checked against a real Drupal.
 
 ## A change to the engine

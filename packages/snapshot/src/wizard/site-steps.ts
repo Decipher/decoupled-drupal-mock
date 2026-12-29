@@ -1,5 +1,6 @@
 // The steps of the wizard about the site: the notice, its address and what it tells, production and languages.
 import { existsSync } from 'node:fs'
+import { AI_USE_PAGE, SANITIZATION, STATEMENT } from '../ai-use.ts'
 import { drupalOf, UNKNOWN } from '../commands/shared.ts'
 import { checkValues } from '../config/values.ts'
 import { ConfigError } from '../exit.ts'
@@ -20,9 +21,9 @@ const PAGES = 'https://github.com/Decipher/decoupled-drupal-mock/blob/1.0.x'
 const NOTICE = [
   '`init` asks about a Drupal site and writes a config for `record`. It only reads the site.',
   '',
-  'Built by a human using an AI assistant. Much of the code and documentation was written with an AI coding assistant, directed and reviewed by its maintainer. The mock\'s answers are checked against answers recorded from a real Drupal.',
-  'The sanitization rules were written the same way. They are a best effort: read the report before you share a snapshot.',
-  `  ${PAGES}/CONTRIBUTING.md#ai-use`,
+  STATEMENT,
+  SANITIZATION,
+  `  ${AI_USE_PAGE}`,
   '',
   'A snapshot is a copy of the site\'s data. Whoever makes it and whoever shares it is responsible for it.',
   `  ${PAGES}/docs/sanitization.md`,
