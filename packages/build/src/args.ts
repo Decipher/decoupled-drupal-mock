@@ -11,6 +11,8 @@ export const SANITIZED = `${PROFILE} ${REPLACED}`
 export const USAGE = `Usage: decoupled-drupal-mock-crawl <command> [options]
 
 Commands:
+  init [config]    Asks about a site, writes the config for \`record\` and can start it. It needs a terminal, and only
+                   reads the site. It runs when no command is given on one.
   record [config]  Records a site and only reads it. The config is snapshot.config.json by default.
                    ${PROFILE}
                    ${REPLACED}
@@ -70,7 +72,7 @@ export class UsageError extends ConfigError {}
 /** The options a command was given, each with its value. One that takes none has an empty value. */
 export type Options = ReadonlyMap<string, string>
 
-type Command = 'record' | 'check' | 'diff' | 'verify' | 'author' | 'setup' | 'teardown'
+type Command = 'init' | 'record' | 'check' | 'diff' | 'verify' | 'author' | 'setup' | 'teardown'
 
 /** What a command line asks for. The config of `check` and `verify` is the folder of a snapshot. */
 export type Asked =
@@ -81,6 +83,7 @@ export type Asked =
 
 /** The options of each command, besides the two that all have, and whether each takes a value. A list has the values it may have. */
 const OPTIONS: Record<Command, Record<string, boolean | string[]>> = {
+  init: {},
   record: { '--plan': false, '--strict': false },
   check: { '--strict': false },
   diff: { '--shape': false, '--exit-code': false, '--format': ['markdown', 'json'] },
@@ -136,20 +139,21 @@ const joined = (argv: string[]): string[] => {
  *
  * @param given - The arguments after the script's name.
  * @param exists - Whether a file is there.
+ * @param onTerminal - Whether somebody can answer questions. Without a command the wizard then runs.
  * @returns What it asks for.
  * @throws {UsageError} When it asks for nothing the command can do.
  */
-export const readArgs = (given: string[], exists: (path: string) => boolean): Asked => {
+export const readArgs = (given: string[], exists: (path: string) => boolean, onTerminal = false): Asked => {
   const argv = joined(given)
   const [first, ...rest] = argv.filter((word) => !word.startsWith('-'))
   // The presets are recorded with a config and no command.
-  const command = first === undefined || isCommand(first) ? first : isPath(first, exists) ? 'author' : undefined
+  const command = first === undefined ? (onTerminal ? 'init' : undefined) : isCommand(first) ? first : isPath(first, exists) ? 'author' : undefined
   if (first !== undefined && !command) throw new UsageError(`Unknown command ${first}.`)
   const options = readOptions(argv.filter((word) => word.startsWith('-')), command)
   if (options.has('--help')) return { command: 'help' }
   if (options.has('--version')) return { command: 'version' }
   if (!command) throw new UsageError('No command was given.')
-  const paths = first === command ? rest : [first!, ...rest]
+  const paths = first === undefined || first === command ? rest : [first, ...rest]
   if (command === 'diff') {
     if (paths.length < 2) throw new UsageError('`diff` needs two snapshots.')
     if (paths.length > 2) throw new UsageError(`\`diff\` takes two snapshots, and ${paths.length} were given.`)

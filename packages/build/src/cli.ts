@@ -8,6 +8,8 @@ import { authorCommand } from './commands/author.ts'
 import type { AuthorIo } from './commands/author.ts'
 import { checkCommand } from './commands/check.ts'
 import { diffCommand } from './commands/diff.ts'
+import { initCommand } from './commands/init.ts'
+import type { InitIo } from './commands/init.ts'
 import { recordCommand } from './commands/record.ts'
 import { setupCommand } from './commands/setup.ts'
 import type { Environment } from './commands/shared.ts'
@@ -17,14 +19,16 @@ import { crawl } from './crawl.ts'
 import { EXIT, failureOf } from './exit.ts'
 import { drushRunner } from './site/drush.ts'
 import { version } from './version.ts'
+import { createPrompter } from './wizard/prompt.ts'
 
 /** What the command needs from outside, so a test can replace it. */
-export type Io = AuthorIo
+export type Io = AuthorIo & InitIo
 
 const run = async (argv: string[], env: Environment, io: Io): Promise<void> => {
-  const asked = readArgs(argv, existsSync)
+  const asked = readArgs(argv, existsSync, !!io.prompter)
   if (asked.command === 'help') io.stdout(USAGE)
   else if (asked.command === 'version') io.stdout(version())
+  else if (asked.command === 'init') await initCommand(asked.config, env, io)
   else if (asked.command === 'record') await recordCommand(asked.config, env, io, asked.options)
   else if (asked.command === 'check') checkCommand(asked.config, io, asked.options.has('--strict'))
   else if (asked.command === 'diff') diffCommand(asked.snapshots, io, asked.options)
@@ -59,7 +63,7 @@ export const main = async (argv: string[], env: Environment, io: Io): Promise<nu
 /* c8 ignore start */
 // The package's bin is a link to this file, so the paths are compared with links resolved.
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const code = await main(process.argv.slice(2), process.env, { stdout: (line) => console.log(line), stderr: (line) => console.error(line), drush: drushRunner, crawl })
+  const code = await main(process.argv.slice(2), process.env, { stdout: (line) => console.log(line), stderr: (line) => console.error(line), drush: drushRunner, crawl, prompter: process.stdin.isTTY ? createPrompter(process.stdin, process.stdout) : undefined })
   if (code) process.exit(code)
 }
 /* c8 ignore stop */
