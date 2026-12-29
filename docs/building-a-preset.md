@@ -20,7 +20,7 @@ A minimal `build.json`:
 
 ```json
 {
-  "baseUrl": "http://127.0.0.1:8906",
+  "site": "http://127.0.0.1:8906",
   "out": "build/my-site",
   "preset": "my-site",
   "languages": { "en": "" },
@@ -28,6 +28,8 @@ A minimal `build.json`:
   "drupal": { "core": "11.2", "profile": "standard", "modules": {} }
 }
 ```
+
+`site` is the address of the site to record. `baseUrl` is its old name and still works. The versions a preset's site script installs go under `stock`, which the build does not read. The presets here still have those under `site`, as an object, and the address under `baseUrl`.
 
 The build writes the dump to `out`, and its recordings beside it in `<out>.oracle/`. Pass the `out` directory to `serve`, `loadPreset` or `startMock` to use it.
 

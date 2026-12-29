@@ -76,8 +76,8 @@ const refuseAccounts = (requests: string[] | undefined): void => {
 const guardProduction = (config: Config, io: CommandIo): Config => {
   const politeness = politenessOf(config)
   if (mayBeProduction(config.baseUrl)) {
-    if (config.auth && !config.allowProduction) throw new GuardError(`The site at \`baseUrl\` may be production, and this would read it as an administrator. Record a copy. ${BY_NAME} To go on, set \`"allowProduction": true\` in the config.`)
-    io.stderr(`The site at \`baseUrl\` may be production. It is read with a wait of ${politeness.delayMs} ms between requests, which \`politeness.delayMs\` sets. ${BY_NAME}`)
+    if (config.auth && !config.allowProduction) throw new GuardError(`The site at \`site\` may be production, and this would read it as an administrator. Record a copy. ${BY_NAME} To go on, set \`"allowProduction": true\` in the config.`)
+    io.stderr(`The site at \`site\` may be production. It is read with a wait of ${politeness.delayMs} ms between requests, which \`politeness.delayMs\` sets. ${BY_NAME}`)
   }
   for (const notice of noticesOf(politeness)) io.stdout(notice)
   return { ...config, politeness }

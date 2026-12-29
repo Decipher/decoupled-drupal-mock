@@ -38,7 +38,7 @@ export const WRITES = '`author` will write to the site. Its write scripts change
  */
 export const authorCommand = async (path: string, env: Environment, io: AuthorIo, allowProduction: boolean): Promise<void> => {
   const config = loadConfig(path, env, io, refuseRules)
-  if (mayBeProduction(config.baseUrl) && !allowProduction) throw new GuardError(`The site at \`baseUrl\` may be production, and \`author\` writes to it. Run it against a copy. ${BY_NAME} To go on, give --allow-production-writes on the command line. No config key allows it.`)
+  if (mayBeProduction(config.baseUrl) && !allowProduction) throw new GuardError(`The site at \`site\` may be production, and \`author\` writes to it. Run it against a copy. ${BY_NAME} To go on, give --allow-production-writes on the command line. No config key allows it.`)
   const { sanitize: _off, ...options } = optionsOf(config, io.stdout)
   const scripts = config.writesFile ? readJson(config.writesFile) as CrawlOptions['writes'] : undefined
   checkAccounts(options)

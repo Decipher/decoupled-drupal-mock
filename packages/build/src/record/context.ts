@@ -35,7 +35,7 @@ import type { Tail } from './tail.ts'
 
 /** What a recording that only reads the site takes. */
 export interface RecordOptions {
-  /** The Drupal to crawl, such as `http://127.0.0.1:8888`. */
+  /** The Drupal to crawl, such as `http://127.0.0.1:8888`. A config names it `site`. */
   baseUrl: string
   /** Where the build is written. */
   out: string

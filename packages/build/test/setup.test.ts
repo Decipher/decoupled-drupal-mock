@@ -10,7 +10,7 @@ import { SiteError } from '../src/site/errors'
 
 const SECRET = 'a1b2'.repeat(16)
 const client = { level: 'administrator', tokenUrl: 'http://site.test/oauth/token', clientId: 'reader', clientSecret: '${SNAPSHOT_CLIENT_SECRET}', scope: 'site:read' }
-const config = { baseUrl: 'http://site.test', access: client }
+const config = { site: 'http://site.test', access: client }
 const names = { baseUrl: 'http://site.test', clientId: 'reader', scope: 'site:read' }
 const DIR = '--site-dir=site'
 
@@ -69,12 +69,12 @@ describe('the setup command', () => {
   })
 
   it('names the client `snapshot` for a config without one, and says what to add to the config', async () => {
-    const { out, scripts } = await run('setup', { baseUrl: config.baseUrl }, [DIR], made)
+    const { out, scripts } = await run('setup', { site: config.site }, [DIR], made)
     expect(scripts).toEqual([setupScript({ ...names, clientId: 'snapshot', scope: 'snapshot' }, { role: 'administrator' })])
     expect(out).toContain('Name the client in the config\'s `access`: clientId snapshot, scope snapshot.')
   })
 
-  it('takes the role and the account from the command line, and the names from the environment or the old key', async () => {
+  it('takes the role and the account from the command line, and the names from the environment or the old keys', async () => {
     const { scripts } = await run('setup', { baseUrl: '${SITE}', auth: { ...client, clientId: '${CLIENT}' } }, [DIR, '--role=editor', '--user=ann=b'], made, { SITE: 'http://site.test', CLIENT: 'reader' })
     expect(scripts).toEqual([setupScript(names, { role: 'editor', user: 'ann=b' })])
   })
@@ -110,7 +110,7 @@ describe('setup --print', () => {
   })
 
   it('warns about a site that may be production, on standard error', async () => {
-    const { code, out, err } = await run('setup', { ...config, baseUrl: 'https://www.example.org' }, ['--print'])
+    const { code, out, err } = await run('setup', { ...config, site: 'https://www.example.org' }, ['--print'])
     expect(code).toBe(0)
     expect(err).toEqual([expect.stringMatching(/may be production/)])
     expect(out[0]).toMatch(/^<\?php/)
@@ -132,15 +132,17 @@ describe('the teardown command', () => {
 
 describe.each(['setup', 'teardown'] as const)('%s, before it runs anything,', (command) => {
   it('exits 4 for a site that may be production, whatever the config allows', async () => {
-    const { code, out, err, sites } = await run(command, { ...config, baseUrl: 'https://www.example.org', allowProduction: true }, [DIR])
+    const { code, out, err, sites } = await run(command, { ...config, site: 'https://www.example.org', allowProduction: true }, [DIR])
     expect({ code, out, sites }).toEqual({ code: 4, out: [], sites: [] })
     expect(err).toEqual([expect.stringMatching(/may be production.*reads only the host name, and can be wrong.*No option allows it/)])
   })
 
   it.each([
-    [{}, [DIR], /has no `baseUrl`/],
-    [null, [DIR], /has no `baseUrl`/],
-    [{ ...config, baseUrl: 'site.test' }, [DIR], /`baseUrl` must be a full address/],
+    [{}, [DIR], /has no address of the site\. Give it as `site`, a string\./],
+    [null, [DIR], /has no address of the site/],
+    [{ site: { core: '11.5.1' } }, [DIR], /has no address of the site/],
+    [{ ...config, baseUrl: 'http://site.test' }, [DIR], /^`baseUrl` and `site` are two names of one setting\. Keep `site`\.$/],
+    [{ ...config, site: 'site.test' }, [DIR], /`site` must be a full address/],
     [{ ...config, access: { ...client, clientId: 'a?>b' } }, [DIR], /`access\.clientId` must be/],
     [{ ...config, access: { ...client, scope: 7 } }, [DIR], /`access\.scope` must be/],
     [config, [], /needs --site-dir=<dir>/],
@@ -190,7 +192,7 @@ describe('the scripts', () => {
 
 describe.each([['setup', setupScript(names, { role: 'administrator' })], ['teardown', teardownScript(names)]] as const)('the site that %s writes to', (command, script) => {
   it('is named to drush by the address of the config', async () => {
-    const { sites } = await run(command, { ...config, baseUrl: 'http://b.test:8080/two/' }, [DIR], { created: [], removed: [], left: [] })
+    const { sites } = await run(command, { ...config, site: 'http://b.test:8080/two/' }, [DIR], { created: [], removed: [], left: [] })
     expect(sites).toMatchObject([{ uri: 'http://b.test:8080/two' }])
   })
 

@@ -36,7 +36,7 @@ const run = async (site: string, more: Record<string, unknown> = {}, flags: stri
   const dir = mkdtempSync(join(tmpdir(), 'reason-'))
   const out: string[] = []
   const err: string[] = []
-  writeFileSync(join(dir, 'config.json'), JSON.stringify({ ...config, out: join(dir, 'dump'), baseUrl: site, ...more }))
+  writeFileSync(join(dir, 'config.json'), JSON.stringify({ ...config, out: join(dir, 'dump'), site, ...more }))
   const code = await main(['record', join(dir, 'config.json'), ...flags], {}, { stdout: (line) => out.push(line), stderr: (line) => err.push(line), sleep: async () => undefined, drush: never, crawl: never })
   return { code, out, err, dir }
 }

@@ -45,7 +45,7 @@ export const setupCommand = (path: string, env: Environment, io: SetupIo, option
   const target = targetOf(path, env)
   const script = setupScript(target, { role: options.get('--role') ?? ROLE, user: options.get('--user') })
   if (options.has('--print')) {
-    if (mayBeProduction(target.baseUrl)) io.stderr(`The site at \`baseUrl\` may be production. A copy is the better place for this client. ${BY_NAME}`)
+    if (mayBeProduction(target.baseUrl)) io.stderr(`The site at \`site\` may be production. A copy is the better place for this client. ${BY_NAME}`)
     io.stdout(printed(script, target))
     return
   }

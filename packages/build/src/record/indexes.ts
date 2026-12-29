@@ -29,12 +29,12 @@ export const indexOrder = (languages: Record<string, string>): Array<[string, st
  *
  * @param path - The path of the index.
  * @param answer - What it answered.
- * @throws {SiteError} When it is a redirect to another host, as a site has when `baseUrl` is not its main address.
+ * @throws {SiteError} When it is a redirect to another host, as a site has when `site` is not its main address.
  * @throws {ConfigError} When the config skips it.
  */
 export const checkIndex = (path: string, { status, headers }: SiteAnswer): void => {
   if (status === SKIPPED) throw new ConfigError(`${path} is below a path of \`politeness.skipPaths\`, and nothing can be recorded without it.`)
-  if (headers.location) throw new SiteError(`${path} answered ${status}, a redirect to ${new URL(headers.location).origin}, which is not the site \`baseUrl\` names. It was not followed. If that is the site, set \`baseUrl\` to it.`)
+  if (headers.location) throw new SiteError(`${path} answered ${status}, a redirect to ${new URL(headers.location).origin}, which is not the address in \`site\`. It was not followed. If that is the site, set \`site\` to it.`)
 }
 
 /** Reads every language's index, by its langcode. */

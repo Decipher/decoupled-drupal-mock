@@ -26,13 +26,13 @@ const checkEncrypted = (key: string, value: string, what: string): void => {
  * @throws {ConfigError} When one cannot be used.
  */
 export const checkValues = ({ baseUrl, auth, politeness, languages, identities, allowHttpCredentials }: Pick<RecordOptions, 'baseUrl' | 'auth' | 'politeness' | 'languages'> & Pick<Config, 'identities' | 'allowHttpCredentials'>): void => {
-  checkAddress('baseUrl', baseUrl)
+  checkAddress('site', baseUrl)
   const { userAgent, skipPaths = [] } = politeness ?? {}
   if (userAgent !== undefined && !/^[\x21-\x7e](?:[\x20-\x7e]*[\x21-\x7e])?$/.test(userAgent)) throw new ConfigError('`politeness.userAgent` is empty, or holds a character no header may have.')
   // A path that names nothing would leave out the whole site.
   const wrong = skipPaths.findIndex((path) => !/^\/+[^/?#][^?#]*$/.test(path))
   if (wrong >= 0) throw new ConfigError(`\`politeness.skipPaths[${wrong}]\` must be a path on the site without a query, such as /user/.`)
-  if (identities && !allowHttpCredentials) checkEncrypted('baseUrl', baseUrl, 'what signs in the accounts of `identities`')
+  if (identities && !allowHttpCredentials) checkEncrypted('site', baseUrl, 'what signs in the accounts of `identities`')
   if (!auth) return
   if ('tokenUrl' in auth) {
     checkAddress('access.tokenUrl', auth.tokenUrl)
@@ -41,6 +41,6 @@ export const checkValues = ({ baseUrl, auth, politeness, languages, identities, 
   // Node's error for a header it cannot send prints the header.
   else if (!/^[\x21-\x7e]+$/.test(auth.token)) throw new ConfigError('`access.token` holds a space, a line break or another character no token has.')
   if (allowHttpCredentials) return
-  checkEncrypted('baseUrl', baseUrl, 'the token')
+  checkEncrypted('site', baseUrl, 'the token')
   if ('tokenUrl' in auth) checkEncrypted('access.tokenUrl', auth.tokenUrl, 'the client secret')
 }

@@ -100,7 +100,7 @@ describe('a site that may be production', () => {
     ['an administrator', { access: { level: 'administrator', token: 'given' }, allowProduction: true }],
   ])('is read by %s with a wait, once for each URL and up to the first 503', async (_, access) => {
     const seen = fake((_url, count) => (count > 2 ? json({}, 503) : json({ links: {} })))
-    const { code, out, err, waits } = await record({ baseUrl, ...access })
+    const { code, out, err, waits } = await record({ site: baseUrl, ...access })
     expect(code).toBe(2)
     expect(seen).toHaveLength(3)
     expect(waits).toEqual([250, 250])
@@ -114,7 +114,7 @@ describe('a site that may be production', () => {
 
   it('is read as the config says where it says so', async () => {
     const seen = fake((_url, count) => (count === 2 ? json({}, 503) : json({ links: {} })))
-    const { code, out, waits } = await record({ baseUrl, politeness: { delayMs: 0, stopOn503: false, stopAfterErrors: 0, stopAfterSlow: 0, askOnce: false, userAgent: 'someone/2 (+https://example.org)' } })
+    const { code, out, waits } = await record({ site: baseUrl, politeness: { delayMs: 0, stopOn503: false, stopAfterErrors: 0, stopAfterSlow: 0, askOnce: false, userAgent: 'someone/2 (+https://example.org)' } })
     expect(code).toBe(0)
     expect(waits).toEqual([500])
     expect(out.join()).not.toMatch(/This run stops|asked for once/)
@@ -125,7 +125,7 @@ describe('a site that may be production', () => {
 describe('a site that is a copy', () => {
   it('is read with no rule of its own', async () => {
     const { base, seen } = await site()
-    const { code, out, waits } = await record({ baseUrl: base })
+    const { code, out, waits } = await record({ site: base })
     expect(code).toBe(0)
     expect(waits).toEqual([])
     expect(out.join()).not.toMatch(/This run stops|asked for once|Not sent/)
@@ -137,7 +137,7 @@ describe('a site that is a copy', () => {
 describe('a run with a cap', () => {
   it('sends that many requests, prints what they cost, exits 4 and writes nothing', async () => {
     const { base, seen } = await site()
-    const { code, out, err, dir, dump } = await record({ baseUrl: base, politeness: { maxRequests: 7 } })
+    const { code, out, err, dir, dump } = await record({ site: base, politeness: { maxRequests: 7 } })
     expect(code).toBe(4)
     expect(seen).toHaveLength(7)
     expect(out).toContain('This run stops before request 8.')
@@ -148,10 +148,10 @@ describe('a run with a cap', () => {
 
   it('leaves an earlier snapshot as it was', async () => {
     const { base } = await site()
-    const { dir, dump, code } = await record({ baseUrl: base })
+    const { dir, dump, code } = await record({ site: base })
     expect(code).toBe(0)
     const before = readFileSync(join(dump, 'manifest.json'), 'utf8')
-    expect((await record({ baseUrl: base, politeness: { maxRequests: 7 } }, dir)).code).toBe(4)
+    expect((await record({ site: base, politeness: { maxRequests: 7 } }, dir)).code).toBe(4)
     expect(readFileSync(join(dump, 'manifest.json'), 'utf8')).toBe(before)
     expect(existsSync(join(dump, 'resources/en/node--page.json.gz'))).toBe(true)
   })
@@ -162,18 +162,18 @@ describe('a redirect to another host', () => {
 
   it('stops the run at an index, and names what to set', async () => {
     const { base, seen } = await site({ '/jsonapi': away('https://www.example.org/jsonapi?hush') })
-    const { code, err } = await record({ baseUrl: base })
+    const { code, err } = await record({ site: base })
     expect(code).toBe(2)
-    expect(err).toEqual(['/jsonapi answered 302, a redirect to https://www.example.org, which is not the site `baseUrl` names. It was not followed. If that is the site, set `baseUrl` to it.'])
+    expect(err).toEqual(['/jsonapi answered 302, a redirect to https://www.example.org, which is not the address in `site`. It was not followed. If that is the site, set `site` to it.'])
     expect(new Set(lines(seen))).toEqual(new Set(['GET /jsonapi']))
-    expect((await record({ baseUrl: base, access: { level: 'administrator', token: 'given' } })).err).toEqual(err)
+    expect((await record({ site: base, access: { level: 'administrator', token: 'given' } })).err).toEqual(err)
   })
 
   it('leaves out a type and a file, and is a route\'s own answer', async () => {
     const { base } = await site({ '/jsonapi/node/page': away(), '/sites/default/files/a.png': away(), '/old': away() })
     const requests = join(mkdtempSync(join(tmpdir(), 'polite-')), 'requests.txt')
     writeFileSync(requests, '/old\n')
-    const { code, out, dir, dump } = await record({ baseUrl: base, routes: ['/old'], requests, ...realNames })
+    const { code, out, dir, dump } = await record({ site: base, routes: ['/old'], requests, ...realNames })
     expect(code).toBe(0)
     expect(out).toContain('  node--page: 302, left out')
     expect(out).toEqual(expect.arrayContaining(['0 public files kept', '  1 left out: 302, a redirect to another host', '  1 left out: 404']))
@@ -189,7 +189,7 @@ describe('a path the config skips', () => {
     const { base, seen } = await site()
     const requests = join(mkdtempSync(join(tmpdir(), 'polite-')), 'requests.txt')
     writeFileSync(requests, '/user/1\n/jsonapi/node/page\n')
-    const { code, out, dir, dump } = await record({ baseUrl: base, languages: { en: '', es: 'es' }, routes: ['/es/user/1'], requests, politeness: { skipPaths: ['/user/', '/jsonapi/file', '/sites/default/files/a.png'] } })
+    const { code, out, dir, dump } = await record({ site: base, languages: { en: '', es: 'es' }, routes: ['/es/user/1'], requests, politeness: { skipPaths: ['/user/', '/jsonapi/file', '/sites/default/files/a.png'] } })
     expect(code).toBe(0)
     expect(lines(seen).filter((line) => /\/user\/1|jsonapi\/file/.test(line))).toEqual([])
     expect(out).toContain('  file--file: skipped by the config, left out')
@@ -202,10 +202,10 @@ describe('a path the config skips', () => {
 
   it('can be a file, and cannot be the index', async () => {
     const { base, seen } = await site()
-    const { out } = await record({ baseUrl: base, politeness: { skipPaths: ['/sites/default/files/a.png'] } })
+    const { out } = await record({ site: base, politeness: { skipPaths: ['/sites/default/files/a.png'] } })
     expect(out).toContain('  1 left out: skipped by the config')
     seen.length = 0
-    expect(await record({ baseUrl: base, politeness: { skipPaths: ['/jsonapi'] } })).toMatchObject({ code: 1, err: ['/jsonapi is below a path of `politeness.skipPaths`, and nothing can be recorded without it.'] })
+    expect(await record({ site: base, politeness: { skipPaths: ['/jsonapi'] } })).toMatchObject({ code: 1, err: ['/jsonapi is below a path of `politeness.skipPaths`, and nothing can be recorded without it.'] })
     expect(seen).toEqual([])
   })
 })
@@ -219,7 +219,7 @@ describe('politeness no request can be made with', () => {
     [{ politeness: { skipPaths: ['user/'] } }, '`politeness.skipPaths[0]` must be a path on the site without a query, such as /user/.'],
     [{ politeness: { skipPaths: ['/oauth/'] }, access: { level: 'administrator', tokenUrl: `${baseUrl}/oauth/token`, clientId: 'c', clientSecret: 's' } }, '`access.tokenUrl` is below a path of `politeness.skipPaths`, so no token could be asked for. Take the path out, or give a token as `access.token`.'],
   ])('exits 1 before anything is sent: %#', async (values, message) => {
-    expect(await record({ baseUrl, ...values })).toMatchObject({ code: 1, err: [message] })
+    expect(await record({ site: baseUrl, ...values })).toMatchObject({ code: 1, err: [message] })
   })
 })
 
@@ -241,7 +241,7 @@ describe('a type the config skips', () => {
 
   it('is asked for by no route that leads to it, and is in no file, while what points at it stays', async () => {
     const { base, seen } = await site(more)
-    const { code, dir, dump } = await record({ baseUrl: base, languages, skipTypes, routes, ...realNames })
+    const { code, dir, dump } = await record({ site: base, languages, skipTypes, routes, ...realNames })
     expect(code).toBe(0)
     expect(lines(seen).filter((line) => /\/jsonapi\/user\/|\/[^/]+\/uid$/.test(line) && !line.includes('relationships'))).toEqual([])
     expect(lines(seen)).toEqual(expect.arrayContaining(['GET /jsonapi/node/page/a/tags', 'GET /jsonapi/node/page/a/parent']))
@@ -284,7 +284,7 @@ describe('a type the config skips', () => {
       '/canvas/content-api?requestUri=%2Fold': { body: { redirect: { url: '/a', statusCode: 301 } } },
     })
     const paths = ['?requestUri=%2Fann', '/entity?type=user&id=3', '?requestUri=%2Fa', '?requestUri=%2Fold'].map((path) => `/canvas/content-api${path}`)
-    const { code, dump } = await record({ baseUrl: base, skipTypes, routes: paths })
+    const { code, dump } = await record({ site: base, skipTypes, routes: paths })
     expect(code).toBe(0)
     const recorded = read(dump, 'recorded/routes.json.gz') as Record<string, Recorded>
     expect(Object.keys(recorded).filter((key) => /ann|user/.test(key))).toEqual([])
@@ -297,7 +297,7 @@ describe('a type the config skips', () => {
     const { base } = await site(more)
     const requests = join(mkdtempSync(join(tmpdir(), 'polite-')), 'requests.txt')
     writeFileSync(requests, '/jsonapi/shop\n/jsonapi/me\n/jsonapi/user/user/1\n/jsonapi/file/file/a\n')
-    const { dir, out } = await record({ baseUrl: base, skipTypes, requests })
+    const { dir, out } = await record({ site: base, skipTypes, requests })
     expect(read(join(dir, 'oracle'), 'reads.json.gz')).toMatchObject([{ request: '/jsonapi/file/file/a' }])
     expect(out).toContain('  2: its answer had something that is left out, or counted or filtered by it')
     expect(out).toContain('  1: it asks for a type that is left out or a path the config skips, so it was not sent')
@@ -328,7 +328,7 @@ describe('collections that always answer 500', () => {
 
   it('are left out and named by type, and the rest of the site is recorded', async () => {
     const { base, seen } = await failing((request) => (isBroken(request) ? error : undefined))
-    const { code, out, err, dump } = await record({ baseUrl: base, politeness: strict })
+    const { code, out, err, dump } = await record({ site: base, politeness: strict })
     expect(err).toEqual([])
     expect(code).toBe(0)
     expect(lines(seen).filter((line) => line.includes('staged_'))).toEqual(broken.map((type) => `GET /jsonapi/${type.replace('--', '/')}?page%5Blimit%5D=50`))
@@ -340,7 +340,7 @@ describe('collections that always answer 500', () => {
 
   it('are named once for a visitor who is failed where the administrator is not', async () => {
     const { base } = await failing((request) => (isBroken(request) ? (request.headers.authorization ? { body: { data: [{ type: 'staged_a--staged_a', id: 's', attributes: {} }] } } : error) : undefined))
-    const { code, out, dump } = await record({ baseUrl: base, politeness: strict, access: { level: 'administrator', token: 'given' } })
+    const { code, out, dump } = await record({ site: base, politeness: strict, access: { level: 'administrator', token: 'given' } })
     expect(code).toBe(0)
     expect(out).toContain('  staged_a--staged_a: 500 in en')
     expect((read(dump, 'access/en.json.gz') as Record<string, unknown>)['staged_a--staged_a']).toMatchObject({ forbidden: true })
@@ -352,7 +352,7 @@ describe('collections that always answer 500', () => {
       troubled ||= isBroken(request)
       return troubled ? error : undefined
     })
-    const { code, out, err, dump } = await record({ baseUrl: base, politeness: strict })
+    const { code, out, err, dump } = await record({ site: base, politeness: strict })
     expect(code).toBe(2)
     expect(err).toEqual([expect.stringMatching(/^Stopped by `politeness.stopAfterErrors`: 3 requests in a row failed, the last with 500\. A request that had answered before then failed too, with 500\. The last request was GET \/session\/token/)])
     expect(lines(seen).slice(-4)).toEqual([...broken.map((type) => `GET /jsonapi/${type.replace('--', '/')}?page%5Blimit%5D=50`), 'GET /session/token'])
@@ -362,7 +362,7 @@ describe('collections that always answer 500', () => {
 
   it('stop the run at the first 503 among them', async () => {
     const { base, seen } = await failing((request) => (isBroken(request) ? { status: 503, body: '' } : undefined))
-    expect(await record({ baseUrl: base, politeness: strict })).toMatchObject({ code: 2, err: [expect.stringMatching(/^Stopped by `politeness.stopOn503`/)] })
+    expect(await record({ site: base, politeness: strict })).toMatchObject({ code: 2, err: [expect.stringMatching(/^Stopped by `politeness.stopOn503`/)] })
     expect(seen.filter(isBroken)).toHaveLength(1)
   })
 
@@ -390,7 +390,7 @@ describe('collections whose first page never comes', () => {
 
   it.each(['before', 'half way'] as const)('are asked for once, left out and named by type where they hang %s', async (hangs) => {
     const { base, seen } = await hanging((request) => (isSlow(request) ? { hangs, headers: { 'content-type': 'application/json' } } : undefined))
-    const { code, out, err, dump } = await record({ baseUrl: base, politeness: { ...strict, askOnce: false } })
+    const { code, out, err, dump } = await record({ site: base, politeness: { ...strict, askOnce: false } })
     expect(err).toEqual([])
     expect(code).toBe(0)
     expect(lines(seen).filter((line) => line.includes('slow_'))).toEqual(types.map(pageOf))
@@ -405,7 +405,7 @@ describe('collections whose first page never comes', () => {
 
   it('are taken as closed to a visitor where the administrator has an answer', async () => {
     const { base } = await hanging((request) => (!isSlow(request) ? undefined : request.headers.authorization ? { body: { data: [{ type: types[0], id: 's', attributes: {} }] } } : request.url.endsWith('?page%5Blimit%5D=50') ? { hangs: 'before' } : { status: 403, body: {} }), 1)
-    const { code, out, err, dump } = await record({ baseUrl: base, politeness: strict, sanitize: { types: { 'slow_a--*': 'keep' } }, access: { level: 'administrator', token: 'given' } })
+    const { code, out, err, dump } = await record({ site: base, politeness: strict, sanitize: { types: { 'slow_a--*': 'keep' } }, access: { level: 'administrator', token: 'given' } })
     expect(err).toEqual([])
     expect(code).toBe(0)
     expect(out).toContain('  slow_a--slow_a: no answer in time in en')
@@ -414,7 +414,7 @@ describe('collections whose first page never comes', () => {
 
   it('can be the accounts, which are then closed to a visitor', async () => {
     const { base } = await hanging((request) => (request.url === '/jsonapi' ? { body: { links: { 'node--page': { href: '/jsonapi/node/page' }, 'user--user': { href: '/jsonapi/user/user' } } } } : request.url === '/jsonapi/user/user?page%5Blimit%5D=50' && !request.headers.authorization ? { hangs: 'before' } : undefined))
-    const { code, out, err, dump } = await record({ baseUrl: base, politeness: strict, access: { level: 'administrator', token: 'given' } })
+    const { code, out, err, dump } = await record({ site: base, politeness: strict, access: { level: 'administrator', token: 'given' } })
     expect(err).toEqual([])
     expect(code).toBe(0)
     expect(out).toContain('  user--user: no answer in time in en')
@@ -427,7 +427,7 @@ describe('collections whose first page never comes', () => {
       troubled ||= isSlow(request)
       return troubled ? { hangs: 'before' } : undefined
     })
-    const { code, err, dump } = await record({ baseUrl: base, politeness: strict })
+    const { code, err, dump } = await record({ site: base, politeness: strict })
     expect(code).toBe(2)
     expect(err).toEqual([expect.stringMatching(/^Stopped by `politeness.stopAfterErrors`: 3 requests in a row failed, the last with no answer\. A request that had answered before then failed too, with no answer/)])
     expect(lines(seen).slice(-4)).toEqual([...types.map(pageOf), 'GET /session/token'])
@@ -436,14 +436,14 @@ describe('collections whose first page never comes', () => {
 
   it('stop the run when it is a later page that never comes, as part of the type is read', async () => {
     const { base } = await hanging((request) => (request.url.includes('offset') && request.url.includes('slow_') ? { hangs: 'before' } : isSlow(request) ? { body: { data: [{ type: types[0], id: 's' }], links: { next: { href: '/jsonapi/slow_a/slow_a?page%5Boffset%5D=1' } } } } : undefined), 1)
-    expect(await record({ baseUrl: base, politeness: strict })).toMatchObject({ code: 2, err: [expect.stringMatching(/^GET \/jsonapi\/slow_a\/slow_a: no whole answer after 80 ms/)] })
+    expect(await record({ site: base, politeness: strict })).toMatchObject({ code: 2, err: [expect.stringMatching(/^GET \/jsonapi\/slow_a\/slow_a: no whole answer after 80 ms/)] })
   })
 
   it('stop the run when it is a new token that never comes, as that is no fault of the type', async () => {
     let asked = 0
     const { base } = await hanging((request) => (request.url === '/oauth/token' ? (asked++ ? { hangs: 'before' } : { body: { access_token: 'first', expires_in: 300 } }) : isSlow(request) ? { status: 401, body: {} } : undefined), 1)
     const access = { level: 'administrator', tokenUrl: `${base}/oauth/token`, clientId: 'c', clientSecret: 's' }
-    expect(await record({ baseUrl: base, politeness: strict, sanitize: { types: { 'slow_a--*': 'keep' } }, access })).toMatchObject({ code: 2, err: [expect.stringMatching(/^POST \/oauth\/token: no whole answer after 80 ms/)] })
+    expect(await record({ site: base, politeness: strict, sanitize: { types: { 'slow_a--*': 'keep' } }, access })).toMatchObject({ code: 2, err: [expect.stringMatching(/^POST \/oauth\/token: no whole answer after 80 ms/)] })
     expect(asked).toBe(2)
   })
 
@@ -451,7 +451,7 @@ describe('collections whose first page never comes', () => {
     const { base } = await hanging(() => undefined, 1)
     const real = globalThis.fetch
     vi.spyOn(globalThis, 'fetch').mockImplementation((url, init) => (String(url).includes('slow_') ? Promise.reject(new TypeError('fetch failed')) : real(url, init)))
-    expect(await record({ baseUrl: base, politeness: strict })).toMatchObject({ code: 2, err: ['GET /jsonapi/slow_a/slow_a: fetch failed'] })
+    expect(await record({ site: base, politeness: strict })).toMatchObject({ code: 2, err: ['GET /jsonapi/slow_a/slow_a: fetch failed'] })
   })
 
   it('stop the build of a preset, as before', async () => {
@@ -464,7 +464,7 @@ describe('collections whose first page never comes', () => {
 describe('a collection whose pages repeat a resource', () => {
   it('stops a run that asks once, as it cannot be read again', async () => {
     const { base, seen } = await site({ '/jsonapi/node/page': { body: { data: [page('a')], links: { next: { href: '/jsonapi/node/page?page%5Boffset%5D=1' } } } }, '/jsonapi/node/page?page%5Boffset%5D=1': { body: { data: [page('a')] } } })
-    const { code, err } = await record({ baseUrl: base, politeness: { askOnce: true } })
+    const { code, err } = await record({ site: base, politeness: { askOnce: true } })
     expect(code).toBe(2)
     expect(err).toEqual([expect.stringMatching(/its pages repeat 1 of 2 resources.*`politeness.askOnce` rules out/)])
     expect(new Set(lines(seen)).size).toBe(seen.length)
