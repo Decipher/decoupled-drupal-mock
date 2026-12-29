@@ -239,6 +239,15 @@ describe('recorded routes', () => {
     expect(await lookup('%2Fes%2F100%25')).toMatchObject({ status: 404, body: { message: 'Unable to resolve path /es/100%.' } })
   })
 
+  it('resolves a path whatever else the router is sent, and answers in JSON alone', async () => {
+    const about = await get('/router/translate-path?path=%2Fabout-umami')
+    for (const query of ['path=/about-umami&_format=json', 'path=/about-umami&foo=bar', 'foo=bar&path=/about-umami']) {
+      expect(await get(`/router/translate-path?${query}`), query).toMatchObject({ status: 200, body: about.body })
+    }
+    expect((await drupal.fetch('https://drupal.test/router/translate-path?path=/about-umami&_format=xml')).status).toBe(406)
+    expect((await get('/router/translate-path?path=/nope&foo=bar')).status).toBe(404)
+  })
+
   it('finds a path sent with its own query or fragment, as Drupal leaves both out', async () => {
     const about = await get('/router/translate-path?path=%2Fabout-umami')
     expect(about.status).toBe(200)
@@ -566,6 +575,32 @@ describe('what the first review found', () => {
     expect(body.included).toBeUndefined()
   })
 
+  it('refuses an include that Drupal cannot walk, in its words, on each kind of document', async () => {
+    const refusal = async (path: string) => {
+      const { status, body } = await get(path)
+      return [status, body.errors?.[0]?.detail]
+    }
+    const names = 'Possible values: field_media_image, uid.'
+    expect(await refusal('/jsonapi/media/image/m-1?include=nope')).toEqual([400, `\`nope\` is not a valid relationship field name. ${names}`])
+    // An attribute is no relationship, and one bad path of several is enough.
+    expect(await refusal('/jsonapi/media/image?include=uid, name')).toEqual([400, `\`name\` is not a valid relationship field name. ${names}`])
+    expect(await refusal('/jsonapi/node/recipe/r-1/field_media_image?include=nope')).toEqual([400, `\`nope\` is not a valid relationship field name. ${names}`])
+    expect(await refusal('/jsonapi/media/image/m-1/relationships/uid?include=nope')).toEqual([400, `\`nope\` is not a valid relationship field name. ${names}`])
+    expect(await refusal('/jsonapi/media/image/m-1?include=field_media_image.nope')).toEqual([400, '`field_media_image.nope` is not a valid include path. `nope` is not a valid relationship field name. Possible values: uid.'])
+    expect(await refusal('/jsonapi/block/block?include=nope')).toEqual([400, '`nope` is not a valid relationship field name.'])
+    expect(await refusal('/jsonapi/media/image/m-1?include=uid,')).toEqual([400, 'Empty include path.'])
+    expect(await refusal('/jsonapi/media/image/m-1?include=uid.')).toEqual([400, '`uid.` is not a valid include path. Empty include path.'])
+    // Drupal checks the paths on what the document holds, so an empty list takes any.
+    expect((await refusal('/jsonapi/media/image?filter[name]=zzz&include=nope'))[0]).toBe(200)
+    expect((await refusal('/jsonapi/media/image/m-1?include='))[0]).toBe(200)
+  })
+
+  it('takes an include that the recording knows of and shows on no resource', async () => {
+    const recorded = createDrupal({ ...dump, hiddenFields: { 'media--image': { visitor: { field_private: { state: 'refused' } } } } }, { baseUrl: 'https://drupal.test' })
+    expect((await read(recorded, '/jsonapi/media/image/m-1?include=field_private')).status).toBe(200)
+    expect((await read(recorded, '/jsonapi/media/image/m-1?include=field_other')).status).toBe(400)
+  })
+
   it('walks no hidden relationship, omits a forbidden target, and refuses the hidden relationship\'s route', async () => {
     const included = await read(hidden, '/jsonapi/node/page/p-1?include=field_secret')
     expect(included.status).toBe(200)
@@ -623,7 +658,7 @@ describe('what the second review found', () => {
   it('reads no inherited member as a relationship or a field', async () => {
     for (const name of ['__proto__', 'constructor', 'toString']) {
       expect((await get(`/jsonapi/node/page/p-1/${name}`)).status, name).toBe(404)
-      expect((await get(`/jsonapi/node/page/p-1?include=${name}`)).status, name).toBe(200)
+      expect((await get(`/jsonapi/node/page/p-1?include=${name}`)).status, name).toBe(400)
     }
     // `constructor` never reaches the filter, as the parser drops it; an inherited name it keeps is refused.
     expect((await get('/jsonapi/node/page?filter[toString]=1')).status).toBe(400)

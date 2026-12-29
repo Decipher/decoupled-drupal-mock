@@ -132,3 +132,44 @@ export const checkPath = (schema: Schema, type: string, path: string, { sorts = 
   }
   return undefined
 }
+
+/** What the include check reads of the dump. */
+export interface Relations extends Pick<Schema, 'targets'> {
+  /** A type's relationship names, or nothing when the dump holds no resource of it to read them from. */
+  relationships: (type: string) => string[] | undefined
+  /** Whether the dump knows of a field on a type that no resource shows this reader. */
+  unseen: (type: string, field: string) => boolean
+}
+
+/** Why Drupal refuses the rest of an include on one type, without the words it puts before a nested path. */
+const refusesInclude = (relations: Relations, type: string, [field, ...rest]: string[], nestedPath: boolean): string | undefined => {
+  if (!field) return 'Empty include path.'
+  const names = relations.relationships(type)
+  if (!names || relations.unseen(type, field)) return undefined
+  if (!names.includes(field)) return `${tick(field)} is not a valid relationship field name.${names.length ? ` Possible values: ${names.join(', ')}.` : ''}`
+  if (!rest.length) return undefined
+  // A relationship with no data reaches types nothing can be known of. Drupal refuses a path that every type refuses.
+  const refusals = [...relations.targets(type, field) || []].map((target) => refusesInclude(relations, target, rest, true))
+  if (!refusals.length || refusals.some((refusal) => refusal === undefined)) return undefined
+  const words = [...new Set(refusals)].join(' ')
+  return nestedPath ? words : `${tick([field, ...rest].join('.'))} is not a valid include path. ${words}`
+}
+
+/**
+ * Checks the paths of an `include` as JSON:API's include resolver does: against each type the document holds, so an
+ * empty list takes any path.
+ *
+ * @param relations - What the dump knows of the types' relationships.
+ * @param types - The types of the document's resources.
+ * @param paths - The paths, such as `field_media_image.uid`.
+ * @returns Drupal's error, or nothing when every path is one it can walk.
+ */
+export const checkInclude = (relations: Relations, types: string[], paths: string[]): PathError | undefined => {
+  for (const type of new Set(types)) {
+    for (const path of paths) {
+      const detail = refusesInclude(relations, type, path.split('.').map((part) => part.trim()), false)
+      if (detail) return { status: 400, detail }
+    }
+  }
+  return undefined
+}
