@@ -31,6 +31,12 @@ Serve what it wrote:
 npx decoupled-drupal-mock@alpha serve ./snapshot --port 3005
 ```
 
+Turn it into a package that others install as they do a preset:
+
+```sh
+npx decoupled-drupal-mock-snapshot@alpha pack ./snapshot --name @acme/site-snapshot
+```
+
 It needs Node 20 or later, and a Drupal with JSON:API enabled.
 
 ## Commands
@@ -42,6 +48,7 @@ It needs Node 20 or later, and a Drupal with JSON:API enabled.
 | `check`             | Looks for personal and secret values in a snapshot                                |
 | `diff`              | Says what changed between two snapshots                                           |
 | `verify`            | Sends a snapshot's recorded requests to the mock and compares answers             |
+| `pack`              | Writes a package around a snapshot, to install as you do a preset                 |
 | `setup`, `teardown` | Create and remove the client that reads your site as an administrator             |
 | `author`            | Records this project's presets. It writes to the site, so use it on none of yours |
 
@@ -51,6 +58,7 @@ It needs Node 20 or later, and a Drupal with JSON:API enabled.
 
 - [Writing a config](https://github.com/Decipher/decoupled-drupal-mock/blob/1.0.x/docs/init.md)
 - [What is left out and replaced](https://github.com/Decipher/decoupled-drupal-mock/blob/1.0.x/docs/sanitization.md), and the report of a recording
+- [Packing a snapshot](https://github.com/Decipher/decoupled-drupal-mock/blob/1.0.x/docs/packing.md) to hand it on
 - [Comparing snapshots](https://github.com/Decipher/decoupled-drupal-mock/blob/1.0.x/docs/comparing.md)
 
 ## Licence

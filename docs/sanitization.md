@@ -407,7 +407,7 @@ A demo site has nobody's data in it, and its snapshot can hold everything that w
 }
 ```
 
-The run warns that the snapshot is a full copy of what the reader could read. [Its manifest](#the-snapshot-block-of-the-manifest) has `"sanitized": false` under `snapshot.sanitize`, and `check` says so too. There is no report. `"sanitize": false` is refused, and so is one of the keys without the other.
+The run warns that the snapshot is a full copy of what the reader could read. [Its manifest](#the-snapshot-block-of-the-manifest) has `"sanitized": false` under `snapshot.sanitize`, and `check` says so too. [`pack`](packing.md) refuses it unless `--allow-unsanitized` is given. There is no report. `"sanitize": false` is refused, and so is one of the keys without the other.
 
 ### The built-in rules
 
