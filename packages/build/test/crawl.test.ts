@@ -212,6 +212,17 @@ describe('the crawl', () => {
     expect(Object.keys(read(out, 'manifest.json') as Manifest)).toEqual(['preset', 'format', 'drupal', 'built', 'origin', 'languages', 'defaultLanguage', 'negotiation', 'files'])
   })
 
+  it('says nothing of what is omitted when it has no token, as it did before `record` learned to', async () => {
+    const omitted = { omitted: { links: { help: { href: 'h' }, 'item--1': { href: '/jsonapi/user/user/b' } } } }
+    const { out } = await build((path) => {
+      if (path === '/jsonapi') return { body: { links: { 'user--user': { href: '/jsonapi/user/user' } } } }
+      return path === `/jsonapi/user/user${LIMIT}` ? { body: { data: [user('a', 'a')], links: {}, meta: omitted } } : undefined
+    }, { auth: undefined, drupal: { core: '11.5.1', profile: 'x', modules: {} } } as never)
+    expect(existsSync(join(out, 'access/en.json.gz'))).toBe(false)
+    expect(read(out, 'resources/en/user--user.json.gz')).toHaveLength(1)
+    expect((read(out, 'manifest.json') as Manifest).drupal).toEqual({ core: '11.5.1', profile: 'x', modules: {} })
+  })
+
   it('keeps a public file by its own name, as the server decodes the request for it, and writes none outside the dump', async () => {
     const file = (id: string, url: string) => ({ type: 'file--file', id, attributes: { uri: { url: `/sites/default/files/${url}` } } })
     const { out } = await build((path) => {

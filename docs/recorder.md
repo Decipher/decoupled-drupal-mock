@@ -173,6 +173,15 @@ A failure exits with the code of its class, and `exit.ts` is the one place that 
 | `authoring/identities.ts`     | The `identities.json` file, and whether the site has the password grant              |
 | `authoring/options.ts`        | The options these files take                                                         |
 
+## What Drupal names and does not give
+
+With `jsonapi.debug` on, a list names the resources that it omits. `access/<langcode>.json.gz` has their ids under two keys of the type:
+
+- `omitted` has the ones that take a place in a visitor's page.
+- `phantom` has the ones that the build's own reader could not read either. Each also has a place among the resources of its type, without data. The mock answers 403 for it.
+
+A recording without a token has a visitor as its own reader, so there `phantom` can have a resource that an administrator reads. A preset recorded without a token has neither key.
+
 ## What `filters.json.gz` holds
 
 JSON:API answers a filter by the path it names, and the resources alone do not say how. So the recorder asks, in the default language, and keeps what it learned in the dump's `filters.json.gz`. Each key but one is a resource type:

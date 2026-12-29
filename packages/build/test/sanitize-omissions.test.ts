@@ -1,6 +1,7 @@
 /** What becomes of the resources that Drupal names as omitted, against a small Drupal that names some and gives none. */
 
 import { afterEach, describe, expect, it } from 'vitest'
+import { isNotNull } from '../src/record/access'
 import { omissionsOf, withoutOmissions } from '../src/sanitize/omissions'
 import { omitted, recordSiteOf, resource, row } from './sanitize-site'
 import type { Site } from './sanitize-site'
@@ -62,6 +63,49 @@ describe('a resource that Drupal names and nobody reads', () => {
     // The one that stays is the only one whose data is lacking.
     expect(json.lacks).toContainEqual(expect.stringContaining('JSON:API names and does not give: 1.'))
     expect(markdown).toContain('1 named by Drupal and read by nobody')
+  })
+})
+
+describe('a visitor-level recording', () => {
+  const visitor = { visitor: true }
+
+  it('has what Drupal names, as one that an administrator reads too has of what nobody may read', async () => {
+    const [seen, both] = [await run({}, visitor), await run()]
+    for (const langcode of ['en', 'es']) {
+      expect(seen.access(langcode)['block--block']).toEqual(both.access(langcode)['block--block'])
+      expect(seen.resources('block--block', langcode)).toEqual(both.resources('block--block', langcode))
+    }
+    expect(seen.access()['block--block']).toEqual({ omitted: ['shut'], phantom: ['shut'] })
+    expect(seen.resources('block--block')!.at(-1)).toEqual({ type: 'block--block', id: 'shut' })
+  })
+
+  it('drops the names of a type that is not kept whole, and says how many', async () => {
+    const recording = await run({}, visitor)
+    expect(recording.everything()).not.toContain('unread')
+    expect(recording.resources('node--page')!.map(({ id }) => id)).toEqual(['a'])
+    expect(asked(recording)).toEqual(['/jsonapi/block', '/jsonapi/spanish'])
+    expect(recording.out).toContain('  node--page: 1 omitted for this reader, and without data, so no filter finds it')
+    expect((await run({}, { ...visitor, unsanitized: true })).access()['node--page']).toEqual({ omitted: ['unread'], phantom: ['unread'] })
+  })
+
+  it('has the names of a type that it can read nothing of', async () => {
+    const { access, resources, report } = await recordSiteOf({ types: { 'block--block': [] }, omits: { 'block--block': ['shut'] } }, {}, visitor)
+    expect(access()).toEqual({ 'block--block': { omitted: ['shut'], phantom: ['shut'] } })
+    expect(resources('block--block')).toEqual([{ type: 'block--block', id: 'shut' }])
+    expect(report()!.json.types).toMatchObject([{ type: 'block--block', read: 0, kept: 0 }])
+  })
+
+  it('does not take one for a phantom that it reads after all, and keeps what it knows of the filters', async () => {
+    const page = { body: { data: [a], meta: omitted(`${PAGE}/a`) } }
+    const guard = { body: { data: [] } }
+    const { access, resources } = await recordSiteOf({ ...site, more: { [`${PAGE}?page%5Blimit%5D=50`]: page, [`${PAGE}?${isNotNull('id')}`]: guard } }, {}, visitor)
+    expect(access()['node--page']).toEqual({ unfilterable: true, omitted: ['a'] })
+    expect(resources('node--page')).toHaveLength(1)
+  })
+
+  it('has no such record where Drupal names none', async () => {
+    const { access } = await recordSiteOf({ ...site, omits: {} }, {}, visitor)
+    expect(access()).toEqual({})
   })
 })
 
