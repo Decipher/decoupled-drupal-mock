@@ -18,8 +18,8 @@ import { ASK_ALL } from './failing-probes.ts'
 import { BELOW_ID, probeFilters } from './filters.ts'
 import type { Answer } from './filters.ts'
 import { filtersFile, matchingFields, probeHidden } from './hidden-fields.ts'
-import { collect, getSteady, SINGLE, TIMED_OUT, UNREADABLE } from './pages.ts'
-import { record } from './routes.ts'
+import { collect, getInTime, getSteady, SINGLE, TIMED_OUT, UNREADABLE } from './pages.ts'
+import { keyOf, record } from './routes.ts'
 import { cannotList } from './skip-types.ts'
 import { watchTail } from './tail.ts'
 
@@ -127,6 +127,20 @@ export const recordType = async (context: RecordContext, reading: LanguageReadin
 }
 
 /**
+ * Records what a visitor gets from a collection that failed, once the rest is read. Its first page is asked for under
+ * another URL, so that a client that asks once sends it too. A site that is unavailable says nothing of the collection.
+ */
+const recordFailing = async ({ client, recorded, exclusion, cache, log }: RecordContext, type: string, path: string): Promise<void> => {
+  const answer = await getInTime(client, path, {}, CACHED)
+  if (!answer || answer.status < 500 || answer.status === 503) {
+    log(`  ${type}: its failure did not last, so it is not recorded`)
+    return
+  }
+  recorded[keyOf(path)] = apart(scrub(answer, exclusion), cache)
+  log(`  ${type}: ${answer.status} is recorded as the answer of its collection`)
+}
+
+/**
  * Records every type a language's index links, but the accounts of a sanitized recording, which are read last.
  *
  * @param context - The recording.
@@ -137,6 +151,8 @@ export const recordCollections = async (context: RecordContext, reading: Languag
   const { langcode } = reading
   /** The index's links that answer one resource, recorded once every type is read, so what is excluded is known. */
   const singles: string[] = []
+  /** The collections that failed, each a type and its path. */
+  const failing: Array<[string, string]> = []
   for (const [type, link] of Object.entries(reading.links)) {
     const refused = cannotList(type)
     if (link && refused && langcode === options.defaultLanguage) log(`  ${type}: skipped, as ${refused}`)
@@ -154,6 +170,7 @@ export const recordCollections = async (context: RecordContext, reading: Languag
     if (typeof collected === 'number') {
       const why = collected === UNREADABLE ? 'nothing readable, and a second page the site cannot serve' : collected === SKIPPED ? 'skipped by the config' : collected === TIMED_OUT ? NO_ANSWER : collected
       log(`  ${type}: ${why}, left out`)
+      if (collected >= 500) failing.push([type, pathOf(link.href)])
       continue
     }
     const last = tail()
@@ -161,6 +178,7 @@ export const recordCollections = async (context: RecordContext, reading: Languag
     await recordType(context, reading, type, link.href, collected)
   }
   for (const path of singles) await record(context, path)
+  for (const [type, path] of failing) await recordFailing(context, type, path)
 }
 
 /** Writes what was learned of a language's types besides their resources, once the last of them is read. */

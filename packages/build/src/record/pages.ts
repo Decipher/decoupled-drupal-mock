@@ -45,6 +45,12 @@ export const firstPage = async ({ client, broken }: Pick<RecordContext, 'client'
   }
 }
 
+/** Reads a path that a recording can do without. It gives nothing for an answer that does not come in time. */
+export const getInTime = async (client: SiteClient, path: string, headers: Record<string, string>, keep: string[]): Promise<SiteAnswer | undefined> => client.get(path, headers, keep, { probe: true, keepUnavailable: true }).catch((err: unknown) => {
+  if (err instanceof SiteError && err.timedOut) return undefined
+  throw err
+})
+
 /** Resources read by uuid, in the order Drupal lists a configuration type unsorted: by name, as config storage lists them. */
 const byName = (resources: Resource[]): Resource[] => {
   const name = (resource: Resource): string => String((resource.attributes as { drupal_internal__id?: unknown } | undefined)?.drupal_internal__id ?? '')

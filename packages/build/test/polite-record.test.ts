@@ -4,11 +4,13 @@ import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { gunzipSync } from 'node:zlib'
+import { createDrupal } from 'decoupled-drupal-mock'
+import type { Recorded } from 'decoupled-drupal-mock'
+import { loadDump } from 'decoupled-drupal-mock/node'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { main } from '../src/cli'
 import { crawl } from '../src/crawl'
 import type * as deadline from '../src/site/deadline'
-import type { Recorded } from 'decoupled-drupal-mock'
 import { closeServers, lines, serve as listen } from './serve'
 import type { Answer, Seen } from './serve'
 
@@ -331,11 +333,43 @@ describe('collections that always answer 500', () => {
     const { code, out, err, dump } = await record({ site: base, politeness: strict })
     expect(err).toEqual([])
     expect(code).toBe(0)
-    expect(lines(seen).filter((line) => line.includes('staged_'))).toEqual(broken.map((type) => `GET /jsonapi/${type.replace('--', '/')}?page%5Blimit%5D=50`))
+    expect(lines(seen).filter((line) => line.includes('staged_'))).toEqual(['?page%5Blimit%5D=50', ''].flatMap((query) => broken.map((type) => `GET /jsonapi/${type.replace('--', '/')}${query}`)))
     const at = out.indexOf('Collections the site failed to answer. They are left out, or taken as closed to visitors if the administrator read them:')
     expect(out.slice(at + 1, at + 4)).toEqual(broken.map((type) => `  ${type}: 500 in en`))
     expect(existsSync(join(dump, 'resources/en/node--page.json.gz')) && existsSync(join(dump, 'resources/en/file--file.json.gz'))).toBe(true)
     expect(broken.filter((type) => existsSync(join(dump, `resources/en/${type}.json.gz`)))).toEqual([])
+  })
+
+  it('are recorded as they answer, once they have failed again', async () => {
+    const answered: Answer = { status: 500, headers: { 'cache-control': 'must-revalidate, no-store' }, body: { errors: [{ status: '500', detail: 'Cannot query staged entities.', links: { via: { href: '/jsonapi/staged_a/staged_a' } } }] } }
+    const { base, seen } = await failing((request) => (request.url.includes('/staged_') ? answered : request.url === '/es/jsonapi' ? { headers: { 'cache-control': 'max-age=60, public' }, body: { links: { 'staged_a--staged_a': { href: '/es/jsonapi/staged_a/staged_a' } } } } : undefined))
+    const { code, out, dump } = await record({ site: base, politeness: { ...strict, askOnce: false }, languages: { en: '', es: 'es' }, skipTypes: ['staged_b--staged_b'] })
+    expect(code).toBe(0)
+    const recorded = read(dump, 'recorded/routes.json.gz') as Record<string, Recorded>
+    expect(Object.keys(recorded).filter((key) => key.includes('staged_'))).toEqual(['GET /jsonapi/staged_a/staged_a', 'GET /jsonapi/staged_c/staged_c', 'GET /es/jsonapi/staged_a/staged_a'])
+    expect(recorded['GET /es/jsonapi/staged_a/staged_a']).toEqual({ status: 500, headers: { 'content-type': 'application/vnd.api+json', 'cache-control': 'must-revalidate, no-store' }, body: answered.body })
+    expect(lines(seen).filter((line) => line.endsWith('/jsonapi/staged_a/staged_a'))).toHaveLength(2)
+    expect(out).toContain('  staged_a--staged_a: 500 is recorded as the answer of its collection')
+    const { body, status } = createDrupal(loadDump(dump), { baseUrl: 'https://drupal.test' }).handle('GET', '/jsonapi/staged_a/staged_a')
+    expect({ body, status }).toEqual({ status: 500, body: answered.body })
+  })
+
+  it.each<[string, Answer]>([['answer', { body: { data: [] } }], ['answer 503', { status: 503, body: '' }], ['hang', { hangs: 'before' }]])('are not recorded where they %s when they are asked again', async (_, again) => {
+    const { base } = await failing((request) => (isBroken(request) ? (request.url.includes('?') ? error : again) : undefined))
+    const { code, out, dump } = await record({ site: base, politeness: { ...strict, stopOn503: false, timeoutMs: 200 }, skipTypes: broken.slice(1) })
+    expect(code).toBe(0)
+    expect(out).toContain('  staged_a--staged_a: its failure did not last, so it is not recorded')
+    expect(Object.keys(read(dump, 'recorded/routes.json.gz') as object).join()).not.toContain('staged_')
+  })
+
+  it('are sanitized like any other route', async () => {
+    const user = { type: 'user--user', id: 'ann', attributes: { name: 'Ann Planted', mail: 'ann.planted@site.test' } }
+    const { base } = await failing((request) => (isBroken(request) ? { status: 500, body: { errors: [{ detail: 'Failed for ann.planted@site.test' }] } } : request.url.startsWith('/jsonapi/user') ? { body: { data: user } } : undefined))
+    const { code, dump } = await record({ site: base, politeness: strict, skipTypes: broken.slice(1), routes: ['/jsonapi/user/user/ann'], sanitize: { users: { keep: 'all' } } })
+    expect(code).toBe(0)
+    const recorded = JSON.stringify(read(dump, 'recorded/routes.json.gz'))
+    expect(recorded).toContain('GET /jsonapi/staged_a/staged_a')
+    expect(recorded).not.toContain('planted')
   })
 
   it('are named once for a visitor who is failed where the administrator is not', async () => {
@@ -344,6 +378,8 @@ describe('collections that always answer 500', () => {
     expect(code).toBe(0)
     expect(out).toContain('  staged_a--staged_a: 500 in en')
     expect((read(dump, 'access/en.json.gz') as Record<string, unknown>)['staged_a--staged_a']).toMatchObject({ forbidden: true })
+    // The mock would give a recorded failure to an administrator too.
+    expect(read(dump, 'recorded/routes.json.gz')).not.toHaveProperty('GET /jsonapi/staged_a/staged_a')
   })
 
   it('are told from a site in trouble, which fails what it had answered too', async () => {

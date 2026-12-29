@@ -133,6 +133,8 @@ Both print the reason that the site gives, from the first error of its answer. I
 
 Drupal Canvas refuses any query of `staged_config_update` and `staged_language_config_override`, so they answer 500 on every site that has them. Both commands skip these, whatever `skipTypes` has, and print a line for each. The mock answers them with an empty list.
 
+Once the rest of a language's types are read, `record` asks for a collection that failed once more, as a visitor and without a query. When that answers a 5xx too, it is recorded like any other route, as `GET /jsonapi/<type>/<bundle>`. A 503 and an answer that does not come in time are not. Neither is a collection that the administrator could read. A 5xx here has the site checked, and does not count towards the twelve.
+
 ## Failures
 
 A failure exits with the code of its class, and `exit.ts` is the one place that maps them. A `ConfigError` is a mistake the operator can put right. A `SiteError` is what the site did. A `StrictError` is what a check found when `--strict` was given. When a guard decides not to go on, throw a `GuardError`. The client's own refusals exit as one does, a run that met its cap among them. Anything else counts as a bug, prints its stack and exits with 70.
