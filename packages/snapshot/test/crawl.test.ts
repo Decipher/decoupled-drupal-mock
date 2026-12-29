@@ -1139,4 +1139,19 @@ describe('a language with a prefix', () => {
     const browser = (path: string, admin: boolean) => (admin ? preferring(undefined)(path, true) : preferring('en')(path, true))
     await expect(build(browser, { languages: { en: '', es: 'es' } })).rejects.toThrow(/answered in en, not es\. Put URL detection first in the site's language detection, and record again\./)
   })
+  it('reads a list on in its own language when Drupal links the next page in another', async () => {
+    // Drupal caches a page of a type that is the same in every language once, with the links of whoever asked first.
+    const shared = (path: string): Answer | undefined => {
+      for (const lang of ['', '/es']) {
+        const headers = { 'content-language': lang ? 'es' : 'en' }
+        const list = `${lang}/jsonapi/file/file`
+        if (path === `${lang}/jsonapi`) return { headers, body: { links: { 'file--file': { href: list } } } }
+        if (path === `${list}${LIMIT}`) return { headers, body: { data: [{ type: 'file--file', id: 'a' }], links: { next: { href: '/jsonapi/file/file?page%5Boffset%5D=50&page%5Blimit%5D=50' } } } }
+        if (path === `${list}?page%5Boffset%5D=50&page%5Blimit%5D=50`) return { headers, body: { data: [{ type: 'file--file', id: 'b' }], links: {} } }
+      }
+      return undefined
+    }
+    const { out } = await build(shared, { languages: { en: '', es: 'es' } })
+    expect((read(out, 'resources/es/file--file.json.gz') as Array<{ id: string }>).map(({ id }) => id)).toEqual(['a', 'b'])
+  })
 })

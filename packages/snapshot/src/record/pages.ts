@@ -123,6 +123,9 @@ const faultOf = (resources: Resource[], next: string | undefined, seen: Set<stri
   return repeated ? `its pages repeat ${repeated} of ${resources.length} resources` : undefined
 }
 
+/** The page of a list in order of its id that follows an id, or nothing where a page was empty. */
+const pageAfter = (startById: string, last: string | undefined): string | undefined => (last === undefined ? undefined : `${startById}&filter%5Bafter%5D%5Bcondition%5D%5Bpath%5D=id&filter%5Bafter%5D%5Bcondition%5D%5Boperator%5D=%3E&filter%5Bafter%5D%5Bcondition%5D%5Bvalue%5D=${encodeURIComponent(last)}`)
+
 /**
  * Every resource of a type, page by page, as the given user reads it. The error that stops a recording does not repeat the
  * site's words, as the names that it replaces are not read yet.
@@ -182,11 +185,9 @@ export const collect = async (context: Pick<RecordContext, 'client' | 'log' | 'p
     for (const id of omittedOn(document)) omitted.add(id)
     const link = document.links?.next
     const done = reach.enough(resources, next, !!link)
-    next = link && !done ? pathOf(link.href) : undefined
-    if (byId && !done) {
-      const last = (document.data as Resource[]).at(-1)?.id
-      next = last === undefined ? undefined : `${startById}&filter%5Bafter%5D%5Bcondition%5D%5Bpath%5D=id&filter%5Bafter%5D%5Bcondition%5D%5Boperator%5D=%3E&filter%5Bafter%5D%5Bcondition%5D%5Bvalue%5D=${encodeURIComponent(last)}`
-    }
+    // The link can be in another language: Drupal caches a page of files for every language, with the links it had first.
+    next = link && !done ? pathOf(link.href).replace(/^[^?]*/, collection) : undefined
+    if (byId && !done) next = pageAfter(startById, (document.data as Resource[]).at(-1)?.id)
     const fault = faultOf(resources, next, seen)
     if (fault) {
       const found = `${collection}: ${fault}`
