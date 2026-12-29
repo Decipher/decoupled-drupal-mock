@@ -9,7 +9,7 @@ import type { SiteAnswer, SiteClient } from '../site/client.ts'
 import type { VisitorRead } from './access.ts'
 import { recordType } from './collections.ts'
 import type { LanguageReading, RecordContext } from './context.ts'
-import { getSteady } from './pages.ts'
+import { firstPage, getSteady, TIMED_OUT } from './pages.ts'
 
 /** What is to be read of the accounts. */
 export interface UserRequest {
@@ -62,7 +62,8 @@ const remembering = (client: SiteClient): SiteClient => {
  * may list them, and whether the site names what it omits from a page.
  */
 const asVisitor = ({ client, pathOf, broken }: RecordContext, langcode: string, href: string, ids: string[]): VisitorRead => async (omitted) => {
-  const page = await getSteady(client, `${pathOf(href)}?page%5Blimit%5D=50`, {}, [])
+  const page = await firstPage({ client, broken }, langcode, href, `${pathOf(href)}?page%5Blimit%5D=50`, {}, [])
+  if (!page) return TIMED_OUT
   if (page.status >= 500) broken?.push({ langcode, href, status: page.status })
   if (page.status !== 200) return page.status
   const omissions = (Object(page.body) as Document).meta?.omitted as { links?: Record<string, unknown> } | undefined

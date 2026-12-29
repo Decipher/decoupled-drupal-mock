@@ -11,13 +11,14 @@ import { TokenRefusedError } from '../site/errors.ts'
 import { accessTo, unfilterable } from './access.ts'
 import type { VisitorRead } from './access.ts'
 import { apart, CACHED } from './cache.ts'
+import { NO_ANSWER } from './context.ts'
 import type { LanguageReading, RecordContext } from './context.ts'
 import { idOf, scrub } from './exclude.ts'
 import { ASK_ALL } from './failing-probes.ts'
 import { probeFilters } from './filters.ts'
 import type { Answer } from './filters.ts'
 import { filtersFile, matchingFields, probeHidden } from './hidden-fields.ts'
-import { collect, getSteady, SINGLE, UNREADABLE } from './pages.ts'
+import { collect, getSteady, SINGLE, TIMED_OUT, UNREADABLE } from './pages.ts'
 import { record } from './routes.ts'
 import { watchTail } from './tail.ts'
 
@@ -122,7 +123,7 @@ export const recordCollections = async (context: RecordContext, reading: Languag
       continue
     }
     if (typeof collected === 'number') {
-      const why = collected === UNREADABLE ? 'nothing readable, and a second page the site cannot serve' : collected === SKIPPED ? 'skipped by the config' : collected
+      const why = collected === UNREADABLE ? 'nothing readable, and a second page the site cannot serve' : collected === SKIPPED ? 'skipped by the config' : collected === TIMED_OUT ? NO_ANSWER : collected
       log(`  ${type}: ${why}, left out`)
       continue
     }

@@ -344,6 +344,94 @@ describe('collections that always answer 500', () => {
   })
 })
 
+describe('collections whose first page never comes', () => {
+  const strict = { stopOn503: true, stopAfterErrors: 3, stopAfterSlow: 0, askOnce: true, timeoutMs: 80 }
+  const types = ['slow_a--slow_a', 'slow_b--slow_b', 'slow_c--slow_c']
+  const isSlow = ({ url }: Seen): boolean => url.startsWith('/jsonapi/slow_')
+  const pageOf = (type: string): string => `GET /jsonapi/${type.replace('--', '/')}?page%5Blimit%5D=50`
+  /** A site with such collections next to each other in its index. */
+  const hanging = (slow: (request: Seen) => Answer | undefined, count = 3) => serve((request) => {
+    const answer = slow(request)
+    if (answer) return answer
+    if (request.url === '/jsonapi') return { headers: { 'cache-control': 'max-age=60, public' }, body: { links: Object.fromEntries(['node--page', ...types.slice(0, count), 'file--file'].map((type) => [type, { href: `/jsonapi/${type.replace('--', '/')}` }])) } }
+    if (request.url === '/session/token') return { headers: { 'cache-control': 'no-cache, private', 'content-type': 'text/plain' }, body: 'csrf' }
+    return small(request)
+  })
+  const heading = 'Collections the site failed to answer. They are left out, or taken as closed to visitors if the administrator read them:'
+
+  it.each(['before', 'half way'] as const)('are asked for once, left out and named by type where they hang %s', async (hangs) => {
+    const { base, seen } = await hanging((request) => (isSlow(request) ? { hangs, headers: { 'content-type': 'application/json' } } : undefined))
+    const { code, out, err, dump } = await record({ baseUrl: base, politeness: { ...strict, askOnce: false } })
+    expect(err).toEqual([])
+    expect(code).toBe(0)
+    expect(lines(seen).filter((line) => line.includes('slow_'))).toEqual(types.map(pageOf))
+    // The third in a row has the site checked, as a third 5xx does.
+    expect(lines(seen)[lines(seen).indexOf(pageOf(types[2]!)) + 1]).toBe('GET /session/token')
+    expect(out).toContain('  slow_a--slow_a: no answer in time, left out')
+    const at = out.indexOf(heading)
+    expect(out.slice(at + 1, at + 4)).toEqual(types.map((type) => `  ${type}: no answer in time in en`))
+    expect(existsSync(join(dump, 'resources/en/node--page.json.gz')) && existsSync(join(dump, 'resources/en/file--file.json.gz'))).toBe(true)
+    expect(types.filter((type) => existsSync(join(dump, `resources/en/${type}.json.gz`)))).toEqual([])
+  })
+
+  it('are taken as closed to a visitor where the administrator has an answer', async () => {
+    const { base } = await hanging((request) => (!isSlow(request) ? undefined : request.headers.authorization ? { body: { data: [{ type: types[0], id: 's', attributes: {} }] } } : request.url.endsWith('?page%5Blimit%5D=50') ? { hangs: 'before' } : { status: 403, body: {} }), 1)
+    const { code, out, err, dump } = await record({ baseUrl: base, politeness: strict, sanitize: { types: { 'slow_a--*': 'keep' } }, access: { level: 'administrator', token: 'given' } })
+    expect(err).toEqual([])
+    expect(code).toBe(0)
+    expect(out).toContain('  slow_a--slow_a: no answer in time in en')
+    expect((read(dump, 'access/en.json.gz') as Record<string, unknown>)['slow_a--slow_a']).toMatchObject({ forbidden: true })
+  })
+
+  it('can be the accounts, which are then closed to a visitor', async () => {
+    const { base } = await hanging((request) => (request.url === '/jsonapi' ? { body: { links: { 'node--page': { href: '/jsonapi/node/page' }, 'user--user': { href: '/jsonapi/user/user' } } } } : request.url === '/jsonapi/user/user?page%5Blimit%5D=50' && !request.headers.authorization ? { hangs: 'before' } : undefined))
+    const { code, out, err, dump } = await record({ baseUrl: base, politeness: strict, access: { level: 'administrator', token: 'given' } })
+    expect(err).toEqual([])
+    expect(code).toBe(0)
+    expect(out).toContain('  user--user: no answer in time in en')
+    expect((read(dump, 'access/en.json.gz') as Record<string, unknown>)['user--user']).toMatchObject({ forbidden: true })
+  })
+
+  it('are told from a site in trouble, which no longer answers what it had', async () => {
+    let troubled = false
+    const { base, seen } = await hanging((request) => {
+      troubled ||= isSlow(request)
+      return troubled ? { hangs: 'before' } : undefined
+    })
+    const { code, err, dump } = await record({ baseUrl: base, politeness: strict })
+    expect(code).toBe(2)
+    expect(err).toEqual([expect.stringMatching(/^Stopped by `politeness.stopAfterErrors`: 3 requests in a row failed, the last with no answer\. A request that had answered before then failed too, with no answer/)])
+    expect(lines(seen).slice(-4)).toEqual([...types.map(pageOf), 'GET /session/token'])
+    expect(existsSync(dump)).toBe(false)
+  })
+
+  it('stop the run when it is a later page that never comes, as part of the type is read', async () => {
+    const { base } = await hanging((request) => (request.url.includes('offset') && request.url.includes('slow_') ? { hangs: 'before' } : isSlow(request) ? { body: { data: [{ type: types[0], id: 's' }], links: { next: { href: '/jsonapi/slow_a/slow_a?page%5Boffset%5D=1' } } } } : undefined), 1)
+    expect(await record({ baseUrl: base, politeness: strict })).toMatchObject({ code: 2, err: [expect.stringMatching(/^GET \/jsonapi\/slow_a\/slow_a: no whole answer after 80 ms/)] })
+  })
+
+  it('stop the run when it is a new token that never comes, as that is no fault of the type', async () => {
+    let asked = 0
+    const { base } = await hanging((request) => (request.url === '/oauth/token' ? (asked++ ? { hangs: 'before' } : { body: { access_token: 'first', expires_in: 300 } }) : isSlow(request) ? { status: 401, body: {} } : undefined), 1)
+    const access = { level: 'administrator', tokenUrl: `${base}/oauth/token`, clientId: 'c', clientSecret: 's' }
+    expect(await record({ baseUrl: base, politeness: strict, sanitize: { types: { 'slow_a--*': 'keep' } }, access })).toMatchObject({ code: 2, err: [expect.stringMatching(/^POST \/oauth\/token: no whole answer after 80 ms/)] })
+    expect(asked).toBe(2)
+  })
+
+  it('stop the run when no answer came for another reason', async () => {
+    const { base } = await hanging(() => undefined, 1)
+    const real = globalThis.fetch
+    vi.spyOn(globalThis, 'fetch').mockImplementation((url, init) => (String(url).includes('slow_') ? Promise.reject(new TypeError('fetch failed')) : real(url, init)))
+    expect(await record({ baseUrl: base, politeness: strict })).toMatchObject({ code: 2, err: ['GET /jsonapi/slow_a/slow_a: fetch failed'] })
+  })
+
+  it('stop the build of a preset, as before', async () => {
+    const { base } = await hanging((request) => (isSlow(request) ? { hangs: 'before' } : undefined), 1)
+    const out = join(mkdtempSync(join(tmpdir(), 'polite-')), 'dump')
+    await expect(crawl({ baseUrl: base, out, preset: 't', languages: { en: '' }, defaultLanguage: 'en', drupal: { core: '11', profile: 'x', modules: {} }, politeness: { timeoutMs: 80 }, log: () => undefined })).rejects.toThrow(/slow_a: no whole answer after 80 ms/)
+  })
+})
+
 describe('a collection whose pages repeat a resource', () => {
   it('stops a run that asks once, as it cannot be read again', async () => {
     const { base, seen } = await site({ '/jsonapi/node/page': { body: { data: [page('a')], links: { next: { href: '/jsonapi/node/page?page%5Boffset%5D=1' } } } }, '/jsonapi/node/page?page%5Boffset%5D=1': { body: { data: [page('a')] } } })

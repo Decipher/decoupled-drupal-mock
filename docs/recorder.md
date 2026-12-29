@@ -112,7 +112,7 @@ So after three failures in a row the client asks again for something the site ha
 
 The check is the one URL `askOnce` lets the client repeat.
 
-A collection whose first page answers a 5xx is left out by `record`, and named by type at the end. In `author` it still stops the build, and the preset names the type in `skipTypes`.
+A collection whose first page answers a 5xx is left out by `record`, and named by type at the end. So is one whose first page does not come within `timeoutMs`, which is asked for once, as each try takes that long. Both count towards the stops above. In `author` it still stops the build, and the preset names the type in `skipTypes`.
 
 ## Failures
 

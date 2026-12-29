@@ -89,8 +89,11 @@ export interface RecordOptions {
   log?: (line: string) => void
 }
 
-/** A collection that answered its first page with a 5xx. */
-export interface BrokenCollection { langcode: string, href: string, status: number }
+/** What stands for the status of a page that did not come in the time a request gets. */
+export const NO_ANSWER = 'no answer in time'
+
+/** A collection that answered its first page with a 5xx, or did not answer it in time. */
+export interface BrokenCollection { langcode: string, href: string, status: number | typeof NO_ANSWER }
 
 /** One language of the site, as it is read. */
 export interface LanguageReading {
