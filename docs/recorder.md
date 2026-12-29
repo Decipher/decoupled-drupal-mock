@@ -155,6 +155,7 @@ A failure exits with the code of its class, and `exit.ts` is the one place that 
 | `record/pages.ts`              | One collection, read to its last page, and the second try of a page that failed      |
 | `record/tail.ts`               | The last page of each collection, which `authoring/left-behind.ts` reads again       |
 | `record/access.ts`             | What a visitor or an account may read of each type                                   |
+| `record/reader-links.ts`       | The links of a resource that a visitor gets, in an administrator's copy of it        |
 | `record/omissions.ts`          | What Drupal says it omits, which resource that is, and that `jsonapi.debug` is on    |
 | `record/phantom-values.ts`     | The values of what Drupal omits, from the filters that matched it                    |
 | `record/gaps.ts`               | Where a list has places that the reader gets nothing for, when Drupal names none     |
@@ -209,6 +210,17 @@ A failure exits with the code of its class, and `exit.ts` is the one place that 
 When the reader may not list the languages, the default one is recorded alone and the run says so. The version of core and the modules cannot be read by a visitor either. A config with neither those nor `composerDir` stops the run before a request is sent.
 
 `author` needs all of these keys. `AUTHOR_NEEDS` in `config/index.ts` has them, as `config/schema.json` is for both commands.
+
+## The links of a resource
+
+A module can make the links of a resource depend on who asks. JSON:API Hypermedia lets one add links, and leaves out the ones that its access check refuses the reader. An administrator can then get an `edit-form` that a visitor does not. The snapshot has one copy of a resource for every reader, so `record` gives an administrator's copy the links of a visitor's:
+
+- A resource that a visitor can read has the links that the visitor got. That goes for the ones on its relationships too. The address of `self` stays the administrator's, as it names the revision that the copy holds.
+- A resource that a visitor cannot read keeps `self` alone, so it loses core's `working-copy` too. Its relationships keep `self` and `related`.
+
+The links that only the administrator got are dropped, and links per role are not recorded. An account that signs in to the mock gets the visitor's links, and can miss some that the site gives it.
+
+This takes no request, as the visitor's read of each type has the links already. A recorded route, a line of the requests file and the index are answers to a visitor, so nothing is changed there. A preset keeps the administrator's links.
 
 ## Who reads unpublished content
 

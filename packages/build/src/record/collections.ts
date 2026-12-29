@@ -22,6 +22,7 @@ import { accessWithGaps, findGaps, watchPages } from './gaps.ts'
 import { filtersFile, matchingFields, probeHidden } from './hidden-fields.ts'
 import { keepOrder } from './order.ts'
 import { collect, getInTime, getSteady, SINGLE, TIMED_OUT, UNREADABLE } from './pages.ts'
+import { withVisitorLinks } from './reader-links.ts'
 import { keyOf, record } from './routes.ts'
 import { cannotList } from './skip-types.ts'
 import { watchTail } from './tail.ts'
@@ -65,6 +66,19 @@ const readAsVisitor = async (context: RecordContext, reading: LanguageReading, t
 }
 
 /**
+ * Puts the visitor's links in the place of the administrator's, as every reader of the snapshot gets the same copy. A preset
+ * keeps the administrator's.
+ */
+const shareLinks = (reading: LanguageReading, type: string, full: Resource[], seen: Resource[]): void => {
+  const visitors = new Map(seen.map((resource) => [resource.id, resource]))
+  for (const [index, own] of full.entries()) {
+    const { resource, lost } = withVisitorLinks(own, visitors.get(own.id))
+    full[index] = resource
+    if (lost.length) (reading.lostLinks[type] ??= {})[own.id] = lost
+  }
+}
+
+/**
  * Learns what a visitor may read of a type, and places among its resources the ones no user reads.
  *
  * @returns What a visitor got of it, in its order. None where the build's own read was a visitor's.
@@ -83,6 +97,7 @@ const readVisitor = async (context: RecordContext, reading: LanguageReading, typ
     return answer
   })
   if (entry) access[type] = entry
+  if (context.readOnly) shareLinks(reading, type, full, seen)
   const ids = [...reading.phantom[href]!]
   if (!ids.length) return seen
   access[type] = { ...access[type], phantom: ids }

@@ -131,6 +131,8 @@ export interface LanguageReading {
   unsure?: Set<string>
   /** What Drupal answers a filter on the fields a reader cannot see, in the default language alone. */
   hidden: HiddenReading
+  /** The names of the links that each resource of a type lost as a visitor does not get them, by its id. */
+  lostLinks: Record<string, Record<string, string[]>>
   /** Where its lists have places of resources that the build's reader may not see, where Drupal does not name them. */
   gaps: GapReading
 }

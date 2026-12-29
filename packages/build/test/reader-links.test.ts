@@ -5,9 +5,12 @@ import { mkdtempSync, readdirSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { gunzipSync } from 'node:zlib'
-import type { Manifest, Resource } from 'decoupled-drupal-mock'
+import type { Document, Manifest, Resource } from 'decoupled-drupal-mock'
+import { createDrupal } from 'decoupled-drupal-mock'
+import { loadDump } from 'decoupled-drupal-mock/node'
 import { afterEach, describe, expect, it } from 'vitest'
 import { crawl } from '../src/crawl'
+import { withVisitorLinks } from '../src/record/reader-links'
 import { recordSiteOf, serveSite } from './sanitize-site'
 import type { Row, Site } from './sanitize-site'
 import { closeServers, lines } from './serve'
@@ -55,6 +58,7 @@ const hashOf = (dump: string, requests: string[]): string => {
   const files = (readdirSync(dump, { recursive: true }) as string[]).filter((file) => /\.(gz|json)$/.test(file) && file !== 'manifest.json').sort()
   return createHash('sha256').update(JSON.stringify([rest, files.map((file) => [file, (file.endsWith('.gz') ? gunzipSync(readFileSync(join(dump, file))) : readFileSync(join(dump, file))).toString('utf8')]), requests])).digest('hex')
 }
+const linksIn = (resources: Resource[] | undefined): Record<string, unknown> => Object.fromEntries((resources ?? []).map(({ id, links, relationships }) => [id, { links, field: relationships!.field_near!.links }]))
 const config = { routes: ['/jsonapi/listing'] }
 
 describe('what a recording had before the recorder knew of a reader\'s links', () => {
@@ -76,5 +80,103 @@ describe('what a recording had before the recorder knew of a reader\'s links', (
     const out = join(mkdtempSync(join(tmpdir(), 'preset-')), 'dump')
     await crawl({ baseUrl: base, out, preset: 'p', languages: { en: '' }, defaultLanguage: 'en', drupal: { core: '11.5.1', profile: 'minimal', modules: {} }, auth: { token: 'given' }, routes: config.routes, log: () => undefined })
     expect(hashOf(out, lines(seen))).toBe('93177a2946cb7ba19d23a65a4ee7a9ee0e21ca280e7e3523ac36db733dcb399b')
+  })
+})
+
+describe('an administrator\'s snapshot of a site that gives an administrator more links', () => {
+  const ADMINISTRATORS = /edit-form|delete-form|by=administrator|reorder|add-form|"me"/
+
+  it.each([['sanitized', {}], ['not sanitized', { unsanitized: true }]])('has the links a visitor gets, and `self` alone where a visitor gets nothing, when it is %s', async (_, options) => {
+    const run = await recordSiteOf(site, config, options)
+    expect(run.code, run.out.join('\n')).toBe(0)
+    const expected = { a: { links: forVisitor('a'), field: field('a') }, b: { links: forVisitor('b'), field: field('b') }, c: { links: { self: own('c').self }, field: field('c') } }
+    for (const langcode of ['en', 'es']) expect(linksIn(run.resources(PAGE, langcode))).toEqual(expected)
+  })
+
+  it('has none of the administrator\'s in a recorded answer, in what it includes, in a request or in the index', async () => {
+    const run = await recordSiteOf(site, config, { requests: ['/jsonapi/listing', '/jsonapi'] })
+    expect(run.code, run.out.join('\n')).toBe(0)
+    const { data, included, links } = run.recorded()['GET /jsonapi/listing']!.body as { data: Resource[], included: Resource[], links: unknown }
+    expect(linksIn([...data, ...included])).toEqual({ a: { links: forVisitor('a'), field: field('a') }, b: { links: forVisitor('b'), field: field('b') } })
+    expect(links).toEqual({ self: { href: '/jsonapi/listing' } })
+    expect(run.reads().map(({ request }) => request)).toEqual(['/jsonapi/listing', '/jsonapi'])
+    for (const file of readdirSync(run.folder, { recursive: true }) as string[]) {
+      if (!/\.(gz|json)$/.test(file) || file.startsWith('dump.report')) continue
+      const bytes = readFileSync(join(run.folder, file))
+      expect((file.endsWith('.gz') ? gunzipSync(bytes) : bytes).toString('utf8'), file).not.toMatch(ADMINISTRATORS)
+    }
+  })
+
+  it('has the mock give a visitor the links that the site does', async () => {
+    const run = await recordSiteOf(site, config)
+    const { body } = createDrupal(loadDump(join(run.folder, 'dump')), { baseUrl: 'https://drupal.test' }).handle('GET', '/jsonapi/node/page')
+    const given = (body as Document).data as Resource[]
+    expect(given.map(({ id, links }) => [id, Object.keys(links!)])).toEqual([['a', ['self', 'working-copy', 'share']], ['b', ['self', 'working-copy', 'share']]])
+    expect(given.map(({ relationships }) => Object.keys(relationships!.field_near!.links!))).toEqual([['related', 'self'], ['related', 'self']])
+  })
+
+  it('takes no request for it', async () => {
+    // Taken from the recorder as it was before it knew of a reader's links.
+    expect((await recordSiteOf(site, config)).lines()).toHaveLength(44)
+  })
+
+  it('keeps `self` alone for a type whose list a visitor is refused, and for an account that a visitor may not read', async () => {
+    const run = await recordSiteOf({
+      types: {
+        [PAGE]: [{ resource: { ...both('a').resource, relationships: { uid: { data: { type: 'user--user', id: 'u' } } } } }],
+        'menu--menu': [{ resource: { type: 'menu--menu', id: 'm', links: forAdmin('m'), attributes: { drupal_internal__id: 'main' } } as unknown as Resource }],
+        'user--user': [{ resource: { type: 'user--user', id: 'u', links: forAdmin('u'), attributes: { drupal_internal__uid: 5 } } as unknown as Resource, visitor: 'none' }],
+      },
+      forbids: ['menu--menu'],
+    }, { sanitize: { types: { 'menu--menu': 'keep' } } })
+    expect(run.code, run.out.join('\n')).toBe(0)
+    expect(run.resources('menu--menu')![0]!.links).toEqual({ self: own('m').self })
+    expect(run.resources('user--user')![0]!.links).toEqual({ self: own('u').self })
+  })
+})
+
+describe('the links of one resource', () => {
+  const holding = (links: Links | undefined, field?: Links): Resource => ({ type: PAGE, id: 'a', ...(links ? { links } : {}), ...(field ? { relationships: { field_near: { data: null, links: field } } } : {}) }) as unknown as Resource
+  const update = { linkParams: { rel: ['self', 'update'] } }
+  const self = at('a?resourceVersion=id%3A7')
+
+  it('are as they were, in the same order, where the visitor gets them all', () => {
+    const own = holding(forVisitor('a'), field('a'))
+    const { resource, lost } = withVisitorLinks(own, holding(forVisitor('a'), field('a')))
+    expect(JSON.stringify(resource)).toBe(JSON.stringify(own))
+    expect(lost).toEqual([])
+  })
+
+  it('leave out what a module put beside `self` for the administrator', () => {
+    const own = holding({ self: { ...self, meta: update } })
+    expect(withVisitorLinks(own, holding({ self })).resource.links).toEqual({ self })
+    expect(withVisitorLinks(own, undefined).resource.links).toEqual({ self })
+    expect(own.links!.self).toHaveProperty('meta')
+  })
+
+  it('name the revision that the copy holds, where the visitor read another one', () => {
+    const later = 'a?resourceVersion=id%3A8'
+    expect(withVisitorLinks(holding({ self }), holding({ self: { ...at(later), meta: { seen: true } } })).resource.links).toEqual({ self: { ...self, meta: { seen: true } } })
+    expect(withVisitorLinks(holding({}, { self }), holding({}, { self: at(later) })).resource.relationships!.field_near!.links).toEqual({ self })
+  })
+
+  it('go by their names where Drupal put a hash after them, which differs in each answer', () => {
+    const own = holding({ 'self--aB3dE6g': self, 'self--hI9kL2n': { ...self, meta: update }, 'open--oP5rS8u': at('1'), 'open--vW1yZ4b': at('2') })
+    expect(withVisitorLinks(own, undefined)).toEqual({ resource: holding({ self }), lost: ['self', 'open'] })
+    expect(withVisitorLinks(own, holding({ self, 'open--cD7fG0h': at('1'), 'open--jK3mN6q': at('2') }))).toEqual({ resource: holding({ self, 'open--cD7fG0h': at('1'), 'open--jK3mN6q': at('2') }), lost: ['self'] })
+  })
+
+  it('have the ones that a visitor alone gets', () => {
+    expect(withVisitorLinks(holding({ self }), holding({ self, register: at('register') }))).toEqual({ resource: holding({ self, register: at('register') }), lost: [] })
+  })
+
+  it('are only those of core on a relationship that the visitor does not see', () => {
+    expect(withVisitorLinks(holding({ self }, { ...field('a'), ...reorder }), holding({ self }))).toEqual({ resource: holding({ self }, field('a')), lost: ['reorder'] })
+  })
+
+  it('stay away from a resource that has none, and keep `self` where the visitor gets no link', () => {
+    expect(withVisitorLinks(holding(undefined), holding(undefined)).resource).not.toHaveProperty('links')
+    expect(withVisitorLinks(holding(undefined), undefined).resource).not.toHaveProperty('links')
+    expect(withVisitorLinks(holding({ self }), holding(undefined)).resource.links).toEqual({ self })
   })
 })
