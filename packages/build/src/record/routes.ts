@@ -3,7 +3,7 @@
  * `record` is how every part of a recording keeps a route.
  */
 
-import type { Recorded, Resource } from 'decoupled-drupal-mock'
+import type { Document, Recorded, Resource } from 'decoupled-drupal-mock'
 import { sortedSearch } from 'decoupled-drupal-mock'
 import { SKIPPED } from '../site/client.ts'
 import { apart, CACHED } from './cache.ts'
@@ -110,13 +110,44 @@ export const recordMenus = async (context: RecordContext, { lang, resources }: L
   }
 }
 
-/** Records every display of every view, through JSON:API Views. */
+/** The most pages of a view that are recorded after its first one. */
+export const MOST_VIEW_PAGES = 10
+
+/** The page an answer links as the next one, as a path on the site. */
+const nextOf = ({ body }: Recorded, pathOf: RecordContext['pathOf']): string | undefined => {
+  const { links } = Object(body) as Document
+  return links?.next ? pathOf(links.next.href) : undefined
+}
+
+/** Records the pages of a view after its first one, as far as each links another. */
+const recordViewPages = async (context: RecordContext, path: string, first: Recorded): Promise<void> => {
+  const { log, pathOf, recorded } = context
+  const read = new Set([keyOf(path)])
+  let next = nextOf(first, pathOf)
+  while (next && next.split('?')[0] === path && !read.has(keyOf(next))) {
+    if (read.size > MOST_VIEW_PAGES) {
+      log(`  ${path}: has more than ${MOST_VIEW_PAGES} pages after the first, and the rest are not recorded. Name the ones a client asks for in \`routes\``)
+      return
+    }
+    const entry = await record(context, next)
+    if (entry.status !== 200) {
+      delete recorded[keyOf(next)]
+      log(`  ${path}: a page after the first answered ${entry.status}, so it is not recorded, and neither is any after it`)
+      return
+    }
+    read.add(keyOf(next))
+    next = nextOf(entry, pathOf)
+  }
+}
+
+/** Records every display of every view, through JSON:API Views. `record` reads on where one has more pages. */
 export const recordViews = async (context: RecordContext, { lang, resources }: LanguageReading): Promise<void> => {
   for (const { id, resource } of idsOf(context.log, resources['view--view'] || [], 'drupal_internal__id', 'its displays are not recorded')) {
     for (const display of Object.keys(attributeOf(resource, 'display') || {})) {
       const path = `${lang}/jsonapi/views/${id}/${display}`
       const entry = await record(context, path)
       if (entry.status !== 200) delete context.recorded[`GET ${path}`]
+      else if (context.readOnly) await recordViewPages(context, path, entry)
     }
   }
 }

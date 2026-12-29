@@ -223,6 +223,24 @@ Drupal can list the same configuration in two orders. A recording of the Umami s
 
 Each read has a page size of its own, so neither Drupal's page cache nor `askOnce` answers it from an earlier one. A type that the site always lists in the same order costs a visitor's recording nothing. `author` does none of this and keeps the order it read.
 
+## Views with a query
+
+The mock answers a view from its recording, and a query only from a recording of that query. `record` asks for each display of each view without one. Where the answer links a next page, it follows the links for ten pages more at most, and the log says when a view has others. `author` records the first page alone.
+
+A client's own queries go in `routes`, each with the language prefix that the client uses:
+
+```json
+{
+  "routes": [
+    "/jsonapi/views/news/page_1?page=11",
+    "/jsonapi/views/news/page_1?views-argument[0]=7",
+    "/jsonapi/views/news/page_1?views-sort[sort_by]=title&include=uid"
+  ]
+}
+```
+
+The mock compares the parameters in any order, encoded or not. Any other query on the view is a 404. The file that `requests` names is no place for these, as its answers are kept beside the snapshot and the mock does not serve them.
+
 ## What `filters.json.gz` holds
 
 JSON:API answers a filter by the path it names, and the resources alone do not say how. So the recorder asks, in the default language, and keeps what it learned in the dump's `filters.json.gz`. Each key but one is a resource type:

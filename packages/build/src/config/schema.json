@@ -419,7 +419,7 @@
       "type": "string"
     },
     "routes": {
-      "description": "Paths to record as a visitor gets them, each with its query string.",
+      "description": "Paths to record as a visitor gets them, each with its query string, such as `/jsonapi/views/news/page_1?include=uid`. The mock answers a query only where that query was recorded.",
       "type": "array",
       "items": {
         "type": "string"
