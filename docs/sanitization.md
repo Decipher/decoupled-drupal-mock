@@ -4,6 +4,10 @@ The `record` command leaves out what a visitor cannot read and replaces personal
 
 A value that was replaced is then looked for in the rest of the snapshot. That finds an author's name in a body or in the title of a menu link. It cannot find a person who has no account and no field, so read the report before you share a snapshot.
 
+Built by a human using an AI assistant. Much of the code and documentation was written with an AI coding assistant, directed and reviewed by its maintainer. The mock's answers are checked against answers recorded from a real Drupal. See [AI use](ai-use.md).
+
+The sanitization rules were written the same way. They are a best effort: read the report before you share a snapshot.
+
 ## What sanitizing does not do
 
 - **A snapshot is a copy of the site's data.** Whoever makes it and whoever shares it is responsible for it.

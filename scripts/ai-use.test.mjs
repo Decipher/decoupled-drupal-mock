@@ -47,4 +47,13 @@ describe('the statement on AI use', () => {
   it('says what it means for sanitizing in the README of the snapshot tool', () => {
     expect(read('packages/snapshot/README.md')).toContain(`\n\n${SANITIZATION}\n\n`)
   })
+
+  it('is on the page about sanitizing, with what it means there, before the first section', () => {
+    const start = read('docs/sanitization.md').split('\n## ')[0]
+    expect(start).toContain(`\n\n${STATEMENT} See [AI use](ai-use.md).\n\n${SANITIZATION}\n`)
+  })
+
+  it('is in short in the introduction of the guide', () => {
+    expect(read('docs/snapshot-guide.md').split('\n## ')[0]).toContain(`\n\n${STATEMENT.split('. ')[0]}. See [AI use](ai-use.md).\n`)
+  })
 })

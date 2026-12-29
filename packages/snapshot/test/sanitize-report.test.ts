@@ -1,6 +1,7 @@
 /** The contents report and the plan of the `record` command, against a small Drupal whose personal values are planted. */
 
 import { afterEach, describe, expect, it } from 'vitest'
+import { AI_USE_LINE, SANITIZATION } from '../src/ai-use'
 import { closeServers } from './serve'
 import { recordSiteOf, resource, row } from './sanitize-site'
 import type { Row, Site } from './sanitize-site'
@@ -128,7 +129,7 @@ describe('the report', () => {
     const { report, everything } = await recordSiteOf(site, config)
     const { json, markdown } = report()!
     for (const text of [markdown, JSON.stringify(json)]) expect(text).not.toMatch(/planted|http:|cdn/i)
-    expect(markdown).toContain('# What this snapshot holds\n\nMade by decoupled-drupal-mock-snapshot')
+    expect(markdown).toMatch(/^# What this snapshot holds\n\nMade by decoupled-drupal-mock-snapshot \d+\.\d+\.\d+/)
     expect(markdown).toContain('| `node--page.body` | an email address in it | 1 |')
     expect(markdown).toContain('| `node--page` | permitted | no rule names it | 3 | 1 | 2 | 1 published and hidden from visitors | 1 |')
     expect(markdown).toContain('- `sanitize.fields.node--pages.title`')
@@ -136,6 +137,13 @@ describe('the report', () => {
     expect(markdown).toContain('- Left out: 1, 404')
     expect(markdown).not.toMatch(/\n\n\n|\|\n[^|\n]/)
     expect(everything()).toContain('dump.report/report.md')
+  })
+
+  it('says before its first section that the rules are a best effort, and the run does not', async () => {
+    const { report, out, code } = await recordSiteOf(site, config)
+    expect(code).toBe(0)
+    expect(report()!.markdown.split('\n## ')[0]).toContain(`\n\n${AI_USE_LINE}\n\n${SANITIZATION}\n\n`)
+    expect(out.join('\n')).not.toContain('AI assistant')
   })
 
   it('of a visitor\'s reading says what that lacks', async () => {

@@ -4,6 +4,8 @@ Record a Drupal site into a snapshot, and your frontend can be built and tested 
 
 You need Node 20 or later, and a Drupal with JSON:API enabled that your machine can reach. Record a staging copy where there is one.
 
+Built by a human using an AI assistant. See [AI use](ai-use.md).
+
 ## Your first snapshot
 
 1. Answer some questions about the site. This writes `snapshot.config.json`, and [Writing a config](init.md) explains the questions.
