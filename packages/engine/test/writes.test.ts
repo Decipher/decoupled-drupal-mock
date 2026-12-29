@@ -334,6 +334,32 @@ describe('what the review of the writes found', () => {
     expect((await d.fetch(`${BASE}/jsonapi/node/page`, { headers: admin })).status).toBe(401)
   })
 
+  it('limits a user\'s token to what both the user and its scopes are allowed, and a client\'s to its scopes', async () => {
+    const copy = structuredClone(dump)
+    const role = (name: string, permissions: string[]) => { copy.resources.en!['user_role--user_role']!.find((item) => item.attributes!.drupal_internal__id === name)!.attributes!.permissions = permissions }
+    role('editor', ['create page content'])
+    copy.resources.en!['user--user']!.push({ type: 'user--user', id: 'u-2', attributes: { name: 'reader', drupal_internal__uid: 3 }, relationships: { roles: { data: [] } } }, { type: 'user--user', id: 'u-3', attributes: { name: 'boss', drupal_internal__uid: 4 }, relationships: { roles: { data: [{ type: 'user_role--user_role', id: 'role-admin' }] } } })
+    copy.identities!.accounts.push({ name: 'reader', password: 'r' }, { name: 'boss', password: 'b' })
+    copy.identities!.consumers.push({ clientId: 'robot', secret: 's', confidential: true, grants: ['client_credentials'], scopes: { editor: 'editor', administrator: 'administrator' }, user: 'reader' })
+    const d = createDrupal(copy, { baseUrl: BASE })
+    const create = async (form: Record<string, string>, type = 'page') => {
+      const { body } = await token(d, form)
+      return (await send(d, 'POST', `/jsonapi/node/${type}`, bearer(String(body.access_token)), { data: { type: `node--${type}`, attributes: { title: 'Made', field_cooking_time: 1 } } })).status
+    }
+    const password = (username: string, pass: string, scope: string) => ({ grant_type: 'password', client_id: 'druxt', client_secret: 's3cret', username, password: pass, scope })
+    // The reader holds neither role, whatever the token asks for.
+    expect(await create(password('reader', 'r', 'editor administrator'))).toBe(403)
+    expect(await create(password('umami', 'secret', 'editor'))).not.toBe(403)
+    // An administrator's narrow token is held to its scope. The first user's is not, as its access is all or nothing.
+    expect(await create(password('boss', 'b', 'editor'), 'recipe')).toBe(403)
+    expect(await create(password('boss', 'b', 'administrator'), 'recipe')).not.toBe(403)
+    expect(await create(password('admin', 'admin', 'editor'), 'recipe')).not.toBe(403)
+    // A client acts for no user, so its scopes alone say. Being an administrator takes the role on its user too.
+    const client = (scope: string) => ({ grant_type: 'client_credentials', client_id: 'robot', client_secret: 's', scope })
+    expect(await create(client('editor'))).not.toBe(403)
+    expect(await create(client('administrator'))).toBe(403)
+  })
+
   it('reads a scope through the consumer holding the token, and refuses a consumer bound to no user', async () => {
     const copy = structuredClone(dump)
     copy.identities!.consumers = [
@@ -399,8 +425,8 @@ describe('writes across languages, and accounts without a user', () => {
     expect(created.status).toBe(201)
     expect(created.headers.get('location')).toContain('/es/jsonapi/node/recipe/')
     const { id } = (await read(created)).data as Resource
-    expect((await d.fetch(`${BASE}/jsonapi/node/recipe/${id}`)).status).toBe(200)
-    expect((await d.fetch(`${BASE}/es/jsonapi/node/recipe/${id}`)).status).toBe(200)
+    expect((await d.fetch(`${BASE}/jsonapi/node/recipe/${id}`, { headers: admin(d) })).status).toBe(200)
+    expect((await d.fetch(`${BASE}/es/jsonapi/node/recipe/${id}`, { headers: admin(d) })).status).toBe(200)
     expect((await d.fetch(`${BASE}/jsonapi/node/recipe/${id}`, { method: 'DELETE', headers: admin(d) })).status).toBe(204)
   })
 
