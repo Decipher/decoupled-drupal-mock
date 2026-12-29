@@ -141,18 +141,43 @@ export interface Relations extends Pick<Schema, 'targets'> {
   unseen: (type: string, field: string) => boolean
 }
 
-/** Why Drupal refuses the rest of an include on one type, without the words it puts before a nested path. */
-const refusesInclude = (relations: Relations, type: string, [field, ...rest]: string[], nestedPath: boolean): string | undefined => {
+/** Drupal's words for each nested path are joined at every level, which types that reach each other can double each time. */
+const LONGEST_REFUSAL = 10_000
+
+/**
+ * Why Drupal refuses the rest of an include on one type, without the words it puts before a nested path. `asked` keeps
+ * the answers of one check, as types that reach each other lead to the same question many times.
+ */
+const refusesInclude = (relations: Relations, type: string, path: string[], nestedPath: boolean, asked: Map<string, string | undefined>): string | undefined => {
+  const [field, ...rest] = path
   if (!field) return 'Empty include path.'
   const names = relations.relationships(type)
   if (!names || relations.unseen(type, field)) return undefined
   if (!names.includes(field)) return `${tick(field)} is not a valid relationship field name.${names.length ? ` Possible values: ${names.join(', ')}.` : ''}`
   if (!rest.length) return undefined
   // A relationship with no data reaches types nothing can be known of. Drupal refuses a path that every type refuses.
-  const refusals = [...relations.targets(type, field) || []].map((target) => refusesInclude(relations, target, rest, true))
-  if (!refusals.length || refusals.some((refusal) => refusal === undefined)) return undefined
-  const words = [...new Set(refusals)].join(' ')
-  return nestedPath ? words : `${tick([field, ...rest].join('.'))} is not a valid include path. ${words}`
+  const refusals: string[] = []
+  for (const target of relations.targets(type, field) || []) {
+    const key = `${target} ${rest.join('.')}`
+    if (!asked.has(key)) asked.set(key, refusesInclude(relations, target, rest, true, asked))
+    const refusal = asked.get(key)
+    if (refusal === undefined) return undefined
+    refusals.push(refusal)
+  }
+  if (!refusals.length) return undefined
+  const joined = [...new Set(refusals)].join(' ')
+  const words = joined.length > LONGEST_REFUSAL ? refusals[0]! : joined
+  return nestedPath ? words : `${tick(path.join('.'))} is not a valid include path. ${words}`
+}
+
+/** A function of a type and a field that reads the dump once for each pair. */
+const once = <T>(read: (type: string, field: string) => T) => {
+  const kept = new Map<string, T>()
+  return (type: string, field = ''): T => {
+    const key = `${type} ${field}`
+    if (!kept.has(key)) kept.set(key, read(type, field))
+    return kept.get(key) as T
+  }
 }
 
 /**
@@ -165,9 +190,11 @@ const refusesInclude = (relations: Relations, type: string, [field, ...rest]: st
  * @returns Drupal's error, or nothing when every path is one it can walk.
  */
 export const checkInclude = (relations: Relations, types: string[], paths: string[]): PathError | undefined => {
+  const read: Relations = { relationships: once(relations.relationships), unseen: once(relations.unseen), targets: once(relations.targets) }
+  const asked = new Map<string, string | undefined>()
   for (const type of new Set(types)) {
     for (const path of paths) {
-      const detail = refusesInclude(relations, type, path.split('.').map((part) => part.trim()), false)
+      const detail = refusesInclude(read, type, path.split('.').map((part) => part.trim()), false, asked)
       if (detail) return { status: 400, detail }
     }
   }

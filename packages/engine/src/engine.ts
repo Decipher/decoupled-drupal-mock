@@ -463,7 +463,12 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
         const held = resourcesOf(langcode, type)
         return held?.length ? [...new Set(held.flatMap((resource) => Object.keys(resource.relationships || {})))] : undefined
       },
-      unseen: (type, field) => Object.values(dump.hiddenFields?.[type] || {}).some((fields) => hasOwn(fields, field) && fields[field]!.state !== 'missing'),
+      // A filter by a relationship needs its `id`, so a field that took one without it is an attribute, as is one a
+      // resource shows. A refusal says nothing of which it is.
+      unseen: (type, field) => {
+        const known = Object.values(dump.hiddenFields?.[type] || {}).flatMap((fields) => (hasOwn(fields, field) && fields[field]!.state !== 'missing' ? [fields[field]!] : []))
+        return known.length > 0 && !fieldsOf(langcode, type).has(field) && known.every((entry) => (entry.state === 'incomplete' ? entry.specifiers.includes('id') : entry.state === 'refused' || entry.state === 'failed'))
+      },
     }, resources.map((resource) => resource.type), paths)
   }
 
@@ -652,7 +657,9 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
       // language.
       const other = language(asked)
       if (other.prefix) {
-        const own = answered(lookup, `${other.prefix}/router/translate-path`, pathOnly)
+        const route = `${other.prefix}/router/translate-path`
+        // A recording of the whole query comes before one of the path alone, here and below.
+        const own = answered(lookup, route, search) ?? answered(lookup, route, pathOnly)
         const found = own?.body as { entity?: { langcode?: string }, view?: { langcode?: string } } | null | undefined
         if (own && own.status === 200 && found && typeof found === 'object' && (found.entity?.langcode || found.view?.langcode)) {
           const routerLanguage = language(path).langcode
@@ -665,7 +672,9 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
       // Anything else, such as a stock view, drops the prefix and resolves the rest in the router's own language. Its 404
       // names the path as it was asked, so only another answer is the same.
       if (other.prefix) {
-        const answer = answered(lookup, path, new URLSearchParams({ path: other.rest }).toString())
+        const params = new URLSearchParams(search)
+        params.set('path', other.rest)
+        const answer = answered(lookup, path, params.toString()) ?? answered(lookup, path, new URLSearchParams({ path: other.rest }).toString())
         if (answer && answer.status !== 404) return { status: answer.status, headers: answer.headers, body: relink(answer.body) }
       }
       return { status: 404, headers: { 'content-type': 'application/json' }, body: { message: unresolved(), details: 'None of the available methods were able to find a match for this path.' } }

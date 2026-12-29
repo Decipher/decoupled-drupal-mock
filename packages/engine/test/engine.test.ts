@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { createDrupal, createMock, parseQuery } from '../src'
-import type { Document, Resource } from '../src'
+import { checkInclude } from '../src/paths'
+import type { Document, HiddenField, Resource } from '../src'
 import { admin, dump, fieldConfigs, nodeTypes, ORIGIN, recipes, user } from './dump'
 
 const drupal = createDrupal(dump, { baseUrl: 'https://drupal.test' })
@@ -246,6 +247,16 @@ describe('recorded routes', () => {
     }
     expect((await drupal.fetch('https://drupal.test/router/translate-path?path=/about-umami&_format=xml')).status).toBe(406)
     expect((await get('/router/translate-path?path=/nope&foo=bar')).status).toBe(404)
+  })
+
+  it('prefers a recording of the whole query to one of the path alone, under a language prefix too', async () => {
+    const answer = (label: string) => ({ status: 200, headers: {}, body: { label, entity: { langcode: 'es' } } })
+    const query = '_format=json&path=%2Fes%2Fonly-here'
+    const resolved = async (from: ReturnType<typeof createDrupal>) => (await from.fetch(`https://drupal.test/router/translate-path?${query}`)).json()
+    const own = createDrupal({ ...dump, recorded: { ...dump.recorded, [`GET /es/router/translate-path?${query}`]: answer('own') } }, { baseUrl: 'https://drupal.test' })
+    expect(await resolved(own)).toMatchObject({ label: 'own' })
+    const dropped = createDrupal({ ...dump, recorded: { ...dump.recorded, 'GET /router/translate-path?_format=json&path=%2Fonly-here': answer('dropped') } }, { baseUrl: 'https://drupal.test' })
+    expect(await resolved(dropped)).toMatchObject({ label: 'dropped' })
   })
 
   it('finds a path sent with its own query or fragment, as Drupal leaves both out', async () => {
@@ -599,6 +610,30 @@ describe('what the first review found', () => {
     const recorded = createDrupal({ ...dump, hiddenFields: { 'media--image': { visitor: { field_private: { state: 'refused' } } } } }, { baseUrl: 'https://drupal.test' })
     expect((await read(recorded, '/jsonapi/media/image/m-1?include=field_private')).status).toBe(200)
     expect((await read(recorded, '/jsonapi/media/image/m-1?include=field_other')).status).toBe(400)
+  })
+
+  it('refuses an include of a field that the recording knows for an attribute', async () => {
+    const visitor: Record<string, HiddenField> = {
+      name: { state: 'refused' },
+      field_text: { state: 'empty' },
+      field_link: { state: 'incomplete', specifiers: ['uri', 'title'] },
+      field_tags: { state: 'incomplete', specifiers: ['id', 'meta.drupal_internal__target_id'] },
+    }
+    const recorded = createDrupal({ ...dump, hiddenFields: { 'media--image': { visitor } } }, { baseUrl: 'https://drupal.test' })
+    for (const [field, status] of [['name', 400], ['field_text', 400], ['field_link', 400], ['field_tags', 200]] as const) {
+      expect((await read(recorded, `/jsonapi/media/image/m-1?include=${field}`)).status, field).toBe(status)
+    }
+  })
+
+  it('checks a long include once for each type it reaches, whether it is taken or refused', () => {
+    const relations = { relationships: vi.fn(() => ['field_a']), unseen: () => false, targets: (type: string) => new Set(type === 'node--a' ? ['node--a', 'node--b'] : ['node--b', 'node--a']) }
+    const path = Array.from({ length: 40 }, () => 'field_a').join('.')
+    expect(checkInclude(relations, ['node--a'], [path])).toBeUndefined()
+    const names = (type: string) => ['field_a', `field_${type.slice(-1)}_more`]
+    const refused = checkInclude({ ...relations, relationships: names }, ['node--a'], [`${path}.nope`])
+    expect(refused).toMatchObject({ status: 400, detail: expect.stringContaining('`nope` is not a valid relationship field name.') })
+    expect(refused!.detail.length).toBeLessThan(12_000)
+    expect(relations.relationships.mock.calls.length).toBeLessThan(5)
   })
 
   it('walks no hidden relationship, omits a forbidden target, and refuses the hidden relationship\'s route', async () => {
