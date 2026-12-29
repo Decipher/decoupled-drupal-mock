@@ -133,7 +133,7 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
   const identities: Identities = options.identities || dump.identities || { accounts: [], consumers: [] }
   const store = new Store(dump)
   const rolesByUuid = () => new Map((store.get(dump.manifest.defaultLanguage, 'user_role--user_role') || []).map((role) => [role.id, role]))
-  const identity = new Identity(dump, identities, () => store.get(dump.manifest.defaultLanguage, 'user--user') || [], rolesByUuid, options.now)
+  const identity = new Identity(dump, identities, () => store.get(dump.manifest.defaultLanguage, 'user--user') || [], rolesByUuid, options.now, new URL(baseUrl).hostname)
   const canvas = new CanvasPreview(dump, identity, options.now)
   const writes = new Writes(store, identity, dump.manifest.defaultLanguage)
   // Each type's path, as the index gives it: a module may serve a type at a path that is not its name.
@@ -711,8 +711,11 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
       return { status: answer.status, headers: { 'content-type': 'application/json', ...(answer.cookie ? { 'set-cookie': answer.cookie } : {}) }, body: answer.body }
     }
     if (path === `${prefix0}/user/logout` || path === '/user/logout') {
-      identity.logout(requestHeaders)
-      return { status: upper === 'POST' && query._format === 'json' ? 204 : 303, headers: upper === 'POST' && query._format === 'json' ? {} : { location: `${baseUrl}${prefix0 || '/'}` }, body: '' }
+      const asked = upper === 'POST' && query._format === 'json'
+      const refused = asked ? identity.logoutRefusal(requestHeaders, query.token) : undefined
+      if (refused) return { status: 403, headers: { 'content-type': 'application/json' }, body: { message: refused } }
+      const dropped = identity.logout(requestHeaders)
+      return { status: asked ? 204 : 303, headers: { ...(asked ? {} : { location: `${baseUrl}${prefix0 || '/'}` }), ...(dropped ? { 'set-cookie': dropped } : {}) }, body: '' }
     }
     if (path === '/session/token') return { status: 200, headers: { 'content-type': 'text/plain; charset=UTF-8', ...neverCached }, body: identity.csrf(requestHeaders) }
     void lang0

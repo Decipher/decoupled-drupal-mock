@@ -57,9 +57,9 @@ export class Identity {
   private readonly tokens = new Map<string, Token>()
   private readonly refreshes = new Map<string, Token>()
   private readonly codes = new Map<string, { clientId: string, name: string, scopes?: string[], challenge?: string, method?: string, redirectUri: string, expires: number }>()
-  private readonly cookies = new Map<string, { name: string, csrf: string }>()
+  private readonly cookies = new Map<string, { name: string, csrf: string, logout: string }>()
 
-  constructor(private readonly dump: Dump, private readonly identities: Identities, private readonly users: () => Resource[], private readonly roleIds: () => Map<string, Resource>, private readonly now: () => number = () => Date.now()) {}
+  constructor(private readonly dump: Dump, private readonly identities: Identities, private readonly users: () => Resource[], private readonly roleIds: () => Map<string, Resource>, private readonly now: () => number = () => Date.now(), private readonly host = 'localhost') {}
 
   /** A user of the dump by name. */
   userNamed(name: string): Resource | undefined {
@@ -113,11 +113,24 @@ export class Identity {
     return this.cookieSession(headers)
   }
 
+  /** The open cookie session of a request, by its id. A browser may still hold the cookie of one that has ended. */
+  private signedIn(headers: Record<string, string>): [string, { name: string, csrf: string, logout: string }] | undefined {
+    const cookie = Object.entries(headers).find(([name]) => name.toLowerCase() === 'cookie')?.[1] || ''
+    for (const [, id] of cookie.matchAll(/(?:^|;\s*)SESS[0-9a-f]+=([^;]+)/g)) {
+      const open = this.cookies.get(id!)
+      if (open) return [id!, open]
+    }
+    return undefined
+  }
+
+  /** The name of the session's cookie. Drupal has one for a site, whoever signs in, so a second sign-in takes the first one's place. */
+  private get cookieName(): string {
+    return `SESS${toHex(sha256(this.host)).slice(0, 32)}`
+  }
+
   /** The session a request's cookie names, whatever token it also carries: a route that takes only cookies reads this. */
   cookieSession(headers: Record<string, string>): Session {
-    const cookie = Object.entries(headers).find(([name]) => name.toLowerCase() === 'cookie')?.[1]
-    const session = cookie?.match(/(?:^|;\s*)SESS[0-9a-f]+=([^;]+)/)?.[1]
-    const signedIn = session ? this.cookies.get(session) : undefined
+    const signedIn = this.signedIn(headers)?.[1]
     const user = signedIn && this.userNamed(signedIn.name)
     return user ? this.sessionFor(user) : ANONYMOUS
   }
@@ -245,22 +258,22 @@ export class Identity {
     if (!account || !user || account.password === undefined || account.password !== password) return { status: 400, body: { message: 'Unrecognized username or password.' } }
     const id = base64url(randomBytes(24))
     const csrf = base64url(randomBytes(32))
-    this.cookies.set(id, { name, csrf })
+    const logout = base64url(randomBytes(32))
+    this.cookies.set(id, { name, csrf, logout })
     const attributes = user.attributes as Record<string, unknown>
     // Drupal names every role to an account that may read them, and none to one that may not. A dump that recorded
     // neither names the one that every account has.
     const recorded = this.dump.accounts?.[user.id]
     const access = recorded?.[this.dump.manifest.defaultLanguage]?.['user--user']
     const rolesHidden = [...(access?.hidden || []), ...(access?.withheld?.[user.id] || [])].includes('roles')
-    return { status: 200, body: { current_user: { uid: String(attributes.drupal_internal__uid), ...(rolesHidden ? {} : { roles: recorded ? this.sessionFor(user).roles : ['authenticated'] }), name }, csrf_token: csrf, logout_token: base64url(randomBytes(32)) }, cookie: `SESS${toHex(sha256(name)).slice(0, 32)}=${id}; path=/; HttpOnly; SameSite=Lax` }
+    return { status: 200, body: { current_user: { uid: String(attributes.drupal_internal__uid), ...(rolesHidden ? {} : { roles: recorded ? this.sessionFor(user).roles : ['authenticated'] }), name }, csrf_token: csrf, logout_token: logout }, cookie: `${this.cookieName}=${id}; path=/; HttpOnly; SameSite=Lax` }
   }
 
   /** Why a cookie session's write is refused: Drupal asks it for its token. A bearer token and a visitor are not asked. */
   csrfRefusal(headers: Record<string, string>): string | undefined {
     const header = (wanted: string) => Object.entries(headers).find(([name]) => name.toLowerCase() === wanted)?.[1]
     if (header('authorization')) return undefined
-    const session = header('cookie')?.match(/(?:^|;\s*)SESS[0-9a-f]+=([^;]+)/)?.[1]
-    const signedIn = session ? this.cookies.get(session) : undefined
+    const signedIn = this.signedIn(headers)?.[1]
     if (!signedIn) return undefined
     const given = header('x-csrf-token')
     if (!given) return 'X-CSRF-Token request header is missing'
@@ -269,16 +282,21 @@ export class Identity {
 
   /** The CSRF token of a cookie session, or a fresh one for none, as `GET /session/token` gives it. */
   csrf(headers: Record<string, string>): string {
-    const cookie = Object.entries(headers).find(([name]) => name.toLowerCase() === 'cookie')?.[1]
-    const session = cookie?.match(/(?:^|;\s*)SESS[0-9a-f]+=([^;]+)/)?.[1]
-    return (session && this.cookies.get(session)?.csrf) || base64url(randomBytes(32))
+    return this.signedIn(headers)?.[1].csrf || base64url(randomBytes(32))
   }
 
-  /** `POST /user/logout`: the cookie session ends. */
-  logout(headers: Record<string, string>): void {
-    const cookie = Object.entries(headers).find(([name]) => name.toLowerCase() === 'cookie')?.[1]
-    const session = cookie?.match(/(?:^|;\s*)SESS[0-9a-f]+=([^;]+)/)?.[1]
-    if (session) this.cookies.delete(session)
+  /** Why `POST /user/logout?_format=json` is refused: Drupal asks for the `logout_token` its login gave, and has none for a visitor. */
+  logoutRefusal(headers: Record<string, string>, token: unknown): string | undefined {
+    if (token === undefined) return "'token' URL query argument is missing."
+    return token === this.signedIn(headers)?.[1].logout ? undefined : "'token' URL query argument is invalid."
+  }
+
+  /** `/user/logout`: the cookie session ends, and the browser is told to drop its cookie. */
+  logout(headers: Record<string, string>): string | undefined {
+    const session = this.signedIn(headers)
+    if (!session) return undefined
+    this.cookies.delete(session[0])
+    return `${this.cookieName}=deleted; expires=Thu, 01 Jan 1970 00:00:01 GMT; Max-Age=0; path=/; HttpOnly; SameSite=Lax`
   }
 
   /** The permissions a session holds, from its roles as the dump holds them; an administrator role holds every one. */
