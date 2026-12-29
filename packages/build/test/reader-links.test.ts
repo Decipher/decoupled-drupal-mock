@@ -73,6 +73,7 @@ describe('what a recording had before the recorder knew of a reader\'s links', (
     const run = await recordSiteOf(alike, config)
     expect(run.code, run.out.join('\n')).toBe(0)
     expect(hashOf(join(run.folder, 'dump'), run.lines())).toBe('85a6312fc93da01f356c90cf6f76169fd9fb0338c7a2d436817791afda4294b7')
+    expect(run.report()!.json.administratorLinks).toEqual([])
   })
 
   it('is what a preset has, with the administrator\'s links', async () => {
@@ -132,6 +133,19 @@ describe('an administrator\'s snapshot of a site that gives an administrator mor
     expect(run.code, run.out.join('\n')).toBe(0)
     expect(run.resources('menu--menu')![0]!.links).toEqual({ self: own('m').self })
     expect(run.resources('user--user')![0]!.links).toEqual({ self: own('u').self })
+  })
+
+  it('names the links in the report, with how many resources of each type had them', async () => {
+    const run = await recordSiteOf(site, config)
+    const { json, markdown } = run.report()!
+    // The draft had a link of core's that a visitor does not get of it either.
+    expect(json.administratorLinks).toEqual([{ type: PAGE, resources: 3, links: ['delete-form', 'edit-form', 'reorder', 'share', 'working-copy'] }])
+    expect(markdown).toContain('\nResources that lost links a visitor does not get: 3. By type: `node--page` 3 (`delete-form`, `edit-form`, `reorder`, `share`, `working-copy`).\n')
+  })
+
+  it('does not count what is left out', async () => {
+    const run = await recordSiteOf(site, { ...config, sanitize: { unpublished: 'drop' } })
+    expect(run.report()!.json.administratorLinks).toEqual([{ type: PAGE, resources: 2, links: ['delete-form', 'edit-form', 'reorder'] }])
   })
 })
 

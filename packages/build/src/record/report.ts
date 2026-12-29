@@ -81,6 +81,21 @@ const administratorOnly = (languages: RecordContext['languages'], kept: Findings
   }))
 }
 
+/** The links that kept resources lost as a visitor does not get them, by type. A resource counts once, in however many languages it is. */
+const linksLeft = (languages: RecordContext['languages']): Report['administratorLinks'] => {
+  const found = new Map<string, { ids: Set<string>, names: Set<string> }>()
+  for (const { lostLinks, resources } of Object.values(languages)) {
+    for (const [type, lost] of Object.entries(lostLinks)) {
+      for (const { id } of resources[type] ?? []) {
+        if (!lost[id]) continue
+        const { ids, names } = found.get(type) ?? { ids: new Set(), names: new Set() }
+        found.set(type, { ids: ids.add(id), names: new Set([...names, ...lost[id]]) })
+      }
+    }
+  }
+  return [...found].sort(([a], [b]) => a < b ? -1 : 1).map(([type, { ids, names }]) => ({ type, resources: ids.size, links: [...names].sort() }))
+}
+
 /** The requests by method and family. A path is not named, as a redirect can lead to one with a name in it. */
 const requestsOf = ({ client, options }: RecordContext): Report['requests'] => {
   const families = new Map<string, Report['requests'][number]>()
@@ -207,6 +222,7 @@ export const reportOf = (context: RecordContext, { warnings, date }: ReportSetup
     personal: findings.personal,
     keptByRule: fieldCounts(findings.keptByRule),
     administratorOnly: administratorOnly(context.languages, findings.kept),
+    administratorLinks: linksLeft(context.languages),
     accounts: Object.fromEntries(findings.accounts),
     rolesWithoutAccount: rolesWithoutAccount(context, findings.accounts),
     sweep: findings.sweep,

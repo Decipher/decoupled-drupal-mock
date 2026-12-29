@@ -218,7 +218,7 @@ A module can make the links of a resource depend on who asks. JSON:API Hypermedi
 - A resource that a visitor can read has the links that the visitor got. That goes for the ones on its relationships too. The address of `self` stays the administrator's, as it names the revision that the copy holds.
 - A resource that a visitor cannot read keeps `self` alone, so it loses core's `working-copy` too. Its relationships keep `self` and `related`.
 
-The links that only the administrator got are dropped, and links per role are not recorded. An account that signs in to the mock gets the visitor's links, and can miss some that the site gives it.
+The links that only the administrator got are dropped, and links per role are not recorded. An account that signs in to the mock gets the visitor's links, and can miss some that the site gives it. The report has the number of resources that lost a link, with the names of the links by type.
 
 This takes no request, as the visitor's read of each type has the links already. A recorded route, a line of the requests file and the index are answers to a visitor, so nothing is changed there. A preset keeps the administrator's links.
 
