@@ -11,9 +11,21 @@ Commands:
                    ${SANITIZED}
   author <config>  Records a preset and writes to the site: it creates accounts and runs write scripts.
                    A config named without a command runs this one.
+  setup [config]   Creates the client \`record\` reads as an administrator with: an OAuth scope that grants one role, and
+                   a consumer. It runs the site's drush, and prints the client's secret once.
+  teardown [config]
+                   Removes the scope and the consumer that \`setup\` created, and nothing else.
 
 Options of author:
   --allow-production-writes  Writes to a site that may be production. No config key does this.
+
+Options of setup and teardown, which take the config \`record\` does and refuse a site that may be production:
+  --site-dir=<dir>  The Composer project of the site, with drush in it.
+
+Options of setup:
+  --print           Prints the script and the drush command to run on the site's host yourself, and runs nothing.
+  --role=<role>     The role to read as. It is administrator by default, and has to exist.
+  --user=<name>     The account to read as, which has to have the role. By default it is the first active one that does.
 
 Options:
   --help     Prints this.
@@ -29,16 +41,43 @@ Exit codes:
 /** A mistake in the command line, which the usage is printed after. */
 export class UsageError extends ConfigError {}
 
+/** The options a command was given, each with its value. One that takes none has an empty value. */
+export type Options = ReadonlyMap<string, string>
+
+type Command = 'record' | 'author' | 'setup' | 'teardown'
+
 /** What a command line asks for. */
-export type Asked = { command: 'help' } | { command: 'version' } | { command: 'record' | 'author', config: string, options: Set<string> }
+export type Asked = { command: 'help' } | { command: 'version' } | { command: Command, config: string, options: Options }
 
-/** The options of each command, besides the two that all have. */
-const OPTIONS: Record<'record' | 'author', string[]> = { record: [], author: ['--allow-production-writes'] }
+/** The options of each command, besides the two that all have, and whether each takes a value. */
+const OPTIONS: Record<Command, Record<string, boolean>> = {
+  record: {},
+  author: { '--allow-production-writes': false },
+  setup: { '--print': false, '--site-dir': true, '--role': true, '--user': true },
+  teardown: { '--site-dir': true },
+}
 
-const isCommand = (word: string): word is keyof typeof OPTIONS => Object.hasOwn(OPTIONS, word)
+const isCommand = (word: string): word is Command => Object.hasOwn(OPTIONS, word)
 
 /** Whether a word is a path and not a command: it has a dot or a slash, or a file has its name. */
 const isPath = (word: string, exists: (path: string) => boolean): boolean => /[./\\]/.test(word) || exists(word)
+
+/** Reads the options. A message names one without its value, which may be a secret. */
+const readOptions = (words: string[], command: Command | undefined): Options => {
+  const known: Record<string, boolean> = { '--help': false, '--version': false, ...(command ? OPTIONS[command] : {}) }
+  const options = new Map(words.map((word) => {
+    const [, name, value] = /^([^=]*)=?(.*)$/s.exec(word) as unknown as [string, string, string]
+    return [name, value]
+  }))
+  for (const word of words) {
+    const [name = '', value] = word.split(/=(.*)/s)
+    if (!Object.hasOwn(known, name)) throw new UsageError(`${command ? `\`${command}\` does not take the option` : 'Unknown option'} ${name}.`)
+    if (known[name] && !value) throw new UsageError(`The option ${name} needs a value, as ${name}=<value>.`)
+    // A switch with a value, such as `=false` or an empty one, would be taken for the switch being on.
+    if (!known[name] && value !== undefined) throw new UsageError(`The option ${name} takes no value.`)
+  }
+  return options
+}
 
 /**
  * Reads a command line.
@@ -49,26 +88,17 @@ const isPath = (word: string, exists: (path: string) => boolean): boolean => /[.
  * @throws {UsageError} When it asks for nothing the command can do.
  */
 export const readArgs = (argv: string[], exists: (path: string) => boolean): Asked => {
-  const given = argv.filter((word) => word.startsWith('-'))
-  // An option is named without its value, which may be a secret.
-  const nameOf = (word: string): string => word.split('=')[0]!
-  const options = given.map(nameOf)
   const [first, ...rest] = argv.filter((word) => !word.startsWith('-'))
   // The presets are recorded with a config and no command.
   const command = first === undefined || isCommand(first) ? first : isPath(first, exists) ? 'author' : undefined
   if (first !== undefined && !command) throw new UsageError(`Unknown command ${first}.`)
-  const known = ['--help', '--version', ...(command ? OPTIONS[command] : [])]
-  const unknown = options.find((option) => !known.includes(option))
-  if (unknown) throw new UsageError(`${command ? `\`${command}\` does not take the option` : 'Unknown option'} ${unknown}.`)
-  // Every option is a switch. One with a value, such as `=false`, would be taken for the switch being on.
-  const valued = given.find((word) => word.includes('='))
-  if (valued) throw new UsageError(`The option ${nameOf(valued)} takes no value.`)
-  if (options.includes('--help')) return { command: 'help' }
-  if (options.includes('--version')) return { command: 'version' }
+  const options = readOptions(argv.filter((word) => word.startsWith('-')), command)
+  if (options.has('--help')) return { command: 'help' }
+  if (options.has('--version')) return { command: 'version' }
   if (!command) throw new UsageError('No command was given.')
   const paths = first === command ? rest : [first!, ...rest]
   if (paths.length > 1) throw new UsageError(`\`${command}\` takes one config, and ${paths.length} were given.`)
-  const config = paths[0] ?? (command === 'record' ? 'snapshot.config.json' : undefined)
+  const config = paths[0] ?? (command === 'author' ? undefined : 'snapshot.config.json')
   if (!config) throw new UsageError('`author` needs a config.')
-  return { command, config, options: new Set(options) }
+  return { command, config, options }
 }

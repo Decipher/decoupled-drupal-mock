@@ -7,7 +7,9 @@ import { readArgs, USAGE, UsageError } from './args.ts'
 import { authorCommand } from './commands/author.ts'
 import type { AuthorIo } from './commands/author.ts'
 import { recordCommand } from './commands/record.ts'
+import { setupCommand } from './commands/setup.ts'
 import type { Environment } from './commands/shared.ts'
+import { teardownCommand } from './commands/teardown.ts'
 import { crawl } from './crawl.ts'
 import { EXIT, failureOf } from './exit.ts'
 import { drushRunner } from './site/drush.ts'
@@ -21,6 +23,8 @@ const run = async (argv: string[], env: Environment, io: Io): Promise<void> => {
   if (asked.command === 'help') io.stdout(USAGE)
   else if (asked.command === 'version') io.stdout(version())
   else if (asked.command === 'record') await recordCommand(asked.config, env, io)
+  else if (asked.command === 'setup') setupCommand(asked.config, env, io, asked.options)
+  else if (asked.command === 'teardown') teardownCommand(asked.config, env, io, asked.options)
   else await authorCommand(asked.config, env, io, asked.options.has('--allow-production-writes'))
 }
 

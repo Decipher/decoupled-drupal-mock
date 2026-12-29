@@ -465,7 +465,7 @@ describe('the record command', () => {
     follow(join(src, 'commands/record.ts'))
     const names = [...reached].map((file) => file.slice(src.length + 1))
     expect(names).toEqual(expect.arrayContaining(['site/client.ts', 'record/index.ts', 'config/index.ts']))
-    const banned = ['cli.ts', 'crawl.ts', 'commands/author.ts', 'site/drush.ts', ...readdirSync(join(src, 'authoring')).map((file) => `authoring/${file}`)]
+    const banned = ['cli.ts', 'crawl.ts', 'commands/author.ts', 'commands/setup.ts', 'commands/setup-shared.ts', 'commands/teardown.ts', 'site/drush.ts', ...readdirSync(join(src, 'authoring')).map((file) => `authoring/${file}`)]
     expect(names.filter((name) => banned.includes(name))).toEqual([])
   })
 })

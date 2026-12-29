@@ -23,8 +23,8 @@ const RESTRICTED_PROPERTIES = [
 
 // `record` only reads the site, and an import rule sees one step of the way at a time. So nothing in the recorder may
 // import what signs in, writes to the site or runs drush, whether `record` reaches it or not. The files that do so for
-// the `author` command are listed below, and are banned here as well.
-const AUTHORING = { group: ['**/authoring/**', '**/drush.*', '**/crawl.*', '**/author.*', '**/cli.*'], message: 'Only the `author` command signs in, writes to the site or runs drush. `record` must not reach it.' }
+// the commands that write are listed below, and are banned here as well.
+const AUTHORING = { group: ['**/authoring/**', '**/drush.*', '**/crawl.*', '**/author.*', '**/setup.*', '**/setup-shared.*', '**/teardown.*', '**/cli.*'], message: 'Only `author`, `setup` and `teardown` write to the site or run drush, and only `author` signs in. `record` must not reach it.' }
 
 /**
  * The import rule of some files of `packages/build/src`. ESLint takes the last one that matches a file whole, so each
@@ -100,8 +100,8 @@ export default tseslint.config(
     },
   },
   {
-    // The `author` command and what only it runs. `cli.ts` is here as it starts both commands.
-    files: ['cli.ts', 'crawl.ts', 'commands/author.ts', 'authoring/**/*.ts'].map((file) => `packages/build/src/${file}`),
+    // The commands that write to the site, and what only they run. `cli.ts` is here as it starts every command.
+    files: ['cli.ts', 'crawl.ts', 'commands/author.ts', 'commands/setup.ts', 'commands/setup-shared.ts', 'commands/teardown.ts', 'authoring/**/*.ts'].map((file) => `packages/build/src/${file}`),
     rules: imports([...HTTP, ...PROCESS, ...WRITES], []),
   },
   {
