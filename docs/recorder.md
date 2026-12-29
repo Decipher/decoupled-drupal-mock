@@ -6,6 +6,8 @@
 
 Requests are sent from one file, `site/client.ts`. A client in read-only mode refuses anything but a GET, a HEAD or the token request before it leaves. It also refuses a request to another host, apart from the one for its token. Processes are started in `site/drush.ts`, and files are written under `write/`. ESLint refuses each of those anywhere else in the recorder, so there is one place to read for each.
 
+Reading as an administrator still leaves two marks on the site. Drupal updates the last access time of the account that the token is for, as it does for anyone who signs in. Simple OAuth stores the token that it gives. Both are writes that Drupal makes on its own, and the recorder can't avoid them. A visitor's recording has neither.
+
 ## The modules
 
 The paths are under `packages/build/src`. The rules are in [`eslint.config.js`](../eslint.config.js). A boundary marked review is left to whoever reviews the change.
