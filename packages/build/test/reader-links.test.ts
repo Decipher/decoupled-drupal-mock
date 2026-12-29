@@ -49,6 +49,16 @@ const site: Site = {
 /** The same, where both readers get what the visitor does. */
 const alike: Site = { types: { [PAGE]: [{ resource: both('a').visitor as Resource }, { resource: both('b').visitor as Resource }], 'user--user': [] }, more: { '/jsonapi/listing': listing(false) } }
 
+/** Core alone, with a draft, and with configuration that a visitor may not list. Core adds the same links for every reader. */
+const core: Site = {
+  types: {
+    [PAGE]: [{ resource: page('a', own('a'), field('a')) }, { resource: page('c', own('c'), field('c'), { status: false }), visitor: 'none' }],
+    'menu--menu': [{ resource: { type: 'menu--menu', id: 'm', links: { self: { href: '/jsonapi/menu/menu/m' } }, attributes: { drupal_internal__id: 'main' } } as unknown as Resource }],
+    'user--user': [],
+  },
+  forbids: ['menu--menu'],
+}
+
 /** A hash of each file of a dump, of its manifest without what every run changes, and of the requests it took. */
 const hashOf = (dump: string, requests: string[]): string => {
   const { built: _built, files: _files, ...rest } = JSON.parse(readFileSync(join(dump, 'manifest.json'), 'utf8')) as Manifest & { snapshot?: { tool?: unknown, sanitize?: { policy?: string } } }
@@ -76,6 +86,14 @@ describe('what a recording had before the recorder knew of a reader\'s links', (
     expect(run.report()!.json.administratorLinks).toEqual([])
   })
 
+  it('is what an administrator\'s has of a site with core\'s links alone, with what a visitor cannot read', async () => {
+    const run = await recordSiteOf(core, { sanitize: { types: { 'menu--menu': 'keep' } } })
+    expect(run.code, run.out.join('\n')).toBe(0)
+    expect(run.resources(PAGE)!.map(({ id, links }) => [id, links])).toEqual([['a', own('a')], ['c', own('c')]])
+    expect(run.resources('menu--menu')).toHaveLength(1)
+    expect(hashOf(join(run.folder, 'dump'), run.lines())).toBe('bc86b431263a07e4e01043965387bd9635a460bd2c5b079874b7c13bfe066284')
+  })
+
   it('is what a preset has, with the administrator\'s links', async () => {
     const { base, seen } = await serveSite(site)
     const out = join(mkdtempSync(join(tmpdir(), 'preset-')), 'dump')
@@ -87,10 +105,10 @@ describe('what a recording had before the recorder knew of a reader\'s links', (
 describe('an administrator\'s snapshot of a site that gives an administrator more links', () => {
   const ADMINISTRATORS = /edit-form|delete-form|by=administrator|reorder|add-form|"me"/
 
-  it.each([['sanitized', {}], ['not sanitized', { unsanitized: true }]])('has the links a visitor gets, and `self` alone where a visitor gets nothing, when it is %s', async (_, options) => {
+  it.each([['sanitized', {}], ['not sanitized', { unsanitized: true }]])('has the links a visitor gets, and core\'s alone where a visitor gets nothing, when it is %s', async (_, options) => {
     const run = await recordSiteOf(site, config, options)
     expect(run.code, run.out.join('\n')).toBe(0)
-    const expected = { a: { links: forVisitor('a'), field: field('a') }, b: { links: forVisitor('b'), field: field('b') }, c: { links: { self: own('c').self }, field: field('c') } }
+    const expected = { a: { links: forVisitor('a'), field: field('a') }, b: { links: forVisitor('b'), field: field('b') }, c: { links: own('c'), field: field('c') } }
     for (const langcode of ['en', 'es']) expect(linksIn(run.resources(PAGE, langcode))).toEqual(expected)
   })
 
@@ -121,7 +139,7 @@ describe('an administrator\'s snapshot of a site that gives an administrator mor
     expect((await recordSiteOf(site, config)).lines()).toHaveLength(44)
   })
 
-  it('keeps `self` alone for a type whose list a visitor is refused, and for an account that a visitor may not read', async () => {
+  it('keeps core\'s links alone for a type whose list a visitor is refused, and for an account that a visitor may not read', async () => {
     const run = await recordSiteOf({
       types: {
         [PAGE]: [{ resource: { ...both('a').resource, relationships: { uid: { data: { type: 'user--user', id: 'u' } } } } }],
@@ -131,16 +149,15 @@ describe('an administrator\'s snapshot of a site that gives an administrator mor
       forbids: ['menu--menu'],
     }, { sanitize: { types: { 'menu--menu': 'keep' } } })
     expect(run.code, run.out.join('\n')).toBe(0)
-    expect(run.resources('menu--menu')![0]!.links).toEqual({ self: own('m').self })
-    expect(run.resources('user--user')![0]!.links).toEqual({ self: own('u').self })
+    expect(run.resources('menu--menu')![0]!.links).toEqual(own('m'))
+    expect(run.resources('user--user')![0]!.links).toEqual(own('u'))
   })
 
   it('names the links in the report, with how many resources of each type had them', async () => {
     const run = await recordSiteOf(site, config)
     const { json, markdown } = run.report()!
-    // The draft had a link of core's that a visitor does not get of it either.
-    expect(json.administratorLinks).toEqual([{ type: PAGE, resources: 3, links: ['delete-form', 'edit-form', 'reorder', 'share', 'working-copy'] }])
-    expect(markdown).toContain('\nResources that lost links a visitor does not get: 3. By type: `node--page` 3 (`delete-form`, `edit-form`, `reorder`, `share`, `working-copy`).\n')
+    expect(json.administratorLinks).toEqual([{ type: PAGE, resources: 3, links: ['delete-form', 'edit-form', 'reorder', 'share'] }])
+    expect(markdown).toContain('\nResources that lost links a visitor does not get: 3. By type: `node--page` 3 (`delete-form`, `edit-form`, `reorder`, `share`).\n')
   })
 
   it('does not count what is left out', async () => {
@@ -166,6 +183,18 @@ describe('the links of one resource', () => {
     expect(withVisitorLinks(own, holding({ self })).resource.links).toEqual({ self })
     expect(withVisitorLinks(own, undefined).resource.links).toEqual({ self })
     expect(own.links!.self).toHaveProperty('meta')
+  })
+
+  it('are core\'s to other revisions too where a visitor cannot read it, without what a module put beside them', () => {
+    const revisions = { 'latest-version': at('a?resourceVersion=rel%3Alatest-version'), self, 'working-copy': at('a?resourceVersion=rel%3Aworking-copy') }
+    const own = holding({ ...revisions, 'edit-form': at('edit'), 'working-copy': { ...revisions['working-copy'], meta: update } })
+    expect(withVisitorLinks(own, undefined)).toEqual({ resource: holding(revisions), lost: ['edit-form'] })
+    // The visitor's own read says what a visitor gets, so nothing is added to that.
+    expect(withVisitorLinks(own, holding({ self })).resource.links).toEqual({ self })
+  })
+
+  it.each([['/node/a/latest'], ['/jsonapi/node/page/a?resourceVersion=id%3A9']])('are not a module\'s own of the same name, such as one to %s', (href) => {
+    expect(withVisitorLinks(holding({ self, 'latest-version': { href } }), undefined)).toEqual({ resource: holding({ self }), lost: ['latest-version'] })
   })
 
   it('name the revision that the copy holds, where the visitor read another one', () => {

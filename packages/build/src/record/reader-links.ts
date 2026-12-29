@@ -12,6 +12,12 @@ type Links = Record<string, { href?: string } | null>
 const OF_RESOURCE = ['self']
 const OF_RELATIONSHIP = ['self', 'related']
 
+/**
+ * The links to other revisions that core adds beside `self`, in `ResourceObject::buildLinksFromEntity()`. It goes by the
+ * type and by which revision the copy is, and never by who asks.
+ */
+const TO_REVISIONS = ['latest-version', 'working-copy']
+
 /** The name that a link was given. Where a resource has several of one name, Drupal puts a hash after each, another one in every answer. */
 const nameOf = (key: string): string => key.replace(/--[A-Za-z0-9]{7}$/, '')
 
@@ -43,6 +49,13 @@ const sharedLinks = (own: Links, visitor: Links, ofTheCopy: string[]): Links => 
   return shared
 }
 
+/** Core's links to other revisions, by their addresses alone. A module's link of the same name leads elsewhere, so it is none of them. */
+const revisionLinks = (own: Links): Links => Object.fromEntries(Object.entries(own).flatMap(([key, link]) => {
+  const name = nameOf(key)
+  const { href = '' } = link ?? {}
+  return TO_REVISIONS.includes(name) && new URLSearchParams(href.split('?')[1]).get('resourceVersion') === `rel:${name}` ? [[name, { href }]] : []
+}))
+
 /** Something with the links that are shared. What had none and gets none is left as it was. */
 const relinked = <T extends { links?: unknown }>(copy: T, visitor: { links?: unknown } | undefined, ofTheCopy: string[], lost: Set<string>): T => {
   const own = (copy.links ?? {}) as Links
@@ -53,7 +66,7 @@ const relinked = <T extends { links?: unknown }>(copy: T, visitor: { links?: unk
 
 /**
  * Gives a resource that an administrator read the links that a visitor gets of it. Where a visitor cannot read it, it keeps
- * `self` alone, and its relationships keep `self` and `related`.
+ * the links that core gives every reader: `self`, the ones to other revisions, and `self` and `related` on a relationship.
  *
  * @param resource - The administrator's copy. It is left as it was.
  * @param visitor - The visitor's copy, or nothing where a visitor cannot read it.
@@ -61,7 +74,7 @@ const relinked = <T extends { links?: unknown }>(copy: T, visitor: { links?: unk
  */
 export const withVisitorLinks = (resource: Resource, visitor: Resource | undefined): { resource: Resource, lost: string[] } => {
   const lost = new Set<string>()
-  const copy = relinked(resource, visitor, OF_RESOURCE, lost)
+  const copy = relinked(resource, visitor ?? { links: revisionLinks((resource.links ?? {}) as Links) }, OF_RESOURCE, lost)
   if (!copy.relationships) return { resource: copy, lost: [...lost] }
   // A relationship that a visitor does not see is one that a visitor cannot read.
   const relationships = Object.fromEntries(Object.entries(copy.relationships).map(([name, relationship]) => [name, relinked(relationship, visitor?.relationships?.[name], OF_RELATIONSHIP, lost)]))
