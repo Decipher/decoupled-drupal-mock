@@ -67,8 +67,9 @@ describe('the shipped schema and the validator', () => {
     const typed = values(schema).filter(({ path }) => path)
     expect(typed.length).toBeGreaterThan(50)
     for (const { item, path } of typed) {
-      // `site` has two types, as an object there is the old name of `stock`.
-      expect(item.type ?? item.anyOf!.map(({ type }) => type), path).toEqual(path === 'site' ? ['object', 'string'] : expect.any(String))
+      // `site` has two types, as an object there is the old name of `stock`. The setting for unpublished content is a word or an object.
+      const two: Record<string, string[]> = { site: ['object', 'string'], 'sanitize.unpublished': ['string', 'object'] }
+      expect(item.type ?? item.anyOf!.map(({ type }) => type), path).toEqual(two[path] ?? expect.any(String))
       const [wrong, name] = item.type === 'number' || item.type === 'integer' ? ['5', 'a string'] : [5, 'a number']
       const found = validate(changed(holding(path), path, (holder, key) => { holder[key] = wrong }), schema)
       expect(found, path).toEqual([expect.stringMatching(/^`(.+)` must be (an object|a list|a string|a number|a whole number|true or false), not (a number|a string)\.$/)])
@@ -79,7 +80,7 @@ describe('the shipped schema and the validator', () => {
 
   it('refuse a value outside each list of values', () => {
     const listed = values(schema).filter(({ item }) => item.enum)
-    expect(listed.map(({ path }) => path)).toEqual(['drupal.jsonapiDebug', 'access.level', 'sanitize.profile', 'sanitize.acknowledge', 'sanitize.users.keep', 'sanitize.unreferenced', 'sanitize.unreferencedRevisions', 'sanitize.types.any', 'sanitize.fields.any', 'files.mode', 'identities.consumers[0].grants[0]'])
+    expect(listed.map(({ path }) => path)).toEqual(['drupal.jsonapiDebug', 'access.level', 'sanitize.profile', 'sanitize.acknowledge', 'sanitize.users.keep', 'sanitize.unreferenced', 'sanitize.unreferencedRevisions', 'sanitize.unpublishedWithNodeAccess', 'sanitize.types.any', 'sanitize.fields.any', 'files.mode', 'identities.consumers[0].grants[0]'])
     for (const { item, path } of listed) {
       const wrong = item.type === 'boolean' ? false : 'root'
       expect(validate(changed(holding(path), path, (holder, key) => { holder[key] = wrong }), schema)).toEqual([`\`${path}\` must be ${item.enum!.map((value) => JSON.stringify(value)).join(' or ')}.`])

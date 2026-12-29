@@ -1,9 +1,10 @@
 // Decides what is left out of a snapshot once its types are read: whole types, and resources that are published and that
-// a visitor still does not read. It changes no resource, which is the work of document.ts.
+// a visitor still does not read, or unpublished and under no rule for who reads them. It changes no resource, which is the work of document.ts.
 import type { Access, Resource } from 'decoupled-drupal-mock'
 import { idOf } from './keys.ts'
 import { decideType, fieldsOf } from './policy.ts'
 import type { Policy, TypeDecision } from './policy.ts'
+import { canBeUnpublished, draftReason } from './unpublished.ts'
 import type { Unreferenced } from './unreferenced.ts'
 
 /** What was read of the site in one language. */
@@ -19,11 +20,14 @@ export interface TypeCounts {
   read: number
   /** How many of them a visitor reads. */
   visible: number
-  /** How many are unpublished, and no visitor reads. A private file that is left out is not among them. */
+  /** How many are unpublished, and no visitor reads. */
   unpublished: number
   /** How many are left out of a type that stays as they are published and hidden, and as they are unpublished. */
   hidden: number
   drafts: number
+  /** How many unpublished ones are left out as no rule covers their type, and as a module decides who reads a node. */
+  uncovered: number
+  nodeAccess: number
   /** How many are left out that Drupal named as omitted and that nobody read. */
   unread: number
   /** How many are left out as they are private files, which no snapshot has the bytes of. */
@@ -82,59 +86,62 @@ const standingsOf = (type: string, languages: LanguageRead[]): Map<string, Stand
 const unreadOf = (type: string, languages: LanguageRead[], standings: ReadonlyMap<string, Standing>): Set<string> =>
   new Set(languages.flatMap(({ access }) => [...access[type]?.phantom ?? [], ...access[type]?.omitted ?? []]).filter((id) => !standings.has(id)))
 
+/** What is known of the site beside what was read of it. */
+export interface SiteFacts {
+  /** Whether a type is configuration. Its `status` says that it is turned on, and not that it is published. */
+  isConfig: (type: string) => boolean
+  /** The projects on the site that decide who reads a node. */
+  nodeAccess: readonly string[]
+}
+
+const noCounts = (): Omit<TypeCounts, 'read' | 'visible' | 'unpublished'> => ({ hidden: 0, drafts: 0, uncovered: 0, nodeAccess: 0, unread: 0, private: 0, unreferenced: 0, revisions: 0 })
+
 /**
  * Decides what is left out.
  *
  * @param policy - The rules.
  * @param languages - What was read, in each language.
- * @param isConfig - Whether a type is configuration. Its `status` says that it is turned on, and not that it is published.
+ * @param site - What else is known of the site.
  * @param types - The types to decide on. Every one that was read by default.
  */
-export const findDrops = (policy: Policy, languages: LanguageRead[], isConfig: (type: string) => boolean, types = new Set(languages.flatMap(({ resources }) => Object.keys(resources)))): Drops => {
+export const findDrops = (policy: Policy, languages: LanguageRead[], { isConfig, nodeAccess }: SiteFacts, types = new Set(languages.flatMap(({ resources }) => Object.keys(resources)))): Drops => {
   const drops = noDrops()
   const { decisions, hidden, drafts, counts } = drops
   for (const type of types) {
-    const config = isConfig(type)
-    const known = standingsOf(type, languages)
-    const standings = [...known]
-    const unpublished = ({ unpublished: said }: Standing): boolean => said && !config
+    const held = standingsOf(type, languages)
+    const standings = [...held]
+    const fields = fieldsOf(languages.flatMap(({ resources }) => resources[type] ?? []))
+    const known = decideType(policy, type, { read: 0, visible: 0, unpublished: 0, fields })
+    const publishes = canBeUnpublished(type) && known.kind !== 'user' && !isConfig(type)
+    const unpublished = ({ unpublished: said }: Standing): boolean => said && publishes
     const count: TypeCounts = {
       read: standings.length,
       visible: standings.filter(([, { visible }]) => visible).length,
       unpublished: standings.filter(([, standing]) => unpublished(standing) && !standing.visible).length,
-      hidden: 0,
-      drafts: 0,
-      unread: 0,
-      private: 0,
-      unreferenced: 0,
-      revisions: 0,
+      ...noCounts(),
     }
     counts.set(type, count)
-    const decision = decideType(policy, type, {
-      ...count,
-      fields: fieldsOf(languages.flatMap(({ resources }) => resources[type] ?? [])),
-    })
+    const decision = decideType(policy, type, { ...count, fields })
     decisions.set(type, decision)
     if (decision.action !== 'seen' && decision.action !== 'permitted') continue
-    // An unpublished one stays under `permitted`, whatever type it is of. Who may read it is not recorded yet.
+    // Under `permitted` an unpublished one stays where a rule says who reads it.
+    const reason = decision.action === 'permitted' ? draftReason(policy, type, nodeAccess) : 'drafts'
     for (const [id, standing] of standings) {
       if (standing.privateFile) {
         hidden.add(idOf({ type, id }))
         count.private++
-        // It is counted as a private file, and is none of the unpublished ones that can stay.
-        if (unpublished(standing) && !standing.visible) count.unpublished--
         continue
       }
       if (standing.visible) continue
-      if (decision.action === 'permitted' && unpublished(standing)) {
+      if (!reason && unpublished(standing)) {
         drafts.add(idOf({ type, id }))
         continue
       }
       hidden.add(idOf({ type, id }))
-      count[unpublished(standing) ? 'drafts' : 'hidden']++
+      count[unpublished(standing) ? reason! : 'hidden']++
     }
     // Nothing tells whether one of these may stay, so its type decides, and only `keep` keeps what no visitor reads.
-    for (const id of unreadOf(type, languages, known)) {
+    for (const id of unreadOf(type, languages, held)) {
       hidden.add(idOf({ type, id }))
       count.unread++
     }

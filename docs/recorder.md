@@ -162,6 +162,7 @@ A failure exits with the code of its class, and `exit.ts` is the one place that 
 | `record/failing-probes.ts`    | Which filters need not be tried, as the site failed at one like them                 |
 | `record/base-fields.ts`       | The base fields core gives each content entity type                                  |
 | `record/routes.ts`            | Router lookups, menus, views and the paths in `routes`                               |
+| `record/unpublished.ts`       | What is unpublished in each language, the rules for who reads it, and its answers    |
 | `record/canvas.ts`            | Canvas Headless's routes                                                             |
 | `record/requests.ts`          | The oracle's reads                                                                   |
 | `record/files.ts`             | The public files of a preset                                                         |
@@ -205,6 +206,32 @@ A failure exits with the code of its class, and `exit.ts` is the one place that 
 When the reader may not list the languages, the default one is recorded alone and the run says so. The version of core and the modules cannot be read by a visitor either. A config with neither those nor `composerDir` stops the run before a request is sent.
 
 `author` needs all of these keys. `AUTHOR_NEEDS` in `config/index.ts` has them, as `config/schema.json` is for both commands.
+
+## Who reads unpublished content
+
+`access/<langcode>.json.gz` has the rules under `unpublished` for each type that keeps an unpublished copy in any language:
+
+```json
+{
+  "node--article": {
+    "unpublished": {
+      "read": [{ "permissions": ["bypass node access"] }],
+      "listed": [{ "permissions": ["bypass node access"] }]
+    }
+  }
+}
+```
+
+`sanitize/unpublished.ts` has the table they come from.
+
+The list of a second language has the default language's copy of a resource that isn't translated. So what is counted by language goes by the `langcode` of the copy, and not by the list it is in.
+
+The recorded routes also have the answers for it:
+
+- **`GET /router/translate-path?path=…#administrator`** is the router's answer to the build's token, for each path of an unpublished resource. The visitor's answer is under the same key without the marker.
+- **`GET /jsonapi/<type>/<bundle>/<id>#visitor`** is how the site refuses a visitor, for one resource of each type. It has a marker as it is no answer for an account that signs in.
+
+A preset has neither, and no rules. `author` names the types that have unpublished content at the end of a build.
 
 ## What Drupal names and does not give
 

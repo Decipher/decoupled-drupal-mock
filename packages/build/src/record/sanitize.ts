@@ -7,13 +7,14 @@
 import type { Resource, ResourceIdentifier } from 'decoupled-drupal-mock'
 import { mentionedAccounts } from '../sanitize/accounts.ts'
 import { addDrops, findDrops, noDrops } from '../sanitize/drops.ts'
-import type { Drops } from '../sanitize/drops.ts'
+import type { Drops, SiteFacts } from '../sanitize/drops.ts'
 import { idOf } from '../sanitize/keys.ts'
 import { decideType } from '../sanitize/policy.ts'
 import type { Policy, TypeDecision } from '../sanitize/policy.ts'
 import { linesOf as cleaningLines } from '../sanitize/findings.ts'
 import type { RequestsLeft } from '../sanitize/findings.ts'
 import type { Reason } from '../sanitize/requests.ts'
+import { nodeAccessIn } from '../sanitize/unpublished.ts'
 import { childTypes, leaveOutParts } from '../sanitize/unreferenced.ts'
 import { cleanSnapshot } from './clean.ts'
 import type { CleanRules } from './clean.ts'
@@ -22,6 +23,7 @@ import { configOf, looksConfig } from './hidden-fields.ts'
 import { resourceAt } from './omissions.ts'
 import { readUsers } from './users.ts'
 import type { AccountsKept } from './users.ts'
+import { signsOfModeration, writeRules } from './unpublished.ts'
 
 export interface Sanitizer {
   /** Whether a type is dropped whole. By its name alone that is known before it is read, and it is then not asked for. */
@@ -37,8 +39,8 @@ export interface Sanitizer {
   judge: (context: RecordContext) => Promise<void>
   /** Counts a recorded request that is left out as it is read. */
   leaveOutRequest: (reason: Reason) => void
-  /** The rules, and what they left out. */
-  decided: () => { policy: Policy, drops: Drops }
+  /** The rules, what they left out, and what showed that the site has Content Moderation. */
+  decided: () => { policy: Policy, drops: Drops, moderation: string[] }
   /** Takes out what is dropped and replaces the values the rules name, in everything the snapshot holds. It gives what it did, and the ids of the files that are not to be fetched. */
   finish: (context: RecordContext) => ReturnType<typeof cleanSnapshot>
 }
@@ -119,6 +121,7 @@ export const createSanitizer = (policy: Policy): Sanitizer => {
   const left: RequestsLeft = { dropped: 0, replaced: 0, named: 0, skipped: 0 }
   /** The accounts that are kept. None until that is known, and where all of them are. */
   let users: AccountsKept | undefined
+  let moderation: string[] = []
   const isAccount = (type: string): boolean => decisionOf(type).kind === 'user'
   const isDropped = (target: ResourceIdentifier): boolean =>
     !NO_ENTITY.has(target.id) && (leavesOut(target.type) || drops.hidden.has(idOf(target)) || (users !== undefined && isAccount(target.type) && !users.kept.has(target.id)))
@@ -129,8 +132,9 @@ export const createSanitizer = (policy: Policy): Sanitizer => {
     const readings = Object.values(languages)
     // By all that was read, as what a part belongs to can be left out.
     const children = childTypes(resourcesOf(readings))
-    const isConfig = (type: string): boolean => configOf(context, type) ?? readings.some(({ resources }) => resources[type]?.some(looksConfig))
-    drops = findDrops(policy, readings, isConfig)
+    const facts: SiteFacts = { isConfig: (type) => configOf(context, type) ?? readings.some(({ resources }) => resources[type]?.some(looksConfig)), nodeAccess: nodeAccessIn(options.drupal.modules) }
+    moderation = signsOfModeration(context)
+    drops = findDrops(policy, readings, facts)
     // The ones that were not read, as their names were enough.
     for (const type of readings.flatMap(({ links }) => Object.keys(links))) if (leavesOut(type)) drops.decisions.set(type, decisionOf(type))
     skips.leaveOut([...drops.decisions.keys()].filter(leavesOut))
@@ -142,12 +146,13 @@ export const createSanitizer = (policy: Policy): Sanitizer => {
       // One that the site has renamed was read as a type like any other, as only its fields tell what it is.
       const types = [...new Set(readings.flatMap(({ links }) => Object.keys(links)))].filter((type) => readsLater(type) && !drops.decisions.has(type) && !options.skipTypes?.includes(type))
       users = await readUsers(context, { types, isAccount, referenced: policy.users.keep === 'referenced', named: policy.users.named, mentioned })
-      addDrops(drops, findDrops(policy, readings, isConfig, new Set(types)))
+      addDrops(drops, findDrops(policy, readings, facts, new Set(types)))
       for (const reading of readings) prune(reading, isDropped)
     }
     for (const type of childTypes(resourcesOf(readings))) children.add(type)
     const settle = (): void => { settleAccounts(readings, isDropped, policy.users.keep === 'referenced' ? users : undefined, isAccount) }
     leaveOutParts({ policy, drops, children, kept: () => resourcesOf(readings), isWhole: (type) => decisionOf(type).action === 'keep', settle, log })
+    writeRules(context, policy, moderation.length > 0)
   }
 
   return {
@@ -156,7 +161,7 @@ export const createSanitizer = (policy: Policy): Sanitizer => {
     hidesPath: (type) => policy.users.anonymise && isAccount(type),
     judge,
     leaveOutRequest: (reason) => { left[reason]++ },
-    decided: () => ({ policy, drops }),
+    decided: () => ({ policy, drops, moderation }),
     finish: (context) => cleanAndLog(context, {
       policy,
       decisions: drops.decisions,

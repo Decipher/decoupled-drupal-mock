@@ -341,8 +341,79 @@
           "type": "string",
           "enum": ["keep", "drop"]
         },
+        "unpublished": {
+          "description": "What to do with unpublished content. `roles` is the default and keeps that of nodes, media, content blocks and terms with the rules for who reads it. `drop` leaves all of it out. An object adds to those rules for a module that has permissions of its own.",
+          "anyOf": [
+            {
+              "description": "`roles` or `drop`.",
+              "type": "string",
+              "enum": ["roles", "drop"]
+            },
+            {
+              "description": "More ways to read what is unpublished, by entity type: `node`, `media`, `block_content` or `taxonomy_term`. They come beside the built-in ones.",
+              "type": "object",
+              "additionalProperties": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "read": {
+                    "description": "Who reads a resource directly, such as by its id. One of these is enough.",
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": ["permissions"],
+                      "properties": {
+                        "permissions": {
+                          "description": "The permissions an account must hold, all of them.",
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "own": {
+                          "description": "Set to true where the account must also be the author.",
+                          "type": "boolean",
+                          "enum": [true]
+                        }
+                      }
+                    }
+                  },
+                  "listed": {
+                    "description": "Who finds it in a list that is filtered, or sorted by anything but its id.",
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": ["permissions"],
+                      "properties": {
+                        "permissions": {
+                          "description": "The permissions an account must hold, all of them.",
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "own": {
+                          "description": "Set to true where the account must also be the author.",
+                          "type": "boolean",
+                          "enum": [true]
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "unpublishedWithNodeAccess": {
+          "description": "What to do with unpublished nodes on a site where a module such as Group decides who reads a node. `drop` is the default. `keep` keeps them under the built-in rules, which can differ from the site's.",
+          "type": "string",
+          "enum": ["drop", "keep"]
+        },
         "types": {
-          "description": "What to keep of each type or pattern, such as `node--*`. `keep` is all of it, `permitted` what a visitor reads and what is unpublished, `seen` only what a visitor reads and `drop` none of it.",
+          "description": "What to keep of each type or pattern, such as `node--*`. `keep` is all of it, `permitted` what a visitor reads and the unpublished content that has reading rules, `seen` only what a visitor reads and `drop` none of it.",
           "type": "object",
           "additionalProperties": {
             "type": "string",

@@ -3,8 +3,10 @@
 import type { Resource } from 'decoupled-drupal-mock'
 import { ConfigError } from '../exit.ts'
 import { matches, plainName } from './names.ts'
+import { entityOf, readSetting } from './unpublished.ts'
+import type { ReadingRules, UnpublishedSetting } from './unpublished.ts'
 
-/** What a snapshot keeps of a type, from the least to the most. `permitted` adds unpublished resources to `seen`. */
+/** What a snapshot keeps of a type, from the least to the most. `permitted` adds to `seen` the unpublished resources that reading rules cover. */
 export const ACTIONS = ['drop', 'seen', 'permitted', 'keep'] as const
 export type Action = typeof ACTIONS[number]
 
@@ -40,6 +42,10 @@ export interface SanitizeRules {
   unreferenced?: PartsKept
   /** What to do with one that is held at another revision than the one that is referred to. It stays by default. */
   unreferencedRevisions?: PartsKept
+  /** What to do with unpublished content: keep it with the rules for who reads it, leave it out, or add to those rules by entity type. */
+  unpublished?: UnpublishedSetting
+  /** What to do with unpublished nodes where another module decides who reads a node. They are left out by default. */
+  unpublishedWithNodeAccess?: PartsKept
 }
 
 /** Kinds of resource that have field rules of their own. */
@@ -103,6 +109,9 @@ export interface Policy {
   files: { hashNames: boolean }
   unreferenced: PartsKept
   unreferencedRevisions: PartsKept
+  /** Whether unpublished content is kept with the rules for who reads it, and the alternatives that the config adds to them. */
+  unpublished: 'roles' | 'drop' | Record<string, ReadingRules>
+  unpublishedWithNodeAccess: PartsKept
   defaults: readonly DefaultRule[]
 }
 
@@ -111,8 +120,6 @@ const parseField = (rule: string, action: FieldAction): FieldRule | undefined =>
   if (!type || !field || property === '' || more.length) return undefined
   return { rule, type, field, action, ...(property ? { property } : {}) }
 }
-
-const entityOf = (type: string): string => type.split('--')[0]!
 
 /** Whether a rule is for a type that is never read: by its name, or by a pattern for its entity type alone. */
 const isForNever = (pattern: string, defaults: readonly DefaultRule[]): boolean => defaults.filter(({ action }) => action === 'never').flatMap(({ types }) => types)
@@ -145,9 +152,10 @@ export const createPolicy = (rules: SanitizeRules, defaults: readonly DefaultRul
     if (!parsed) problems.push(`\`sanitize.fields.${rule}\` must name a type and a field, as \`<type>.<field>\` or \`<type>.<field>.<property>\`.`)
     return parsed ?? []
   })
+  const { unreferenced = 'keep', unreferencedRevisions = 'keep', unpublishedWithNodeAccess = 'drop' } = rules
+  const unpublished = readSetting(rules.unpublished ?? 'roles', problems)
   if (problems.length) throw new ConfigError(problems.join('\n'))
-  const { unreferenced = 'keep', unreferencedRevisions = 'keep' } = rules
-  return { types, fields, users: { keep: 'referenced', named: [], anonymise: true, ...rules.users }, files: { hashNames: true, ...rules.files }, unreferenced, unreferencedRevisions, defaults }
+  return { types, fields, users: { keep: 'referenced', named: [], anonymise: true, ...rules.users }, files: { hashNames: true, ...rules.files }, unreferenced, unreferencedRevisions, unpublished, unpublishedWithNodeAccess, defaults }
 }
 
 /**

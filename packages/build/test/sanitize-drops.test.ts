@@ -110,11 +110,11 @@ describe('a sanitized administrator recording', () => {
   })
 })
 
-it('counts a private file that is unpublished once, and not among the unpublished ones that stay', async () => {
+it('counts a private file with a status of false once, and no file as unpublished', async () => {
   const temporary = (id: string, scheme: string): Row => ({ ...row('file--file', id, { status: false, uri: { value: `${scheme}://${id}.txt`, url: `/${id}.txt` } }), visitor: 'none' })
   const { report } = await recordSiteOf({ types: { 'file--file': [temporary('shut', 'private'), temporary('open', 'public')] } }, { sanitize: { types: { 'file--file': 'seen' } } })
   const { json } = report()!
-  expect(json.types.find(({ type }) => type === 'file--file')).toMatchObject({ kept: 0, unpublished: 0, left: { 'private files': 1, unpublished: 1 } })
+  expect(json.types.find(({ type }) => type === 'file--file')).toMatchObject({ kept: 0, unpublished: 0, left: { 'private files': 1, 'published and hidden from visitors': 1, unpublished: 0 } })
   expect(json.warnings.join()).not.toContain('Unpublished resources in the snapshot')
 })
 

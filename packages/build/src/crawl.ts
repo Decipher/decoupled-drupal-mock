@@ -15,6 +15,7 @@ import { createContext } from './record/context.ts'
 import type { ClientSetup, RecordOptions } from './record/context.ts'
 import { recordSite } from './record/index.ts'
 import { finish } from './record/manifest.ts'
+import { unpublishedCopies } from './record/unpublished.ts'
 import { SiteError } from './site/errors.ts'
 import { withdrawManifest } from './write/snapshot.ts'
 
@@ -50,6 +51,8 @@ export const crawl = async (options: CrawlOptions, setup: Omit<ClientSetup, 'mod
     for (const failure of await sessions.signOutAll()) context.log(failure)
     throw err
   }
+  const unpublished = [...unpublishedCopies(context).keys()]
+  if (unpublished.length) context.log(`Unpublished content was found of these types: ${unpublished.join(', ')}. A preset has no rules for who reads it, so the mock shows it to any account that signs in.`)
   const failures = await sessions.signOutAll()
   if (failures.length) throw new SiteError(failures.join(' '))
   const manifest = finish(context)
