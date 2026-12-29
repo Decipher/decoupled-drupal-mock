@@ -96,7 +96,7 @@ describe('an output folder', () => {
     fs.mkdirSync(oracleOut(out), { recursive: true })
     fs.writeFileSync(join(oracleOut(out), 'mine'), '')
     const before = read(dir)
-    for (const start of [() => createSnapshot({ out, oracleOut: oracleOut(out), relink: String }), () => { withdrawManifest({ out, oracleOut: oracleOut(out) }) }]) expect(start).toThrow(`\`oracleOut\` is ${oracleOut(out)}, which a build into ${out} uses for itself.`)
+    for (const start of [() => createSnapshot({ out, oracleOut: oracleOut(out), relink: String }), () => { withdrawManifest({ out, oracleOut: oracleOut(out) }) }]) expect(start).toThrow(`\`oracleOut\` is ${oracleOut(out)}, which a recording into ${out} uses for itself.`)
     expect(read(dir)).toEqual(before)
   })
 })

@@ -156,7 +156,7 @@ describe('the build\'s token', () => {
     const client = createClient(base, { mode: 'authoring', access: credentials(base) })
     await client.requestToken()
     const refused = client.request('/jsonapi/node/page/1?a=b', { method: 'DELETE', headers: client.authorized() })
-    await expect(refused).rejects.toThrow('DELETE /jsonapi/node/page/1 answered 401 with the build\'s token. A new token was refused too.')
+    await expect(refused).rejects.toThrow('DELETE /jsonapi/node/page/1 answered 401 with the recording\'s token. A new token was refused too.')
     await expect(refused).rejects.toBeInstanceOf(TokenRefusedError)
     expect(tokens()).toEqual(['token request', 'Bearer t1', 'token request', 'Bearer t2'])
   })
@@ -166,7 +166,7 @@ describe('the build\'s token', () => {
     const client = createClient(base, { mode: 'read-only', access: { token: 'given' } })
     await client.requestToken()
     const refused = client.get('/jsonapi', client.authorized())
-    await expect(refused).rejects.toThrow('GET /jsonapi answered 401 with the build\'s token. The token was given to the build, which cannot renew it.')
+    await expect(refused).rejects.toThrow('GET /jsonapi answered 401 with the recording\'s token. The token was given to the recording, which cannot renew it.')
     await expect(refused).rejects.not.toThrow(/Bearer|given'/)
     expect(tokens()).toEqual(['Bearer given'])
   })
@@ -241,7 +241,7 @@ describe('the waits of a client', () => {
 
   it('end at a site that stays busy, which is asked seven times and no more', async () => {
     const limited = await waiting([busy(429)])
-    await expect(limited.client.get('/jsonapi?token=hush')).rejects.toThrow('GET /jsonapi was sent 7 times and still answered 429. Set a longer `politeness.delayMs`, and build again.')
+    await expect(limited.client.get('/jsonapi?token=hush')).rejects.toThrow('GET /jsonapi was sent 7 times and still answered 429. Set a longer `politeness.delayMs`, and record again.')
     const down = await waiting([busy(503)])
     // The reader of collections tries a failed page again, and does not start over on this one.
     await expect(getSteady(down.client, '/jsonapi/node/page', {}, [])).rejects.toBeInstanceOf(SiteBusyError)
@@ -250,7 +250,7 @@ describe('the waits of a client', () => {
 
   it('are not begun when the site asks for more than five minutes', async () => {
     const { client, seen, waits } = await waiting([busy(503, '301')])
-    await expect(client.get('/jsonapi')).rejects.toThrow('GET /jsonapi answered 503 and asked for a wait of 301 seconds, more than the 300 the build gives it.')
+    await expect(client.get('/jsonapi')).rejects.toThrow('GET /jsonapi answered 503 and asked for a wait of 301 seconds, more than the 300 the recording gives it.')
     expect(seen).toHaveLength(1)
     expect(waits).toEqual([])
   })

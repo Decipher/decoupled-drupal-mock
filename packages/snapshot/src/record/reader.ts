@@ -23,7 +23,7 @@ export const checkToken = async ({ client, options, authorized }: Pick<RecordCon
   const { status, body } = answer
   if (status === 200) return
   const reason = (body as Document | undefined)?.errors?.[0]?.detail
-  throw new SiteError(`GET ${path} answered ${status} with the build's token.${reason ? ` The site said: ${reason}` : ''}`)
+  throw new SiteError(`GET ${path} answered ${status} with the recording's token.${reason ? ` The site said: ${reason}` : ''}`)
 }
 
 /** Whether a visitor is kept from something of a type the administrator read. */

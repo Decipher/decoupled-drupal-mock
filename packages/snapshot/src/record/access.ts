@@ -55,7 +55,7 @@ export const accessTo = async (context: RecordContext, langcode: string, href: s
   const omitted = new Set<string>()
   const answer = await read(omitted)
   // A session that ended says nothing of what its account may read.
-  if (answer === 401 && headers.cookie) throw new SiteError(`GET ${context.pathOf(href)} answered 401 to a signed-in account: its session ended before the build was done with it.`)
+  if (answer === 401 && headers.cookie) throw new SiteError(`GET ${context.pathOf(href)} answered 401 to a signed-in account: its session ended before the recording was done with it.`)
   if (typeof answer === 'number') return { forbidden: true }
   const entry: Access = {}
   const seen = answer.filter((resource) => !excluded(resource, context.exclusion))

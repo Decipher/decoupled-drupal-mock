@@ -57,7 +57,7 @@ describe('the accounts a build reads as', () => {
   })
 
   it('are refused by the option that names one without', () => {
-    expect(() => { checkAccounts({ identities, auth, oracle: ['@bob /jsonapi'] }) }).toThrow('The oracle asks as bob')
+    expect(() => { checkAccounts({ identities, auth, oracle: ['@bob /jsonapi'] }) }).toThrow('The requests file asks as bob')
     expect(() => { checkAccounts({ identities, auth, accountAccess: ['bob'] }) }).toThrow('accountAccess names bob')
   })
 })

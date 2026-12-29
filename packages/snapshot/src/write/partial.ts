@@ -36,7 +36,7 @@ export const isBelow = (folder: string, file: string): boolean => {
  */
 export const checkApart = (own: string[], oracleOut: string): void => {
   const holds = (root: string, other: string): boolean => partialsOf(root).some((partial) => other === partial || isBelow(partial, relative(partial, other)))
-  if (own.some((root) => root === oracleOut || holds(root, oracleOut) || holds(oracleOut, root))) throw new ConfigError(`\`oracleOut\` is ${oracleOut}, which a build into ${own[0]} uses for itself. Give another folder.`)
+  if (own.some((root) => root === oracleOut || holds(root, oracleOut) || holds(oracleOut, root))) throw new ConfigError(`\`oracleOut\` is ${oracleOut}, which a recording into ${own[0]} uses for itself. Give another folder.`)
 }
 
 /** Puts a file in a folder by way of its partial one, and removes both. */

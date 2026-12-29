@@ -42,5 +42,5 @@ export const stopOnFlood = (asked: string, status: number, text: string): void =
   if (status !== 403) return
   const refusal = REFUSALS.map((pattern) => pattern.exec(text)?.[0]).find(Boolean)
   if (!refusal) return
-  throw new SiteError(`Drupal's flood control blocked ${asked}, after too many failed logins: "${refusal}" The build stopped, as this is not the site's own answer. The block lasts up to six hours by default. On a throwaway site, empty the \`flood\` table to end it now.`)
+  throw new SiteError(`Drupal's flood control blocked ${asked}, after too many failed logins: "${refusal}" The recording stopped, as this is not the site's own answer. The block lasts up to six hours by default. On a throwaway site, empty the \`flood\` table to end it now.`)
 }

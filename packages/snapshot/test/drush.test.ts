@@ -60,7 +60,7 @@ describe('running PHP through drush', () => {
   })
 
   it('says which drush to require when the site has Drush 15, whichever way it prints its notice', () => {
-    const unsupported = new Error('The site has Drush 15, which this tool does not support yet. Require drush/drush:^13 in the site, and build again.')
+    const unsupported = new Error('The site has Drush 15, which this tool does not support yet. Require drush/drush:^13 in the site, and record again.')
     const notice = "echo 'Instead of calling drush, call dr. See https://example.com/drush-15'"
     // As 15.0.1 does it.
     expect(() => drushRunner(site(`${notice} >&2; exit 1`))('', TASK)).toThrow(unsupported)

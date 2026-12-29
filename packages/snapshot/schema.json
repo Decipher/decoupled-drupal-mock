@@ -634,7 +634,7 @@
       "type": "string"
     },
     "stock": {
-      "description": "The stock site a preset is built from. The site script of the preset reads it, and the recording does not.",
+      "description": "The stock site a preset is recorded from. The site script of the preset reads it, and the recording does not.",
       "type": "object"
     },
     "preset": {

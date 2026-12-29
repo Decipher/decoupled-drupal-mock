@@ -71,7 +71,7 @@ describe('the crawl command', () => {
     expect(crawled).toEqual([{ ...base, baseUrl: 'http://named.test', skipTypes: ['node--order'], log: expect.any(Function) }])
     expect(sites).toEqual([])
     // The crawl's own lines go where the command's do.
-    expect(out).toEqual(['`preset` is now `name`. The old name still works.', '`baseUrl` is now `site`. The old name still works.', WRITES, 'en: the index', 'built p from Drupal 11.0.0: 2 files'])
+    expect(out).toEqual(['`preset` is now `name`. The old name still works.', '`baseUrl` is now `site`. The old name still works.', WRITES, 'en: the index', 'recorded p from Drupal 11.0.0: 2 files'])
     expect(err).toEqual([])
   })
 
@@ -303,7 +303,7 @@ describe('the exit codes', () => {
   })
 
   it('exit 1 for a reference the environment does not have', async () => {
-    expect(await run({ ...base, baseUrl: '${SITE_URL}' })).toMatchObject({ code: 1, err: ['The build configuration reads SITE_URL from the environment: set it.'] })
+    expect(await run({ ...base, baseUrl: '${SITE_URL}' })).toMatchObject({ code: 1, err: ['The config reads SITE_URL from the environment: set it.'] })
   })
 })
 
@@ -399,15 +399,15 @@ describe('the record command', () => {
       const refuse = { status: 401, headers: { 'www-authenticate': 'Bearer realm="OAuth", error="access_denied", error_description="The JWT string must have two dots"' } }
       const { code, err, seen } = await administer(token, { refuse })
       expect(code).toBe(2)
-      expect(err).toEqual([expect.stringMatching(/^GET \/jsonapi answered 401 with the build's token\. .*cannot renew it.*The site said: The JWT string must have two dots$/)])
+      expect(err).toEqual([expect.stringMatching(/^GET \/jsonapi answered 401 with the recording's token\. .*cannot renew it.*The site said: The JWT string must have two dots$/)])
       expect(seen).toEqual(['GET /jsonapi', 'GET /jsonapi'])
     })
 
     it('exits 2 for an index the token may not read, with a reason where there is one', async () => {
       const said = await administer(token, { refuse: { status: 403, body: { errors: [{ detail: 'No access.' }] } } })
-      expect(said).toMatchObject({ code: 2, err: ['GET /jsonapi answered 403 with the build\'s token. The site said: No access.'] })
-      expect(await administer(token, { refuse: { status: 401 } })).toMatchObject({ code: 2, err: [expect.stringMatching(/build again\.$/)] })
-      expect(await administer(token, { refuse: { status: 404, body: {} } })).toMatchObject({ code: 2, err: ['GET /jsonapi answered 404 with the build\'s token.'] })
+      expect(said).toMatchObject({ code: 2, err: ['GET /jsonapi answered 403 with the recording\'s token. The site said: No access.'] })
+      expect(await administer(token, { refuse: { status: 401 } })).toMatchObject({ code: 2, err: [expect.stringMatching(/record again\.$/)] })
+      expect(await administer(token, { refuse: { status: 404, body: {} } })).toMatchObject({ code: 2, err: ['GET /jsonapi answered 404 with the recording\'s token.'] })
     })
 
     it.each([
@@ -549,7 +549,7 @@ describe('a config the command checks', () => {
       '`baseUrl` is now `site`. The old name still works.',
       ...renamed.out,
     ])
-    expect(renamed.out).toEqual([WRITES, 'en: the index', 'built p from Drupal 11.0.0: 2 files'])
+    expect(renamed.out).toEqual([WRITES, 'en: the index', 'recorded p from Drupal 11.0.0: 2 files'])
   })
 })
 
@@ -564,9 +564,9 @@ describe('what the command asks drush', () => {
 
   it.each([
     ['an account to read as has no password', { accountAccess: ['bob'], auth: { tokenUrl: 'http://site.test/oauth/token', clientId: 'build', clientSecret: 'hush' } }, 'accountAccess names bob, which has no password in identities.'],
-    ['there is no administrator to hold an account against', { accountAccess: ['ann'] }, 'accountAccess names ann, and a build without auth has no administrator\'s reading to hold an account\'s against.'],
+    ['there is no administrator to hold an account against', { accountAccess: ['ann'] }, 'accountAccess names ann, and a recording without `access` has no administrator\'s reading to hold an account\'s against.'],
     ['the account that previews has no password', { canvasPreview: { account: 'bob' } }, 'canvasPreview names bob, which has no password in identities.'],
-    ['a request asks as an account without one', { oracleFile: join(files({ 'oracle.txt': '@bob /jsonapi\n' }), 'oracle.txt') }, 'The oracle asks as bob, which has no password in identities.'],
+    ['a request asks as an account without one', { oracleFile: join(files({ 'oracle.txt': '@bob /jsonapi\n' }), 'oracle.txt') }, 'The requests file asks as bob, which has no password in identities.'],
   ])('creates nothing when %s', async (_, more, message) => {
     const { code, out, err, scripts, crawled } = await run({ ...base, drush: site, identities: { accounts: [ann, bob], consumers: [app] }, ...more })
     expect({ code, err, scripts, crawled }).toEqual({ code: 1, err: [message], scripts: [], crawled: [] })
@@ -600,7 +600,7 @@ describe('what the command asks drush', () => {
   it('stops with 1 on a site that has jsonapi.debug off', async () => {
     const { code, err, crawled } = await run({ ...base, drush: site }, { debug: 'false' })
     expect(code).toBe(1)
-    expect(err).toEqual(['The site has jsonapi.debug off, so JSON:API names nothing it omits. Set it to true in the site\'s services.yml, rebuild its caches, and build again.'])
+    expect(err).toEqual(['The site has jsonapi.debug off, so JSON:API names nothing it omits. Set it to true in the site\'s services.yml, rebuild its caches, and record again.'])
     expect(crawled).toEqual([])
   })
 })
@@ -611,7 +611,7 @@ describe('what the command reads from composer', () => {
   it('states the versions the lock file has, in place of the config\'s', async () => {
     const { out, crawled } = await run({ ...base, composerDir: files({ 'composer.lock': lock, 'composer.json': {} }) })
     expect(crawled[0]!.drupal).toEqual({ core: '11.4.6', profile: 'minimal', modules: { token: '1.15.0' } })
-    expect(out.at(-1)).toBe('built p from Drupal 11.4.6: 2 files')
+    expect(out.at(-1)).toBe('recorded p from Drupal 11.4.6: 2 files')
   })
 
   it('names the patches when the config says the site is patched', async () => {
@@ -642,7 +642,7 @@ describe('what the command reads from composer', () => {
     const composerDir = files({ 'composer.lock': { packages: [] }, 'composer.json': {} })
     const { code, err, crawled } = await run({ ...base, composerDir })
     expect(code).toBe(1)
-    expect(err).toEqual([`${composerDir}/composer.lock names no drupal/core: the build will not state the core version by hand.`])
+    expect(err).toEqual([`${composerDir}/composer.lock names no drupal/core, and the core version is read from there.`])
     expect(crawled).toEqual([])
   })
 })

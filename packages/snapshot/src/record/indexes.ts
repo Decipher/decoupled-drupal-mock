@@ -72,7 +72,7 @@ export const linksOf = (index: SiteAnswer, langcode: string, lang: string, pathO
     for (const [type, link] of Object.entries(types)) {
       if (!link?.href) continue
       const path = pathOf(link.href)
-      if (!path.startsWith(`${lang}/`)) throw new SiteError(`${lang}/jsonapi links ${type} to ${path}, outside ${langcode}. Rebuild Drupal's caches and build again.`)
+      if (!path.startsWith(`${lang}/`)) throw new SiteError(`${lang}/jsonapi links ${type} to ${path}, outside ${langcode}. Rebuild Drupal's caches and record again.`)
     }
   }
   return { types, others: Object.keys(others).sort() }

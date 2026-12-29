@@ -32,7 +32,7 @@ export class TokenRefusedError extends StopError {
    * @param reason - Why the site refused it, where it said.
    */
   constructor (request: string, advice: string, loss?: string, reason?: string) {
-    super(`${request} answered 401 with the build's token${loss ? `: ${loss}` : ''}. ${advice}`)
+    super(`${request} answered 401 with the recording's token${loss ? `: ${loss}` : ''}. ${advice}`)
     this.advice = advice
     this.reason = reason
   }

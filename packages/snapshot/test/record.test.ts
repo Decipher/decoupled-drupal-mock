@@ -121,7 +121,7 @@ describe('a collection whose pages link in a circle', () => {
 
   it('stops the recording when it stays so, and at once where each URL is asked for once', async () => {
     const stays = await read(99, false)
-    expect(stays.found).toMatch(/a page links back to one that was read.*Build again once the site has settled/)
+    expect(stays.found).toMatch(/a page links back to one that was read.*Record again once the site has settled/)
     expect(stays.asked).toHaveLength(6)
     const once = await read(99, true)
     expect(once.found).toMatch(/a page links back to one that was read.*`politeness.askOnce` rules out/)
@@ -289,7 +289,7 @@ describe('a recording with no hooks', () => {
 
   it('stops at an oracle line that names an account, rather than ask as a visitor', async () => {
     const { context } = await start({ oracle: ['@editor /jsonapi'] })
-    await expect(recordRequests(context)).rejects.toThrow('The oracle asks as editor, and this recording signs no account in.')
+    await expect(recordRequests(context)).rejects.toThrow('The requests file asks as editor, and this recording signs no account in.')
   })
 
   it('stops at a line that reads from the answer of a step, as there is none', async () => {

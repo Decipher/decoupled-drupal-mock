@@ -88,8 +88,8 @@ const checkLanguage = (page: SiteAnswer, path: string, langcode: string, headers
   const answered = page.headers['content-language']
   // An account is read for what it may read, whatever language it reads it in.
   if (page.status !== 200 || !answered || answered === langcode || headers.cookie) return
-  const advice = headers.authorization ? 'Give the account the build reads as no preferred language' : 'Put URL detection first in the site\'s language detection'
-  throw new SiteError(`GET ${path} answered the build in ${answered}, not ${langcode}. ${advice}, and build again.`)
+  const advice = headers.authorization ? 'Give the account the recording reads as no preferred language' : 'Put URL detection first in the site\'s language detection'
+  throw new SiteError(`GET ${path} answered in ${answered}, not ${langcode}. ${advice}, and record again.`)
 }
 
 /** The ids of what a page omits. */
@@ -168,11 +168,11 @@ export const collect = async (context: Pick<RecordContext, 'client' | 'log' | 'p
       context.broken.push({ langcode, href, status: page.status, body: page.body })
       return page.status
     }
-    if (page.status >= 500 || (!first && page.status !== 200)) throw new SiteError(`GET ${next} answered ${page.status}: the build would hold part of ${href}.${context.broken ? '' : saidBy(reasonOf(page.body))} Name the type in \`skipTypes\` to leave it out.`)
+    if (page.status >= 500 || (!first && page.status !== 200)) throw new SiteError(`GET ${next} answered ${page.status}: the snapshot would hold part of ${href}.${context.broken ? '' : saidBy(reasonOf(page.body))} Name the type in \`skipTypes\` to leave it out.`)
     if (page.status !== 200) return page.status
     const document = page.body as Document
     if (!Array.isArray(document.data)) {
-      if (!first) throw new SiteError(`GET ${next} answered no list: the build would hold part of ${href}.`)
+      if (!first) throw new SiteError(`GET ${next} answered no list: the snapshot would hold part of ${href}.`)
       return SINGLE
     }
     first = false
@@ -188,8 +188,8 @@ export const collect = async (context: Pick<RecordContext, 'client' | 'log' | 'p
     const fault = faultOf(resources, next, seen)
     if (fault) {
       const found = `${collection}: ${fault}`
-      if (client.asksOnce) throw new SiteError(`${found}, so the build would leave others out. They would have to be read again, which \`politeness.askOnce\` rules out. Set it to false, or name the type in \`skipTypes\`.`)
-      if (reads === 3) throw new SiteError(`${found}, so the build would leave others out. Build again once the site has settled.`)
+      if (client.asksOnce) throw new SiteError(`${found}, so the snapshot would lack others. They would have to be read again, which \`politeness.askOnce\` rules out. Set it to false, or name the type in \`skipTypes\`.`)
+      if (reads === 3) throw new SiteError(`${found}, so the snapshot would lack others. Record again once the site has settled.`)
       log(`  ${found}, so it is read again`)
       reads++
       resources.length = 0

@@ -49,9 +49,9 @@ const waitAfter = (tries: number, asked: number): number => Math.max(asked, Math
 
 /** The error of a site that stays busy. */
 const busy = (request: string, status: number, tries: number, asked: number): SiteBusyError => {
-  const advice = status === 429 ? 'Set a longer `politeness.delayMs`, and build again.' : 'Build again once the site is available.'
+  const advice = status === 429 ? 'Set a longer `politeness.delayMs`, and record again.' : 'Record again once the site is available.'
   return new SiteBusyError(asked > LONGEST_ASKED
-    ? `${request} answered ${status} and asked for a wait of ${Math.ceil(asked / 1000)} seconds, more than the ${LONGEST_ASKED / 1000} the build gives it. ${advice}`
+    ? `${request} answered ${status} and asked for a wait of ${Math.ceil(asked / 1000)} seconds, more than the ${LONGEST_ASKED / 1000} the recording gives it. ${advice}`
     : `${request} was sent ${tries} times and still answered ${status}. ${advice}`)
 }
 

@@ -52,10 +52,10 @@ export const authorCommand = async (path: string, env: Environment, io: AuthorIo
   // From the fix for SA-CORE-2026-020 JSON:API names what it omits only in debug mode. Without the omissions the build
   // cannot learn what takes a place in a page without being served, so a site that has the parameter must turn it on.
   const debug = drush ? jsonapiDebug(drush) : 'null'
-  if (debug === 'false') throw new ConfigError('The site has jsonapi.debug off, so JSON:API names nothing it omits. Set it to true in the site\'s services.yml, rebuild its caches, and build again.')
+  if (debug === 'false') throw new ConfigError('The site has jsonapi.debug off, so JSON:API names nothing it omits. Set it to true in the site\'s services.yml, rebuild its caches, and record again.')
   const drupal = debug === 'true' ? { ...options.drupal, jsonapiDebug: true as const } : options.drupal
   await withLedger(io, async (setup) => {
     const manifest = await io.crawl({ ...options, drupal, ...(scripts ? { writes: scripts } : {}), ...(phantomData ? { phantomData } : {}), ...(negotiation ? { negotiation } : {}) }, setup)
-    io.stdout(`built ${manifest.preset} from Drupal ${manifest.drupal.core}: ${Object.keys(manifest.files).length} files`)
+    io.stdout(`recorded ${manifest.preset} from Drupal ${manifest.drupal.core}: ${Object.keys(manifest.files).length} files`)
   })
 }
