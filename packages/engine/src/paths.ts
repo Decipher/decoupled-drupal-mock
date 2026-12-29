@@ -75,13 +75,20 @@ export const checkPath = (schema: Schema, type: string, path: string, { sorts = 
     const specifiers = filters.find((entry) => entry?.specifiers?.[field])?.specifiers?.[field] || incomplete?.specifiers
     const failures = Object.assign({}, ...filters.map((entry) => entry?.failures || {})) as Record<string, string>
     const rest = segments.slice(index + 1)
+    // What Drupal answered by the very path asked for, on each type that recorded it.
+    const asked: HiddenOutcome[] = []
     for (const entry of outcomes) {
       if (entry.state === 'failed') failures[field] = entry.detail || UNSAID
       if (entry.state !== 'incomplete' || !entry.below) continue
       const below = (sorts && entry.below.sort) || entry.below
       if (below.state === 'failed') failures[entry.below.path] = below.detail || UNSAID
-      if (below.state === 'refused' && [field, ...rest].join('.') === entry.below.path) return refusal(below.detail, field, [...named, ...rest].join('.'))
+      if ([field, ...rest].join('.') === entry.below.path) asked.push(below)
     }
+    const refusedBelow = asked.find((entry) => entry.state === 'refused')
+    if (refusedBelow) return refusal(refusedBelow.detail, field, [...named, ...rest].join('.'))
+    const failedBelow = asked.find((entry) => entry.state === 'failed')
+    if (failedBelow) return failure(failedBelow.detail || UNSAID)
+    if (asked.length === types.size && asked.every((entry) => entry.state === 'missing')) return missing(rest.at(-1) || field, path)
     // Every type the relationship reaches from any type so far, so the order of the data changes nothing.
     const reached = [...types].map((current) => schema.targets(current, field)).filter((set): set is Set<string> => !!set)
     // A relationship the reader does not see is known by what a path to it must end with, and its types are not.

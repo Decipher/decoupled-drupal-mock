@@ -144,6 +144,22 @@ describe('what a recording says of a path below a hidden field', () => {
     }
   })
 
+  it('says that a path is missing where Drupal did, for a filter or a sort', () => {
+    const [missing, allowed]: HiddenOutcome[] = [{ state: 'missing' }, { state: 'allowed' }]
+    expect(check(below(missing!), 'link.uri')).toEqual({ status: 400, detail: 'Invalid nested filtering. The field `uri`, given in the path `link.uri`, does not exist.' })
+    for (const [hidden, filtered, sorted] of [[below(missing!, allowed), 400, undefined], [below(allowed!, missing), undefined, 400]] as const) {
+      expect(check(hidden, 'link.uri')?.status).toBe(filtered)
+      expect(check(hidden, 'link.uri', true)?.status).toBe(sorted)
+    }
+  })
+
+  it('fails by the id of a relationship as Drupal did, and not by a path past it', () => {
+    const by = (outcome: HiddenOutcome, sort?: HiddenOutcome): Record<string, HiddenField> => ({ uid: { state: 'incomplete', specifiers: ['id'], below: { path: 'uid.id', ...outcome, ...(sort ? { sort } : {}) } } })
+    expect(check(by({ state: 'failed', detail: 'Broken' }), 'uid.id')).toEqual({ status: 500, detail: 'Broken' })
+    expect(check(by({ state: 'allowed' }, { state: 'failed', detail: 'Broken' }), 'uid.id', true)).toEqual({ status: 500, detail: 'Broken' })
+    expect(check(by({ state: 'failed', detail: 'Broken' }), 'uid.id.extra')).toMatchObject({ status: 400 })
+  })
+
   it('says that a field is missing where the dump has no resource to tell by', () => {
     expect(check({ odd: { state: 'missing' } }, 'odd')).toMatchObject({ status: 400 })
   })
