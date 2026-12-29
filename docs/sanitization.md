@@ -9,7 +9,7 @@ A value that was replaced is then looked for in the rest of the snapshot. That f
 `--plan` prints what `record` would do and writes nothing. It asks the site for its index and tries the token. A type whose action depends on what a visitor reads is shown as decided after reading.
 
 ```sh
-node --experimental-strip-types packages/snapshot/src/cli.ts record snapshot.json --plan
+npx decoupled-drupal-mock-snapshot@alpha record snapshot.json --plan
 ```
 
 ## The report
@@ -41,7 +41,7 @@ A recording that takes the place of an earlier one takes the place of its report
 ```json
 {
   "snapshot": {
-    "tool": { "name": "decoupled-drupal-mock-build", "version": "1.0.0" },
+    "tool": { "name": "decoupled-drupal-mock-snapshot", "version": "1.0.0" },
     "access": "administrator",
     "readOnly": true,
     "sanitize": {
@@ -86,7 +86,7 @@ A recording that takes the place of an earlier one takes the place of its report
 `check` looks through the files of a snapshot for values that look personal or secret. It works from the files alone, without a config or access to the site. So it also works on a snapshot that somebody gave you.
 
 ```sh
-node --experimental-strip-types packages/snapshot/src/cli.ts check dump --strict
+npx decoupled-drupal-mock-snapshot@alpha check dump --strict
 ```
 
 It prints how many it found by file, type and field, and never a value:

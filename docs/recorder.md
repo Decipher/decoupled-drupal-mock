@@ -2,6 +2,8 @@
 
 `packages/snapshot` records a Drupal site into a dump. This page is for changing that code. [Building a preset](building-a-preset.md) is for running it.
 
+It is published as `decoupled-drupal-mock-snapshot`, compiled to `dist/`. In this repository `yarn crawl` and `yarn dump:diff` run it from its source, with no build of it first. The code reads `schema.json` by its place in the package. Keep such a file at the root and name it in `files` of `package.json`, as `package.test.ts` checks.
+
 `cli.ts` runs one of eight commands. `init` asks an operator about a site and writes the config that `record` reads. `author` records a preset and writes to its site: `yarn crawl` runs it. `setup` creates the client that `record` reads as an administrator with, and `teardown` removes it. `record` only reads a site, and cannot reach the code that does anything else. `check`, `diff` and `verify` work from the files of a snapshot and send the site nothing. An import rule keeps every module but those of `author`, `setup` and `teardown` from importing what signs in, writes or runs drush, and a test in `cli.test.ts` follows each import from `commands/record.ts` to its end.
 
 Requests are sent from one file, `site/client.ts`. A client in read-only mode refuses anything but a GET, a HEAD or the token request before it leaves. It also refuses a request to another host, apart from the one for its token. Processes are started in `site/drush.ts`, and files are written under `write/`. ESLint refuses each of those anywhere else in the recorder, so there is one place to read for each.
@@ -70,7 +72,7 @@ The paths are under `packages/snapshot/src`. The rules are in [`eslint.config.js
 | `public-path.ts`           | Where Drupal has its public files                                                       | Hold anything else                                                                   | Review                                                    |
 | `composer.ts`              | The modules and patches the site's composer files name                                  | Write to them                                                                        | `no-restricted-imports`                                   |
 
-`overlay.ts` and `rebuild-summary.ts` work on finished builds and are not part of the recorder. `overlay.ts` may write files, and `rebuild-summary.ts` may also run git and tar. The lint config exempts both by name. `rebuild-summary.ts` prints what `diff` does, for each preset that a change rebuilt.
+`overlay.ts` and `rebuild-summary.ts` work on finished builds and are not part of the recorder, nor of the published package. `overlay.ts` may write files, and `rebuild-summary.ts` may also run git and tar. The lint config exempts both by name. `rebuild-summary.ts` prints what `diff` does, for each preset that a change rebuilt.
 
 ESLint also limits the length of a file and of a function, and a function's complexity. The limits were measured from the code and only go down. Split a function that passes one.
 
@@ -134,7 +136,7 @@ A new loop over requests goes through `counted` in `record/progress.ts`, with a 
 
 ## Politeness
 
-The keys are under `politeness` in the config, and `config/schema.json` describes each. `record` applies the strict ones by itself to a site that may be production, at either level. `author` applies one only when the config sets it. It repeats requests as before, and it leaves redirects to Node's `fetch`. Only the first step of one is counted there, and only that step is held against `maxRequests` and `skipPaths`.
+The keys are under `politeness` in the config, and `schema.json` describes each. `record` applies the strict ones by itself to a site that may be production, at either level. `author` applies one only when the config sets it. It repeats requests as before, and it leaves redirects to Node's `fetch`. Only the first step of one is counted there, and only that step is held against `maxRequests` and `skipPaths`.
 
 `production.ts` goes by the host name alone. A site is not taken for production on a loopback or private address, below `localhost`, `.test`, `.local` or `.ddev.site`, or with a label such as `staging` in front of its registered domain. Under a country's domain that label has to stand before the last three, as `staging.example.de` can't be told from a site registered below `example.de`.
 
@@ -253,7 +255,7 @@ Neither kind is followed. The plan and the log name each as `not a type, not rea
 
 When the reader may not list the languages, the default one is recorded alone and the run says so. The version of core and the modules cannot be read by a visitor either. A config with neither those nor `composerDir` stops the run before a request is sent.
 
-`author` needs all of these keys. `AUTHOR_NEEDS` in `config/index.ts` has them, as `config/schema.json` is for both commands.
+`author` needs all of these keys. `AUTHOR_NEEDS` in `config/index.ts` has them, as `schema.json` is for both commands.
 
 ## The links of a resource
 

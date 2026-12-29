@@ -3,7 +3,7 @@
 `init` asks about a Drupal site and writes the config that `record` reads. It then prints the plan of `record`, and can start the recording.
 
 ```sh
-decoupled-drupal-mock-snapshot init
+npx decoupled-drupal-mock-snapshot@alpha init
 ```
 
 Give it the address of the site and press return at the rest. That makes a sanitized snapshot of what a visitor reads, and needs nothing installed on the site. Answer `back` to go back one step.
@@ -33,9 +33,9 @@ To leave out a type whole, add it to `skipTypes` in the config.
 This needs an OAuth client on the site, which [`setup`](recorder.md#the-client-setup-creates) can create. When you have none yet:
 
 1. Choose `administrator` in `init`, and leave the secret empty.
-2. Run `setup --user=<name> --site-dir=<folder of the site>`, which reads the config. For a site on another host, use `--print` and run the script there.
+2. Run `npx decoupled-drupal-mock-snapshot@alpha setup --user=<name> --site-dir=<folder of the site>`, which reads the config. For a site on another host, use `--print` and run the script there.
 3. Set the secret that it prints as `SNAPSHOT_CLIENT_SECRET` in the environment.
-4. Run `record --plan`.
+4. Run `npx decoupled-drupal-mock-snapshot@alpha record --plan`.
 
 With a secret at hand, `init` tries it. It asks for one token and reads the index with it. Then it compares what the token and a visitor get of one account.
 
