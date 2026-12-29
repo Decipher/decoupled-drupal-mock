@@ -52,6 +52,19 @@ export const getInTime = async (client: SiteClient, path: string, headers: Recor
   throw err
 })
 
+/** A client that asks for a visitor's path once, as the refusal of a resource is read for what it says after it is met. */
+export const remembering = (client: SiteClient): SiteClient => {
+  const answers = new Map<string, SiteAnswer>()
+  const get: SiteClient['get'] = async (path, headers = {}, ...rest) => {
+    if (Object.keys(headers).length) return client.get(path, headers, ...rest)
+    const answer = answers.get(path) ?? await client.get(path, headers, ...rest)
+    // A server's failure is asked for again.
+    if (answer.status < 500) answers.set(path, answer)
+    return answer
+  }
+  return { ...client, get }
+}
+
 /**
  * Resources read by uuid, in the order Drupal lists a configuration type unsorted, as far as that is known. The first page
  * was read in the site's own order. What comes after it is put in the order of the names, as config storage lists them.
@@ -85,6 +98,14 @@ export const omittedOn = ({ meta }: Document): string[] => {
   return Object.entries(left).flatMap(([key, item]) => key !== 'help' && item?.href ? [item.href.split('/').pop()!] : [])
 }
 
+/** How much of a list is read, and in which order. */
+export interface Reach {
+  /** The sort, as the start of a query. The site's own order by default. */
+  sort: string
+  /** Whether there is enough after a page, given all that was read, the path of the page and whether another follows. */
+  enough: (resources: Resource[], path: string, more: boolean) => boolean
+}
+
 /**
  * What is wrong with the pages read so far, or nothing. Drupal lists configuration that the request has already loaded
  * first, so two pages of a type can be cut from two orders. A resource on both means another is on neither, and the dump
@@ -112,12 +133,13 @@ const faultOf = (resources: Resource[], next: string | undefined, seen: Set<stri
  * @param href - The type's collection.
  * @param headers - The reader's credentials, or none for a visitor.
  * @param omitted - Takes the ids Drupal reports as omitted, which it reads into a page and does not serve.
+ * @param reach - How much of it is read. All of it by default.
  * @returns The resources, or the status of a type that cannot be listed, `UNREADABLE`, `SINGLE` or `TIMED_OUT`.
  */
-export const collect = async (context: Pick<RecordContext, 'client' | 'log' | 'pathOf' | 'broken'>, langcode: string, href: string, headers: Record<string, string>, omitted: Set<string>): Promise<Resource[] | number> => {
+export const collect = async (context: Pick<RecordContext, 'client' | 'log' | 'pathOf' | 'broken'>, langcode: string, href: string, headers: Record<string, string>, omitted: Set<string>, reach: Reach = { sort: '', enough: () => false }): Promise<Resource[] | number> => {
   const { client, log, pathOf } = context
   const collection = pathOf(href)
-  const start = `${collection}?page%5Blimit%5D=50`
+  const start = `${collection}?${reach.sort}page%5Blimit%5D=50`
   const startById = `${collection}?sort=id&page%5Blimit%5D=50`
   const resources: Resource[] = []
   const seen = new Set<string>()
@@ -157,8 +179,9 @@ export const collect = async (context: Pick<RecordContext, 'client' | 'log' | 'p
     resources.push(...(document.data as Resource[]))
     for (const id of omittedOn(document)) omitted.add(id)
     const link = document.links?.next
-    next = link ? pathOf(link.href) : undefined
-    if (byId) {
+    const done = reach.enough(resources, next, !!link)
+    next = link && !done ? pathOf(link.href) : undefined
+    if (byId && !done) {
       const last = (document.data as Resource[]).at(-1)?.id
       next = last === undefined ? undefined : `${startById}&filter%5Bafter%5D%5Bcondition%5D%5Bpath%5D=id&filter%5Bafter%5D%5Bcondition%5D%5Boperator%5D=%3E&filter%5Bafter%5D%5Bcondition%5D%5Bvalue%5D=${encodeURIComponent(last)}`
     }

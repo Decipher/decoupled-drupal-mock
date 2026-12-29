@@ -170,6 +170,8 @@ A failure exits with the code of its class, and `exit.ts` is the one place that 
 | `record/phantom-values.ts`     | The values of what Drupal omits, from the filters that matched it                    |
 | `record/gaps.ts`               | Where a list has places that the reader gets nothing for, when Drupal names none     |
 | `record/order.ts`              | The order of a type of configuration, as the site gives it to a visitor              |
+| `record/limits.ts`             | Reading a type as far as its limit, as the build and as a visitor                    |
+| `record/past-limits.ts`        | Which answers and paths lead to a resource past a limit                              |
 | `record/filters.ts`            | What Drupal answers a filter on each field                                           |
 | `record/hidden-fields.ts`      | What Drupal answers a filter or a sort by a field the reader cannot see              |
 | `record/failing-probes.ts`     | Which filters need not be tried, as the site failed at one like them                 |
@@ -345,6 +347,22 @@ Each read has a page size of its own, so neither Drupal's page cache nor `askOnc
 A type that refuses `page[offset]` is read in the order of its ids once it has more than one page. Its first page was read in the site's order and keeps it. The resources after it are put in the order of the names. An entity type can have another order than that, so the log says so.
 
 Content keeps the administrator's order, as its [gaps](#the-gaps-drupal-does-not-name) are counted in that. The log names a type of content that a visitor gets in another order.
+
+## Limits on a type
+
+`limits` of the config sets [how much of a type is read](sanitization.md#limits-on-a-type). `record/limits.ts` reads such a type, and `author` takes no notice of the key.
+
+- **Order:** `newest` asks for `sort=-created,id`. The UUID tells two resources of one time apart, so both readers get one order. Any answer but a list makes the type fall back to `first`. When only a visitor is refused the sort, both readers read by `first`.
+- **Pages:** 50 resources at a time, as for any type. No page after the one that has the last kept resource is asked for.
+- **Where a visitor's list ends:** at the page on which each kept resource was seen, or at one that ends past them. The recorder goes no further than the administrator's list did. Without a sort, Drupal promises no order. So under `first` a visitor asks by its id for each kept resource that the list did not have.
+- **A type that is no larger than its limit:** it counts as one without a limit. Under `newest` its list is read once more, in the site's own order that the mock keeps.
+- **Order in the mock:** resources that were read newest first are put in the order that the site lists them in. The answer to `page[offset]=0`, which `record` asks of every type anyway, has the start of that. The ones that are not on it go by their internal id, falling or rising as that page does.
+
+The places of what a reader may not see belong to the whole list. So a limited type has no `gaps`, `gapsById` or `phantom`, and `omitted` names kept resources alone. `record/order.ts` does not read one again either.
+
+`record/past-limits.ts` decides which answers go. That is any that holds a resource past a limit, or is about one. For recorded requests it is also a list of a limited type that has a next page, an offset or a count. The same holds for a filter or a sort that reads such a type through a relationship. An unsorted list goes when its resources are in another order than the snapshot's. The router is not asked for the path of an alias whose content was not read.
+
+A reference to a resource past a limit stays as it is.
 
 ## Views with a query
 

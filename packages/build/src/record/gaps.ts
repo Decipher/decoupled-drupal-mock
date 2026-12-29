@@ -35,14 +35,15 @@ export interface GapReading {
 }
 
 /** The most resources Drupal puts on a page. */
-const PAGE = 50
+export const PAGE = 50
 /** The most requests for the gaps of one list. A type with more gaps than that takes is recorded without any. */
 export const MOST_REQUESTS = 200
 
 /** A page of a list as it was read: where it starts, the ids on it, those it names as omitted, and where the next one starts. */
 export interface ReadPage { offset: number, ids: string[], omitted: string[], next: number | undefined }
 
-const offsetIn = (path: string): number => Number((parseQuery(path.split('?')[1] ?? '').page as { offset?: string } | undefined)?.offset ?? 0)
+/** Where the page of a path starts. */
+export const offsetIn = (path: string): number => Number((parseQuery(path.split('?')[1] ?? '').page as { offset?: string } | undefined)?.offset ?? 0)
 
 /**
  * Watches a list being read page by page.
@@ -159,10 +160,10 @@ const placeGaps = async (part: AskPart, sort: string, pages: ReadPage[]): Promis
 
 /** The ids of a revision, which every resource of a type with revisions has beside its own. */
 const REVISION_KEYS = ['drupal_internal__vid', 'drupal_internal__revision_id']
-const valueAt = ({ attributes }: Resource, key: string): unknown => (attributes as Record<string, unknown> | undefined)?.[key]
+export const valueAt = ({ attributes }: Resource, key: string): unknown => (attributes as Record<string, unknown> | undefined)?.[key]
 
 /** The attribute that has the numeric id of a type's resources, or nothing where they do not tell which one that is. */
-const idKeyOf = (resources: Resource[]): string | undefined => {
+export const idKeyOf = (resources: Resource[]): string | undefined => {
   const keys = Object.keys(resources[0]?.attributes ?? {}).filter((key) => key.startsWith('drupal_internal__') && !REVISION_KEYS.includes(key) && resources.every((resource) => typeof valueAt(resource, key) === 'number'))
   return keys.length === 1 ? keys[0] : undefined
 }

@@ -34,18 +34,19 @@ const checkSkipped = (tokenUrl: string, { baseUrl, languages }: { baseUrl: strin
 }
 
 /**
- * Checks the addresses, the token and the politeness of a config, and that no credential is sent in the clear.
+ * Checks the addresses, the token, the politeness and the limits of a config, and that no credential is sent in the clear.
  *
  * @param config - A valid config.
  * @throws {ConfigError} When one cannot be used.
  */
-export const checkValues = ({ baseUrl, auth, politeness, languages, identities, allowHttpCredentials }: Pick<GivenOptions, 'baseUrl' | 'auth' | 'politeness' | 'languages'> & Pick<Config, 'identities' | 'allowHttpCredentials'>): void => {
+export const checkValues = ({ baseUrl, auth, politeness, languages, limits = {}, identities, allowHttpCredentials }: Pick<GivenOptions, 'baseUrl' | 'auth' | 'politeness' | 'languages' | 'limits'> & Pick<Config, 'identities' | 'allowHttpCredentials'>): void => {
   checkAddress('site', baseUrl)
   const { userAgent, skipPaths = [] } = politeness ?? {}
   if (userAgent !== undefined && !/^[\x21-\x7e](?:[\x20-\x7e]*[\x21-\x7e])?$/.test(userAgent)) throw new ConfigError('`politeness.userAgent` is empty, or holds a character no header may have.')
   // A path that names nothing would leave out the whole site.
   const wrong = skipPaths.findIndex((path) => !/^\/+[^/?#][^?#]*$/.test(path))
   if (wrong >= 0) throw new ConfigError(`\`politeness.skipPaths[${wrong}]\` must be a path on the site without a query, such as /user/.`)
+  for (const [type, limit] of Object.entries(limits)) if (Object.keys(limit).length !== 1) throw new ConfigError(`\`limits.${type}\` must have either \`newest\` or \`first\`.`)
   if (identities && !allowHttpCredentials) checkEncrypted('site', baseUrl, 'what signs in the accounts of `identities`')
   if (!auth) return
   if ('tokenUrl' in auth) {

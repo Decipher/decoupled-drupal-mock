@@ -12,6 +12,7 @@ import { sanitizedWith } from '../sanitize/report.ts'
 import { MOST_REQUESTS } from './gaps.ts'
 import type { ClientSetup, GivenOptions, RecordOptions } from './context.ts'
 import { openClient, pathsOn } from './context.ts'
+import { limitOf, limitText } from './limits.ts'
 import { linksOf, notAType, readIndexes } from './indexes.ts'
 import { settleLanguages } from './languages.ts'
 import { checkToken } from './reader.ts'
@@ -25,6 +26,12 @@ const typeLine = (policy: Policy, skipTypes: string[], type: string): string => 
   if (skipTypes.some((pattern) => matches(pattern, type))) return `  ${type}: drop, ${whySkipped(type)}`
   const decision = decideType(policy, type)
   return `  ${type}: ${decision.action ? `${decision.action}, ${whyOf(decision)}` : 'decided after reading'}`
+}
+
+/** How much is read of a type, where the config limits it. */
+const limitPart = (limits: GivenOptions['limits'], type: string): string => {
+  const limit = limitOf(limits, type)
+  return limit ? `, the ${limitText(limit)} at most` : ''
 }
 
 /** What becomes of unpublished content, as far as the config and the module list tell. */
@@ -107,7 +114,7 @@ export const planOf = async (given: GivenOptions, setup: ClientSetup, warnings: 
     ...(policy?.unreferenced === 'drop' ? ['Parts of content that nothing kept refers to: left out.'] : []),
     ...(policy?.unreferencedRevisions === 'drop' ? ['Parts of content at another revision than the one that is referred to: left out.'] : []),
     `Types: ${types.length}`,
-    ...types.map((type) => policy ? typeLine(policy, skipTypes, type) : `  ${type}`),
+    ...types.map((type) => `${policy ? typeLine(policy, skipTypes, type) : `  ${type}`}${read.includes(type) ? limitPart(given.limits, type) : ''}`),
     ...(others.length ? [`Other links of the index: ${others.length}`, ...others.map(notAType)] : []),
     'Requests it would send:',
     ...familyLines(options, read.length),

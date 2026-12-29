@@ -86,7 +86,7 @@ export type Unlike =
   | { what: 'unknown', from: 'recorded' | null, to: 'recorded' | null }
   | { what: 'policy' } & Change<Pick<SnapshotBlock['sanitize'], 'sanitized' | 'policy'>>
   | { what: 'access' } & Change<SnapshotBlock['access']>
-  | { what: 'limits' } & Change<SnapshotBlock['limits']>
+  | { what: 'limits' } & Change<object>
   | { what: 'files' } & Change<SnapshotBlock['files']>
 
 export interface Findings {

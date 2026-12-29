@@ -363,6 +363,12 @@ describe('snapshots that were not made alike', () => {
     expect((await found(made(limits), made(limits))).unlike).toEqual([])
     expect(first((await runOn('diff', made(limits), made(limits))).text)).toEqual(['Limited to some of their resources, so the ones that came or went are counted and not named: `node--article`.'])
   })
+
+  it('does not take how many resources a limited type has for a limit', async () => {
+    const limited = (kept: number, more: Files = {}) => made({ limits: { 'node--article': { newest: 5, kept, of: kept + 9, ...more } } })
+    expect((await found(limited(4), limited(5))).unlike).toEqual([])
+    expect((await found(limited(5), limited(5, { order: 'first' }))).unlike).toEqual([{ what: 'limits', from: { 'node--article': { newest: 5 } }, to: { 'node--article': { newest: 5, order: 'first' } } }])
+  })
 })
 
 describe('what the manifest says of the site\'s answers', () => {

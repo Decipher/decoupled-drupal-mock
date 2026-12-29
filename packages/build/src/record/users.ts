@@ -5,11 +5,11 @@
 
 import type { Document, Resource } from 'decoupled-drupal-mock'
 import { mentionedAccounts } from '../sanitize/accounts.ts'
-import type { SiteAnswer, SiteClient } from '../site/client.ts'
+import type { SiteAnswer } from '../site/client.ts'
 import type { VisitorRead } from './access.ts'
 import { recordType } from './collections.ts'
 import type { LanguageReading, RecordContext } from './context.ts'
-import { firstPage, getSteady, TIMED_OUT } from './pages.ts'
+import { firstPage, getSteady, remembering, TIMED_OUT } from './pages.ts'
 
 /** The accounts that are kept, by their ids. */
 export interface AccountsKept {
@@ -55,18 +55,6 @@ const findNamed = async ({ client, pathOf, authorized, log }: RecordContext, rea
     else found.push(id)
   }
   return found
-}
-
-/** A client that asks for a visitor's path once, as an account's refusal is read for what it says after it is met. */
-const remembering = (client: SiteClient): SiteClient => {
-  const answers = new Map<string, SiteAnswer>()
-  const get: SiteClient['get'] = async (path, headers = {}, ...rest) => {
-    if (Object.keys(headers).length) return client.get(path, headers, ...rest)
-    const answer = answers.get(path) ?? await client.get(path, headers, ...rest)
-    answers.set(path, answer)
-    return answer
-  }
-  return { ...client, get }
 }
 
 /**

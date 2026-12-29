@@ -135,6 +135,7 @@ const everything = (baseUrl: string): Required<Omit<RecordOptions, 'auth'>> => {
     hiddenFields: true,
     sanitize: { types: { 'node--page': 'keep' }, users: { named: [9] }, fields: { 'node--page.title': 'fake' } },
     skipTypes: ['node--order'],
+    limits: { 'taxonomy_term--*': { newest: 1 } },
     files: { mode: 'bundle', maxFileBytes: 1000 },
     routes: ['/jsonapi/carts?include=items', '/old'],
     exclude: ({ attributes }) => (attributes as { name?: string } | undefined)?.name === 'builder',

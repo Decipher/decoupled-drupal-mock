@@ -26,8 +26,10 @@ import type { GapReading } from './gaps.ts'
 import type { HiddenReading } from './hidden-fields.ts'
 import { indexOrder, indexPath } from './indexes.ts'
 import { settleLanguages } from './languages.ts'
+import type { LimitedType, TypeLimit } from './limits.ts'
 import { watchOmissions } from './omissions.ts'
 import type { Omissions } from './omissions.ts'
+import type { PastLimits } from './past-limits.ts'
 import type { Places } from './places.ts'
 import type { FilesConfig } from './public-files.ts'
 import { createSanitizer } from './sanitize.ts'
@@ -76,6 +78,8 @@ export interface RecordOptions {
    * leaves out every resource of them, wherever it is met.
    */
   skipTypes?: string[]
+  /** How much of a type is read, by its name or a pattern. All of it by default. A build of a preset ignores it. */
+  limits?: Record<string, TypeLimit>
   /**
    * Paths to record as a visitor gets them, besides the ones the crawl finds: a route a module adds, which nothing the
    * site lists names, such as Commerce API's `/jsonapi/carts?include=order_items`.
@@ -120,6 +124,8 @@ export interface LanguageReading {
   resources: Record<string, Resource[]>
   /** Every type the administrator could list, the empty ones too, as an account may be refused one. */
   listed: Record<string, Resource[]>
+  /** The types that were read as far as a limit and have more. */
+  limited: Record<string, LimitedType>
   /** The last page of each type's collection, as the administrator read it. */
   tails: Record<string, Tail>
   /** What Drupal reported as omitted on the administrator's crawl, by collection: resources its reader is refused. */
@@ -164,6 +170,8 @@ export interface RecordContext {
   sanitizer: Sanitizer | undefined
   /** What the site was seen to omit by name. None for a preset, whose build asks the site itself. */
   omissions: Omissions | undefined
+  /** How many recorded answers were left out, as they have resources past a limit. */
+  pastLimits: PastLimits
   /** What sanitizing did, once it is done. */
   findings?: Findings | undefined
   /** What became of the site's public files, once they are fetched. None for a preset. */
@@ -252,6 +260,7 @@ export const createContext = async (given: GivenOptions, setup: ClientSetup): Pr
     skips,
     sanitizer,
     omissions,
+    pastLimits: { routes: 0, requests: 0 },
     broken: readOnly ? [] : undefined,
     failing: readOnly ? createFailingProbes(log) : undefined,
     publicPath: PUBLIC_PATH,

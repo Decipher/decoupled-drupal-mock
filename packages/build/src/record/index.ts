@@ -11,6 +11,8 @@ import { recordCollections, writeLearned } from './collections.ts'
 import type { LanguageReading, RecordContext } from './context.ts'
 import { recordFiles } from './files.ts'
 import { linksOf, notAType, readIndexes } from './indexes.ts'
+import { limitNotes } from './limits.ts'
+import { leaveOutRoutes, pastLines } from './past-limits.ts'
 import { filesOf, publicPathOf, recordPublicFiles } from './public-files.ts'
 import { keepUnchanged, learnValues } from './phantom-values.ts'
 import { logRequests, recordRequests } from './requests.ts'
@@ -34,7 +36,7 @@ const openLanguage = (context: RecordContext, langcode: string, prefix: string, 
   const { types: links, others } = linksOf(index, langcode, lang, context.pathOf)
   for (const name of others) context.log(notAType(name))
   context.snapshot.write(`index/${langcode}.json`, index.body)
-  const reading: LanguageReading = { langcode, lang, links, resources: {}, listed: {}, tails: {}, phantom: {}, copies: {}, places: {}, access: {}, filters: {}, hidden: { types: {}, requests: {} }, lostLinks: {}, gaps: { types: {}, unplaced: [], requests: 0 } }
+  const reading: LanguageReading = { langcode, lang, links, resources: {}, listed: {}, limited: {}, tails: {}, phantom: {}, copies: {}, places: {}, access: {}, filters: {}, hidden: { types: {}, requests: {} }, lostLinks: {}, gaps: { types: {}, unplaced: [], requests: 0 } }
   context.languages[langcode] = reading
   context.skips.leaveOut(Object.keys(links).filter((type) => context.sanitizer?.leavesOut(type)))
   return reading
@@ -91,6 +93,7 @@ export const recordSite = async (context: RecordContext, hooks: RecordHooks = {}
   for (const path of options.routes || []) await record(context, path)
   await hooks.readAccounts?.()
   await recordRequests(context, hooks.cookieFor)
+  leaveOutRoutes(context)
   // After the requests, as one that is refused records its path among the routes.
   context.snapshot.write('recorded/routes.json.gz', context.recorded)
   // Before the files are fetched, and the last thing done to what was read before it is written.
@@ -99,6 +102,7 @@ export const recordSite = async (context: RecordContext, hooks: RecordHooks = {}
   if (learned) keepUnchanged(context, learned)
   context.findings = cleaned?.findings
   logRequests(context)
+  for (const line of [...pastLines(context), ...limitNotes(context)]) context.log(line)
   if (!context.readOnly) return recordFiles(context)
   if (!context.sanitizer) context.publicPath = publicPathOf(filesOf(context), options)
   context.files = await recordPublicFiles(context, cleaned)

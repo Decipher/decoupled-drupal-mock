@@ -9,6 +9,7 @@ import { SKIPPED } from '../site/client.ts'
 import { apart, CACHED } from './cache.ts'
 import type { LanguageReading, RecordContext } from './context.ts'
 import { scrub } from './exclude.ts'
+import { holdsPast, withoutPastAliases } from './past-limits.ts'
 
 /** The key a path's GET is recorded under. */
 export const keyOf = (path: string): string => {
@@ -114,9 +115,10 @@ export const routerPaths = (resources: Record<string, Resource[]>, lang: string,
  * @param hidesPath - Whether the alias of a type's resources is left out, as an account's is where its name is replaced.
  * @returns The paths, which Canvas is asked for too.
  */
-export const recordRouter = async (context: RecordContext, { langcode, lang, resources }: LanguageReading, hidesPath: (type: string) => boolean = () => false): Promise<string[]> => {
+export const recordRouter = async (context: RecordContext, reading: LanguageReading, hidesPath: (type: string) => boolean = () => false): Promise<string[]> => {
   const { log } = context
-  const asked = routerPaths(Object.fromEntries(Object.entries(resources).filter(([type]) => !hidesPath(type))), lang, langcode === context.options.defaultLanguage, log)
+  const { langcode, lang } = reading
+  const asked = routerPaths(Object.fromEntries(Object.entries(withoutPastAliases(reading)).filter(([type]) => !hidesPath(type))), lang, langcode === context.options.defaultLanguage, log)
   log(`${langcode}: ${asked.paths.length} router lookups`)
   for (const path of asked.paths) await record(context, lookupOf(path))
   if (lang) {
@@ -172,7 +174,8 @@ export const recordViews = async (context: RecordContext, { lang, resources }: L
       const path = `${lang}/jsonapi/views/${id}/${display}`
       const entry = await record(context, path)
       if (entry.status !== 200) delete context.recorded[`GET ${path}`]
-      else if (context.readOnly) await recordViewPages(context, path, entry)
+      // A page with a resource past a limit is left out, and the ones after it are of no use without it.
+      else if (context.readOnly && !holdsPast(context, entry)) await recordViewPages(context, path, entry)
     }
   }
 }

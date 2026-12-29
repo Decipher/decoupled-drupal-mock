@@ -459,6 +459,26 @@
         "type": "string"
       }
     },
+    "limits": {
+      "description": "How much of a type is read, by its name or a pattern such as `node--*`. Give each either `newest` or `first`. An exact name goes before a pattern, and a longer pattern before a shorter one. `author` reads all of each type and takes no notice of it.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "newest": {
+            "description": "Read so many resources, the ones that were created last. A type that the site does not sort by `created` is read as with `first`.",
+            "type": "integer",
+            "minimum": 1
+          },
+          "first": {
+            "description": "Read so many resources, in the order that the site lists them in.",
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      }
+    },
     "excludeUsers": {
       "description": "Names of users to leave out.",
       "type": "array",

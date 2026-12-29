@@ -10,6 +10,7 @@ export const REASONS = {
   replaced: 'it filters or sorts by a field with a replaced value',
   named: 'its URL has a value that was replaced',
   skipped: 'it asks for a type that is left out or a path the config skips, so it was not sent',
+  limited: 'it goes by resources past a limit, which were not read',
 } as const
 export type Reason = keyof typeof REASONS
 
@@ -121,6 +122,27 @@ export const judgeQuery = (search: string, types: Iterable<string>, rules: Query
 /** Where the collections of a language are: the path of each type, and the language's prefix with its slash. */
 export interface Collections { lang: string, paths: Record<string, string> }
 
+/** What a path below a collection is of: its type, and the resource and the relationship it names. */
+export interface Place { lang: string, type: string, id?: string | undefined, field?: string | undefined }
+
+/**
+ * Finds the collection that a path is, or is below. The default language answers without its prefix too.
+ *
+ * @param pathname - The path of a request.
+ * @param collections - The collections of each language.
+ */
+export const placeOf = (pathname: string, collections: Collections[]): Place | undefined => {
+  for (const { lang, paths } of collections) {
+    for (const [type, path] of Object.entries(paths)) {
+      const start = [path, path.startsWith(`${lang}/`) ? path.slice(lang.length) : path].find((one) => pathname === one || pathname.startsWith(`${one}/`))
+      if (start === undefined) continue
+      const [, id, field] = pathname.slice(start.length).split('/')
+      return { lang, type, id, field }
+    }
+  }
+  return undefined
+}
+
 /**
  * The types a request asks for. A path below a resource asks for what its relationship leads to. For any other path the
  * answer tells, and without one it can be any type.
@@ -131,14 +153,8 @@ export interface Collections { lang: string, paths: Record<string, string> }
  * @param relations - The relationships of the site.
  */
 export const askedTypes = (pathname: string, body: unknown, collections: Collections[], relations: Relations): string[] => {
-  for (const { lang, paths } of collections) {
-    for (const [type, path] of Object.entries(paths)) {
-      const below = [path, path.startsWith(`${lang}/`) ? path.slice(lang.length) : path].filter((start) => pathname === start || pathname.startsWith(`${start}/`)).map((start) => pathname.slice(start.length))[0]
-      if (below === undefined) continue
-      const [, , field] = below.split('/')
-      return field === undefined ? [type] : [...relations.get(type)?.get(field) ?? []]
-    }
-  }
+  const place = placeOf(pathname, collections)
+  if (place) return place.field === undefined ? [place.type] : [...relations.get(place.type)?.get(place.field) ?? []]
   const types = listedTypes(body)
   return types.length ? [...new Set(types)] : [...relations.keys()]
 }

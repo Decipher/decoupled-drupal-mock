@@ -9,6 +9,8 @@ import { policyHash } from '../sanitize/policy-hash.ts'
 import type { Profile } from '../sanitize/report.ts'
 import { tool } from '../version.ts'
 import type { RecordContext } from './context.ts'
+import { limitedTypesOf } from './limits.ts'
+import type { TypeLimit } from './limits.ts'
 import type { FilesConfig, FilesMode } from './public-files.ts'
 import { typesOf } from './report.ts'
 
@@ -17,6 +19,16 @@ import { typesOf } from './report.ts'
  * gives to nobody, and the order the site detects its language in. The engine falls back as it does for an older dump.
  */
 export type Lack = 'jsonapiDebug' | 'phantomConfig' | 'languageDetection'
+
+/** The limit of a type that has more resources than the snapshot. A type that the limit left whole has none. */
+export type LimitBlock = TypeLimit & {
+  /** Set where the site did not sort the type by its creation time, so its first resources were read. */
+  order?: 'first'
+  /** How many resources of it the snapshot has. */
+  kept: number
+  /** How many the reader got a list of, where that is known. */
+  of?: number
+}
 
 /** How a snapshot was made. It names the types of the site, and must hold no host, credential or value of it. */
 export interface SnapshotBlock {
@@ -48,8 +60,11 @@ export interface SnapshotBlock {
   }
   /** What it has of the public files: their bytes, a placeholder for each, or nothing. */
   files: FilesMode
-  /** The limits it was made with. The ones of the files are here when the config set one and the mode has a use for it. */
-  limits: { files?: Pick<FilesConfig, 'maxFileBytes' | 'maxTotalBytes'> }
+  /**
+   * The limits it was made with. The ones of the files are under `files`, when the config set one and the mode has a use
+   * for it. Every other key is a type that has more resources than the snapshot.
+   */
+  limits: { files?: Pick<FilesConfig, 'maxFileBytes' | 'maxTotalBytes'> } & { [type: string]: LimitBlock | Pick<FilesConfig, 'maxFileBytes' | 'maxTotalBytes'> }
   /** What the snapshot lacks because of how the site was read. */
   lacks: Lack[]
 }
@@ -94,10 +109,13 @@ const lacksOf = ({ options, omissions }: RecordContext): Lack[] => [
 
 const modeOf = ({ options: { files } }: RecordContext): FilesMode => files?.mode ?? 'bundle'
 
-/** The limits of the files, which only bundling goes by. */
+/** The limits of the files, which only bundling goes by, and those of the types that have more. */
 const limitsOf = (context: RecordContext): SnapshotBlock['limits'] => {
   const { mode: _mode, ...limits } = context.options.files ?? {}
-  return modeOf(context) === 'bundle' && Object.keys(limits).length ? { files: limits } : {}
+  return {
+    ...(modeOf(context) === 'bundle' && Object.keys(limits).length ? { files: limits } : {}),
+    ...Object.fromEntries(limitedTypesOf(context).map(({ type, limit, ...rest }) => [type, { ...limit, ...rest }])),
+  }
 }
 
 /**

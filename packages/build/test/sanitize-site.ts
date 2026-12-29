@@ -25,7 +25,7 @@ export interface Site {
   omits?: Record<string, string[]>
   /**
    * The types whose lists are cut into pages before what the reader may not see is left out, without a word of it, as Drupal
-   * does with content. The default order is the one of `types`. A list sorted by an internal id is in the order of its values.
+   * does with content. The default order is the one of `types`. A list can be sorted by `id` and by any attribute that each has.
    */
   pages?: string[]
   /** What a module adds to the links of the index. An address is given without the prefix of a language. */
@@ -47,6 +47,17 @@ export const omitted = (...paths: string[]) => ({ omitted: { detail: 'Some resou
 
 const failure = (status: number, detail: string): Answer => ({ status, body: { errors: [{ status: String(status), detail }] } })
 
+/** The rows of a type in the order of some keys, or nothing where one of them has no such attribute. */
+const sortedRows = (rows: Row[], keys: string[]): Row[] | undefined => {
+  const valueOf = ({ resource }: Row, key: string): string | number => {
+    const name = key.replace('-', '')
+    return name === 'id' ? resource.id : (resource.attributes as Record<string, string | number>)[name]!
+  }
+  if (rows.some((one) => keys.some((key) => valueOf(one, key) === undefined))) return undefined
+  const compare = (a: Row, b: Row): number => keys.map((key) => (valueOf(a, key) < valueOf(b, key) ? -1 : valueOf(a, key) > valueOf(b, key) ? 1 : 0) * (key.startsWith('-') ? -1 : 1)).find(Boolean) ?? 0
+  return [...rows].sort(compare)
+}
+
 /** Answers a type's collection, or one resource of it. */
 const typeAnswer = ({ types, config = [], omits, pages, forbids }: Site, type: string, id: string, query: URLSearchParams, reader: { admin: boolean, langcode: string }): Answer => {
   const rows = types[type]!.filter(({ onlyIn }) => !onlyIn || onlyIn === reader.langcode)
@@ -64,10 +75,9 @@ const typeAnswer = ({ types, config = [], omits, pages, forbids }: Site, type: s
   if ([...query.keys()].some((key) => /^filter\[[^\]]+\]$/.test(key))) return { body: { data: [] } }
   if (pages?.includes(type)) {
     const [offset, limit, sort] = [Number(query.get('page[offset]') ?? 0), Number(query.get('page[limit]') ?? 50), query.get('sort')]
-    const valueOf = ({ resource }: Row): number => (resource.attributes as Record<string, number>)[sort!.replace('-', '')]!
-    if (sort && rows.some((one) => valueOf(one) === undefined)) return failure(400, 'Invalid nested filtering. The field does not exist.')
-    const list = sort ? [...rows].sort((a, b) => (valueOf(a) - valueOf(b)) * (sort.startsWith('-') ? -1 : 1)) : rows
-    const next = `${reader.langcode === 'en' ? '' : `/${reader.langcode}`}/jsonapi/${type.replace('--', '/')}?${sort ? `sort=${sort}&` : ''}page%5Boffset%5D=${offset + limit}&page%5Blimit%5D=${limit}`
+    const list = sort ? sortedRows(rows, sort.split(',')) : rows
+    if (!list) return failure(400, 'Invalid nested filtering. The field does not exist.')
+    const next = `${reader.langcode === 'en' ? '' : `/${reader.langcode}`}/jsonapi/${type.replace('--', '/')}?${sort ? `sort=${encodeURIComponent(sort)}&` : ''}page%5Boffset%5D=${offset + limit}&page%5Blimit%5D=${limit}`
     return { body: { data: list.slice(offset, offset + limit).flatMap(read), links: list.length > offset + limit ? { next: { href: next } } : {} } }
   }
   const named = omits?.[type]?.map((id) => `/jsonapi/${type.replace('--', '/')}/${id}`)

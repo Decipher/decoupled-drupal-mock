@@ -59,7 +59,7 @@ A difference can come from how a snapshot was made and not from the site. So `di
 
 - The access level.
 - The sanitization policy. A field that is replaced in one of them alone shows as changed.
-- The limits.
+- The limits. How many resources a limited type has is no difference.
 - The mode of the public files.
 
 A type that is new in the index can be one that the new snapshot leaves out. `diff` says so when the manifest does:

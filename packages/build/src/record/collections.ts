@@ -7,7 +7,7 @@ import type { Resource } from 'decoupled-drupal-mock'
 import { NEVER_READ } from '../sanitize/defaults.ts'
 import { matches } from '../sanitize/names.ts'
 import { SKIPPED } from '../site/client.ts'
-import type { SiteAnswer } from '../site/client.ts'
+import type { SiteAnswer, SiteClient } from '../site/client.ts'
 import { TokenRefusedError } from '../site/errors.ts'
 import { accessTo, unfilterable } from './access.ts'
 import type { VisitorRead } from './access.ts'
@@ -21,6 +21,8 @@ import type { Answer } from './filters.ts'
 import { accessWithGaps, findGaps, keptGaps, watchPages } from './gaps.ts'
 import type { ReadPage } from './gaps.ts'
 import { filtersFile, matchingFields, probeHidden } from './hidden-fields.ts'
+import { limitLine, limitOf, putInSiteOrder, readLimited } from './limits.ts'
+import type { TypeRead } from './limits.ts'
 import { keepOrder } from './order.ts'
 import { collect, getInTime, getSteady, SINGLE, TIMED_OUT, UNREADABLE } from './pages.ts'
 import { placePhantoms, resourcesFile, takeCopies } from './phantoms.ts'
@@ -140,9 +142,12 @@ export const recordType = async (context: RecordContext, reading: LanguageReadin
     if (options.hiddenFields) await probeHidden(context, reading, type, href, full, asked, spared)
   }
   const second = await recordOffset(context, type, href)
+  const limited = reading.limited[type]
+  if (limited?.order === 'newest') putInSiteOrder(full, second)
   // The pages of a list that was read by id are none of the site's own order.
   if (collected.length && pages?.length === 0) context.log(`  ${type}: the site refuses an offset, so all after its first page is in the order of the names and not in the site's`)
-  reading.places[type] = await keepOrder(context, { type, href, build: ids, visitor: seen.map(({ id }) => id), second, pages: pages ?? [] }, full)
+  // A type that was not read whole keeps the order it was read in.
+  if (!limited) reading.places[type] = await keepOrder(context, { type, href, build: ids, visitor: seen.map(({ id }) => id), second, pages: pages ?? [] }, full)
   reading.listed[type] = full
   if (!full.length) return
   reading.resources[type] = full
@@ -163,6 +168,19 @@ const recordFailing = async ({ client, recorded, exclusion, cache, log }: Record
   log(`  ${type}: ${answer.status} is recorded as the answer of its collection`)
 }
 
+/** Reads a type as the build, as far as its limit where the config has one. Only `record` goes by the limits. */
+const readType = async (context: RecordContext, client: SiteClient, reading: LanguageReading, type: string, href: string): Promise<TypeRead> => {
+  const { langcode, phantom } = reading
+  const omitted = phantom[href] = new Set()
+  const limit = context.readOnly ? limitOf(context.options.limits, type) : undefined
+  try {
+    return limit ? await readLimited(context, client, langcode, href, limit, omitted) : { collected: await collect({ ...context, client }, langcode, href, context.authorized(), omitted) }
+  } catch (err) {
+    // A token Drupal goes on refusing would leave out every type read after it.
+    throw err instanceof TokenRefusedError ? new TokenRefusedError(`GET ${href}`, err.advice, `the build would leave ${type} out`) : err
+  }
+}
+
 /**
  * Whether what a link of the index answers is a route's answer and no type's. The engine would answer a type with a list,
  * so one resource or none is a route's. Drupal gives each resource of a type the name that the index links it by.
@@ -178,21 +196,17 @@ const isRoute = (type: string, collected: Resource[] | number): boolean =>
  */
 export const recordCollections = async (context: RecordContext, reading: LanguageReading): Promise<void> => {
   const { options, log, pathOf } = context
-  const { langcode } = reading
   /** The index's links that are no type's, recorded once every type is read, so what is excluded is known. */
   const routes: string[] = []
   /** The collections that failed, each a type and its path. */
   const failing: Array<[string, string]> = []
   for (const [type, link] of Object.entries(reading.links)) {
     const refused = cannotList(type)
-    if (link && refused && langcode === options.defaultLanguage) log(`  ${type}: skipped, as ${refused}`)
+    if (link && refused && reading.langcode === options.defaultLanguage) log(`  ${type}: skipped, as ${refused}`)
     if (!link || isNeverRead(type) || options.skipTypes?.includes(type) || context.sanitizer?.leavesOut(type) || context.sanitizer?.readsLater(type)) continue
     const { client: watched, pages } = watchPages(context.client)
     const { client, tail } = watchTail(watched)
-    const collected = await collect({ ...context, client }, langcode, link.href, context.authorized(), reading.phantom[link.href] = new Set()).catch((err: unknown) => {
-      // A token Drupal goes on refusing would leave out every type read after it.
-      throw err instanceof TokenRefusedError ? new TokenRefusedError(`GET ${link.href}`, err.advice, `the build would leave ${type} out`) : err
-    })
+    const { collected, limited, visitorRead, client: next = context.client } = await readType(context, client, reading, type, link.href)
     if (isRoute(type, collected)) {
       log(`  ${type}: not a type, as it does not list resources of its name. It is recorded as a route`)
       delete reading.links[type]
@@ -207,8 +221,13 @@ export const recordCollections = async (context: RecordContext, reading: Languag
     }
     const last = tail()
     if (last) reading.tails[type] = last
-    await recordType(context, reading, type, link.href, collected, undefined, pages())
-    if (!reading.phantom[link.href]!.size) await findGaps(context, reading, type, link.href, pages())
+    if (limited) {
+      reading.limited[type] = limited
+      log(limitLine(type, limited))
+    }
+    await recordType({ ...context, client: next }, reading, type, link.href, collected, visitorRead, limited ? undefined : pages())
+    // The places of a list are those of all that the site has, so a type that was not read whole is given none.
+    if (!limited && !reading.phantom[link.href]!.size) await findGaps(context, reading, type, link.href, pages())
   }
   for (const path of routes) await record(context, path)
   for (const [type, path] of failing) await recordFailing(context, type, path)

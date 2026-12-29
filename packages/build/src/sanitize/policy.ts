@@ -187,7 +187,7 @@ const recognise = (type: string, defaults: readonly DefaultRule[], fields?: Read
 }
 
 /** The rule to use of those that match: the exact one, then the longest pattern, then the one that keeps the least. */
-const closest = <T>(rules: T[], pattern: (rule: T) => string, keeps: (rule: T) => number): T | undefined => {
+export const closest = <T>(rules: T[], pattern: (rule: T) => string, keeps: (rule: T) => number): T | undefined => {
   const rank = (rule: T): [number, number, number] => [pattern(rule).includes('*') ? 1 : 0, -pattern(rule).length, keeps(rule)]
   return rules.map((rule) => ({ rule, rank: rank(rule) })).sort((a, b) => a.rank[0] - b.rank[0] || a.rank[1] - b.rank[1] || a.rank[2] - b.rank[2])[0]?.rule
 }

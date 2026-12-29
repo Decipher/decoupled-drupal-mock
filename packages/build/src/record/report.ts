@@ -24,6 +24,7 @@ import { version } from '../version.ts'
 import { fieldNames } from './access.ts'
 import type { LanguageReading, RecordContext } from './context.ts'
 import { accessWithGaps, keptGaps } from './gaps.ts'
+import { limitReports } from './limits.ts'
 import { NOTHING_ADDED, readMore } from './reader.ts'
 import { whySkipped } from './skip-types.ts'
 import { rolesWithoutAccount, unpublishedReportOf } from './unpublished-report.ts'
@@ -214,6 +215,7 @@ export const reportOf = (context: RecordContext, { warnings, date }: ReportSetup
     warnings: [...warnings, ...warningsOf(context, policy, drops, findings, unpublished)],
     requests: requestsOf(context),
     types,
+    limits: limitReports(context),
     leftByDefault: types.filter(({ type, action }) => action === 'drop' && drops.decisions.get(type)?.by === 'fallback').map(({ type, read = 0 }) => ({ type, read, keepWith: settingOf(type) })),
     replaced: [...findings.replaced].sort(([a], [b]) => a < b ? -1 : 1).map(([field, { by, rule, own, repeated }]) => ({ field, rule: ruleText({ by, rule }), resources: own, answers: repeated })),
     choices: [...findings.choices].sort(([a], [b]) => a < b ? -1 : 1).map(([field, choice]) => ({ field, rule: ruleText(choice), count: choice.ids.size })),
@@ -228,7 +230,7 @@ export const reportOf = (context: RecordContext, { warnings, date }: ReportSetup
     rolesWithoutAccount: rolesWithoutAccount(context, findings.accounts),
     sweep: findings.sweep,
     accountsSearched: findings.accountsSearched,
-    recordings: { routesRewritten: findings.routes.rewritten, routesLeft: findings.routes.left, referencesEmptied: findings.taken.reference, pagesReplaced: findings.pages, requestsLeft: findings.requests },
+    recordings: { routesRewritten: findings.routes.rewritten, routesLeft: findings.routes.left, routesPastLimit: context.pastLimits.routes, referencesEmptied: findings.taken.reference, pagesReplaced: findings.pages, requestsLeft: findings.requests },
     files: { ...files, ...(findings.fileNames ? { renamed: findings.fileNames } : {}) },
     unusedRules: findings.unusedRules,
     outside: fieldCounts(findings.outside),
