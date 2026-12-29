@@ -1,6 +1,7 @@
 export { CACHE_HEADERS, isPublic } from './cache.js'
 export { createDrupal } from './engine.js'
 export type { Drupal, DrupalOptions } from './engine.js'
+export { omitsQuietly } from './release.js'
 export { parseQuery, sortedSearch } from './query.js'
 export { relinker } from './origins.js'
 export { parseFilter, FilterError } from './filter.js'

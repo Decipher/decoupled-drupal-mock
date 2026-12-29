@@ -24,6 +24,12 @@ export interface Document {
 /** A response recorded from Drupal for a route the engine does not compute. */
 export interface Recorded { status: number, headers: Record<string, string>, body: unknown }
 
+/** What a recording of a site says of itself, as far as the engine reads it: the recorder writes more. */
+export interface Snapshot {
+  /** Whether personal data was taken out or replaced, and by which profile. Without it, the snapshot counts as unsanitized. */
+  sanitize?: { sanitized?: boolean, profile?: string }
+}
+
 /** The manifest of a preset build. */
 export interface Manifest {
   preset: string
@@ -39,6 +45,8 @@ export interface Manifest {
     jsonapiDebug?: true
   }
   built: string
+  /** How a snapshot of a site was recorded. A preset, which holds a demo's content, has none. */
+  snapshot?: Snapshot
   /** The origin every absolute URL in the dump was rewritten to. */
   origin: string
   /** The languages the dump holds, as `langcode` to URL prefix (`''` for the default language). */
