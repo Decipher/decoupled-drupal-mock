@@ -30,8 +30,8 @@ export interface Sanitizer {
   judge: (context: RecordContext) => Promise<void>
   /** Counts a recorded request that is left out as it is read. */
   leaveOutRequest: (reason: Reason) => void
-  /** Takes out what is dropped and replaces the values the rules name, in everything the snapshot holds. It gives the ids of the files that are not to be fetched. */
-  finish: (context: RecordContext) => Set<string>
+  /** Takes out what is dropped and replaces the values the rules name, in everything the snapshot holds. It gives what it did, and the ids of the files that are not to be fetched. */
+  finish: (context: RecordContext) => ReturnType<typeof cleanSnapshot>
 }
 
 /** What a relationship has for a target that was deleted, and for one that is no entity, such as the root of a vocabulary. */

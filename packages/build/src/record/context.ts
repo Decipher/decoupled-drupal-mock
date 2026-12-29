@@ -15,6 +15,7 @@ import type { BuildAccess } from '../site/token.ts'
 import { createSnapshot } from '../write/snapshot.ts'
 import type { SnapshotWriter } from '../write/snapshot.ts'
 import { readCachePairs } from './cache.ts'
+import type { Findings } from './clean.ts'
 import type { Exclusion } from './exclude.ts'
 import { createFailingProbes } from './failing-probes.ts'
 import type { FailingProbes } from './failing-probes.ts'
@@ -133,6 +134,8 @@ export interface RecordContext {
   skips: TypeSkips
   /** Sanitizes the recording. None for one that is written as it was read. */
   sanitizer: Sanitizer | undefined
+  /** What sanitizing did, once it is done. */
+  findings?: Findings | undefined
   /** The collections that are left out as they fail. Without a list, one that fails stops the build. */
   broken: BrokenCollection[] | undefined
   /** What is known of the filters that the site fails at. None for a build of a preset, which asks them all. */

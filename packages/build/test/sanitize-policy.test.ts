@@ -81,7 +81,7 @@ describe('the action of a type', () => {
   })
 
   it('cannot turn on a type that is never read', () => {
-    for (const types of [{ 'consumer--consumer': 'keep' }, { '*': 'keep' }] as const) expect(decideType(policy({ types }), 'consumer--consumer')).toEqual({ action: 'drop', by: 'never', rule: 'consumer--consumer' })
+    expect(decideType(policy({ types: { '*': 'keep' } }), 'consumer--consumer')).toEqual({ action: 'drop', by: 'never', rule: 'consumer--consumer' })
   })
 
   it('falls back to dropping a type a visitor reads nothing of', () => {

@@ -22,7 +22,7 @@ const run = async (argv: string[], env: Environment, io: Io): Promise<void> => {
   const asked = readArgs(argv, existsSync)
   if (asked.command === 'help') io.stdout(USAGE)
   else if (asked.command === 'version') io.stdout(version())
-  else if (asked.command === 'record') await recordCommand(asked.config, env, io)
+  else if (asked.command === 'record') await recordCommand(asked.config, env, io, asked.options)
   else if (asked.command === 'setup') setupCommand(asked.config, env, io, asked.options)
   else if (asked.command === 'teardown') teardownCommand(asked.config, env, io, asked.options)
   else await authorCommand(asked.config, env, io, asked.options.has('--allow-production-writes'))

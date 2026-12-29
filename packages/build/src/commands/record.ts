@@ -1,13 +1,15 @@
 // The `record` command: records a site and only reads it.
 // Nothing it imports, directly or through another module, may sign an account in, write to the site or run drush.
 import { SANITIZED } from '../args.ts'
+import type { Options } from '../args.ts'
 import { AUTHORING_KEYS } from '../config/index.ts'
 import type { Config } from '../config/index.ts'
-import { ConfigError, GuardError } from '../exit.ts'
+import { ConfigError, GuardError, StrictError } from '../exit.ts'
 import { BY_NAME, mayBeProduction } from '../production.ts'
 import { createContext } from '../record/context.ts'
 import type { RecordContext } from '../record/context.ts'
 import { probeCount } from '../record/hidden-fields.ts'
+import { totalOf } from '../record/clean.ts'
 import { recordSite } from '../record/index.ts'
 import { finish } from '../record/manifest.ts'
 import { checkToken, readMore } from '../record/reader.ts'
@@ -75,6 +77,18 @@ const guardProduction = (config: Config, io: CommandIo): Config => {
   return { ...config, politeness }
 }
 
+/** Stops a run whose checks found something, before anything is written. The lines above it say where. */
+const refuseFindings = ({ findings }: RecordContext): void => {
+  if (!findings) return
+  const { sweep: { hits }, unusedRules } = findings
+  const found = [
+    ...unusedRules.map((rule) => `\`${rule}\` matched nothing on the site.`),
+    ...([['configuration', 'in configuration'], ['file', 'in the path or the name of a file'], ['joined', 'inside a longer word']] as const)
+      .map(([outcome, where]) => [totalOf(hits[outcome]), where] as const).filter(([count]) => count).map(([count, where]) => `${count} replaced values are left ${where}.`),
+  ]
+  if (found.length) throw new StrictError([...found, 'No snapshot was written, as `--strict` was given.'].join('\n'))
+}
+
 /**
  * Runs `record <config>`. A config without `access` is read as a visitor, and no credentials are sent. One with it is
  * read as an administrator, then again as a visitor.
@@ -82,8 +96,9 @@ const guardProduction = (config: Config, io: CommandIo): Config => {
  * @param path - The config's file.
  * @param env - The environment its references are read from.
  * @param io - Where lines are printed.
+ * @param flags - The options it was given.
  */
-export const recordCommand = async (path: string, env: Environment, io: CommandIo): Promise<void> => {
+export const recordCommand = async (path: string, env: Environment, io: CommandIo, flags: Options): Promise<void> => {
   io.stdout(io.unsanitized ? UNSANITIZED : SANITIZED)
   const config = guardProduction(loadConfig(path, env, io, refuseAuthoring), io)
   const { sanitize = {}, ...given } = optionsOf(config, io.stdout)
@@ -96,6 +111,7 @@ export const recordCommand = async (path: string, env: Environment, io: CommandI
     context = await createContext(options, { ...setup, mode: 'read-only' })
     if (context.hasToken) await checkToken(context)
     await recordSite(context)
+    if (flags.has('--strict')) refuseFindings(context)
     const manifest = finish(context)
     io.stdout(`recorded ${manifest.preset} from Drupal ${manifest.drupal.core}: ${Object.keys(manifest.files).length} files`)
     if (context.hasToken && !readMore(context)) io.stdout(NOTHING_ADDED)

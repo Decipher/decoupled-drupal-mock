@@ -23,6 +23,7 @@ import type { Outcome, SweepCounts, Sweeper } from '../sanitize/sweep.ts'
 import { routeFamily, sweepBody } from '../sanitize/sweep-body.ts'
 import type { SweepRules } from '../sanitize/sweep-body.ts'
 import { withoutTheme } from '../sanitize/themed.ts'
+import { unusedRules } from '../sanitize/unused.ts'
 import type { RecordContext } from './context.ts'
 import { HIDDEN_FIELDS } from './hidden-fields.ts'
 
@@ -92,7 +93,8 @@ const OUTCOME_LINES: Array<[Outcome, string]> = [
   ['joined', 'Left inside a longer word'],
 ]
 
-const totalOf = (places: Record<string, number>): number => Object.values(places).reduce((sum, count) => sum + count, 0)
+/** The sum of some counts. */
+export const totalOf = (places: Record<string, number>): number => Object.values(places).reduce((sum, count) => sum + count, 0)
 
 /** The lines that say what the sweep did, by place and in counts. */
 const sweepLines = ({ values, hits }: SweepCounts): string[] => [
@@ -105,6 +107,13 @@ const sweepLines = ({ values, hits }: SweepCounts): string[] => [
 
 /** How many recorded requests were left out, by the reason. */
 export type RequestsLeft = Record<Reason, number>
+
+/** What the cleaning did, in names and counts. */
+export interface Findings {
+  sweep: SweepCounts
+  /** The rules of the config that nothing fits, by their keys. */
+  unusedRules: string[]
+}
 
 /** The lines that say which recorded requests are left out. */
 const requestLines = (left: RequestsLeft): string[] => {
@@ -162,10 +171,11 @@ const requestJudge = ({ languages, pathOf }: Pick<RecordContext, 'languages' | '
  *
  * @param context - The recording, once all but its files is read.
  * @param rules - What is dropped, and what the values are replaced by.
- * @returns The ids of the files that nothing refers to any more, as an account's picture. They are not fetched.
+ * @returns What it did, and the ids of the files that nothing refers to any more, as an account's picture. They are not
+ *   fetched.
  */
-export const cleanSnapshot = (context: Pick<RecordContext, 'snapshot' | 'log' | 'options' | 'languages' | 'pathOf'>, rules: CleanRules): Set<string> => {
-  const { snapshot, log, options } = context
+export const cleanSnapshot = (context: Pick<RecordContext, 'snapshot' | 'log' | 'options' | 'languages' | 'pathOf'>, rules: CleanRules): { findings: Findings, unusedFiles: Set<string> } => {
+  const { snapshot, log, options, languages } = context
   const { policy, decisions, isDropped, isConfig, left } = rules
   const resources: Resource[] = []
   snapshot.revise((_, body) => {
@@ -212,6 +222,8 @@ export const cleanSnapshot = (context: Pick<RecordContext, 'snapshot' | 'log' | 
     if (file.startsWith('resources/')) eachResource(swept, (resource) => { kept.push(resource) })
     return swept
   })
-  for (const line of [...sweepLines(sweeper.counts()), ...requestLines(left)]) log(line)
-  return unusedFiles(emptied, kept)
+  const unused = unusedRules(policy, [...decisions.keys(), ...Object.values(languages).flatMap(({ links }) => Object.keys(links))], resources)
+  const findings: Findings = { sweep: sweeper.counts(), unusedRules: unused }
+  for (const line of [...sweepLines(findings.sweep), ...requestLines(left), ...unused.map((rule) => `\`${rule}\` matched nothing on the site. Check how it is spelt.`)]) log(line)
+  return { findings, unusedFiles: unusedFiles(emptied, kept) }
 }

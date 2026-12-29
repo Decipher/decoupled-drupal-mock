@@ -85,6 +85,7 @@ export const recordSite = async (context: RecordContext, hooks: RecordHooks = {}
   // After the requests, as one that is refused records its path among the routes.
   context.snapshot.write('recorded/routes.json.gz', context.recorded)
   // Before the files are fetched, and the last thing done to what was read before it is written.
-  const unused = context.sanitizer?.finish(context)
-  await recordFiles(context, unused)
+  const cleaned = context.sanitizer?.finish(context)
+  context.findings = cleaned?.findings
+  await recordFiles(context, cleaned?.unusedFiles)
 }

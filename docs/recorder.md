@@ -115,7 +115,7 @@ A collection whose first page answers a 5xx is left out by `record`, and named b
 
 ## Failures
 
-A failure exits with the code of its class, and `exit.ts` is the one place that maps them. A `ConfigError` is a mistake the operator can put right. A `SiteError` is what the site did. When a check decides not to go on, throw a `GuardError`. The client's own refusals exit as one does, a run that met its cap among them. Anything else counts as a bug, prints its stack and exits with 70.
+A failure exits with the code of its class, and `exit.ts` is the one place that maps them. A `ConfigError` is a mistake the operator can put right. A `SiteError` is what the site did. A `StrictError` is what a check found when `--strict` was given. When a guard decides not to go on, throw a `GuardError`. The client's own refusals exit as one does, a run that met its cap among them. Anything else counts as a bug, prints its stack and exits with 70.
 
 ## Inside `record/` and `authoring/`
 
@@ -257,6 +257,7 @@ No value of configuration is replaced for being the same as somebody's name. `ad
 | `sanitize/sweep-body.ts`     | Which strings of a body are searched, and the place a hit is counted under            |
 | `sanitize/requests.ts`       | Which recorded requests the snapshot can no longer answer as the site did             |
 | `sanitize/themed.ts`         | Knowing an HTML page of the site, and the fixed page in its place                     |
+| `sanitize/unused.ts`         | The rules of a config that matched nothing                                            |
 
 ## Recording another route
 

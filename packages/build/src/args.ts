@@ -16,6 +16,9 @@ Commands:
   teardown [config]
                    Removes the scope and the consumer that \`setup\` created, and nothing else.
 
+Options of record:
+  --strict  Writes nothing and exits with 3 when a replaced value is left somewhere, or a rule matched nothing.
+
 Options of author:
   --allow-production-writes  Writes to a site that may be production. No config key does this.
 
@@ -35,6 +38,7 @@ Exit codes:
   0   It did what was asked.
   1   There is a mistake in the command or the config.
   2   The site refused or failed.
+  3   A check found something, and --strict was given.
   4   A guard refused to go on.
   70  The tool has a bug. The error is printed in full.`
 
@@ -51,7 +55,7 @@ export type Asked = { command: 'help' } | { command: 'version' } | { command: Co
 
 /** The options of each command, besides the two that all have, and whether each takes a value. */
 const OPTIONS: Record<Command, Record<string, boolean>> = {
-  record: {},
+  record: { '--strict': false },
   author: { '--allow-production-writes': false },
   setup: { '--print': false, '--site-dir': true, '--role': true, '--user': true },
   teardown: { '--site-dir': true },

@@ -81,7 +81,8 @@ export interface TypeDecision {
   kind?: Kind
 }
 
-interface FieldRule { rule: string, type: string, field: string, property?: string, action: FieldAction }
+/** A rule for a field, in its parts. */
+export interface FieldRule { rule: string, type: string, field: string, property?: string, action: FieldAction }
 
 /** The rules of one snapshot, checked. */
 export interface Policy {
@@ -97,23 +98,36 @@ const parseField = (rule: string, action: FieldAction): FieldRule | undefined =>
   return { rule, type, field, action, ...(property ? { property } : {}) }
 }
 
+const entityOf = (type: string): string => type.split('--')[0]!
+
+/** Whether a rule is for a type that is never read: by its name, or by a pattern for its entity type alone. */
+const isForNever = (pattern: string, defaults: readonly DefaultRule[]): boolean => defaults.filter(({ action }) => action === 'never').flatMap(({ types }) => types)
+  .some((never) => matches(never, pattern) || (pattern.includes('*') && entityOf(pattern) === entityOf(never)))
+
 /**
  * Checks the rules of a config and joins them to the built-in table.
  *
  * @param rules - What the config has under `sanitize`.
  * @param defaults - The built-in table.
- * @throws {ConfigError} When a rule has an unknown action or is not in the form of one.
+ * @throws {ConfigError} When a rule has an unknown action, is not in the form of one or is to keep a type that is never read.
  */
 export const createPolicy = (rules: SanitizeRules, defaults: readonly DefaultRule[]): Policy => {
   const problems: string[] = []
   const check = (key: string, action: string, known: readonly string[]): void => {
     if (!known.includes(action)) problems.push(`\`${key}\` must be ${known.map((name) => `"${name}"`).join(' or ')}.`)
   }
+  const refuseNever = (key: string, pattern: string): void => {
+    if (isForNever(pattern, defaults)) problems.push(`\`${key}\` is for a type that is never read, as it holds secrets or differs on each install. No rule turns it on.`)
+  }
   const types = Object.entries(rules.types ?? {})
-  for (const [rule, action] of types) check(`sanitize.types.${rule}`, action, ACTIONS)
+  for (const [rule, action] of types) {
+    check(`sanitize.types.${rule}`, action, ACTIONS)
+    if (action !== 'drop') refuseNever(`sanitize.types.${rule}`, rule)
+  }
   const fields = Object.entries(rules.fields ?? {}).flatMap(([rule, action]) => {
     check(`sanitize.fields.${rule}`, action, FIELD_ACTIONS)
     const parsed = parseField(rule, action)
+    if (parsed && action === 'keep') refuseNever(`sanitize.fields.${rule}`, parsed.type)
     if (!parsed) problems.push(`\`sanitize.fields.${rule}\` must name a type and a field, as \`<type>.<field>\` or \`<type>.<field>.<property>\`.`)
     return parsed ?? []
   })

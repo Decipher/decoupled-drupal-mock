@@ -54,9 +54,9 @@ const textOf = (folder: string): string => existsSync(folder) ? (readdirSync(fol
  *
  * @param site - The site. It is read in English, and in Spanish under `/es`.
  * @param config - Keys of the config over the ones every run has.
- * @param options - Who reads it, the lines of a requests file, and whether the snapshot is left as it was read.
+ * @param options - Who reads it, the lines of a requests file, whether the snapshot is left as it was read, and the options of the command.
  */
-export const recordSiteOf = async (site: Site, config: Record<string, unknown> = {}, { visitor, requests, unsanitized }: { visitor?: boolean, requests?: string[], unsanitized?: boolean } = {}) => {
+export const recordSiteOf = async (site: Site, config: Record<string, unknown> = {}, { visitor, requests, unsanitized, flags = [] }: { visitor?: boolean, requests?: string[], unsanitized?: boolean, flags?: string[] } = {}) => {
   const { base, seen } = await serve(({ url, headers }) => {
     const [, prefix = '', path = ''] = /^(\/es)?(\/.*)$/.exec(url)!
     const answer = site.more?.[url]
@@ -76,7 +76,7 @@ export const recordSiteOf = async (site: Site, config: Record<string, unknown> =
   }))
   const out: string[] = []
   const never = (): never => { throw new Error('called') }
-  const code = await main(['record', join(dir, 'config.json')], {}, { stdout: (line) => out.push(line), stderr: (line) => out.push(line), drush: never, crawl: never, unsanitized })
+  const code = await main(['record', join(dir, 'config.json'), ...flags], {}, { stdout: (line) => out.push(line), stderr: (line) => out.push(line), drush: never, crawl: never, unsanitized })
   const read = <T>(folder: string, file: string): T | undefined => existsSync(join(folder, file)) ? JSON.parse(gunzipSync(readFileSync(join(folder, file))).toString('utf8')) as T : undefined
   return {
     code,
