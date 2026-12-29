@@ -1,4 +1,5 @@
-// Who reads an unpublished resource: the rules Drupal goes by, as data, and what becomes of one that no rule covers. It
+// Who reads an unpublished resource: the rules Drupal goes by, as data, and what becomes of one that no rule covers. The
+// table is held against the answers of a real Drupal in test/unpublished-probe, so change it only with a new probe. It
 // reads names, and of a resource its `status` alone.
 import type { Resource } from 'decoupled-drupal-mock'
 import type { Policy } from './policy.ts'

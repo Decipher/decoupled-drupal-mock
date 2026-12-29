@@ -223,7 +223,7 @@ When the reader may not list the languages, the default one is recorded alone an
 }
 ```
 
-`sanitize/unpublished.ts` has the table they come from.
+`sanitize/unpublished.ts` has the table they come from. `test/unpublished-probe` has the answers of Drupal that a test holds it against. Change the table only with a new probe.
 
 The list of a second language has the default language's copy of a resource that isn't translated. So what is counted by language goes by the `langcode` of the copy, and not by the list it is in.
 

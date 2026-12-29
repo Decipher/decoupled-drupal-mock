@@ -2,6 +2,7 @@ accesstoken
 actionlint
 advancedqueue
 alisonhendrix
+allflag
 altcha
 amelie
 apikey
@@ -147,6 +148,7 @@ tsconfig
 uid
 Umami
 unfilterable
+unpub
 unqueried
 unstub
 userinfo
