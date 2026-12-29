@@ -3,6 +3,7 @@
 // It must not start a process or send a request itself.
 import { existsSync, realpathSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
+import { AI_USE_LINE } from './ai-use.ts'
 import { readArgs, USAGE, UsageError } from './args.ts'
 import { authorCommand } from './commands/author.ts'
 import type { AuthorIo } from './commands/author.ts'
@@ -28,9 +29,13 @@ export type Io = AuthorIo & InitIo
 
 const run = async (argv: string[], env: Environment, io: Io): Promise<void> => {
   const asked = readArgs(argv, existsSync, !!io.prompter)
-  if (asked.command === 'help') io.stdout(USAGE)
-  else if (asked.command === 'version') io.stdout(version())
-  else if (asked.command === 'init') await initCommand(asked.config, env, io)
+  if (asked.command === 'help') {
+    io.stdout(USAGE)
+    io.stdout(`\n${AI_USE_LINE}`)
+  } else if (asked.command === 'version') {
+    io.stdout(version())
+    io.stdout(AI_USE_LINE)
+  } else if (asked.command === 'init') await initCommand(asked.config, env, io)
   else if (asked.command === 'record') await recordCommand(asked.config, env, io, asked.options)
   else if (asked.command === 'check') checkCommand(asked.config, io, asked.options.has('--strict'))
   else if (asked.command === 'diff') diffCommand(asked.snapshots, io, asked.options)

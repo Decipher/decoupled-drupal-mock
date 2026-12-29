@@ -100,14 +100,25 @@ describe('the command line', () => {
     return { code: await main(argv, {}, { stdout: (line) => out.push(line), stderr: (line) => err.push(line), drush: never, crawl: never }), out, err }
   }
 
-  it.each([['--help'], ['record', '--help'], ['author', '--help'], ['author', 'none.json', '--help']])('prints the usage and exits 0 for %s %s', async (...argv) => {
-    expect(await ask(...argv)).toEqual({ code: 0, out: [USAGE], err: [] })
+  /** The last line of what somebody asks the tool about itself. */
+  const AI_USE = 'Built by a human using an AI assistant: https://github.com/Decipher/decoupled-drupal-mock/blob/1.0.x/docs/ai-use.md'
+  const COMMANDS = ['init', 'record', 'check', 'diff', 'verify', 'pack', 'author', 'setup', 'teardown']
+
+  it.each([['--help'], ['author', 'none.json', '--help'], ...COMMANDS.map((command) => [command, '--help'])])('prints the usage and the page on AI use, and exits 0, for %s %s', async (...argv) => {
+    expect(await ask(...argv)).toEqual({ code: 0, out: [USAGE, `\n${AI_USE}`], err: [] })
   })
 
-  it('prints the version of the package', async () => {
+  // The `--version` of `pack` is that of the package it writes.
+  it.each([['--version'], ...COMMANDS.filter((command) => command !== 'pack').map((command) => [command, '--version'])])('prints the version of the package and the page on AI use for %s %s', async (...argv) => {
     const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string }
-    expect(await ask('--version')).toEqual({ code: 0, out: [version], err: [] })
-    expect(await ask('record', '--version')).toEqual({ code: 0, out: [version], err: [] })
+    expect(await ask(...argv)).toEqual({ code: 0, out: [version, AI_USE], err: [] })
+  })
+
+  it('names that page nowhere else', async () => {
+    for (const argv of [[], ['--fast'], ['record', 'none.json']]) expect((await ask(...argv)).err.join('\n')).not.toContain('AI assistant')
+    const { code, out, err } = await run(base)
+    expect(code).toBe(0)
+    expect([...out, ...err].join('\n')).not.toContain('AI assistant')
   })
 
   it.each([

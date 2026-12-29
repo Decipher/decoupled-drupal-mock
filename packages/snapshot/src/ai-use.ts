@@ -9,3 +9,6 @@ export const SANITIZATION = 'The sanitization rules were written the same way. T
 
 /** The page that says more. */
 export const AI_USE_PAGE = 'https://github.com/Decipher/decoupled-drupal-mock/blob/1.0.x/docs/ai-use.md'
+
+/** One line of it, for where somebody asks a command about itself. No other output of a command has it. */
+export const AI_USE_LINE = `Built by a human using an AI assistant: ${AI_USE_PAGE}`
