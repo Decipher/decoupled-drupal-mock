@@ -18,16 +18,17 @@ node --experimental-strip-types packages/build/src/cli.ts record snapshot.json -
 
 Start with the fields that were kept and look personal. The tool goes by the name of a field, and by an email address or a telephone number in its text. It does not know what a text means, so a story about a person is not in the list.
 
-| Section of the report                     | What to do with it                                                  |
-| ----------------------------------------- | ------------------------------------------------------------------- |
-| Types left out by default                 | Copy the setting beside a type to keep it                           |
-| Fields only an administrator reads        | Check that whoever gets the snapshot may read them                  |
-| Fields kept by a rule of the config       | Check that each is meant to be shared                               |
-| Choices that were kept                    | Set a field to `null` if its choice says too much                   |
-| Replacements that are not valid           | Expect none. One that is listed is a mistake in the tool            |
-| Accounts by role                          | Pick an account that a test signs in as                             |
-| The search for replaced values            | Look at what was left in configuration, file names and longer words |
-| References to what is not in the snapshot | Know that the ids of drafts are in the files                        |
+| Section of the report                     | What to do with it                                                                                              |
+| ----------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| Types left out by default                 | Copy the setting beside a type to keep it                                                                       |
+| Parts that nothing refers to              | Check them for a text that was removed or not published yet, or [leave them out](#parts-that-nothing-refers-to) |
+| Fields only an administrator reads        | Check that whoever gets the snapshot may read them                                                              |
+| Fields kept by a rule of the config       | Check that each is meant to be shared                                                                           |
+| Choices that were kept                    | Set a field to `null` if its choice says too much                                                               |
+| Replacements that are not valid           | Expect none. One that is listed is a mistake in the tool                                                        |
+| Accounts by role                          | Pick an account that a test signs in as                                                                         |
+| The search for replaced values            | Look at what was left in configuration, file names and longer words                                             |
+| References to what is not in the snapshot | Know that the ids of drafts are in the files                                                                    |
 
 A recording that takes the place of an earlier one takes the place of its report too.
 
@@ -56,7 +57,7 @@ A recording that takes the place of an earlier one takes the place of its report
 }
 ```
 
-`policy` is a hash of the rules, those of the config and the built-in ones together. Snapshots with the same hash were made by the same rules. `anonymise` is there as `false` when the accounts have their real names and addresses, and `hashNames` when the public files have their real names. A preset has no such block.
+`policy` is a hash of the rules, those of the config and the built-in ones together. Snapshots with the same hash were made by the same rules. `anonymise` is there as `false` when the accounts have their real names and addresses, and `hashNames` when the public files have their real names. `unreferenced` and `unreferencedRevisions` are there when they leave [parts](#parts-that-nothing-refers-to) out. A preset has no such block.
 
 `files` is the [mode](#public-files) the public files were kept in. When the config limits them, `limits` has the limits under `files`.
 
@@ -258,6 +259,25 @@ Each resource type gets one of four actions:
 A rule that matches nothing on the site is named at the end of the run, as it can be a misspelt one. A rule for a field of a type that has no resources is not, as nothing tells what fields it has. A type that is never read cannot be turned on. A rule to keep one stops the run before it sends a request.
 
 With `--strict` a rule that matched nothing stops the run too, with exit code 3 and before a file is written. So does a replaced value that is left in configuration, in the folder of a file or inside a longer word.
+
+### Parts that nothing refers to
+
+A paragraph is a part of a page and has no page of its own. A site can still give a visitor one that was taken off its page. It also gives the latest saved revision of one, while the page refers to an earlier revision. So a snapshot can have a text that no page of the site shows.
+
+The report counts both by type, and warns when there are any. They stay unless the config leaves them out:
+
+```json
+{
+  "sanitize": { "unreferenced": "drop", "unreferencedRevisions": "drop" }
+}
+```
+
+- **`unreferenced`** is for a part that nothing kept refers to, or that only such a part refers to. No page loses anything without it.
+- **`unreferencedRevisions`** is for a part that is only referred to at another revision than the one the snapshot holds. The page loses that part, as the snapshot doesn't have the revision that the page shows.
+
+A type is one of parts when something refers to it at a revision, as Entity Reference Revisions does. So is one whose resources have a `parent_id` and a `parent_type`. A type with a `path` never is, so a page that nothing links to is not counted. A UUID in a field counts as a reference too, such as the one of an embedded part.
+
+A type that a rule sets to `keep` keeps all its parts. `--strict` doesn't stop at any of them, as a visitor can read them on the site.
 
 ### Turning it off
 

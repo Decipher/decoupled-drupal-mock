@@ -66,6 +66,8 @@ export interface Report {
   choices: Array<FieldCount & { rule: string }>
   /** The fields whose replacement is not valid for them. None, unless the rules have a mistake. */
   invalid: string[]
+  /** The parts of content that nothing in the snapshot points at, by type: how many nothing refers to, and how many are held at another revision. */
+  unreferenced: Array<{ type: string, unreferenced: number, revisions: number }>
   personal: PersonalField[]
   /** The fields that a rule of the config keeps. */
   keptByRule: FieldCount[]
@@ -100,11 +102,13 @@ const kilobytes = (bytes: number): string => `${(bytes / 1000).toFixed(1)} kB`
 
 const leftText = (left: Record<string, number> = {}): string => Object.entries(left).filter(([, count]) => count).map(([reason, count]) => `${count} ${reason}`).join(', ')
 
-const typeSections = ({ types, leftByDefault, administratorOnly }: Report): string[][] => [
+const typeSections = ({ types, leftByDefault, administratorOnly, unreferenced }: Report): string[][] => [
   ['## Types', 'What was read of each type and what is in the snapshot. A resource counts once, in however many languages it is.',
     ...table(['Type', 'Action', 'Why', 'Read', 'A visitor reads', 'Kept', 'Left out', 'Unpublished and kept'], types.map(({ type, action, why, read, visible, kept, left, unpublished }) => [code(type), action, why, read ?? 'not read', visible, kept, leftText(left), unpublished]), 'No type was read.')],
   ['## Types left out by default', 'No rule names these types, and a visitor reads nothing of them. The setting beside each keeps it.',
     ...table(['Type', 'Read', 'Setting that keeps it'], leftByDefault.map(({ type, read, keepWith }) => [code(type), read, code(keepWith)]), 'None.')],
+  ['## Parts that nothing refers to', 'A part of content, such as a paragraph, has no page of its own. Nothing in the snapshot refers to the first ones, so they may be removed from their page. The others are held at another revision than the one that is referred to, which can be an edit that is not published yet. The reader could read them all the same.',
+    ...table(['Type', 'Nothing refers to', 'At another revision'], unreferenced.map(({ type, unreferenced: alone, revisions }) => [code(type), alone, revisions]), 'None.')],
   ['## Fields only an administrator reads', 'A visitor reads these fields on no resource. They are in the files.',
     ...table(['Type', 'Fields'], Object.entries(administratorOnly).map(([type, fields]) => [code(type), fields.map(code).join(', ')]), 'None.')],
 ]

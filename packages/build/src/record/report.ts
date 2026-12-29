@@ -53,7 +53,7 @@ export const typesOf = ({ languages, options }: RecordContext, policy: Policy, {
       why: whyOf(decision),
       ...(count ? { read: count.read, visible: count.visible } : {}),
       kept: kept.get(type) ?? 0,
-      ...(count && action !== 'drop' ? { left: { 'published and hidden from visitors': count.hidden, unpublished: count.drafts, ...(count.unread ? { 'named by Drupal and read by nobody': count.unread } : {}), ...(count.private ? { 'private files': count.private } : {}) }, unpublished: count.unpublished - count.drafts } : {}),
+      ...(count && action !== 'drop' ? { left: { 'published and hidden from visitors': count.hidden, unpublished: count.drafts, ...(count.unread ? { 'named by Drupal and read by nobody': count.unread } : {}), ...(count.private ? { 'private files': count.private } : {}), ...(count.unreferenced ? { 'that nothing refers to': count.unreferenced } : {}), ...(count.revisions ? { 'at a revision that nothing refers to': count.revisions } : {}) }, unpublished: count.unpublished - count.drafts } : {}),
     }
   })
   const rest = new Set(Object.values(languages).flatMap(({ links }) => Object.keys(links)).filter((type) => type !== 'self' && !decisions.has(type)))
@@ -115,17 +115,27 @@ const masked = (value: unknown, mask: Findings['mask'], ofSite = false): unknown
     : [key, FIXED.has(key) ? item : masked(item, mask, NAMED_BY_SITE.has(key))]))
 }
 
+/** The parts of content that stay and that nothing points at, by type. */
+const partsOf = ({ parts: { unreferenced, revisions } }: Drops): Report['unreferenced'] => {
+  const typesIn = (keys: Set<string>): string[] => [...keys].map((key) => key.slice(0, key.indexOf(':')))
+  const [alone, other] = [typesIn(unreferenced), typesIn(revisions)]
+  const count = (types: string[], type: string): number => types.filter((one) => one === type).length
+  return [...new Set([...alone, ...other])].sort().map((type) => ({ type, unreferenced: count(alone, type), revisions: count(other, type) }))
+}
+
 /** A rule as the report names it. */
 const ruleText = ({ by, rule }: Pick<FieldChoice, 'by' | 'rule'>): string => by === 'config' ? `the config's rule ${rule}` : rule
 
 const warningsOf = (context: RecordContext, policy: Policy, drops: Drops, { personal, hasStorage, choices }: Findings, types: TypeReport[]): string[] => {
   const drafts = types.reduce((sum, { unpublished = 0 }) => sum + unpublished, 0)
+  const { unreferenced, revisions } = drops.parts
   const against = keptAgainstTable(policy, drops)
   const refused = [...choices].filter(([, { by }]) => by === 'config').map(([field]) => field).sort()
   return [
     ...(context.hasToken ? ['The site was read as an administrator. The snapshot has configuration and fields that a visitor does not get.'] : []),
     ...(context.hasToken && !readMore(context) ? [NOTHING_ADDED] : []),
     ...(drafts ? [`Unpublished resources in the snapshot: ${drafts}. Whoever has the files can read them. Set a type to \`seen\` to leave its unpublished ones out.`] : []),
+    ...(unreferenced.size || revisions.size ? [`Parts of content that nothing in the snapshot refers to: ${unreferenced.size}. Parts at another revision than the one that is referred to: ${revisions.size}. They can hold a text that was removed or is not published yet, and whoever has the files can read it. Set \`sanitize.unreferenced\` or \`sanitize.unreferencedRevisions\` to \`drop\` to leave them out.`] : []),
     ...(against.length ? [`The config keeps types that are left out by default, as they can hold private data: ${against.join(', ')}. Check that they may be shared.`] : []),
     ...(refused.length ? [`The config has a rule to replace these fields, and they keep their values as no made-up one is valid there: ${refused.join(', ')}. Set them to \`null\` to take the values out.`] : []),
     ...(personal.length ? [`Kept fields that look personal: ${personalCount(personal)}. Read their list below before you share the snapshot.`] : []),
@@ -182,6 +192,7 @@ export const reportOf = (context: RecordContext, { warnings, date }: ReportSetup
     replaced: [...findings.replaced].sort(([a], [b]) => a < b ? -1 : 1).map(([field, { by, rule, own, repeated }]) => ({ field, rule: ruleText({ by, rule }), resources: own, answers: repeated })),
     choices: [...findings.choices].sort(([a], [b]) => a < b ? -1 : 1).map(([field, choice]) => ({ field, rule: ruleText(choice), count: choice.ids.size })),
     invalid: [...findings.replaced].filter(([, { invalid }]) => invalid).map(([field]) => field).sort(),
+    unreferenced: partsOf(drops),
     personal: findings.personal,
     keptByRule: fieldCounts(findings.keptByRule),
     administratorOnly: administratorOnly(context.languages, findings.kept),

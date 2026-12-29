@@ -80,6 +80,14 @@ export const KEPT = {
   'a choice from a list, of an account': 'oat-milk',
 } as const
 
+/** The texts of parts that no page shows. The defaults keep them, and the settings in `WITHOUT_PARTS` leave them out. */
+export const PARTS = {
+  'a part that nothing refers to': 'a remark that was taken off its page',
+  'a part of that part': 'a footnote to the remark',
+  'a part at a later revision': 'a remark for next season',
+} as const
+export const WITHOUT_PARTS = { unreferenced: 'drop', unreferencedRevisions: 'drop' }
+
 /** The field that a rule of the config can keep, and its value. The defaults replace it. */
 export const BY_RULE = { field: 'node--page.field_office_email', value: 'kept.office@site.test' }
 
@@ -104,6 +112,13 @@ const author = account('author', 7, {
 const mentioned = PLACES.map((place) => account(place, uidOf(place), { name: `Planted ${place}`, mail: `planted.${place}@site.test` }))
 const people = [to('user--user', 'kim', 90), to('user--user', 'kit', 91), ...PLACES.map((place) => to('user--user', place, uidOf(place)))]
 
+const partAt = (id: string, revision: number) => ({ type: 'paragraph--remark', id, meta: { drupal_internal__target_id: 1, target_revision_id: revision } })
+const part = (id: string, revision: number, note: string, ...parts: unknown[]): Row => row('paragraph--remark', id, { drupal_internal__revision_id: revision, parent_id: '1', parent_type: 'node', status: true, field_note: note }, { field_parts: { data: parts } })
+const remarks = [
+  part('shown', 1, 'A remark'), part('edited', 3, PARTS['a part at a later revision']),
+  part('removed', 4, PARTS['a part that nothing refers to'], partAt('footnote', 5)), part('footnote', 5, PARTS['a part of that part']),
+]
+
 /** A picture named for a person, in each way that a text has a link to it. */
 const PORTRAIT = `2026-10/${LEFT_OUT['the name of a public file']}`
 const pictures = `<a href="/sites/default/files/${PORTRAIT}"><img src="/sites/default/files/styles/large/public/${PORTRAIT}?itok=a1B2c3D4"></a> <a href="/sites/default/files/${LEFT_OUT['the name of a file that the site does not describe']}">Read</a>`
@@ -114,7 +129,7 @@ const page = row('node--page', 'a', {
   field_place: { address_line1: REPLACED['a street'], country_code: 'GB' }, revision_log: REPLACED['the note of a revision'],
   field_notes: `Ask ${KEPT['an address in a text, of nobody with an account']} or ${KEPT['a number in a text']}, ${KEPT['a name that is too short to look for']}`,
   field_pictures: text(pictures), field_first_name: KEPT['a first name in a field of its own'], field_joined: KEPT['a name in a longer word'], field_office_email: BY_RULE.value,
-}, { uid: { data: to('user--user', 'author', 7) }, field_people: { data: people }, field_image: { data: { ...to('file--file', 'image', 3), meta: { alt: mention('alt') } } } })
+}, { uid: { data: to('user--user', 'author', 7) }, field_people: { data: people }, field_parts: { data: [partAt('shown', 1), partAt('edited', 2)] }, field_image: { data: { ...to('file--file', 'image', 3), meta: { alt: mention('alt') } } } })
 const inSpanish = (given: Row): Row => ({ resource: { ...given.resource, attributes: { ...given.resource.attributes, title: mention('spanish') } }, onlyIn: 'es' })
 
 const comment = row('comment--comment', 'c', {
@@ -135,6 +150,7 @@ export const planted: Site = {
       hidden(row('node--page', 'draft', { drupal_internal__nid: 3, status: false, title: 'A draft' })),
     ],
     'comment--comment': [comment],
+    'paragraph--remark': remarks,
     'user--user': [author, ...mentioned, account('kim', 90, { name: 'Kim Remains' }), account('kit', 91, { name: 'Kit' }), account('stranger', 8, { name: LEFT_OUT['an account that nothing refers to'] })],
     'field_storage_config--field_storage_config': [stored('field_line', 'telephone'), stored('field_desk', 'email'), stored('field_place', 'address'), stored('field_diet', 'list_string', 'user')],
     'view--view': [view],
@@ -162,6 +178,7 @@ export const planted: Site = {
     '/canvas/content-api?requestUri=%2Fnode%2F1': { body: { content: { element: 'js-text', props: { text: mention('canvas') } } } },
     // A module's own document, with resources some way down.
     '/shop': { body: { meta: omitted(DRAFT), note: mention('route'), carts: [{ item: resource('order_item--gift', 'g', { field_gift_email: REPLACED['an address of a resource that only a route has'], label: mention('module') }) }, { with: resource('acme--service', 's', { dependencies: {}, client_secret: REPLACED['a secret in configuration that only a route has'] }) }] } },
+    '/remarks': { body: { data: remarks.map(({ resource: given }) => given) } },
     '/moved': { status: 302, headers: { location: `https://elsewhere.test/?to=${encodeURIComponent(mention('header'))}` }, body: '' },
     '/gone': html(LEFT_OUT['a page of the theme']),
     '/lost': html(LEFT_OUT['a requested page of the theme']),
@@ -172,5 +189,5 @@ export const planted: Site = {
 }
 
 /** The paths a config names, and the lines of its requests file. */
-export const routes = ['/shop', '/moved', '/gone', '/a-route-that-the-site-does-not-list']
-export const requests = ['/jsonapi/node/page?page[limit]=1', '/jsonapi/node/page/a?include=uid,field_people', '/lost', `/jsonapi/node/page?filter[title]=${LEFT_OUT['the URL of a request']}`, '/jsonapi/user/user?sort=name']
+export const routes = ['/remarks', '/shop', '/moved', '/gone', '/a-route-that-the-site-does-not-list']
+export const requests = ['/jsonapi/paragraph/remark/removed', '/jsonapi/node/page?page[limit]=1', '/jsonapi/node/page/a?include=uid,field_people', '/lost', `/jsonapi/node/page?filter[title]=${LEFT_OUT['the URL of a request']}`, '/jsonapi/user/user?sort=name']

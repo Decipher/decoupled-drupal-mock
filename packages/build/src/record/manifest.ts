@@ -39,6 +39,9 @@ export interface SnapshotBlock {
     anonymise?: false
     /** Set when a sanitized snapshot has the real names of its public files. */
     hashNames?: false
+    /** Set when the parts of content that nothing refers to were left out, or those at another revision. */
+    unreferenced?: 'drop'
+    unreferencedRevisions?: 'drop'
     /** The action of each type of the site. */
     types: Record<string, Action>
   }
@@ -74,6 +77,8 @@ const sanitizeOf = (context: RecordContext): SnapshotBlock['sanitize'] => {
     users: policy.users.keep,
     ...(policy.users.anonymise ? {} : { anonymise: false }),
     ...(policy.files.hashNames ? {} : { hashNames: false }),
+    ...(policy.unreferenced === 'drop' ? { unreferenced: 'drop' } : {}),
+    ...(policy.unreferencedRevisions === 'drop' ? { unreferencedRevisions: 'drop' } : {}),
     types: byName(typesOf(context, policy, drops, findings).map(({ type, action }) => [type, action])),
   }
 }

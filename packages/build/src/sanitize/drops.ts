@@ -4,6 +4,7 @@ import type { Access, Resource } from 'decoupled-drupal-mock'
 import { idOf } from './keys.ts'
 import { decideType, fieldsOf } from './policy.ts'
 import type { Policy, TypeDecision } from './policy.ts'
+import type { Unreferenced } from './unreferenced.ts'
 
 /** What was read of the site in one language. */
 export interface LanguageRead {
@@ -27,6 +28,9 @@ export interface TypeCounts {
   unread: number
   /** How many are left out as they are private files, which no snapshot has the bytes of. */
   private: number
+  /** How many are left out as nothing refers to them, and as something does at another revision. */
+  unreferenced: number
+  revisions: number
 }
 
 export interface Drops {
@@ -34,9 +38,16 @@ export interface Drops {
   decisions: Map<string, TypeDecision>
   /** The resources that are left out of types that stay, as `idOf` names them. */
   hidden: Set<string>
+  /** The unpublished ones that stay, of the types that lose what is hidden. */
+  drafts: Set<string>
   /** What was read of each type. */
   counts: Map<string, TypeCounts>
+  /** The parts of content that stay and that nothing points at. */
+  parts: Unreferenced
 }
+
+/** What is known before anything is read. */
+export const noDrops = (): Drops => ({ decisions: new Map(), hidden: new Set(), drafts: new Set(), counts: new Map(), parts: { unreferenced: new Set(), revisions: new Set() } })
 
 /** What the languages say of one resource together. */
 interface Standing { visible: boolean, unpublished: boolean, privateFile: boolean }
@@ -80,9 +91,8 @@ const unreadOf = (type: string, languages: LanguageRead[], standings: ReadonlyMa
  * @param types - The types to decide on. Every one that was read by default.
  */
 export const findDrops = (policy: Policy, languages: LanguageRead[], isConfig: (type: string) => boolean, types = new Set(languages.flatMap(({ resources }) => Object.keys(resources)))): Drops => {
-  const decisions: Drops['decisions'] = new Map()
-  const hidden: Drops['hidden'] = new Set()
-  const counts: Drops['counts'] = new Map()
+  const drops = noDrops()
+  const { decisions, hidden, drafts, counts } = drops
   for (const type of types) {
     const config = isConfig(type)
     const known = standingsOf(type, languages)
@@ -96,6 +106,8 @@ export const findDrops = (policy: Policy, languages: LanguageRead[], isConfig: (
       drafts: 0,
       unread: 0,
       private: 0,
+      unreferenced: 0,
+      revisions: 0,
     }
     counts.set(type, count)
     const decision = decideType(policy, type, {
@@ -111,7 +123,11 @@ export const findDrops = (policy: Policy, languages: LanguageRead[], isConfig: (
         count.private++
         continue
       }
-      if (standing.visible || (decision.action === 'permitted' && unpublished(standing))) continue
+      if (standing.visible) continue
+      if (decision.action === 'permitted' && unpublished(standing)) {
+        drafts.add(idOf({ type, id }))
+        continue
+      }
       hidden.add(idOf({ type, id }))
       count[unpublished(standing) ? 'drafts' : 'hidden']++
     }
@@ -121,7 +137,19 @@ export const findDrops = (policy: Policy, languages: LanguageRead[], isConfig: (
       count.unread++
     }
   }
-  return { decisions, hidden, counts }
+  return drops
+}
+
+/**
+ * Adds what was decided of more types, such as the accounts, which are read last.
+ *
+ * @param drops - What was decided before. It is changed.
+ * @param more - What was decided since.
+ */
+export const addDrops = (drops: Drops, more: Drops): void => {
+  for (const [type, count] of more.counts) drops.counts.set(type, count)
+  for (const [type, decision] of more.decisions) drops.decisions.set(type, decision)
+  for (const id of more.hidden) drops.hidden.add(id)
 }
 
 /** The record of what a reader may see of one type, without the resources that are dropped. */

@@ -346,6 +346,16 @@
             }
           }
         },
+        "unreferenced": {
+          "description": "What to do with a part of content, such as a paragraph, that nothing kept refers to. `keep` is the default. `drop` leaves it out, unless a rule keeps its type.",
+          "type": "string",
+          "enum": ["keep", "drop"]
+        },
+        "unreferencedRevisions": {
+          "description": "What to do with a part of content that is held at another revision than the one that is referred to. `keep` is the default. `drop` leaves it out and empties what refers to it, unless a rule keeps its type.",
+          "type": "string",
+          "enum": ["keep", "drop"]
+        },
         "types": {
           "description": "What to keep of each type or pattern, such as `node--*`. `keep` is all of it, `permitted` what a visitor reads and what is unpublished, `seen` only what a visitor reads and `drop` none of it.",
           "type": "object",

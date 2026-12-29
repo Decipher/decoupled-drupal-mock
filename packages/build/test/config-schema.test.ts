@@ -79,7 +79,7 @@ describe('the shipped schema and the validator', () => {
 
   it('refuse a value outside each list of values', () => {
     const listed = values(schema).filter(({ item }) => item.enum)
-    expect(listed.map(({ path }) => path)).toEqual(['drupal.jsonapiDebug', 'access.level', 'sanitize.profile', 'sanitize.acknowledge', 'sanitize.users.keep', 'sanitize.types.any', 'sanitize.fields.any', 'files.mode', 'identities.consumers[0].grants[0]'])
+    expect(listed.map(({ path }) => path)).toEqual(['drupal.jsonapiDebug', 'access.level', 'sanitize.profile', 'sanitize.acknowledge', 'sanitize.users.keep', 'sanitize.unreferenced', 'sanitize.unreferencedRevisions', 'sanitize.types.any', 'sanitize.fields.any', 'files.mode', 'identities.consumers[0].grants[0]'])
     for (const { item, path } of listed) {
       const wrong = item.type === 'boolean' ? false : 'root'
       expect(validate(changed(holding(path), path, (holder, key) => { holder[key] = wrong }), schema)).toEqual([`\`${path}\` must be ${item.enum!.map((value) => JSON.stringify(value)).join(' or ')}.`])

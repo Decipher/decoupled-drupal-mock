@@ -8,7 +8,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { gunzipSync } from 'node:zlib'
 import { afterEach, describe, expect, it } from 'vitest'
-import { BY_RULE, KEPT, LEFT_OUT, mention, planted, PLACES, REPLACED, replaced, requests, routes } from './planted-site'
+import { BY_RULE, KEPT, LEFT_OUT, mention, PARTS, planted, PLACES, REPLACED, replaced, requests, routes, WITHOUT_PARTS } from './planted-site'
 import { recordSiteOf } from './sanitize-site'
 import { closeServers } from './serve'
 
@@ -91,6 +91,17 @@ describe('a site with planted values', () => {
     expect(everything.match(/planted(?!\.[a-z]+(@|%40)site\.test)/gi)).toBeNull()
     expect(lacks(taken)).toEqual(taken)
     expect(lacks(PLACES.filter((place) => place !== 'refusal').map((place) => replaced(place).split(',')[0]!))).toEqual([])
+  })
+
+  it.each([['an administrator', false], ['a visitor', true]])('keeps the texts that no page shows and counts them, or has them in no byte, as %s reads it', async (_, visitor) => {
+    const texts = Object.values(PARTS)
+    const { lacks, report } = await record({ visitor })
+    expect(lacks(texts)).toEqual([])
+    expect(report()!.json.unreferenced).toEqual([{ type: 'paragraph--remark', unreferenced: 2, revisions: 1 }])
+    for (const text of texts) expect(report()!.markdown).not.toContain(text)
+    const without = await record({ visitor }, { sanitize: WITHOUT_PARTS })
+    expect(without.lacks(texts)).toEqual(texts)
+    expect(without.lacks(['A remark'])).toEqual([])
   })
 
   it('is reported with the values that were kept, in counts and without one of them', async () => {

@@ -84,6 +84,8 @@ export const planOf = async (options: RecordOptions, setup: ClientSetup, warning
       : ['Nothing is sanitized.']),
     filesLine(options),
     ...(policy ? [policy.files.hashNames ? 'File names: a hash takes the place of each.' : 'File names: kept.'] : []),
+    ...(policy?.unreferenced === 'drop' ? ['Parts of content that nothing kept refers to: left out.'] : []),
+    ...(policy?.unreferencedRevisions === 'drop' ? ['Parts of content at another revision than the one that is referred to: left out.'] : []),
     `Types: ${types.length}`,
     ...types.map((type) => policy ? typeLine(policy, skipTypes, type) : `  ${type}`),
     'Requests it would send:',
