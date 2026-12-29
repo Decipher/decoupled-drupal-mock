@@ -114,7 +114,9 @@ export const recordCommand = async (path: string, env: Environment, io: CommandI
     refuseAuthoring(written)
   }), io)
   const { sanitize = {}, ...given } = optionsOf(config, io.stdout)
-  const options = { hiddenFields: true, ...given, ...(off ? {} : { sanitize }) }
+  // A list from a lock file always has something, so an empty one was written by hand.
+  const modulesUnknown = !config.composerDir && !Object.keys(given.drupal.modules).length
+  const options = { hiddenFields: true, ...given, ...(modulesUnknown ? { modulesUnknown } : {}), ...(off ? {} : { sanitize }) }
   const kept = keptWarnings(sanitize)
   const warnings = [...(mayBeProduction(config.baseUrl) ? ['The site may be production. Record a copy of it where there is one.'] : []), ...(off ? [UNSANITIZED] : kept)]
   for (const warning of kept) io.stderr(warning)
@@ -130,10 +132,11 @@ export const recordCommand = async (path: string, env: Environment, io: CommandI
     if (context.hasToken) await checkToken(context)
     await recordSite(context)
     if (flags.has('--strict')) refuseFindings(context)
-    const summary = keepReport(context, { warnings, date: new Date() })
+    const { summary, warnings: found } = keepReport(context, { warnings, date: new Date() })
     const manifest = finish(context, madeBy(context))
     io.stdout(`recorded ${manifest.preset} from Drupal ${manifest.drupal.core}: ${Object.keys(manifest.files).length} files`)
     if (context.hasToken && !readMore(context)) io.stdout(NOTHING_ADDED)
+    for (const line of found) io.stderr(line)
     for (const line of summary) io.stdout(line)
   }, (client) => {
     // The client refuses every other request that is not a read, so what is left is for the token.

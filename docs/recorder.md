@@ -141,49 +141,50 @@ A failure exits with the code of its class, and `exit.ts` is the one place that 
 
 ## Inside `record/` and `authoring/`
 
-| File                          | What it owns                                                                         |
-| ----------------------------- | ------------------------------------------------------------------------------------ |
-| `record/index.ts`             | The order the parts run in                                                           |
-| `record/manifest.ts`          | The manifest, and how it says the snapshot was made                                  |
-| `record/context.ts`           | What the parts share, and the first requests of a build                              |
-| `record/reader.ts`            | Whether the build's token reads the index, and whether it read more than a visitor   |
-| `record/indexes.ts`           | Each language's JSON:API index                                                       |
-| `record/languages.ts`         | The languages of the site, where the config does not name them                       |
-| `record/collections.ts`       | Every type an index links, and which types are left out                              |
-| `record/pages.ts`             | One collection, read to its last page, and the second try of a page that failed      |
-| `record/tail.ts`              | The last page of each collection, which `authoring/left-behind.ts` reads again       |
-| `record/access.ts`            | What a visitor or an account may read of each type                                   |
-| `record/omissions.ts`         | What Drupal says it omits, which resource that is, and that `jsonapi.debug` is on    |
-| `record/phantom-values.ts`    | The values of what Drupal omits, from the filters that matched it                    |
-| `record/gaps.ts`              | Where a list has places that the reader gets nothing for, when Drupal names none     |
-| `record/order.ts`             | The order of a type of configuration, as the site gives it to a visitor              |
-| `record/filters.ts`           | What Drupal answers a filter on each field                                           |
-| `record/hidden-fields.ts`     | What Drupal answers a filter or a sort by a field the reader cannot see              |
-| `record/failing-probes.ts`    | Which filters need not be tried, as the site failed at one like them                 |
-| `record/base-fields.ts`       | The base fields core gives each content entity type                                  |
-| `record/routes.ts`            | Router lookups, menus, views and the paths in `routes`                               |
-| `record/unpublished.ts`       | What is unpublished in each language, the rules for who reads it, and its answers    |
-| `record/canvas.ts`            | Canvas Headless's routes                                                             |
-| `record/requests.ts`          | The oracle's reads                                                                   |
-| `record/files.ts`             | The public files of a preset                                                         |
-| `record/public-files.ts`      | The public files of `record`: where the site serves them, and what is kept of each   |
-| `record/exclude.ts`           | Taking excluded resources out of an answer                                           |
-| `record/skip-types.ts`        | Which paths lead to a type that is left out, and taking such a type out of an answer |
-| `record/sanitize.ts`          | Deciding what is dropped, before a route is asked for                                |
-| `record/users.ts`             | Reading the accounts that are kept, each by its id                                   |
-| `record/clean.ts`             | Applying `sanitize/` to everything the snapshot holds                                |
-| `record/name-files.ts`        | Giving the public files their other names in all of it                               |
-| `record/report.ts`            | Gathering the report of a sanitized snapshot                                         |
-| `record/plan.ts`              | What `--plan` prints                                                                 |
-| `record/cache.ts`             | The cache headers kept with an answer                                                |
-| `authoring/sessions.ts`       | Signing accounts in and out                                                          |
-| `authoring/flood.ts`          | Stopping the build when flood control has blocked a login                            |
-| `authoring/account-access.ts` | Reading the site again as each account in `accountAccess`                            |
-| `authoring/canvas-preview.ts` | The token Canvas drafts are read with                                                |
-| `authoring/write-scripts.ts`  | Running the write scripts, and deleting what they created                            |
-| `authoring/left-behind.ts`    | Naming the types that the write scripts left with more or fewer resources            |
-| `authoring/identities.ts`     | The `identities.json` file, and whether the site has the password grant              |
-| `authoring/options.ts`        | The options these files take                                                         |
+| File                           | What it owns                                                                         |
+| ------------------------------ | ------------------------------------------------------------------------------------ |
+| `record/index.ts`              | The order the parts run in                                                           |
+| `record/manifest.ts`           | The manifest, and how it says the snapshot was made                                  |
+| `record/context.ts`            | What the parts share, and the first requests of a build                              |
+| `record/reader.ts`             | Whether the build's token reads the index, and whether it read more than a visitor   |
+| `record/indexes.ts`            | Each language's JSON:API index                                                       |
+| `record/languages.ts`          | The languages of the site, where the config does not name them                       |
+| `record/collections.ts`        | Every type an index links, and which types are left out                              |
+| `record/pages.ts`              | One collection, read to its last page, and the second try of a page that failed      |
+| `record/tail.ts`               | The last page of each collection, which `authoring/left-behind.ts` reads again       |
+| `record/access.ts`             | What a visitor or an account may read of each type                                   |
+| `record/omissions.ts`          | What Drupal says it omits, which resource that is, and that `jsonapi.debug` is on    |
+| `record/phantom-values.ts`     | The values of what Drupal omits, from the filters that matched it                    |
+| `record/gaps.ts`               | Where a list has places that the reader gets nothing for, when Drupal names none     |
+| `record/order.ts`              | The order of a type of configuration, as the site gives it to a visitor              |
+| `record/filters.ts`            | What Drupal answers a filter on each field                                           |
+| `record/hidden-fields.ts`      | What Drupal answers a filter or a sort by a field the reader cannot see              |
+| `record/failing-probes.ts`     | Which filters need not be tried, as the site failed at one like them                 |
+| `record/base-fields.ts`        | The base fields core gives each content entity type                                  |
+| `record/routes.ts`             | Router lookups, menus, views and the paths in `routes`                               |
+| `record/unpublished-report.ts` | What the report has of unpublished content                                           |
+| `record/unpublished.ts`        | What is unpublished in each language, the rules for who reads it, and its answers    |
+| `record/canvas.ts`             | Canvas Headless's routes                                                             |
+| `record/requests.ts`           | The oracle's reads                                                                   |
+| `record/files.ts`              | The public files of a preset                                                         |
+| `record/public-files.ts`       | The public files of `record`: where the site serves them, and what is kept of each   |
+| `record/exclude.ts`            | Taking excluded resources out of an answer                                           |
+| `record/skip-types.ts`         | Which paths lead to a type that is left out, and taking such a type out of an answer |
+| `record/sanitize.ts`           | Deciding what is dropped, before a route is asked for                                |
+| `record/users.ts`              | Reading the accounts that are kept, each by its id                                   |
+| `record/clean.ts`              | Applying `sanitize/` to everything the snapshot holds                                |
+| `record/name-files.ts`         | Giving the public files their other names in all of it                               |
+| `record/report.ts`             | Gathering the report of a sanitized snapshot                                         |
+| `record/plan.ts`               | What `--plan` prints                                                                 |
+| `record/cache.ts`              | The cache headers kept with an answer                                                |
+| `authoring/sessions.ts`        | Signing accounts in and out                                                          |
+| `authoring/flood.ts`           | Stopping the build when flood control has blocked a login                            |
+| `authoring/account-access.ts`  | Reading the site again as each account in `accountAccess`                            |
+| `authoring/canvas-preview.ts`  | The token Canvas drafts are read with                                                |
+| `authoring/write-scripts.ts`   | Running the write scripts, and deleting what they created                            |
+| `authoring/left-behind.ts`     | Naming the types that the write scripts left with more or fewer resources            |
+| `authoring/identities.ts`      | The `identities.json` file, and whether the site has the password grant              |
+| `authoring/options.ts`         | The options these files take                                                         |
 
 ## Optional keys of a config
 
@@ -407,36 +408,38 @@ No value of configuration is replaced for being the same as somebody's name. `ad
 
 `cleanSnapshot` returns what it did as `Findings`, which has names and counts. `record/report.ts` makes the report from those, once the files are fetched. The report's texts pass through the sweeper's `mask`, in case the name of a type or a role holds an original. A new part of the report must name a field or a family of routes, and never a path or a value. `write/snapshot.ts` puts the report in place together with the snapshot. The report has no line in the manifest.
 
-| File                         | What it owns                                                                          |
-| ---------------------------- | ------------------------------------------------------------------------------------- |
-| `sanitize/names.ts`          | Matching a name to a pattern, and undoing the ways a module writes a field's name     |
-| `sanitize/policy.ts`         | The action of each type, and the rule a config has for a field                        |
-| `sanitize/policy-hash.ts`    | The hash that tells the rules of one snapshot from those of another                   |
-| `sanitize/defaults.ts`       | The built-in table                                                                    |
-| `sanitize/defaults-table.ts` | That table as Markdown, for [Sanitizing a snapshot](sanitization.md)                  |
-| `sanitize/keys.ts`           | The stable key of each resource, which its replacements are made from                 |
-| `sanitize/field-rules.ts`    | Which fields are replaced: by kind of resource, by name and by storage type           |
-| `sanitize/values.ts`         | The made-up values, and keeping the JSON shape of what they replace                   |
-| `sanitize/drops.ts`          | Which types and resources are left out, once their types are read                     |
-| `sanitize/accounts.ts`       | Which accounts the kept resources refer to, and which files lose their last reference |
-| `sanitize/document.ts`       | The resources of a body at any depth, and taking the dropped ones out                 |
-| `sanitize/omissions.ts`      | Finding the names of what an answer omits, and taking them out                        |
-| `sanitize/config-values.ts`  | The secrets and addresses in a value of configuration                                 |
-| `sanitize/replace.ts`        | The values of one resource, and the list of what was replaced                         |
-| `sanitize/originals.ts`      | The values that were replaced, and which of them are looked for                       |
-| `sanitize/file-names.ts`     | The name each public file gets, and finding the old one however it is written         |
-| `sanitize/forms.ts`          | The ways a value is written in a text: as it is, in HTML and in a URL                 |
-| `sanitize/sweep.ts`          | Finding them in a text, and the counts of what became of each hit                     |
-| `sanitize/sweep-body.ts`     | Which strings of a body are searched, and the place a hit is counted under            |
-| `sanitize/requests.ts`       | Which recorded requests the snapshot can no longer answer as the site did             |
-| `sanitize/themed.ts`         | Knowing an HTML page of the site, and the fixed page in its place                     |
-| `sanitize/unused.ts`         | The rules of a config that matched nothing                                            |
-| `sanitize/personal.ts`       | Which kept fields look personal, and which replacements do not fit their field        |
-| `sanitize/looks.ts`          | Whether a text looks like an address or a telephone number                            |
-| `sanitize/kept-by-rule.ts`   | What the rules of the config keep, for the report                                     |
-| `sanitize/findings.ts`       | What the cleaning did in names and counts, and the lines a run prints of it           |
-| `sanitize/report.ts`         | The shape of the report, and the report as Markdown                                   |
-| `sanitize/shapes.ts`         | What `check` finds in a finished file by the shape of a value or by its key           |
+| File                             | What it owns                                                                          |
+| -------------------------------- | ------------------------------------------------------------------------------------- |
+| `sanitize/names.ts`              | Matching a name to a pattern, and undoing the ways a module writes a field's name     |
+| `sanitize/policy.ts`             | The action of each type, and the rule a config has for a field                        |
+| `sanitize/policy-hash.ts`        | The hash that tells the rules of one snapshot from those of another                   |
+| `sanitize/defaults.ts`           | The built-in table                                                                    |
+| `sanitize/defaults-table.ts`     | That table as Markdown, for [Sanitizing a snapshot](sanitization.md)                  |
+| `sanitize/keys.ts`               | The stable key of each resource, which its replacements are made from                 |
+| `sanitize/field-rules.ts`        | Which fields are replaced: by kind of resource, by name and by storage type           |
+| `sanitize/values.ts`             | The made-up values, and keeping the JSON shape of what they replace                   |
+| `sanitize/drops.ts`              | Which types and resources are left out, once their types are read                     |
+| `sanitize/accounts.ts`           | Which accounts the kept resources refer to, and which files lose their last reference |
+| `sanitize/document.ts`           | The resources of a body at any depth, and taking the dropped ones out                 |
+| `sanitize/omissions.ts`          | Finding the names of what an answer omits, and taking them out                        |
+| `sanitize/config-values.ts`      | The secrets and addresses in a value of configuration                                 |
+| `sanitize/replace.ts`            | The values of one resource, and the list of what was replaced                         |
+| `sanitize/originals.ts`          | The values that were replaced, and which of them are looked for                       |
+| `sanitize/file-names.ts`         | The name each public file gets, and finding the old one however it is written         |
+| `sanitize/forms.ts`              | The ways a value is written in a text: as it is, in HTML and in a URL                 |
+| `sanitize/sweep.ts`              | Finding them in a text, and the counts of what became of each hit                     |
+| `sanitize/sweep-body.ts`         | Which strings of a body are searched, and the place a hit is counted under            |
+| `sanitize/requests.ts`           | Which recorded requests the snapshot can no longer answer as the site did             |
+| `sanitize/themed.ts`             | Knowing an HTML page of the site, and the fixed page in its place                     |
+| `sanitize/unpublished.ts`        | The rules for who reads unpublished content, and what no rule covers                  |
+| `sanitize/unused.ts`             | The rules of a config that matched nothing                                            |
+| `sanitize/personal.ts`           | Which kept fields look personal, and which replacements do not fit their field        |
+| `sanitize/looks.ts`              | Whether a text looks like an address or a telephone number                            |
+| `sanitize/kept-by-rule.ts`       | What the rules of the config keep, for the report                                     |
+| `sanitize/findings.ts`           | What the cleaning did in names and counts, and the lines a run prints of it           |
+| `sanitize/unpublished-report.ts` | What the report says of unpublished content                                           |
+| `sanitize/report.ts`             | The shape of the report, and the report as Markdown                                   |
+| `sanitize/shapes.ts`             | What `check` finds in a finished file by the shape of a value or by its key           |
 
 ## Recording another route
 

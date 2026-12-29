@@ -28,13 +28,14 @@ const typeLine = (policy: Policy, skipTypes: string[], type: string): string => 
 }
 
 /** What becomes of unpublished content, as far as the config and the module list tell. */
-const unpublishedLines = ({ unpublished, unpublishedWithNodeAccess }: Policy, modules: Record<string, string>): string[] => {
+const unpublishedLines = ({ unpublished, unpublishedWithNodeAccess }: Policy, { drupal: { modules }, modulesUnknown }: GivenOptions): string[] => {
   if (unpublished === 'drop') return ['Unpublished content: left out.']
   const added = typeof unpublished === 'string' ? [] : Object.keys(unpublished)
   const found = nodeAccessIn(modules)
   return [
     `Unpublished content: that of nodes, media, content blocks and terms is kept, with the rules for who reads it${added.length ? ` and what the config adds to them for ${added.join(', ')}` : ''}. That of any other type is left out, unless a rule keeps the type.`,
     ...(found.length ? [`Unpublished nodes: ${unpublishedWithNodeAccess === 'keep' ? 'kept' : 'left out unless a rule keeps their type'}. The module list names ${found.join(', ')}, which decides who reads a node.`] : []),
+    ...(modulesUnknown ? ['Unpublished nodes: the config names no module, so nothing tells whether the site has one that decides who reads a node.'] : []),
   ]
 }
 
@@ -97,7 +98,7 @@ export const planOf = async (given: GivenOptions, setup: ClientSetup, warnings: 
           `The snapshot would be ${sanitizedWith('default')}.`,
           `Report: ${options.out}.report`,
           `Accounts: ${USERS[policy.users.keep]}${policy.users.named.length ? `, and ${policy.users.named.length} that the config names` : ''}. ${policy.users.anonymise ? 'Their names and addresses are replaced.' : 'They keep their names and addresses.'}`,
-          ...unpublishedLines(policy, options.drupal.modules),
+          ...unpublishedLines(policy, options),
         ]
       : ['Nothing is sanitized.']),
     filesLine(options),

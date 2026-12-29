@@ -140,6 +140,7 @@ const everything = (baseUrl: string): Required<Omit<RecordOptions, 'auth'>> => {
     exclude: ({ attributes }) => (attributes as { name?: string } | undefined)?.name === 'builder',
     phantomData: () => Promise.resolve({ title: 'phantom' }),
     negotiation: { interface: ['language-url'] },
+    modulesUnknown: true,
     log: () => undefined,
   }
 }
@@ -232,7 +233,7 @@ describe('the record command with everything on', () => {
   const runRecord = async (access: (base: string) => Record<string, unknown> = () => ({})) => {
     // Nobody reads one of the nodes, and `record` has no drush to read it with.
     const { base, seen } = await drupal()
-    const { exclude: _exclude, phantomData: _phantomData, negotiation: _negotiation, log: _log, oracle, preset, ...keys } = everything(base)
+    const { exclude: _exclude, phantomData: _phantomData, negotiation: _negotiation, log: _log, modulesUnknown: _modulesUnknown, oracle, preset, ...keys } = everything(base)
     const requests = `${keys.out}.txt`
     writeFileSync(requests, oracle.join('\n'))
     const config = `${keys.out}.json`

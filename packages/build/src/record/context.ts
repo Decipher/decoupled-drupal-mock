@@ -80,6 +80,8 @@ export interface RecordOptions {
    * site lists names, such as Commerce API's `/jsonapi/carts?include=order_items`.
    */
   routes?: string[]
+  /** Whether the config states that the site has no module, which it can do for want of a list. */
+  modulesUnknown?: boolean
   /** Resources the dump leaves out, such as the build's own user: a function of each resource. */
   exclude?: (resource: Resource) => boolean
   /** Where the oracle's recordings go: the evidence for the engine's tests, which a consumer has no use for. Beside the dump by default, as `<out>.oracle`. */

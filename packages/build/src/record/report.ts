@@ -17,11 +17,14 @@ import { markdownOf } from '../sanitize/report.ts'
 import type { Report, TypeReport } from '../sanitize/report.ts'
 import { OUTCOMES } from '../sanitize/sweep.ts'
 import { routeFamily } from '../sanitize/sweep-body.ts'
+import { unpublishedWarnings } from '../sanitize/unpublished-report.ts'
+import type { UnpublishedReport } from '../sanitize/unpublished-report.ts'
 import { version } from '../version.ts'
 import { fieldNames } from './access.ts'
 import type { LanguageReading, RecordContext } from './context.ts'
 import { NOTHING_ADDED, readMore } from './reader.ts'
 import { whySkipped } from './skip-types.ts'
+import { rolesWithoutAccount, unpublishedReportOf } from './unpublished-report.ts'
 
 /** Why a type has its action. */
 export const whyOf = ({ by, rule }: TypeDecision): string => {
@@ -126,15 +129,14 @@ const partsOf = ({ parts: { unreferenced, revisions } }: Drops): Report['unrefer
 /** A rule as the report names it. */
 const ruleText = ({ by, rule }: Pick<FieldChoice, 'by' | 'rule'>): string => by === 'config' ? `the config's rule ${rule}` : rule
 
-const warningsOf = (context: RecordContext, policy: Policy, drops: Drops, { personal, hasStorage, choices }: Findings, types: TypeReport[]): string[] => {
-  const drafts = types.reduce((sum, { unpublished = 0 }) => sum + unpublished, 0)
+const warningsOf = (context: RecordContext, policy: Policy, drops: Drops, { personal, hasStorage, choices }: Findings, unpublished: UnpublishedReport): string[] => {
   const { unreferenced, revisions } = drops.parts
   const against = keptAgainstTable(policy, drops)
   const refused = [...choices].filter(([, { by }]) => by === 'config').map(([field]) => field).sort()
   return [
     ...(context.hasToken ? ['The site was read as an administrator. The snapshot has configuration and fields that a visitor does not get.'] : []),
     ...(context.hasToken && !readMore(context) ? [NOTHING_ADDED] : []),
-    ...(drafts ? [`Unpublished resources in the snapshot: ${drafts}. Whoever has the files can read them. Set a type to \`seen\` to leave its unpublished ones out.`] : []),
+    ...unpublishedWarnings(unpublished),
     ...(unreferenced.size || revisions.size ? [`Parts of content that nothing in the snapshot refers to: ${unreferenced.size}. Parts at another revision than the one that is referred to: ${revisions.size}. They can hold a text that was removed or is not published yet, and whoever has the files can read it. Set \`sanitize.unreferenced\` or \`sanitize.unreferencedRevisions\` to \`drop\` to leave them out.`] : []),
     ...(against.length ? [`The config keeps types that are left out by default, as they can hold private data: ${against.join(', ')}. Check that they may be shared.`] : []),
     ...(refused.length ? [`The config has a rule to replace these fields, and they keep their values as no made-up one is valid there: ${refused.join(', ')}. Set them to \`null\` to take the values out.`] : []),
@@ -143,7 +145,7 @@ const warningsOf = (context: RecordContext, policy: Policy, drops: Drops, { pers
   ]
 }
 
-const lacksOf = ({ languages, options, broken = [], hasToken, omissions }: RecordContext, { hidden }: Drops, types: TypeReport[]): string[] => {
+const lacksOf = ({ languages, options, broken = [], hasToken, omissions }: RecordContext, { hidden }: Drops, types: TypeReport[], unpublished: UnpublishedReport): string[] => {
   const readings = Object.values(languages)
   const phantoms = new Set(readings.flatMap(({ access }) => Object.entries(access).flatMap(([type, { phantom = [] }]) => phantom.map((id) => idOf({ type, id })))).filter((id) => !hidden.has(id))).size
   const unread = types.filter(({ read, action }) => read === 0 && action !== 'drop').map(({ type }) => type)
@@ -159,7 +161,7 @@ const lacksOf = ({ languages, options, broken = [], hasToken, omissions }: Recor
     ...(notById.length ? [`The places of resources that a visitor may not see in the lists by id of: ${notById.join(', ')}. The pages of the mock can differ from the site's in that order.`] : []),
     ...(failed.length ? [`Types whose collection the site failed to answer: ${failed.join(', ')}`] : []),
     ...(options.hiddenFields ? [] : ['What Drupal answers a filter by a field that the reader cannot see.']),
-    ...(types.some(({ unpublished }) => unpublished) ? ['Who may read each unpublished resource. The mock shows one to any account that signs in.'] : []),
+    ...(unpublished.types.length ? ['A mock that goes by the rules for unpublished content. For now it shows an unpublished resource to any account that signs in.'] : []),
     ...(hasToken ? [] : ['Everything that a visitor cannot read, such as most configuration.', ...(unread.length ? [`Types that a visitor reads nothing of: ${unread.join(', ')}`] : [])]),
     'Accounts to sign in with a password. A test can sign one in with `tokenFor`.',
   ]
@@ -183,32 +185,36 @@ export interface ReportSetup {
 export const reportOf = (context: RecordContext, { warnings, date }: ReportSetup): Report | undefined => {
   const { findings, sanitizer, files = { mode: 'bundle', kept: 0, bytes: 0, placeholders: {}, left: {} } } = context
   if (!findings || !sanitizer) return undefined
-  const { policy, drops } = sanitizer.decided()
+  const decided = sanitizer.decided()
+  const { policy, drops } = decided
+  const unpublished = unpublishedReportOf(context, decided, findings.accounts, settingOf)
   const types = typesOf(context, policy, drops, findings)
   const report: Report = {
     tool: `decoupled-drupal-mock-snapshot ${version()}`,
     date: date.toISOString(),
     access: context.hasToken ? 'administrator' : 'visitor',
     profile: 'default',
-    warnings: [...warnings, ...warningsOf(context, policy, drops, findings, types)],
+    warnings: [...warnings, ...warningsOf(context, policy, drops, findings, unpublished)],
     requests: requestsOf(context),
     types,
     leftByDefault: types.filter(({ type, action }) => action === 'drop' && drops.decisions.get(type)?.by === 'fallback').map(({ type, read = 0 }) => ({ type, read, keepWith: settingOf(type) })),
     replaced: [...findings.replaced].sort(([a], [b]) => a < b ? -1 : 1).map(([field, { by, rule, own, repeated }]) => ({ field, rule: ruleText({ by, rule }), resources: own, answers: repeated })),
     choices: [...findings.choices].sort(([a], [b]) => a < b ? -1 : 1).map(([field, choice]) => ({ field, rule: ruleText(choice), count: choice.ids.size })),
     invalid: [...findings.replaced].filter(([, { invalid }]) => invalid).map(([field]) => field).sort(),
+    unpublished,
     unreferenced: partsOf(drops),
     personal: findings.personal,
     keptByRule: fieldCounts(findings.keptByRule),
     administratorOnly: administratorOnly(context.languages, findings.kept),
     accounts: Object.fromEntries(findings.accounts),
+    rolesWithoutAccount: rolesWithoutAccount(context, findings.accounts),
     sweep: findings.sweep,
     accountsSearched: findings.accountsSearched,
     recordings: { routesRewritten: findings.routes.rewritten, routesLeft: findings.routes.left, referencesEmptied: findings.taken.reference, pagesReplaced: findings.pages, requestsLeft: findings.requests },
     files: { ...files, ...(findings.fileNames ? { renamed: findings.fileNames } : {}) },
     unusedRules: findings.unusedRules,
     outside: fieldCounts(findings.outside),
-    lacks: lacksOf(context, drops, types),
+    lacks: lacksOf(context, drops, types, unpublished),
   }
   return masked(report, findings.mask) as Report
 }
@@ -225,13 +231,13 @@ export const summaryOf = ({ types, replaced, sweep, recordings, personal }: Repo
  *
  * @param context - The recording, once its files are fetched.
  * @param setup - What the command adds.
- * @returns The lines a run ends with, or none for a recording that is not sanitized.
+ * @returns The lines a run ends with and what it warns of, or none for a recording that is not sanitized.
  */
-export const keepReport = (context: RecordContext, setup: ReportSetup): string[] => {
+export const keepReport = (context: RecordContext, setup: ReportSetup): { summary: string[], warnings: string[] } => {
   const report = reportOf(context, setup)
-  if (!report) return []
+  if (!report) return { summary: [], warnings: [] }
   const { snapshot } = context
   snapshot.writeReport('report.md', markdownOf(report))
   snapshot.writeReport('report.json', `${JSON.stringify(report, null, 2)}\n`)
-  return summaryOf(report, snapshot.reportOut)
+  return { summary: summaryOf(report, snapshot.reportOut), warnings: unpublishedWarnings(report.unpublished) }
 }

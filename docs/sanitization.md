@@ -21,12 +21,13 @@ Start with the fields that were kept and look personal. The tool goes by the nam
 | Section of the report                     | What to do with it                                                                                              |
 | ----------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
 | Types left out by default                 | Copy the setting beside a type to keep it                                                                       |
+| Unpublished content                       | Check that whoever gets the snapshot may read it, and what the rules can't tell                                 |
 | Parts that nothing refers to              | Check them for a text that was removed or not published yet, or [leave them out](#parts-that-nothing-refers-to) |
 | Fields only an administrator reads        | Check that whoever gets the snapshot may read them                                                              |
 | Fields kept by a rule of the config       | Check that each is meant to be shared                                                                           |
 | Choices that were kept                    | Set a field to `null` if its choice says too much                                                               |
 | Replacements that are not valid           | Expect none. One that is listed is a mistake in the tool                                                        |
-| Accounts by role                          | Pick an account that a test signs in as                                                                         |
+| Accounts by role                          | Pick an account that a test signs in as, or name one for a role that none has                                   |
 | The search for replaced values            | Look at what was left in configuration, file names and longer words                                             |
 | References to what is not in the snapshot | Know that the ids of drafts are in the files                                                                    |
 
@@ -286,7 +287,7 @@ A frontend is also built for the people who write the content. So a snapshot tha
 
 The keys are entity types and not resource types. `read` says who reads a resource directly, such as by its id. `listed` says who still finds it in a list that is filtered, or sorted by anything but its id. An account needs every permission of one alternative. With `"own": true` it also has to be the author. The built-in alternatives stay, and the config cannot take one away.
 
-Unpublished content of any other type is left out, as no rule says who reads it. That goes for a type that the site has renamed too. The action `keep` on a type keeps it without a rule.
+Unpublished content of any other type is left out, as no rule says who reads it. The report names those types. That goes for a type that the site has renamed too. The action `keep` on a type keeps it without a rule.
 
 For now the mock doesn't go by the rules. It shows an unpublished resource to any account that signs in.
 
@@ -297,6 +298,8 @@ The rules are Drupal's own, taken from the answers of Drupal 11.5.1. The ones fo
 #### Beside a node access module
 
 Group, Domain and some other modules decide who reads a node in their own way. A snapshot can't hold their rules. When the module list names one, unpublished nodes are left out and the run goes on. `"unpublishedWithNodeAccess": "keep"` under `sanitize` keeps them with the built-in rules, and so does the action `keep` on a node type. The mock can then show a node to an account that the site refuses.
+
+A config with an empty `drupal.modules` and no `composerDir` gives nothing to check. The nodes are kept then, and the run warns of it.
 
 The modules it knows are `content_access`, `domain`, `forum_access`, `group`, `node_view_permissions`, `nodeaccess`, `permissions_by_term`, `private_content`, `tac_lite`, `unpublished_node_permissions` and `view_unpublished`. The list says what is installed, which is not always turned on.
 
