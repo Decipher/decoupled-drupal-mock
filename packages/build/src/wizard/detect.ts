@@ -2,8 +2,8 @@
 // It reads as a visitor, with GET alone, and asks nobody anything.
 import { ConfigError } from '../exit.ts'
 import type { RecordContext } from '../record/context.ts'
+import type { IndexLinks } from '../index-links.ts'
 import { indexPath, linksOf, readIndexes } from '../record/indexes.ts'
-import type { IndexLinks } from '../record/indexes.ts'
 import { learnLanguages } from '../record/languages.ts'
 import type { Learned } from '../record/languages.ts'
 import { matches } from '../sanitize/names.ts'

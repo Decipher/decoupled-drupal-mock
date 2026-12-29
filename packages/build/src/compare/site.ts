@@ -1,6 +1,7 @@
-// What changed of the site itself: Drupal, its modules, its languages and the types of its index. It is given values and
+// What changed of the site itself: Drupal, its modules, its languages and the links of its index. It is given values and
 // returns what it found.
 import type { Document } from 'decoupled-drupal-mock'
+import { splitLinks } from '../index-links.ts'
 import type { Change, Shape } from './findings.ts'
 import { both, same } from './sides.ts'
 import type { Sides } from './sides.ts'
@@ -54,17 +55,23 @@ export const compareCache = ({ before: { cache: from }, after: { cache: to } }: 
 
 export const compareDetection = ({ before: { negotiation: from }, after: { negotiation: to } }: Sides): Pick<Shape, 'languageDetection'> => from && to && !same([from.interface, from.selected], [to.interface, to.selected]) ? { languageDetection: { from, to } } : {}
 
-/** The address of each type in an index. */
-const hrefsIn = (document: Document | undefined): Record<string, string | undefined> => Object.fromEntries(Object.entries(document?.links ?? {}).filter(([type]) => type !== 'self').map(([type, link]) => [type, link?.href]))
+/** The links of one side's index. A side can lack it, or have one without links. */
+const linksIn = (index: Document | undefined, { origin = '' }: Sides['before']) => splitLinks(index?.links ?? {}, (href) => origin && href.startsWith(`${origin}/`) ? href.slice(origin.length) : new URL(href, 'https://drupal.invalid').pathname)
 
 /** Whether a snapshot says that it leaves a type of its index out. */
 const isLeftOut = ({ snapshot }: Sides['before'], type: string): boolean => snapshot?.sanitize?.types?.[type] === 'drop'
 
-export const compareIndex = ({ before, after, languages, pair }: Sides): Shape['types'] => Object.fromEntries(languages
-  .filter((langcode) => langcode in (before.languages ?? {}) && langcode in (after.languages ?? {}))
-  .map((langcode) => {
-    const [a, b] = pair<Document>(`index/${langcode}.json`)
-    const { added, removed, changed: moved } = compareNames(hrefsIn(a), hrefsIn(b))
-    return [langcode, { added, removed, moved, leftOut: [...removed.filter((type) => isLeftOut(before, type)), ...added.filter((type) => isLeftOut(after, type))].sort() }] as const
-  })
-  .filter(([, { added, removed, moved }]) => added.length || removed.length || moved.length))
+/** What changed of the indexes: the types, and by name alone the links that lead to no type. */
+export const compareIndex = ({ before, after, languages, pair }: Sides): Pick<Shape, 'types' | 'links'> => {
+  const found: Pick<Shape, 'types' | 'links'> = { types: {}, links: {} }
+  for (const langcode of languages) {
+    if (!(langcode in (before.languages ?? {})) || !(langcode in (after.languages ?? {}))) continue
+    const [old, now] = pair<Document>(`index/${langcode}.json`)
+    const [a, b] = [linksIn(old, before), linksIn(now, after)]
+    const { added, removed, changed: moved } = compareNames(a.types, b.types, (x, y) => x?.href !== y?.href)
+    const links = compareNames(a.others, b.others, (x, y) => !same(x, y))
+    if (added.length || removed.length || moved.length) found.types[langcode] = { added, removed, moved, leftOut: [...removed.filter((type) => isLeftOut(before, type)), ...added.filter((type) => isLeftOut(after, type))].sort() }
+    if (Object.values(links).some(({ length }) => length)) found.links[langcode] = links
+  }
+  return found
+}

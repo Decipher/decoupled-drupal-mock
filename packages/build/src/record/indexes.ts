@@ -4,18 +4,14 @@
 
 import type { Document } from 'decoupled-drupal-mock'
 import { ConfigError } from '../exit.ts'
+import { splitLinks } from '../index-links.ts'
+import type { IndexLinks } from '../index-links.ts'
 import { SKIPPED } from '../site/client.ts'
 import type { SiteAnswer, SiteClient } from '../site/client.ts'
 import { SiteError } from '../site/errors.ts'
 
-/** What an index links, by type. */
-export type IndexLinks = Record<string, { href: string } | null>
-
 /** The links of an index: the ones to resource types, and the names of the ones a module added for something else. */
 export interface SplitLinks { types: IndexLinks, others: string[] }
-
-/** A link as JSON:API Hypermedia writes it. */
-interface ModuleLink { href?: string, meta?: { linkParams?: { rel?: string | string[] } } }
 
 /** The path of the index under a language's prefix. */
 export const indexPath = (prefix: string): string => `${prefix ? `/${prefix}` : ''}/jsonapi`
@@ -53,20 +49,6 @@ export const readIndexes = async (client: SiteClient, languages: Record<string, 
   return indexes
 }
 
-/**
- * Whether a link of an index leads to a resource type, as far as the index tells.
- *
- * The name does not tell. Commerce API names a type `currency`, and the menu items module names a link that is none
- * `menu_items--main`. Drupal gives the link of a type its own name for a relation, and does not write a relation that is
- * the name. So one with another relation is no type's, and neither is one that leads out of JSON:API. Any other is taken
- * for a type until it is read.
- */
-const isTypeLink = (name: string, link: ModuleLink | null, pathOf: (href: string) => string): boolean => {
-  if (!link?.href) return true
-  const { rel } = link.meta?.linkParams ?? {}
-  return (rel === undefined || [rel].flat().includes(name)) && /^(?:\/[^/]+)?\/jsonapi\/./.test(pathOf(link.href))
-}
-
 /** The line that names a link of the index which is not followed, in the plan and in the log. */
 export const notAType = (name: string): string => `  ${name}: not a type, not read`
 
@@ -84,15 +66,14 @@ export const linksOf = (index: SiteAnswer, langcode: string, lang: string, pathO
   if (index.status !== 200) throw new SiteError(`${lang}/jsonapi answered ${index.status}.`)
   // An installer or a login page also answers 200, and an empty dump would look like a build.
   if (!(index.body as Document | undefined)?.links) throw new SiteError(`${lang}/jsonapi is not a JSON:API index: is Drupal installed, with JSON:API on?`)
-  const links = Object.entries((index.body as Document).links as IndexLinks).filter(([name]) => name !== 'self')
-  const types = links.filter(([name, link]) => isTypeLink(name, link, pathOf))
+  const { types, others } = splitLinks((index.body as Document).links!, pathOf)
   // Following such a link would record one language as another.
   if (lang) {
-    for (const [type, link] of types) {
+    for (const [type, link] of Object.entries(types)) {
       if (!link?.href) continue
       const path = pathOf(link.href)
       if (!path.startsWith(`${lang}/`)) throw new SiteError(`${lang}/jsonapi links ${type} to ${path}, outside ${langcode}. Rebuild Drupal's caches and build again.`)
     }
   }
-  return { types: Object.fromEntries(types), others: links.filter((link) => !types.includes(link)).map(([name]) => name).sort() }
+  return { types, others: Object.keys(others).sort() }
 }

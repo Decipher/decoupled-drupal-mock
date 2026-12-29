@@ -65,6 +65,7 @@ The paths are under `packages/build/src`. The rules are in [`eslint.config.js`](
 | `read-client.ts`           | The PHP that creates and removes the client of `setup`                                  | Run it, or delete what `setup` did not create                                        | `no-restricted-imports`, and `setup.test.ts`              |
 | `phantom.ts`               | Reading an entity that JSON:API refuses everyone, through drush                         | Run drush itself: it is given a function that does                                   | `no-restricted-imports`                                   |
 | `negotiation.ts`           | The order the site detects its interface language in                                    | Run drush itself: it is given a function that does                                   | `no-restricted-imports`                                   |
+| `index-links.ts`           | Which links of a JSON:API index lead to a resource type                                 | Read or write anything                                                               | Review                                                    |
 | `public-path.ts`           | Where Drupal has its public files                                                       | Hold anything else                                                                   | Review                                                    |
 | `composer.ts`              | The modules and patches the site's composer files name                                  | Write to them                                                                        | `no-restricted-imports`                                   |
 
@@ -156,7 +157,7 @@ A failure exits with the code of its class, and `exit.ts` is the one place that 
 | `record/manifest.ts`           | The manifest, and how it says the snapshot was made                                  |
 | `record/context.ts`            | What the parts share, and the first requests of a build                              |
 | `record/reader.ts`             | Whether the build's token reads the index, and whether it read more than a visitor   |
-| `record/indexes.ts`            | Each language's JSON:API index, and which of its links are types                     |
+| `record/indexes.ts`            | Each language's JSON:API index, and whether one can be recorded from                 |
 | `record/languages.ts`          | The languages of the site, where the config does not name them                       |
 | `record/collections.ts`        | Every type an index links, and which types are left out                              |
 | `record/pages.ts`              | One collection, read to its last page, and the second try of a page that failed      |
@@ -200,7 +201,7 @@ A failure exits with the code of its class, and `exit.ts` is the one place that 
 
 ## The links of the index that are no type
 
-A module can add a link to `/jsonapi` that leads to no resource type, as JSON:API Hypermedia lets it. `linksOf` in `record/indexes.ts` tells the two apart, for `record`, `author`, the plan and `init`.
+A module can add a link to `/jsonapi` that leads to no resource type, as JSON:API Hypermedia lets it. `splitLinks` in `index-links.ts` tells the two apart, for `record`, `author`, the plan, `init` and `diff`.
 
 The name says nothing. Commerce API has a type `currency`, and JSON:API Menu Items can name a link `menu_items--main`. The relation and the address of a link do.
 

@@ -141,7 +141,7 @@ export const compareSnapshots = (from: Side, to: Side): Findings & Required<Pick
   const resources = compareResources(sides, limited, references.leftOut)
   const filters = compareFilters(sides)
   const recordings = compareRecordings(sides, isMoved(resources.content.resources, resources.bare), references.leftOut)
-  const shape = { drupal: compareDrupal(sides), languages: compareLanguages(sides), types: compareIndex(sides), ...resources.shape, references: references.changes, filters: filters.shape, cache: compareCache(sides), ...compareDetection(sides), statuses: recordings.shape }
+  const shape = { drupal: compareDrupal(sides), languages: compareLanguages(sides), ...compareIndex(sides), ...resources.shape, references: references.changes, filters: filters.shape, cache: compareCache(sides), ...compareDetection(sides), statuses: recordings.shape }
   return {
     unlike: compareMaking(sides),
     limited,

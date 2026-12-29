@@ -38,6 +38,9 @@ const typeLines = (types: Shape['types']): string[] => Object.entries(types).fla
   ...(moved.length ? [`- ${langcode}: another path for ${list(moved)}`] : []),
 ])
 
+const linkLines = (links: Shape['links']): string[] => Object.entries(links).flatMap(([langcode, changes]) =>
+  (['added', 'removed', 'changed'] as const).flatMap((what) => changes[what].length ? [`- ${langcode}: ${what} ${list(changes[what])}`] : []))
+
 const fieldLines = (fields: Shape['fields']): string[] => Object.entries(fields).map(([type, { added, removed, kinds }]) => `- \`${type}\`: ${[
   ...(added.length ? [`added ${list(added)}`] : []),
   ...(removed.length ? [`removed ${list(removed)}`] : []),
@@ -55,10 +58,11 @@ const headerLine = ({ answers, header, from, to }: HeaderChange): string => `- \
 /** The methods in their order, with the language that the last one falls back to. */
 const methodsOf = ({ interface: methods, selected }: NonNullable<Shape['languageDetection']>['from']): string => `${methods.join(', ') || 'none'}${selected ? ` (${selected})` : ''}`
 
-const shapeSections = ({ drupal, languages, types, fields, references, access, filters, cache, languageDetection, statuses }: Shape): Section[] => [
+const shapeSections = ({ drupal, languages, types, links, fields, references, access, filters, cache, languageDetection, statuses }: Shape): Section[] => [
   ['Drupal', drupalLines(drupal)],
   ['Languages', languageLines(languages)],
   ['Resource types', typeLines(types)],
+  ['Other links of the index', linkLines(links)],
   ['Fields', fieldLines(fields)],
   ['References', references.map(referenceLine)],
   ['Visitor access', Object.entries(access.visitor).map(([langcode, names]) => `- ${langcode}: what a visitor may read changed for ${list(names)}`)],

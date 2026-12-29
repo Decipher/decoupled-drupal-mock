@@ -35,6 +35,8 @@ export interface Shape {
    * among those added or removed that the snapshot has in its index alone.
    */
   types: Record<string, { added: string[], removed: string[], moved: string[], leftOut: string[] }>
+  /** The links of the index that a module added and that lead to no type, by language. */
+  links: Record<string, { added: string[], removed: string[], changed: string[] }>
   /** By type. */
   fields: Record<string, FieldChanges>
   references: ReferenceChange[]
