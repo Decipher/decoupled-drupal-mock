@@ -91,6 +91,9 @@ const faultOf = (resources: Resource[], next: string | undefined, seen: Set<stri
  * Every resource of a type, page by page, as the given user reads it. The error that stops a recording does not repeat the
  * site's words, as the names that it replaces are not read yet.
  *
+ * Every URL that the recorder builds has its parameters in one order: `sort`, `page[offset]`, `page[limit]`, `filter`.
+ * Drupal's `next` links have the offset before the limit too, and keep the rest as it was asked for.
+ *
  * @param context - The recording.
  * @param langcode - The language it is read in.
  * @param href - The type's collection.

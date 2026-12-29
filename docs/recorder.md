@@ -253,6 +253,14 @@ At the administrator level these are the places that the administrator gets noth
 
 The mock does not read either map yet, so its pages still leave these places out.
 
+## The order of query parameters
+
+Every URL that the recorder builds has its query parameters in one order: `sort`, `page[offset]`, `page[limit]`, `filter`. A `next` link of Drupal has the offset before the limit too. It keeps the other parameters, and the place of `page` among them, as the request had them. This is in `EntityResource::getPagerQueries()`.
+
+The cache of `dynamic_page_cache` in Drupal sorts the parameters before it looks an answer up, so it can give a request the links of an earlier one with another order. With one order, two recordings of a site do not differ by that. A new request of the recorder has to keep to it, and `test/parameter-order.test.ts` checks the ones a recording sends.
+
+A path in `routes` or in the `requests` file is sent as it is written. When it has the parameters of one of the recorder's own requests in another order, either can still get the links of the other.
+
 ## The order of configuration
 
 Drupal can list the same configuration in two orders. A recording of the Umami site had its menus and formats in another order than the requests that came after it. `CachedStorage::readMultiple()` of Drupal 11.5.1 explains it: configuration found in the cache comes first, and what has to be loaded comes after. That is read from core's code and was not traced on the site.
