@@ -174,8 +174,8 @@ describe('a redirect to another host', () => {
     const { code, out, dir, dump } = await record({ baseUrl: base, routes: ['/old'], requests })
     expect(code).toBe(0)
     expect(out).toContain('  node--page: 302, left out')
-    expect(out).toContain('  file /sites/default/files/a.png: 302, a redirect to another host, left out')
-    expect(out).toContain('  file /sites/default/files/b.png: 404, left out')
+    expect(out).toEqual(expect.arrayContaining(['0 public files kept', '  1 left out: 302, a redirect to another host', '  1 left out: 404']))
+    expect(out.join()).not.toMatch(/[ab]\.png/)
     const answer = { status: 302, headers: { location: 'https://cdn.example.org/a.png' } }
     expect((read(dump, 'recorded/routes.json.gz') as Record<string, Recorded>)['GET /old']).toMatchObject(answer)
     expect(read(join(dir, 'oracle'), 'reads.json.gz')).toMatchObject([{ request: '/old', ...answer }])
@@ -201,7 +201,7 @@ describe('a path the config skips', () => {
   it('can be a file, and cannot be the index', async () => {
     const { base, seen } = await site()
     const { out } = await record({ baseUrl: base, politeness: { skipPaths: ['/sites/default/files/a.png'] } })
-    expect(out).toContain('  file /sites/default/files/a.png: skipped by the config, left out')
+    expect(out).toContain('  1 left out: skipped by the config')
     seen.length = 0
     expect(await record({ baseUrl: base, politeness: { skipPaths: ['/jsonapi'] } })).toMatchObject({ code: 1, err: ['/jsonapi is below a path of `politeness.skipPaths`, and nothing can be recorded without it.'] })
     expect(seen).toEqual([])

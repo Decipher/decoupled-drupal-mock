@@ -1,5 +1,6 @@
 // Looks for the originals in the text of a snapshot and puts their replacements in their place. It counts what it finds
 // by place. It holds the originals, so nothing of it but the counts may be written, printed or put in an error.
+import { PUBLIC_PATH } from '../public-path.ts'
 import type { Sorted, Sought } from './originals.ts'
 
 /** What became of a hit. */
@@ -45,13 +46,13 @@ const sameSigns = (text: string): string => text.replace(/%[\da-f]{2}/gi, (sign)
 const START = '(?<![\\p{L}\\p{N}_])|(?<=%[\\da-f]{2})'
 const END = '(?![\\p{L}\\p{N}_])'
 
-/** The path of a file the site serves. The mock finds the file by it, so a name in it stays. */
-const FILE_PATH = /(?:\/sites\/[^/\s"'<>]+\/files\/|\/system\/files\/|\b(?:public|private|temporary):\/\/)[^\s"'<>]*/g
-
 /** The longest value that goes into the pattern. A longer one is looked for by itself, as a pattern can only hold so much. */
 const LONG = 200
 
 const escaped = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+/** The path of a file the site serves. The mock finds the file by it, so a name in it stays. */
+const filePathBelow = (publicPath: string): RegExp => new RegExp(`(?:${escaped(publicPath)}|/sites/[^/\\s"'<>]+/files/|/system/files/|\\b(?:public|private|temporary)://)[^\\s"'<>]*`, 'g')
 
 /** A pattern for any of some texts, the longest first, or nothing for none. */
 const anyOf = (texts: Iterable<string>, start = '', end = ''): RegExp | undefined => {
@@ -106,8 +107,10 @@ const longReplacerOf = (sought: Sought[]): ((text: string, hit: () => void) => s
  * Makes the sweeper of one snapshot.
  *
  * @param sorted - The values that are looked for, and the names that are not.
+ * @param publicPath - The path the site serves its public files below.
  */
-export const createSweeper = ({ sought, passed, counts: values }: Sorted): Sweeper => {
+export const createSweeper = ({ sought, passed, counts: values }: Sorted, publicPath = PUBLIC_PATH): Sweeper => {
+  const filePath = filePathBelow(publicPath)
   const hits = Object.fromEntries(OUTCOMES.map((outcome) => [outcome, {}])) as SweepCounts['hits']
   const count = (outcome: Outcome, place: string): void => { hits[outcome][place] = (hits[outcome][place] ?? 0) + 1 }
 
@@ -147,7 +150,7 @@ export const createSweeper = ({ sought, passed, counts: values }: Sorted): Sweep
       }
       let result = ''
       let at = 0
-      for (const { 0: path, index } of text.matchAll(FILE_PATH)) {
+      for (const { 0: path, index } of text.matchAll(filePath)) {
         result += stretch(text.slice(at, index), place, part)
         left(path, place, 'file')
         result += path

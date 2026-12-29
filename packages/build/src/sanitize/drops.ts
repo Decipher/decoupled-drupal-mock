@@ -25,6 +25,8 @@ export interface TypeCounts {
   drafts: number
   /** How many are left out that Drupal named as omitted and that nobody read. */
   unread: number
+  /** How many are left out as they are private files, which no snapshot has the bytes of. */
+  private: number
 }
 
 export interface Drops {
@@ -37,7 +39,10 @@ export interface Drops {
 }
 
 /** What the languages say of one resource together. */
-interface Standing { visible: boolean, unpublished: boolean }
+interface Standing { visible: boolean, unpublished: boolean, privateFile: boolean }
+
+/** Whether a resource is a file that the site only serves to those it checks. */
+const isPrivateFile = ({ type, attributes }: Resource): boolean => type === 'file--file' && !!(attributes?.uri as { value?: string } | undefined)?.value?.startsWith('private:')
 
 /**
  * What is known of each resource of a type. A visitor reads it when they do in any language. It is unpublished when each
@@ -49,10 +54,11 @@ const standingsOf = (type: string, languages: LanguageRead[]): Map<string, Stand
     const { forbidden, visible, phantom } = access[type] ?? {}
     const seen = visible && new Set(visible)
     const unread = new Set(phantom)
-    for (const { id, attributes } of resources[type] ?? []) {
+    for (const resource of resources[type] ?? []) {
+      const { id, attributes } = resource
       if (unread.has(id)) continue
       const { visible: before, unpublished } = standings.get(id) ?? { visible: false, unpublished: true }
-      standings.set(id, { visible: before || (!forbidden && (!seen || seen.has(id))), unpublished: unpublished && attributes?.status === false })
+      standings.set(id, { visible: before || (!forbidden && (!seen || seen.has(id))), unpublished: unpublished && attributes?.status === false, privateFile: isPrivateFile(resource) })
     }
   }
   return standings
@@ -89,6 +95,7 @@ export const findDrops = (policy: Policy, languages: LanguageRead[], isConfig: (
       hidden: 0,
       drafts: 0,
       unread: 0,
+      private: 0,
     }
     counts.set(type, count)
     const decision = decideType(policy, type, {
@@ -99,6 +106,11 @@ export const findDrops = (policy: Policy, languages: LanguageRead[], isConfig: (
     if (decision.action !== 'seen' && decision.action !== 'permitted') continue
     // An unpublished one stays under `permitted`, whatever type it is of. Who may read it is not recorded yet.
     for (const [id, standing] of standings) {
+      if (standing.privateFile) {
+        hidden.add(idOf({ type, id }))
+        count.private++
+        continue
+      }
       if (standing.visible || (decision.action === 'permitted' && unpublished(standing))) continue
       hidden.add(idOf({ type, id }))
       count[unpublished(standing) ? 'drafts' : 'hidden']++

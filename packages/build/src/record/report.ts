@@ -52,7 +52,7 @@ export const typesOf = ({ languages, options }: RecordContext, policy: Policy, {
       why: whyOf(decision),
       ...(count ? { read: count.read, visible: count.visible } : {}),
       kept: kept.get(type) ?? 0,
-      ...(count && action !== 'drop' ? { left: { 'published and hidden from visitors': count.hidden, unpublished: count.drafts, ...(count.unread ? { 'named by Drupal and read by nobody': count.unread } : {}) }, unpublished: count.unpublished - count.drafts } : {}),
+      ...(count && action !== 'drop' ? { left: { 'published and hidden from visitors': count.hidden, unpublished: count.drafts, ...(count.unread ? { 'named by Drupal and read by nobody': count.unread } : {}), ...(count.private ? { 'private files': count.private } : {}) }, unpublished: count.unpublished - count.drafts } : {}),
     }
   })
   const rest = new Set(Object.values(languages).flatMap(({ links }) => Object.keys(links)).filter((type) => type !== 'self' && !decisions.has(type)))
@@ -80,7 +80,7 @@ const administratorOnly = (languages: RecordContext['languages'], kept: Findings
 const requestsOf = ({ client, options }: RecordContext): Report['requests'] => {
   const families = new Map<string, Report['requests'][number]>()
   for (const { method, path, count } of client.ledger()) {
-    const family = method === 'POST' ? 'the token' : path.includes('/sites/default/files/') ? 'files' : routeFamily(path.split('?')[0]!, Object.values(options.languages))
+    const family = method === 'POST' ? 'the token' : path.includes('{file}') ? 'files' : routeFamily(path.split('?')[0]!, Object.values(options.languages))
     const entry = families.get(`${method} ${family}`) ?? { method, family, count: 0 }
     entry.count += count
     families.set(`${method} ${family}`, entry)
@@ -160,7 +160,7 @@ export interface ReportSetup {
  * @returns The report, or nothing for a recording that is not sanitized.
  */
 export const reportOf = (context: RecordContext, { warnings, date }: ReportSetup): Report | undefined => {
-  const { findings, sanitizer, files = { kept: 0, bytes: 0, left: {} } } = context
+  const { findings, sanitizer, files = { mode: 'bundle', kept: 0, bytes: 0, placeholders: {}, left: {} } } = context
   if (!findings || !sanitizer) return undefined
   const { policy, drops } = sanitizer.decided()
   const types = typesOf(context, policy, drops, findings)

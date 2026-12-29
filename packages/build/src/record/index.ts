@@ -11,6 +11,7 @@ import { recordCollections, writeLearned } from './collections.ts'
 import type { LanguageReading, RecordContext } from './context.ts'
 import { recordFiles } from './files.ts'
 import { linksOf, readIndexes } from './indexes.ts'
+import { filesOf, publicPathOf, recordPublicFiles } from './public-files.ts'
 import { recordRequests } from './requests.ts'
 import { record, recordMenus, recordRouter, recordViews } from './routes.ts'
 
@@ -69,6 +70,8 @@ export const recordSite = async (context: RecordContext, hooks: RecordHooks = {}
     // accounts are read last, as they are kept for what refers to them.
     const readings: LanguageReading[] = []
     for (const language of languages) readings.push(await readTypes(language))
+    // By every file that was read, as one that is dropped can still be named by a text.
+    context.publicPath = publicPathOf(filesOf(context), options)
     await context.sanitizer.judge(context)
     for (const reading of readings) writeLearned(context, reading)
     for (const reading of readings) await readRoutes(reading)
@@ -87,5 +90,7 @@ export const recordSite = async (context: RecordContext, hooks: RecordHooks = {}
   // Before the files are fetched, and the last thing done to what was read before it is written.
   const cleaned = context.sanitizer?.finish(context)
   context.findings = cleaned?.findings
-  context.files = await recordFiles(context, cleaned?.unusedFiles)
+  if (!context.readOnly) return recordFiles(context)
+  if (!context.sanitizer) context.publicPath = publicPathOf(filesOf(context), options)
+  context.files = await recordPublicFiles(context, cleaned?.unusedFiles)
 }

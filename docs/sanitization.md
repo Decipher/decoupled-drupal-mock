@@ -57,6 +57,8 @@ A recording that takes the place of an earlier one takes the place of its report
 
 `policy` is a hash of the rules, those of the config and the built-in ones together. Snapshots with the same hash were made by the same rules. `anonymise` is there as `false` when the accounts have their real names and addresses. A preset has no such block.
 
+`files` is the [mode](#public-files) the public files were kept in. When the config limits them, `limits` has the limits under `files`.
+
 `lacks` names what only the site's own drush tells, which `record` doesn't run:
 
 - `jsonapiDebug`: whether the site has `jsonapi.debug` on. It isn't listed when an answer named a resource that it omits, as Drupal only does that in debug mode. The manifest then has `jsonapiDebug` under `drupal`, as a preset's does. A Drupal release from before the fix for SA-CORE-2026-020 always names them, so there it proves nothing and the manifest doesn't have the key.
@@ -87,6 +89,34 @@ Most files of a snapshot are gzipped and end in `.gz`, such as the resources, th
 ```sh
 find ./dump* -name '*.gz' -exec zgrep -il 'a name' {} +
 ```
+
+## Public files
+
+`files.mode` in the config decides what a snapshot has of the site's public files:
+
+| Mode          | What the snapshot has                            | What a frontend gets                       |
+| ------------- | ------------------------------------------------ | ------------------------------------------ |
+| `bundle`      | The bytes of each file. This is the default      | The pictures, offline too. It can be large |
+| `placeholder` | The path, the type and the dimensions of a file  | For now a 404. The mock can't draw one yet |
+| `none`        | Nothing but the resources that describe the file | A 404                                      |
+
+A picture is copied as it is, and nothing can tell who is in it. Use `placeholder` for a site whose pictures may not be shared.
+
+```json
+{
+  "files": { "mode": "bundle", "maxFileBytes": 5000000, "maxTotalBytes": 200000000 }
+}
+```
+
+A file over one of the limits gets a placeholder. There is no limit unless the config sets one. The placeholders are listed in `files.json.gz`, by the path of each file. That file also names the path below which the site serves its files. A snapshot without it has `/sites/default/files/` and no placeholder.
+
+A file is fetched last and without credentials, and only when a kept resource describes it. The report counts the files that were left out and why:
+
+- **Private files.** Their resources are left out too, unless a rule sets `file--file` to `keep`.
+- **Files on another host.** Their resources keep the URL.
+- **Files the site refused.** `record` doesn't ask again with its token.
+
+The files of themes and modules are not recorded. The mock only serves files below `/sites/default/files/` for now, so the files of a site that has them elsewhere answer 404.
 
 ## Accounts
 

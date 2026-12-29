@@ -99,6 +99,8 @@ export const recordSiteOf = async (site: Site, config: Record<string, unknown> =
     lines: () => lines(seen),
     seen,
     manifest: () => JSON.parse(readFileSync(join(dump, 'manifest.json'), 'utf8')) as Manifest,
+    /** A gzipped file of the snapshot, or nothing when it has none of that name. */
+    read: <T>(file: string) => read<T>(dump, file),
     /** The resources of a type, or nothing when the snapshot has no file for it. */
     resources: (type: string, langcode = 'en') => read<Resource[]>(dump, `resources/${langcode}/${type}.json.gz`),
     access: (langcode = 'en') => read<Record<string, Access>>(dump, `access/${langcode}.json.gz`) ?? {},

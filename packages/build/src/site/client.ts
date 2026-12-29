@@ -128,7 +128,7 @@ const isVisitor = (init: RequestInit | undefined): boolean => {
 const createDispatch = (base: string, { mode, delayMs, sleep, now = Date.now, timeoutMs = TIMEOUT_MS, userAgent, ...stops }: ClientOptions, { ledger, meter }: Books): GateOptions['dispatch'] => {
   const rules = createRules(stops)
   const pace = createPace({ delayMs, sleep, now }, { next: rules.next, waited: meter.waited })
-  const familyIn = ({ method, url }: Outgoing): string => `${method} ${familyOf(base, url)}`
+  const familyIn = ({ method, url, options }: Outgoing): string => `${method} ${familyOf(base, url, options.files)}`
   /** A visitor's GET that was answered, to check the site with. One no cache may keep is taken over one it may. */
   let proof: { request: Outgoing, uncached: boolean } | undefined
 
@@ -138,7 +138,7 @@ const createDispatch = (base: string, { mode, delayMs, sleep, now = Date.now, ti
     const family = familyIn(request)
     const headers = new Headers(init?.headers)
     if (userAgent) headers.set('user-agent', userAgent)
-    ledger.count(method, url)
+    ledger.count(method, url, request.options.files)
     const started = now()
     const over = (status: number | undefined, bytes: number): void => {
       const ms = now() - started

@@ -77,7 +77,7 @@ describe('the shipped schema and the validator', () => {
 
   it('refuse a value outside each list of values', () => {
     const listed = values(schema).filter(({ item }) => item.enum)
-    expect(listed.map(({ path }) => path)).toEqual(['drupal.jsonapiDebug', 'access.level', 'sanitize.profile', 'sanitize.acknowledge', 'sanitize.users.keep', 'sanitize.types.any', 'sanitize.fields.any', 'identities.consumers[0].grants[0]'])
+    expect(listed.map(({ path }) => path)).toEqual(['drupal.jsonapiDebug', 'access.level', 'sanitize.profile', 'sanitize.acknowledge', 'sanitize.users.keep', 'sanitize.types.any', 'sanitize.fields.any', 'files.mode', 'identities.consumers[0].grants[0]'])
     for (const { item, path } of listed) {
       const wrong = item.type === 'boolean' ? false : 'root'
       expect(validate(changed(holding(path), path, (holder, key) => { holder[key] = wrong }), schema)).toEqual([`\`${path}\` must be ${item.enum!.map((value) => JSON.stringify(value)).join(' or ')}.`])
@@ -86,7 +86,7 @@ describe('the shipped schema and the validator', () => {
 
   it('refuse a number below the least the schema takes', () => {
     const least = values(schema).filter(({ item }) => item.minimum !== undefined)
-    expect(least.map(({ path }) => path)).toEqual(['delayMs', 'maxRequests', 'stopAfterErrors', 'stopAfterSlow', 'slowMs', 'timeoutMs'].map((key) => `politeness.${key}`).concat('sanitize.users.named[0]'))
+    expect(least.map(({ path }) => path)).toEqual(['delayMs', 'maxRequests', 'stopAfterErrors', 'stopAfterSlow', 'slowMs', 'timeoutMs'].map((key) => `politeness.${key}`).concat('sanitize.users.named[0]', 'files.maxFileBytes', 'files.maxTotalBytes'))
     expect(validate({ ...base, politeness: { delayMs: 0 } }, schema)).toEqual([])
     expect(validate({ ...base, politeness: { delayMs: -1 } }, schema)).toEqual(['`politeness.delayMs` must be 0 or more.'])
   })
@@ -134,7 +134,7 @@ describe('the shipped schema and the validator', () => {
     const read: Record<keyof Config, boolean> = {
       baseUrl: true, out: true, preset: true, languages: true, defaultLanguage: true, drupal: true, origin: true, auth: true,
       skipTypes: true, politeness: true, routes: true, identities: true, accountAccess: true, canvasPreview: true, oracleOut: true,
-      oracleFile: true, writesFile: true, composerDir: true, patched: true, drush: true, excludeUsers: true, allowProduction: true, allowHttpCredentials: true, hiddenFields: true, sanitize: true,
+      oracleFile: true, writesFile: true, composerDir: true, patched: true, drush: true, excludeUsers: true, allowProduction: true, allowHttpCredentials: true, hiddenFields: true, sanitize: true, files: true,
       oracle: false, exclude: false, phantomData: false, negotiation: false, log: false,
     }
     // `$schema` is for an editor and `site` for the preset's own script.
@@ -175,7 +175,7 @@ describe('what a problem says', () => {
   })
 
   it('suggests nothing far off, and no key the config has already', () => {
-    expect(validate({ ...base, replay: {}, limits: {}, files: {}, names: 'q' }, schema)).toEqual(['replay', 'limits', 'files', 'names'].map((key) => `\`${key}\` is not a known key.`))
+    expect(validate({ ...base, replay: {}, limits: {}, names: 'q' }, schema)).toEqual(['replay', 'limits', 'names'].map((key) => `\`${key}\` is not a known key.`))
   })
 
   it('knows no key by what every object inherits', () => {

@@ -10,6 +10,7 @@ import type { Profile } from '../sanitize/report.ts'
 import { tool } from '../version.ts'
 import type { RecordContext } from './context.ts'
 import { namesOnlyInDebug } from './omissions.ts'
+import type { FilesConfig, FilesMode } from './public-files.ts'
 import { typesOf } from './report.ts'
 
 /**
@@ -39,10 +40,10 @@ export interface SnapshotBlock {
     /** The action of each type of the site. */
     types: Record<string, Action>
   }
-  /** What was done with the public files. */
-  files: 'bundle'
-  /** The limits of each type. No setting makes one yet. */
-  limits: Record<string, never>
+  /** What it has of the public files: their bytes, a placeholder for each, or nothing. */
+  files: FilesMode
+  /** The limits it was made with. The ones of the files are here when the config set one and the mode has a use for it. */
+  limits: { files?: Pick<FilesConfig, 'maxFileBytes' | 'maxTotalBytes'> }
   /** What the snapshot lacks because of how the site was read. */
   lacks: Lack[]
 }
@@ -81,6 +82,14 @@ const lacksOf = ({ options, omissions }: RecordContext): Lack[] => [
   ...(options.negotiation ? [] : ['languageDetection' as const]),
 ]
 
+const modeOf = ({ options: { files } }: RecordContext): FilesMode => files?.mode ?? 'bundle'
+
+/** The limits of the files, which only bundling goes by. */
+const limitsOf = (context: RecordContext): SnapshotBlock['limits'] => {
+  const { mode: _mode, ...limits } = context.options.files ?? {}
+  return modeOf(context) === 'bundle' && Object.keys(limits).length ? { files: limits } : {}
+}
+
 /**
  * Tells how the `record` command made a snapshot.
  *
@@ -93,8 +102,8 @@ export const madeBy = (context: RecordContext): Made => ({
     access: context.hasToken ? 'administrator' : 'visitor',
     readOnly: true,
     sanitize: sanitizeOf(context),
-    files: 'bundle',
-    limits: {},
+    files: modeOf(context),
+    limits: limitsOf(context),
     lacks: lacksOf(context),
   },
 })

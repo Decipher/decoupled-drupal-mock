@@ -30,6 +30,19 @@ export interface TypeReport {
   unpublished?: number
 }
 
+/** What became of the public files, in counts and in bytes. */
+export interface FilesReport {
+  /** The `files.mode` of the config. */
+  mode: string
+  /** How many the snapshot has the bytes of, and how many bytes that is. */
+  kept: number
+  bytes: number
+  /** How many it has a placeholder for, by the reason, with the bytes that it does not have. */
+  placeholders: Record<string, { count: number, bytes: number }>
+  /** How many are left out, by the reason. */
+  left: Record<string, number>
+}
+
 /** A field, and a number that belongs to it. */
 export interface FieldCount { field: string, count: number }
 
@@ -61,7 +74,7 @@ export interface Report {
   accountsSearched: number
   /** The recorded routes and the requests file. */
   recordings: { routesRewritten: number, routesLeft: number, referencesEmptied: number, pagesReplaced: number, requestsLeft: RequestsLeft }
-  files: { kept: number, bytes: number, left: Record<string, number> }
+  files: FilesReport
   unusedRules: string[]
   /** What the snapshot holds of resources that it does not have. */
   outside: FieldCount[]
@@ -109,6 +122,11 @@ const sweepSection = ({ sweep, accountsSearched }: Report): string[] => ['## The
   '', `### ${OUTCOME_WORDS[outcome]}: ${totalOf(sweep.hits[outcome])}`, '', ...table(['Place', 'Hits'], places.map(([place, count]) => [place.includes('.') ? code(place) : place, count]), 'None.'),
 ])]
 
+const fileLines = ({ placeholders, left }: FilesReport): string[] => [
+  ...Object.entries(placeholders).map(([reason, { count, bytes }]) => `With a placeholder in place of its bytes: ${count}, ${kilobytes(bytes)} in all, ${reason}`),
+  ...Object.entries(left).map(([reason, count]) => `Left out: ${count}, ${reason}`),
+]
+
 const recordingSections = ({ recordings: { routesRewritten, routesLeft, referencesEmptied, pagesReplaced, requestsLeft }, files, unusedRules, requests, outside, lacks }: Report): string[][] => [
   ['## Recorded answers',
     `- Routes rewritten, as they had something that is left out: ${routesRewritten}`,
@@ -117,7 +135,7 @@ const recordingSections = ({ recordings: { routesRewritten, routesLeft, referenc
     `- HTML pages replaced by a fixed one: ${pagesReplaced}`,
     `- Recorded requests left out: ${totalOf(requestsLeft)}`,
     ...reasonsOf(requestsLeft).map(([reason, count]) => `  - ${count}: ${reason}`)],
-  ['## Files', `Bundled: ${files.kept}, ${kilobytes(files.bytes)} in all. The tool cannot see what is in a picture.`, ...list(Object.entries(files.left).map(([reason, count]) => `Left out: ${count}, ${reason}`), 'None was left out.')],
+  ['## Files', `Bundled: ${files.kept}, ${kilobytes(files.bytes)} in all. The tool cannot see what is in a picture.`, ...list(fileLines(files), 'None was left out.')],
   ['## Rules that matched nothing', ...list(unusedRules.map(code), 'None.')],
   ['## References to what is not in the snapshot', 'A snapshot has the UUIDs and the internal ids of drafts that published content points at, and of anything else the reader could not read. These fields have such references. The ones to configuration are not listed.',
     ...table(['Field', 'References'], outside.map(({ field, count }) => [code(field), count]), 'None.')],

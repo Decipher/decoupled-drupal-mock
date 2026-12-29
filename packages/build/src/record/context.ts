@@ -6,12 +6,14 @@
 
 import type { Access, Manifest, Recorded, Resource, TypeFilters } from 'decoupled-drupal-mock'
 import { relinker } from 'decoupled-drupal-mock'
+import { PUBLIC_PATH } from '../public-path.ts'
 import { createClient } from '../site/client.ts'
 import type { ClientOptions, Politeness, SiteClient } from '../site/client.ts'
 import { DEFAULTS, NEVER_READ } from '../sanitize/defaults.ts'
 import type { Findings } from '../sanitize/findings.ts'
 import { createPolicy } from '../sanitize/policy.ts'
 import type { SanitizeRules } from '../sanitize/policy.ts'
+import type { FilesReport } from '../sanitize/report.ts'
 import type { BuildAccess } from '../site/token.ts'
 import { createSnapshot } from '../write/snapshot.ts'
 import type { SnapshotWriter } from '../write/snapshot.ts'
@@ -19,12 +21,12 @@ import { readCachePairs } from './cache.ts'
 import type { Exclusion } from './exclude.ts'
 import { createFailingProbes } from './failing-probes.ts'
 import type { FailingProbes } from './failing-probes.ts'
-import type { FileCounts } from './files.ts'
 import type { HiddenReading } from './hidden-fields.ts'
 import { indexOrder, indexPath } from './indexes.ts'
 import type { IndexLinks } from './indexes.ts'
 import { watchOmissions } from './omissions.ts'
 import type { Omissions } from './omissions.ts'
+import type { FilesConfig } from './public-files.ts'
 import { createSanitizer } from './sanitize.ts'
 import type { Sanitizer } from './sanitize.ts'
 import { NO_SKIPS, skippedTypes, typeSkips } from './skip-types.ts'
@@ -57,6 +59,8 @@ export interface RecordOptions {
    * is sanitized, and a build of a preset ignores it.
    */
   sanitize?: SanitizeRules
+  /** What a snapshot has of the public files. A build of a preset ignores it, and has the bytes of each. */
+  files?: FilesConfig
   /** How the site is spared: the wait between requests, when to stop and what never to ask for. */
   politeness?: Politeness
   /**
@@ -146,8 +150,12 @@ export interface RecordContext {
   omissions: Omissions | undefined
   /** What sanitizing did, once it is done. */
   findings?: Findings | undefined
-  /** What became of the site's public files, once they are fetched. */
-  files?: FileCounts | undefined
+  /** What became of the site's public files, once they are fetched. None for a preset. */
+  files?: FilesReport | undefined
+  /** The path the site serves its public files below, once each type is read. Drupal's usual one until then. */
+  publicPath: string
+  /** Whether this only reads the site, as `record` does, and is no build of a preset. */
+  readOnly: boolean
   /** The collections that are left out as they fail. Without a list, one that fails stops the build. */
   broken: BrokenCollection[] | undefined
   /** What is known of the filters that the site fails at. None for a build of a preset, which asks them all. */
@@ -230,6 +238,8 @@ export const createContext = async (given: RecordOptions, setup: ClientSetup): P
     omissions,
     broken: readOnly ? [] : undefined,
     failing: readOnly ? createFailingProbes(log) : undefined,
+    publicPath: PUBLIC_PATH,
+    readOnly,
     recorded: {},
     asked: new Set(),
     languages,

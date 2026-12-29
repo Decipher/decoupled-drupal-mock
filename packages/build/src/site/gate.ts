@@ -21,6 +21,8 @@ export interface SendOptions {
   probe?: boolean
   /** Holds no copy of the answer for a repeat. For a file, which may be large and is asked for once. */
   forget?: boolean
+  /** The folder the site has its public files in. The counts name no file below it. */
+  files?: string
 }
 
 /** A request on its way out. */
@@ -82,7 +84,7 @@ export const createGate = ({ readOnly, asksOnce, base, bounds, skipped, repeated
     const { method, url, init, options, own } = request
     if (readOnly && !own) guard(method, url)
     if (!own && bounds.skips(url)) {
-      skipped.count(method, url)
+      skipped.count(method, url, options.files)
       return Response.error()
     }
     const byBuild = asBuild(init)

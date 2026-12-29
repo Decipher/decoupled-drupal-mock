@@ -24,8 +24,16 @@ const typeLine = (policy: Policy, skipTypes: string[], type: string): string => 
   return `  ${type}: ${decision.action ? `${decision.action}, ${whyOf(decision)}` : 'decided after reading'}`
 }
 
+/** What becomes of the public files. */
+const filesLine = ({ files: { mode = 'bundle', maxFileBytes, maxTotalBytes } = {} }: RecordOptions): string => {
+  if (mode === 'none') return 'Files: none, as `files.mode` is `none`.'
+  if (mode === 'placeholder') return 'Files: a placeholder for each public file that kept content names, without its bytes.'
+  const limits = [...(maxFileBytes === undefined ? [] : [`over ${maxFileBytes} bytes`]), ...(maxTotalBytes === undefined ? [] : [`past ${maxTotalBytes} bytes in all`])]
+  return `Files: the public files that kept content names are bundled.${limits.length ? ` One ${limits.join(' or ')} gets a placeholder.` : ''}`
+}
+
 /** The families of requests a recording sends. */
-const familyLines = ({ languages, auth, hiddenFields, routes = [], oracle = [] }: RecordOptions, types: number): string[] => {
+const familyLines = ({ languages, auth, hiddenFields, routes = [], oracle = [], files }: RecordOptions, types: number): string[] => {
   const count = Object.keys(languages).length
   return [
     `  The collections of ${types} types in ${count === 1 ? 'one language' : `${count} languages`}, ${auth ? 'as the administrator and as a visitor' : 'as a visitor'}`,
@@ -35,7 +43,7 @@ const familyLines = ({ languages, auth, hiddenFields, routes = [], oracle = [] }
     '  The menus, the views and the decoupled settings, and the content API of Canvas Headless where the site has it',
     ...(routes.length ? [`  Paths of \`routes\`: ${routes.length}`] : []),
     ...(oracle.length ? [`  Lines of the requests file: ${oracle.length}`] : []),
-    '  The public files that the content names, without credentials',
+    ...((files?.mode ?? 'bundle') === 'bundle' ? ['  The public files that the content names, without credentials'] : []),
   ]
 }
 
@@ -74,7 +82,7 @@ export const planOf = async (options: RecordOptions, setup: ClientSetup, warning
           'Unpublished content: kept, in the types that are kept or decided after reading. The mock shows it to any account that signs in.',
         ]
       : ['Nothing is sanitized.']),
-    'Files: the public files that kept content names are bundled.',
+    filesLine(options),
     `Types: ${types.length}`,
     ...types.map((type) => policy ? typeLine(policy, skipTypes, type) : `  ${type}`),
     'Requests it would send:',

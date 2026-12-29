@@ -315,6 +315,28 @@
         }
       }
     },
+    "files": {
+      "description": "What `record` keeps of the public files that the content names. `author` keeps the bytes of each and takes no notice of it.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mode": {
+          "description": "`bundle` keeps the bytes of each file, which is the default. `placeholder` keeps the path, the type and the size of the picture. `none` keeps nothing.",
+          "type": "string",
+          "enum": ["bundle", "placeholder", "none"]
+        },
+        "maxFileBytes": {
+          "description": "The most bytes that one bundled file may have. A larger one gets a placeholder. No limit by default.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "maxTotalBytes": {
+          "description": "The most bytes that all bundled files may have together. One that would pass it gets a placeholder. No limit by default.",
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
     "skipTypes": {
       "description": "Resource types to leave out, such as `node--order`. `author` leaves out their collections. `record` asks for no resource of them by any route, and takes them out of every answer it keeps. Both always skip two types of Drupal Canvas that no site can list.",
       "type": "array",

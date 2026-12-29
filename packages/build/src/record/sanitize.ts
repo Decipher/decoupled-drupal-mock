@@ -69,7 +69,7 @@ const linesOf = ({ decisions, hidden }: Drops, readings: LanguageReading[]): str
   return [
     `Types left out: ${left.length}`,
     ...left.map(([type, decision]) => `  ${type}: ${reasonOf(decision, readOf(type))}`),
-    `Resources left out of the types that stay, as a visitor does not read them: ${hidden.size}`,
+    `Resources left out of the types that stay, as a visitor does not read them or as they are private files: ${hidden.size}`,
     ...byType.map(([type, count]) => `  ${type}: ${count}`),
   ]
 }

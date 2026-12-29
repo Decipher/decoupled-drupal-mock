@@ -55,7 +55,7 @@ export interface CleanRules {
 }
 
 /** What the cleaning reads of the recording. */
-type Recording = Pick<RecordContext, 'snapshot' | 'log' | 'options' | 'languages' | 'pathOf'>
+type Recording = Pick<RecordContext, 'snapshot' | 'log' | 'options' | 'languages' | 'pathOf' | 'publicPath'>
 
 /** Decides on the types that only an answer holds, such as a cart's. A visitor got that answer, so none is hidden. */
 const decideRest = ({ policy, decisions }: CleanRules, resources: Resource[]): void => {
@@ -263,7 +263,7 @@ export const cleanSnapshot = (recording: Recording, rules: CleanRules): { findin
   const { originals, emptied, done } = applyRules(recording.snapshot, rules, replacements, typesAsked(recording, relationsOf(resources)))
   // After the kept ones, so a name that two accounts have gets the made-up name of the one that is there.
   for (const account of accounts) originals.addLeftOut(account, replaceValues(account, replacements).changes)
-  const sweeper = createSweeper(originals.sorted(vocabularyOf(resources, isConfig)))
+  const sweeper = createSweeper(originals.sorted(vocabularyOf(resources, isConfig)), recording.publicPath)
   const sweeping: SweepRules = { sweeper, isConfig, keeps: (type, field, property) => configFieldRule(policy, type, field, property)?.action === 'keep' }
   // A visitor does not get these fields of an account, and an answer that goes by one still tells of it.
   const ofAccounts = policy.users.anonymise ? [...decisions.keys()].filter((type) => kindOf(type) === 'user').flatMap((type) => ['name', 'mail', 'init'].map((field) => `${type}.${field}`)) : []

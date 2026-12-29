@@ -60,7 +60,7 @@ describe('a sanitized administrator recording', () => {
       '  acme_ledger--entry: a visitor reads none of it, and 2 were read. A rule in `sanitize.types` can keep it',
       '  easy_email--default: the built-in rule easy_email--*',
       '  consumer--consumer: never read',
-      'Resources left out of the types that stay, as a visitor does not read them: 2',
+      'Resources left out of the types that stay, as a visitor does not read them or as they are private files: 2',
       '  node--page: 1',
       '  file--file: 1',
     ]))
@@ -147,6 +147,6 @@ describe('a recording that is not sanitized, and one of a visitor', () => {
     expect(ids(resources('node--page'))).toEqual(['a'])
     // Nothing says that this one is hidden, as the visitor's read is the only one.
     expect(resources('node--page')![0]!.relationships!.hidden).toEqual(to('node--page', 'hidden'))
-    expect(out).toContain('Resources left out of the types that stay, as a visitor does not read them: 0')
+    expect(out).toContain('Resources left out of the types that stay, as a visitor does not read them or as they are private files: 0')
   })
 })

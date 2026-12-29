@@ -62,7 +62,7 @@ describe('the report', () => {
     expect(json.sweep.hits.replaced).toEqual({ 'node--page.title': 2 })
     expect(json.sweep.hits.file).toEqual({ 'file--file.uri': 2 })
     expect(json.recordings).toMatchObject({ routesRewritten: 1, routesLeft: 0 })
-    expect(json.files).toEqual({ kept: 1, bytes: 5, left: { 'not one of the public files': 1, 'outside the public files': 1, 404: 1 } })
+    expect(json.files).toEqual({ mode: 'bundle', kept: 1, bytes: 5, placeholders: {}, left: { 'on another host': 1, 'outside the public files': 1, 404: 1 } })
     expect(json.unusedRules).toEqual(['sanitize.fields.node--pages.title'])
     expect(json.outside).toEqual([{ field: 'node--page.field_unread', count: 1 }])
     expect(json.requests).toContainEqual({ method: 'GET', family: 'files', count: 2 })

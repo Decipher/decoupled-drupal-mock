@@ -56,6 +56,7 @@ The paths are under `packages/build/src`. The rules are in [`eslint.config.js`](
 | `read-client.ts`           | The PHP that creates and removes the client of `setup`                                  | Run it, or delete what `setup` did not create                                        | `no-restricted-imports`, and `setup.test.ts`    |
 | `phantom.ts`               | Reading an entity that JSON:API refuses everyone, through drush                         | Run drush itself: it is given a function that does                                   | `no-restricted-imports`                         |
 | `negotiation.ts`           | The order the site detects its interface language in                                    | Run drush itself: it is given a function that does                                   | `no-restricted-imports`                         |
+| `public-path.ts`           | Where Drupal has its public files                                                       | Hold anything else                                                                   | Review                                          |
 | `composer.ts`              | The modules and patches the site's composer files name                                  | Write to them                                                                        | `no-restricted-imports`                         |
 
 `overlay.ts`, `dump-diff.ts` and `rebuild-summary.ts` work on finished builds and are not part of the recorder. `overlay.ts` may write files, and `rebuild-summary.ts` may also run git and tar. The lint config exempts those two by name.
@@ -155,7 +156,8 @@ A failure exits with the code of its class, and `exit.ts` is the one place that 
 | `record/routes.ts`            | Router lookups, menus, views and the paths in `routes`                               |
 | `record/canvas.ts`            | Canvas Headless's routes                                                             |
 | `record/requests.ts`          | The oracle's reads                                                                   |
-| `record/files.ts`             | The public files the content names                                                   |
+| `record/files.ts`             | The public files of a preset                                                         |
+| `record/public-files.ts`      | The public files of `record`: where the site serves them, and what is kept of each   |
 | `record/exclude.ts`           | Taking excluded resources out of an answer                                           |
 | `record/skip-types.ts`        | Which paths lead to a type that is left out, and taking such a type out of an answer |
 | `record/sanitize.ts`          | Deciding what is dropped, before a route is asked for                                |
