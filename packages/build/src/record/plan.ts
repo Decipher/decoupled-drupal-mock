@@ -8,6 +8,7 @@ import { matches } from '../sanitize/names.ts'
 import { createPolicy, decideType } from '../sanitize/policy.ts'
 import type { Policy } from '../sanitize/policy.ts'
 import { sanitizedWith } from '../sanitize/report.ts'
+import { MOST_REQUESTS } from './gaps.ts'
 import type { ClientSetup, RecordOptions } from './context.ts'
 import { openClient, pathsOn } from './context.ts'
 import { linksOf, readIndexes } from './indexes.ts'
@@ -33,10 +34,11 @@ const filesLine = ({ files: { mode = 'bundle', maxFileBytes, maxTotalBytes } = {
 }
 
 /** The families of requests a recording sends. */
-const familyLines = ({ languages, auth, hiddenFields, routes = [], oracle = [], files }: RecordOptions, types: number): string[] => {
+const familyLines = ({ languages, auth, drupal, hiddenFields, routes = [], oracle = [], files }: RecordOptions, types: number): string[] => {
   const count = Object.keys(languages).length
   return [
     `  The collections of ${types} types in ${count === 1 ? 'one language' : `${count} languages`}, ${auth ? 'as the administrator and as a visitor' : 'as a visitor'}`,
+    ...(drupal.jsonapiDebug ? [] : [`  Parts of a list with resources that the reader may not see, where the site does not name them. How many cannot be told before, and it is ${MOST_REQUESTS} at most for a type in one language`]),
     '  Each account that is kept, by its id',
     `  A filter by each field of a type${hiddenFields ? ', and by the fields a reader cannot see' : ''}`,
     '  Decoupled Router, for each path of the content',

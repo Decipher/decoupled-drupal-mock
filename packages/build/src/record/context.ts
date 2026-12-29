@@ -21,6 +21,7 @@ import { readCachePairs } from './cache.ts'
 import type { Exclusion } from './exclude.ts'
 import { createFailingProbes } from './failing-probes.ts'
 import type { FailingProbes } from './failing-probes.ts'
+import type { GapReading } from './gaps.ts'
 import type { HiddenReading } from './hidden-fields.ts'
 import { indexOrder, indexPath } from './indexes.ts'
 import type { IndexLinks } from './indexes.ts'
@@ -124,6 +125,8 @@ export interface LanguageReading {
   unsure?: Set<string>
   /** What Drupal answers a filter on the fields a reader cannot see, in the default language alone. */
   hidden: HiddenReading
+  /** Where its lists have places of resources that the build's reader may not see, where Drupal does not name them. */
+  gaps: GapReading
 }
 
 export interface RecordContext {

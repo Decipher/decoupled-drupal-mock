@@ -23,6 +23,8 @@ export interface Site {
   config?: string[]
   /** The ids that a list of a type names as omitted, for every reader. Nobody gets the resources. */
   omits?: Record<string, string[]>
+  /** The types whose lists are cut into pages before what the reader may not see is left out, without a word of it, as Drupal does with content. */
+  pages?: string[]
   /** Answers by path, before anything else. */
   more?: Record<string, Answer>
   /** The answer to any path that nothing else here answers. It is a 404 by default. */
@@ -39,7 +41,7 @@ export const omitted = (...paths: string[]) => ({ omitted: { detail: 'Some resou
 const failure = (status: number, detail: string): Answer => ({ status, body: { errors: [{ status: String(status), detail }] } })
 
 /** Answers a type's collection, or one resource of it. */
-const typeAnswer = ({ types, config = [], omits }: Site, type: string, id: string, query: URLSearchParams, reader: { admin: boolean, langcode: string }): Answer => {
+const typeAnswer = ({ types, config = [], omits, pages }: Site, type: string, id: string, query: URLSearchParams, reader: { admin: boolean, langcode: string }): Answer => {
   const rows = types[type]!.filter(({ onlyIn }) => !onlyIn || onlyIn === reader.langcode)
   const read = ({ resource, visitor }: Row): Resource[] => reader.admin || !visitor ? [resource] : visitor === 'none' ? [] : [visitor]
   if (id) {
@@ -52,6 +54,11 @@ const typeAnswer = ({ types, config = [], omits }: Site, type: string, id: strin
   if (uid && uid !== 'x') return reader.admin ? { body: { data: rows.flatMap(read).filter(({ attributes }) => String(attributes!.drupal_internal__uid) === uid) } } : failure(403, 'Not authorized.')
   if (query.has('filter[id.decoupled_drupal_mock]') && !config.includes(type)) return failure(400, 'Invalid.')
   if ([...query.keys()].some((key) => /^filter\[[^\]]+\]$/.test(key))) return { body: { data: [] } }
+  if (pages?.includes(type)) {
+    const [offset, limit] = [Number(query.get('page[offset]') ?? 0), Number(query.get('page[limit]') ?? 50)]
+    const next = `${reader.langcode === 'en' ? '' : `/${reader.langcode}`}/jsonapi/${type.replace('--', '/')}?page%5Boffset%5D=${offset + limit}&page%5Blimit%5D=${limit}`
+    return { body: { data: rows.slice(offset, offset + limit).flatMap(read), links: rows.length > offset + limit ? { next: { href: next } } : {} } }
+  }
   const named = omits?.[type]?.map((id) => `/jsonapi/${type.replace('--', '/')}/${id}`)
   return { body: { data: rows.flatMap(read), ...(named ? { meta: omitted(...named) } : {}) } }
 }

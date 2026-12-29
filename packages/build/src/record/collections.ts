@@ -17,6 +17,7 @@ import { idOf, scrub } from './exclude.ts'
 import { ASK_ALL } from './failing-probes.ts'
 import { BELOW_ID, probeFilters } from './filters.ts'
 import type { Answer } from './filters.ts'
+import { accessWithGaps, findGaps, watchPages } from './gaps.ts'
 import { filtersFile, matchingFields, probeHidden } from './hidden-fields.ts'
 import { collect, getInTime, getSteady, SINGLE, TIMED_OUT, UNREADABLE } from './pages.ts'
 import { keyOf, record } from './routes.ts'
@@ -157,7 +158,8 @@ export const recordCollections = async (context: RecordContext, reading: Languag
     const refused = cannotList(type)
     if (link && refused && langcode === options.defaultLanguage) log(`  ${type}: skipped, as ${refused}`)
     if (type === 'self' || !link || isNeverRead(type) || options.skipTypes?.includes(type) || context.sanitizer?.leavesOut(type) || context.sanitizer?.readsLater(type)) continue
-    const { client, tail } = watchTail(context.client)
+    const { client: watched, pages } = watchPages(context.client)
+    const { client, tail } = watchTail(watched)
     const collected = await collect({ ...context, client }, langcode, link.href, context.authorized(), reading.phantom[link.href] = new Set()).catch((err: unknown) => {
       // A token Drupal goes on refusing would leave out every type read after it.
       throw err instanceof TokenRefusedError ? new TokenRefusedError(`GET ${link.href}`, err.advice, `the build would leave ${type} out`) : err
@@ -176,6 +178,7 @@ export const recordCollections = async (context: RecordContext, reading: Languag
     const last = tail()
     if (last) reading.tails[type] = last
     await recordType(context, reading, type, link.href, collected)
+    if (!reading.phantom[link.href]!.size) await findGaps(context, reading, type, link.href, pages())
   }
   for (const path of singles) await record(context, path)
   for (const [type, path] of failing) await recordFailing(context, type, path)
@@ -183,7 +186,8 @@ export const recordCollections = async (context: RecordContext, reading: Languag
 
 /** Writes what was learned of a language's types besides their resources, once the last of them is read. */
 export const writeLearned = ({ options, snapshot, log }: RecordContext, reading: LanguageReading): void => {
-  const { langcode, access, resources } = reading
+  const { langcode, resources } = reading
+  const access = accessWithGaps(reading)
   if (Object.keys(access).length) snapshot.write(`access/${langcode}.json.gz`, access)
   if (langcode === options.defaultLanguage) {
     snapshot.write('filters.json.gz', filtersFile(reading))

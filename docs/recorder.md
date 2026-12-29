@@ -154,6 +154,7 @@ A failure exits with the code of its class, and `exit.ts` is the one place that 
 | `record/access.ts`            | What a visitor or an account may read of each type                                   |
 | `record/omissions.ts`         | What Drupal says it omits, which resource that is, and that `jsonapi.debug` is on    |
 | `record/phantom-values.ts`    | The values of what Drupal omits, from the filters that matched it                    |
+| `record/gaps.ts`              | Where a list has places that the reader gets nothing for, when Drupal names none     |
 | `record/filters.ts`           | What Drupal answers a filter on each field                                           |
 | `record/hidden-fields.ts`     | What Drupal answers a filter or a sort by a field the reader cannot see              |
 | `record/failing-probes.ts`    | Which filters need not be tried, as the site failed at one like them                 |
@@ -191,6 +192,27 @@ With `jsonapi.debug` on, a list names the resources that it omits. `access/<lang
 A phantom has the values that a recorded request filtered by when Drupal named it in the answer. They are on its row as `attributes`, so the mock names it for the same filter. `record/phantom-values.ts` learns them from the requests file and from `routes`. It takes an `=` in the root group or in groups of AND, and nothing from an answer with `include`, as that also names what a relationship leads to. A learned value is sanitized like any other. One that a rule or the sweep replaces is taken back, as its request is left out too.
 
 A recording without a token has a visitor as its own reader, so there `phantom` can have a resource that an administrator reads. A preset recorded without a token has neither key.
+
+## The gaps Drupal does not name
+
+With `jsonapi.debug` off, a list doesn't say what it omits. Drupal still cuts a list of content into pages first, when it has no filter and the default order. Then it leaves out what the reader may not see, so a page of 50 can hold 49 resources. This is in `EntityResource::getCollection()` of Drupal 11.5.1, which also asks for one resource more than the page to know whether there is a next one.
+
+`record/gaps.ts` finds where such a page has its gaps. It asks for the start of the page with `page[offset]` and `page[limit]`, and halves the part that is short until each gap is placed. `access/<langcode>.json.gz` then has them for the type:
+
+```json
+{ "node--page": { "gaps": { "": 1, "<uuid>": 2 } } }
+```
+
+Each count is of the places directly after the resource with that UUID, and an empty key stands for the start of the list. When a resource is left out of the snapshot, the gaps after it go to the one before.
+
+- **Which lists:** those of a site that has not named an omission so far. A type with `omitted` or `phantom` has no `gaps`, and neither has configuration, which Drupal leaves out before it cuts the pages.
+- **Short last pages:** they prove nothing, so one request tells whether anything comes after their last resource. A release that always names its omissions is not asked.
+- **Cost:** up to six requests for a gap, and up to seven for the end of a last page that has one. They count towards `maxRequests` and wait like any other.
+- **Limit:** 200 requests for a type in one language. A type that needs more gets no `gaps`, and neither does one whose list changes meanwhile. The log and the report name it.
+
+A list with one resource that nobody sees answers as an empty one does, so nothing is written for it.
+
+At the administrator level these are the places that the administrator gets nothing for. The mock does not read `gaps` yet.
 
 ## What `filters.json.gz` holds
 

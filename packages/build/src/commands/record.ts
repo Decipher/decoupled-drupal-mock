@@ -9,6 +9,7 @@ import { ConfigError, GuardError, StrictError } from '../exit.ts'
 import { BY_NAME, mayBeProduction } from '../production.ts'
 import { createContext } from '../record/context.ts'
 import type { RecordContext } from '../record/context.ts'
+import { gapCount } from '../record/gaps.ts'
 import { probeCount } from '../record/hidden-fields.ts'
 import { recordSite } from '../record/index.ts'
 import { finish, madeBy } from '../record/manifest.ts'
@@ -137,6 +138,6 @@ export const recordCommand = async (path: string, env: Environment, io: CommandI
   }, (client) => {
     // The client refuses every other request that is not a read, so what is left is for the token.
     const { reads, others } = totalsOf(client.ledger())
-    return [...(context ? brokenTable(context) : []), ...skippedTable(client.skipped()), ...(context ? [...probeCount(context.languages, options.defaultLanguage), ...context.failing?.lines() ?? []] : []), ...client.summary(), `GET and HEAD requests: ${reads}. Token requests: ${others}.`]
+    return [...(context ? brokenTable(context) : []), ...skippedTable(client.skipped()), ...(context ? [...probeCount(context.languages, options.defaultLanguage), ...context.failing?.lines() ?? [], ...gapCount(context.languages)] : []), ...client.summary(), `GET and HEAD requests: ${reads}. Token requests: ${others}.`]
   })
 }
