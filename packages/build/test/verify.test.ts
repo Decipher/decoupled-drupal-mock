@@ -54,7 +54,6 @@ describe('the verify command', () => {
   it.each([
     ['no request', () => finished(), 'has no recorded requests, so there is nothing to replay. Name a file of requests in `requests` of the config, and record the site again.'],
     ['requests that were all left out', () => withReads([]), 'has no recorded requests left. Sanitizing leaves out a request whose answer it takes something from.'],
-    ['requests that are somewhere else', () => withReads([read('/hello', 200, HELLO)], {}, 'reads'), 'lists recorded requests that are not beside it. Put reads.json.gz in `dump.oracle` or `oracle`, next to the snapshot.'],
   ])('exits 1 for a snapshot with %s', async (_, make, message) => {
     const dump = make()
     expect(await runOn('verify', dump)).toEqual({ code: 1, out: [], err: [`${dump} ${message}`], text: '' })

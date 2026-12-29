@@ -86,7 +86,7 @@ It prints how many it found by file, type and field, and never a value:
 
 With `--strict` it exits with 3 when it finds any, so a pipeline can stop before a snapshot is published. It exits with 1 for a folder that lacks its manifest or a file.
 
-It does not know the rules the snapshot was made with. So it counts the values of a field that a rule keeps, and it cannot know a name that was missed. The recorded requests are checked too when they are in `<snapshot>.oracle` or in `oracle` beside the snapshot. Of a public file only the text is read, and only for addresses.
+It does not know the rules the snapshot was made with. So it counts the values of a field that a rule keeps, and it cannot know a name that was missed. The recorded requests are checked too when they are [next to the snapshot](comparing.md#finding-the-recorded-requests). Of a public file only the text is read, and only for addresses.
 
 Most files of a snapshot are gzipped and end in `.gz`, such as the resources, the recorded routes and the recorded requests. A plain `grep` finds nothing in them, whatever they hold. `check` unzips them, and to look for a name or a secret that you know, use `zgrep`:
 

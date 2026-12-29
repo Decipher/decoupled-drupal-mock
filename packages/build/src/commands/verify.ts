@@ -1,12 +1,11 @@
 // The `verify` command: replays the recorded requests of a snapshot against the mock, with that snapshot in it. It works
 // from the files alone. It must not send a request, write a file or print a value of an answer's body.
-import { basename } from 'node:path'
 import { createDrupal } from 'decoupled-drupal-mock'
 import type { Dump } from 'decoupled-drupal-mock'
 import { loadDump } from 'decoupled-drupal-mock/node'
 import { nameOf } from '../compare/answers.ts'
 import type { RecordedRead } from '../compare/answers.ts'
-import { labelOf, openSnapshot, readBody, recordingsOf } from '../compare/folder.ts'
+import { labelOf, openSnapshot, readBody, recordingsOf, whyAbsent } from '../compare/folder.ts'
 import type { Finished } from '../compare/folder.ts'
 import { replay } from '../compare/replay.ts'
 import { ConfigError, MismatchError } from '../exit.ts'
@@ -28,11 +27,10 @@ const load = (path: string, { folder, files }: Finished): Dump => {
 
 /** The recorded requests of a snapshot, or why there are none to replay. */
 const readsOf = (path: string, { folder, manifest }: Finished): RecordedRead[] => {
-  const recordings = new Map(recordingsOf(folder, manifest))
-  if (!recordings.has(READS)) throw new ConfigError(`${path} has no recorded requests, so there is nothing to replay. Name a file of requests in \`requests\` of the config, and record the site again.`)
-  const file = recordings.get(READS)
-  if (!file) throw new ConfigError(`${path} lists recorded requests that are not beside it. Put ${READS} in \`${basename(folder)}.oracle\` or \`oracle\`, next to the snapshot.`)
-  const reads = readBody(file, READS, 'replayed') as RecordedRead[]
+  const recording = recordingsOf(folder, manifest).find(({ file }) => file === READS)
+  if (!recording) throw new ConfigError(`${path} has no recorded requests, so there is nothing to replay. Name a file of requests in \`requests\` of the config, and record the site again.`)
+  if (!recording.path) throw new ConfigError(`${path} has recorded requests that cannot be replayed. ${whyAbsent(folder, [recording]).join(' ')}`)
+  const reads = readBody(recording.path, READS, 'replayed') as RecordedRead[]
   if (!reads.length) throw new ConfigError(`${path} has no recorded requests left. ${LEFT_OUT}.`)
   return reads
 }

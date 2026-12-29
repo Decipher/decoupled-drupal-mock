@@ -64,7 +64,17 @@ decoupled-drupal-mock-snapshot diff published new --shape --exit-code
 
 A mistake in the command exits with 1 too, and so does a folder that has no whole snapshot in it. The reason is on standard error either way.
 
-`diff` reads the recorded requests from `<snapshot>.oracle`, or from `oracle` beside the snapshot. It takes only the files that the manifest lists by their hash.
+## Finding the recorded requests
+
+`diff`, `verify` and `check` look for the recorded requests of a snapshot in this order:
+
+1. In `<snapshot>.oracle`.
+2. In `oracle`, next to the snapshot.
+3. In every other folder next to the snapshot, for a config with an `oracleOut` of its own. Links are not followed.
+
+They take only the files that the manifest lists by their hash. When more than one folder of the third place has them, none is taken and the message names those folders.
+
+In this repository, `yarn dump:diff <old> <new>` runs `diff`. It took two more paths before, for the folders of the recorded requests. It refuses those now and finds the folders itself.
 
 ## The JSON
 
@@ -126,4 +136,4 @@ These are the rules that this repository holds its presets to:
 - **Readers:** a request is asked as a visitor, or as the account that it was recorded for. `record` asks all of them as a visitor, at the administrator level too.
 - **Not replayed:** the write scripts of a preset.
 
-A snapshot can have fewer recorded requests than the file has lines. Sanitizing leaves out a request whose answer it takes something from, and the first line of the output counts the ones that remain. `verify` looks for them where `diff` does. If the config had an `oracleOut` of its own, rename that folder to `<snapshot>.oracle` first.
+A snapshot can have fewer recorded requests than the file has lines. Sanitizing leaves out a request whose answer it takes something from, and the first line of the output counts the ones that remain.

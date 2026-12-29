@@ -2,7 +2,7 @@
 // work from a snapshot alone start here. It must not write a file, send a request or print.
 import { createHash } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
-import { dirname, join, relative, resolve, sep } from 'node:path'
+import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import { gunzipSync } from 'node:zlib'
 import type { Manifest } from 'decoupled-drupal-mock'
 import { ConfigError } from '../exit.ts'
@@ -63,6 +63,15 @@ export const openSnapshot = (path: string, done: Done): Finished => {
   return { folder, manifest, files }
 }
 
+/** One file of the recorded requests that a manifest lists. */
+export interface Recording {
+  file: string
+  /** Where it is, when it was found. */
+  path?: string
+  /** The folders that each have it, when there is more than one to choose from. */
+  several: string[]
+}
+
 /** Whether a file is the one the manifest lists. What cannot be read is not. */
 const isListed = (path: string, hash: string): boolean => {
   try {
@@ -72,9 +81,36 @@ const isListed = (path: string, hash: string): boolean => {
   }
 }
 
+/** What is in a folder, or nothing when it cannot be read. */
+const entriesOf = (folder: string) => {
+  try {
+    return readdirSync(folder, { withFileTypes: true })
+  } catch {
+    return []
+  }
+}
+
+/** The folders in `parent` that have the file themselves. An entry that is a link is neither a folder nor a file here. */
+const foldersWith = (parent: string, file: string, hash: string, besides: string[]): string[] => entriesOf(parent)
+  .filter((entry) => entry.isDirectory() && !besides.includes(entry.name)).map(({ name }) => name).sort()
+  .filter((name) => entriesOf(join(parent, name)).some((entry) => entry.name === file && entry.isFile()) && isListed(join(parent, name, file), hash))
+
 /**
- * The recorded requests beside a snapshot, by their name. A folder of that name can belong to another snapshot, so each
- * file has to be the one the manifest lists.
+ * The recorded requests of a snapshot. They are in `<snapshot>.oracle`, in `oracle` beside it, or in another folder
+ * there, as `oracleOut` can give theirs any name. Any of these can belong to another snapshot, so each file has to be
+ * the one the manifest lists. The other folders are looked in last, and not below their first level.
  */
-export const recordingsOf = (folder: string, { oracle = {} }: Partial<Manifest>): Array<[string, string | undefined]> => Object.entries(oracle).map(([file, hash]) =>
-  [file, [`${folder}.oracle`, join(dirname(folder), 'oracle')].map((beside) => join(beside, file)).find((path) => isListed(path, hash))])
+export const recordingsOf = (folder: string, { oracle = {} }: Partial<Manifest>): Recording[] => Object.entries(oracle).map(([file, hash]) => {
+  // The manifest can be anybody's, and a path in it would lead out of these folders.
+  if (basename(file) !== file) return { file, several: [] }
+  const parent = dirname(folder)
+  const places = [`${basename(folder)}.oracle`, 'oracle']
+  const fixed = places.find((name) => isListed(join(parent, name, file), hash))
+  const found = fixed ? [fixed] : foldersWith(parent, file, hash, [basename(folder), ...places])
+  return found.length === 1 ? { file, path: join(parent, found[0]!, file), several: [] } : { file, several: found }
+})
+
+/** Why each of the recorded requests that has no path was not found, for the message of a command. */
+export const whyAbsent = (folder: string, recordings: Recording[]): string[] => recordings.filter(({ path }) => !path).map(({ file, several }) => several.length
+  ? `More than one folder next to the snapshot has its ${labelOf(file)}, so none was taken: ${several.map(labelOf).join(', ')}. Rename the one to use to \`${basename(folder)}.oracle\`.`
+  : `No ${labelOf(file)} with the hash its manifest lists is in \`${basename(folder)}.oracle\`, in \`oracle\` or in another folder next to the snapshot.`)

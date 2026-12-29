@@ -152,11 +152,9 @@ describe('the check command', () => {
   it('finds the recorded requests beside the snapshot by what the manifest lists, and says when they are not there', async () => {
     const requests = { 'reads.json.gz': [{ request: '/x', body: 'sam@planted.test' }] }
     for (const beside of ['dump.oracle', 'oracle']) expect((await check(snapshot({}, requests, {}, beside))).out).toContain('  reads.json.gz other routes: 1')
-    const absent = await check(snapshot({}, requests, {}, 'elsewhere'))
-    expect(absent).toMatchObject({ code: 0, err: ['Not checked, as they are not beside the snapshot: reads.json.gz'] })
     const others = snapshot({}, requests)
     writeFileSync(join(`${others}.oracle`, 'reads.json.gz'), gzipSync('[]'))
-    expect((await check(others)).err).toEqual(absent.err)
+    expect(await check(others)).toMatchObject({ code: 0, err: [expect.stringMatching(/^Not checked: the recorded requests\. No reads\.json\.gz /)] })
   })
 
   it('exits 1 for a folder that holds no whole snapshot', async () => {
@@ -187,7 +185,9 @@ describe('the check command', () => {
     const dump = snapshot({}, {}, { oracle: { 'sam@planted.test.json': 'x', 'sam%40planted.test': 'x', folder: 'x' } })
     mkdirSync(join(`${dump}.oracle`, 'folder'), { recursive: true })
     const { code, out, err } = await check(dump)
-    expect({ code, err }).toEqual({ code: 0, err: ['Not checked, as they are not beside the snapshot: a file with an address in its name, a file with an address in its name, folder'] })
+    expect(code).toBe(0)
+    expect(err.map((line) => /No (.*) with the hash/.exec(line)![1])).toEqual(['a file with an address in its name', 'a file with an address in its name', 'folder'])
+    expect(err.join()).not.toMatch(/planted/)
     // The manifest has the address too, and only its place is given.
     expect(out.join()).not.toMatch(/planted/)
   })

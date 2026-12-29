@@ -315,9 +315,9 @@ describe('what only one snapshot has a record of', () => {
     expect((await runOn('diff', from, to)).text).toMatch(/^Not compared, as only one of the two has a record of it: filter paths, filters on fields that a reader cannot see\.\n\n## Shape/)
   })
 
-  it('has the recorded requests that are not beside the snapshot, where all of them would read as removed', async () => {
+  it('has the recorded requests that are not next to the snapshot, where all of them would read as removed', async () => {
     const reads = { 'reads.json.gz': [{ request: '/x', ...answer(200) }], 'writes.json.gz': [] }
-    const [from, to] = [finished({}, {}, reads), finished({}, {}, reads, 'elsewhere')]
+    const [from, to] = [finished({}, {}, reads), finished({}, {}, reads, 'below/elsewhere')]
     const { content, notCompared } = await found(from, to)
     expect(notCompared).toEqual(['recorded requests', 'write scripts'])
     expect(content!.requests).toMatchObject({ removed: [] })

@@ -2,7 +2,7 @@
 // whoever is given a snapshot can run it. It must not send a request or write a file, or print a value it finds.
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { labelOf, openSnapshot, readable, readBody, recordingsOf } from '../compare/folder.ts'
+import { labelOf, openSnapshot, readable, readBody, recordingsOf, whyAbsent } from '../compare/folder.ts'
 import { StrictError } from '../exit.ts'
 import { hasAddress } from '../sanitize/looks.ts'
 import { sanitizedWith } from '../sanitize/report.ts'
@@ -41,14 +41,13 @@ export const checkCommand = (path: string, io: Pick<CommandIo, 'stdout' | 'stder
     }
   }
   const recordings = recordingsOf(folder, manifest)
-  for (const [file, found] of recordings) if (found) findShapes(file, readBody(found, file, 'checked'), prefixes, hit(file))
+  for (const { file, path: found } of recordings) if (found) findShapes(file, readBody(found, file, 'checked'), prefixes, hit(file))
 
   if (manifest.snapshot?.sanitize?.sanitized === false) io.stdout('This snapshot was recorded with sanitizing off, so it is a full copy of what its reader could read.')
   if (manifest.snapshot?.sanitize?.sanitized) io.stdout(`This snapshot was ${sanitizedWith(manifest.snapshot.sanitize.profile)}.`)
-  io.stdout(`Files checked: ${files.length - unread + recordings.filter(([, found]) => found).length}`)
+  io.stdout(`Files checked: ${files.length - unread + recordings.filter(({ path: found }) => found).length}`)
   if (unread) io.stdout(`Files with no text in them, such as pictures, which this cannot check: ${unread}`)
-  const absent = recordings.filter(([, found]) => !found).map(([file]) => file)
-  if (absent.length) io.stderr(`Not checked, as they are not beside the snapshot: ${absent.map(labelOf).join(', ')}`)
+  for (const why of whyAbsent(folder, recordings)) io.stderr(`Not checked: the recorded requests. ${why}`)
   const found = (Object.keys(SHAPES) as Shape[]).map((shape) => [shape, [...counts[shape]], [...counts[shape].values()].reduce((sum, count) => sum + count, 0)] as const).filter(([,, total]) => total)
   for (const [shape, places, total] of found) for (const line of [`${SHAPES[shape]}: ${total}`, ...places.map(([place, count]) => `  ${place}: ${count}`)]) io.stdout(line)
   io.stdout(`${found.length ? 'Look at each of these before you share the snapshot.' : 'Nothing was found that looks personal or secret.'} A check goes by the shape of a value and the name of its key, and cannot tell what a text means.`)

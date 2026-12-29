@@ -8,6 +8,7 @@ import type { Sides } from './sides.ts'
 const FILES = 'files'
 
 /** The types that either snapshot has only some resources of, by the limits its manifest names. */
+// No limit of a type is recorded yet. The form of these keys is set when limits for each type are added.
 export const limitedTypes = ({ before, after }: Sides): string[] => [...new Set([before, after].flatMap(({ snapshot }) => Object.keys(snapshot?.limits ?? {})))].filter((type) => type !== FILES).sort()
 
 const policyOf = ({ sanitize: { sanitized, policy } }: SnapshotBlock) => ({ sanitized, policy })
