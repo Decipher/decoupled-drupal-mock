@@ -1,0 +1,113 @@
+// Replays recorded requests against the mock, and says where an answer first differs from the site's. It sets aside what
+// the replay in packages/engine/test/oracle.test.ts does. It must not print, send a request or give a value of a body.
+import { comparable } from 'decoupled-drupal-mock/testing'
+import type { RecordedRead } from './answers.ts'
+
+/** What the replay needs of the mock, so a test can replace it. */
+export interface Answerer {
+  handle: (method: string, url: string, headers: Record<string, string>) => { status: number, headers: Record<string, string>, body?: unknown }
+  tokenFor: (name: string) => { access: string }
+}
+
+/** Where an answer first differs: `kind` is the same for every answer that differs alike, and `detail` is of this one. */
+export interface Difference { kind: string, detail: string }
+
+export interface Mismatch extends Difference { read: RecordedRead }
+
+export interface Replayed {
+  matched: number
+  /** How many of those are held to the status and headers alone. */
+  withoutBody: number
+  mismatches: Mismatch[]
+}
+
+const kindOf = (value: unknown): string => value === undefined ? 'nothing' : value === null ? 'null' : Array.isArray(value) ? 'array' : typeof value
+const withArticle = (kind: string): string => /^(null|nothing)$/.test(kind) ? kind : `${/^[ao]/.test(kind) ? 'an' : 'a'} ${kind}`
+
+const UUID = /^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i
+
+/** A key as it is printed. One that is an id or a text can be a value of the site. */
+const keyLabel = (key: string): string => UUID.test(key) ? '<id>' : /^[\w.:-]+$/.test(key) ? key : '<key>'
+
+/** A place in a body: the path to it, and the type of the resource it is in. */
+interface Place { path: string, type?: string }
+
+const labelOf = ({ path, type }: Place): string => `${path || 'the body'}${type ? ` of ${type}` : ''}`
+/** The same place in every resource of a list. */
+const anywhere = (place: Place): string => labelOf({ ...place, path: place.path.replace(/\[\d+\]/g, '[]') })
+
+/** The first place where two values differ. The order of keys says nothing, and that of a list does. */
+const differenceOf = (site: unknown, mock: unknown, place: Place): Difference | undefined => {
+  const kinds = [kindOf(site), kindOf(mock)] as [string, string]
+  if (kinds[0] !== kinds[1]) {
+    const lacks = kinds[0] === 'nothing' ? 'not in the site' : kinds[1] === 'nothing' ? 'not in the mock' : ''
+    return { kind: `${anywhere(place)}, ${lacks || kinds.join(' to ')}`, detail: `${labelOf(place)}: the site has ${withArticle(kinds[0])} and the mock ${withArticle(kinds[1])}` }
+  }
+  if (Array.isArray(site) && Array.isArray(mock)) {
+    if (site.length !== mock.length) return { kind: `${anywhere(place)}, another length`, detail: `${labelOf(place)}: the site has ${site.length} and the mock ${mock.length}` }
+    for (const [at, item] of site.entries()) {
+      const found = differenceOf(item, mock[at], { ...place, path: `${place.path}[${at}]` })
+      if (found) return found
+    }
+    return undefined
+  }
+  if (kinds[0] === 'object') {
+    const [a, b] = [site, mock] as [Record<string, unknown>, Record<string, unknown>]
+    const type = typeof a.type === 'string' && typeof a.id === 'string' && /^[\w-]+$/.test(a.type) ? a.type : place.type
+    for (const key of new Set([...Object.keys(a), ...Object.keys(b)])) {
+      const found = differenceOf(a[key], b[key], { path: [place.path, keyLabel(key)].filter(Boolean).join('.'), ...(type ? { type } : {}) })
+      if (found) return found
+    }
+    return undefined
+  }
+  return site === mock ? undefined : { kind: `${anywhere(place)}, another ${kinds[0]}`, detail: `${labelOf(place)}: the mock has another ${kinds[0]}` }
+}
+
+/** The fields a `vary` header names, in one order. Drupal can name one twice, as its exception page names the consumer. */
+const fieldsIn = (vary = ''): string => [...new Set(vary.split(',').map((field) => field.trim().toLowerCase()).filter(Boolean))].sort().join()
+
+/** The headers the recording kept. An answer that was recorded with its lifetime had no `vary` when it names none. */
+const headerDifference = (site: Record<string, string>, mock: Record<string, string>): Difference | undefined => {
+  const name = ['content-language', 'cache-control', 'expires'].find((header) => site[header] && site[header] !== mock[header])
+    ?? (site['cache-control'] && fieldsIn(site.vary) !== fieldsIn(mock.vary) ? 'vary' : undefined)
+  const shown = (value: string | undefined): string => value ? `\`${value}\`` : 'none'
+  return name === undefined ? undefined : { kind: `the header ${name}`, detail: `the header ${name}: ${shown(site[name])} from the site and ${shown(mock[name])} from the mock` }
+}
+
+/** A page of Drupal's is themed and the mock's is not. The recording of a token has no token. So a text is not compared. */
+const isText = ({ body }: RecordedRead): boolean => typeof body === 'string'
+
+const compareAnswer = (mock: Answerer, read: RecordedRead): Difference | undefined => {
+  let headers: Record<string, string> = {}
+  try {
+    if (read.as) headers = { authorization: `Bearer ${mock.tokenFor(read.as).access}` }
+  } catch {
+    return { kind: 'the account', detail: 'the snapshot has no account of that name' }
+  }
+  let answer: ReturnType<Answerer['handle']>
+  try {
+    answer = mock.handle('GET', read.request, headers)
+  } catch {
+    return { kind: 'the mock failed', detail: 'the mock failed at this request' }
+  }
+  if (answer.status !== read.status) return { kind: `status, ${read.status} to ${answer.status}`, detail: `status: the site answered ${read.status} and the mock ${answer.status}` }
+  // What the mock sends is JSON, which leaves out a key without a value.
+  const sent = answer.body === undefined ? undefined : JSON.parse(JSON.stringify(answer.body)) as unknown
+  return (isText(read) ? undefined : differenceOf(comparable(read.body), comparable(sent), { path: '' })) ?? headerDifference(read.headers ?? {}, answer.headers)
+}
+
+/**
+ * Sends each recorded request to the mock and holds its answer against the site's.
+ *
+ * @param mock - The mock, with the snapshot in it.
+ * @param reads - The recorded requests. One with an account is asked as that account, and any other as a visitor.
+ */
+export const replay = (mock: Answerer, reads: RecordedRead[]): Replayed => {
+  const compared = reads.map((read) => ({ read, found: compareAnswer(mock, read) }))
+  const matched = compared.filter(({ found }) => !found)
+  return {
+    matched: matched.length,
+    withoutBody: matched.filter(({ read }) => isText(read)).length,
+    mismatches: compared.flatMap(({ read, found }) => found ? [{ read, ...found }] : []),
+  }
+}

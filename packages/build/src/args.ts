@@ -20,6 +20,9 @@ Commands:
                    needs no config and sends no request.
   diff <old> <new> Prints what changed between two snapshots: the shape of the API first, then the content. It names
                    entities by their titles, so take care where you post it. It sends no request.
+  verify <snapshot>
+                   Sends the recorded requests of a snapshot to the mock, and prints where its answers differ from the
+                   site's. It exits with 3 when one does. It sends the site nothing.
   setup [config]   Creates the client \`record\` reads as an administrator with: an OAuth scope that grants one role, and
                    a consumer. It runs the site's drush, and prints the client's secret once.
   teardown [config]
@@ -57,7 +60,7 @@ Exit codes:
   0   It did what was asked.
   1   There is a mistake in the command or the config. Or the shape changed, and --exit-code was given.
   2   The site refused or failed.
-  3   A check found something, and --strict was given.
+  3   A check found something, and --strict was given. Or \`verify\` found an answer that differs.
   4   A guard refused to go on.
   70  The tool has a bug. The error is printed in full.`
 
@@ -67,9 +70,9 @@ export class UsageError extends ConfigError {}
 /** The options a command was given, each with its value. One that takes none has an empty value. */
 export type Options = ReadonlyMap<string, string>
 
-type Command = 'record' | 'check' | 'diff' | 'author' | 'setup' | 'teardown'
+type Command = 'record' | 'check' | 'diff' | 'verify' | 'author' | 'setup' | 'teardown'
 
-/** What a command line asks for. The config of `check` is the folder of a snapshot. */
+/** What a command line asks for. The config of `check` and `verify` is the folder of a snapshot. */
 export type Asked =
   | { command: 'help' }
   | { command: 'version' }
@@ -81,6 +84,7 @@ const OPTIONS: Record<Command, Record<string, boolean | string[]>> = {
   record: { '--plan': false, '--strict': false },
   check: { '--strict': false },
   diff: { '--shape': false, '--exit-code': false, '--format': ['markdown', 'json'] },
+  verify: {},
   author: { '--allow-production-writes': false },
   setup: { '--print': false, '--site-dir': true, '--role': true, '--user': true },
   teardown: { '--site-dir': true },
@@ -151,9 +155,9 @@ export const readArgs = (given: string[], exists: (path: string) => boolean): As
     if (paths.length > 2) throw new UsageError(`\`diff\` takes two snapshots, and ${paths.length} were given.`)
     return { command, snapshots: paths as [string, string], options }
   }
-  const what = command === 'check' ? 'snapshot' : 'config'
+  const what = command === 'check' || command === 'verify' ? 'snapshot' : 'config'
   if (paths.length > 1) throw new UsageError(`\`${command}\` takes one ${what}, and ${paths.length} were given.`)
-  const config = paths[0] ?? (command === 'author' || command === 'check' ? undefined : 'snapshot.config.json')
+  const config = paths[0] ?? (command === 'author' || what === 'snapshot' ? undefined : 'snapshot.config.json')
   if (!config) throw new UsageError(`\`${command}\` needs a ${what}.`)
   return { command, config, options }
 }

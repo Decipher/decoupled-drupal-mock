@@ -91,3 +91,39 @@ Every list is whole, where the Markdown cuts a long one of the content. `from` i
 | `content.writes`              | The write scripts that were `added` or `removed`                                                                                                                             |
 
 `content` isn't there with `--shape`.
+
+## Replaying the recorded requests
+
+`verify` says whether the mock answers your frontend as your Drupal did. It sends each recorded request of a snapshot to the mock and holds the answer against the one that the site gave.
+
+```sh
+decoupled-drupal-mock-snapshot verify snapshot
+```
+
+A snapshot has recorded requests when `requests` in its config names a file of them. `verify` works from the files alone, and doesn't ask the site anything.
+
+```text
+Recorded requests: 110
+Answered as the site did: 109
+Not answered as the site did: 1
+  data, another length: 1
+GET /jsonapi/node/article?page%5Blimit%5D=7
+  data: the site has 6 and the mock 7
+```
+
+It counts the mismatches by their kind, then prints each request with the first place where the answers differ. The place is a path of keys. A value of a body is never printed, and neither is a key that looks like an id or a text. The request is printed as it was recorded, so it can have a value in its query.
+
+| Exit code | When                                                                     |
+| --------- | ------------------------------------------------------------------------ |
+| 0         | No answer of the mock differs                                            |
+| 1         | There is no whole snapshot in the folder, or it has no recorded requests |
+| 3         | At least one is answered in another way                                  |
+
+These are the rules that this repository holds its presets to:
+
+- **Compared:** the status and the body, then the language and the cache headers where the recording has them.
+- **Set aside:** the order of keys. Drupal salts the keys of the links to omitted resources, so those are set aside too. Where the site answered with a page or a text, only its status and headers are compared.
+- **Readers:** a request is asked as a visitor, or as the account that it was recorded for. `record` asks all of them as a visitor, at the administrator level too.
+- **Not replayed:** the write scripts of a preset.
+
+A snapshot can have fewer recorded requests than the file has lines. Sanitizing leaves out a request whose answer it takes something from, and the first line of the output counts the ones that remain. `verify` looks for them where `diff` does. If the config had an `oracleOut` of its own, rename that folder to `<snapshot>.oracle` first.

@@ -477,9 +477,9 @@ describe('the record command', () => {
     expect(names.filter((name) => /^(site|record|write|authoring)\//.test(name))).toEqual(['site/errors.ts'])
   })
 
-  it('is not what `diff` runs either, which only reads files', () => {
-    const names = reachedBy('commands/diff.ts', false)
-    expect(names).toContain('compare/align.ts')
+  it.each(['diff', 'verify'])('is not what `%s` runs either, which only reads files', (command) => {
+    const names = reachedBy(`commands/${command}.ts`, false)
+    expect(names).toContain('compare/folder.ts')
     expect(names.filter((name) => /^(site|record|write|authoring|overlay)\b/.test(name))).toEqual(['site/errors.ts'])
   })
 
