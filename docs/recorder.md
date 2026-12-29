@@ -234,9 +234,23 @@ Each count is of the places directly after the resource with that UUID, and an e
 - **Cost:** up to six requests for a gap, and up to seven for the end of a last page that has one. They count towards `maxRequests` and wait like any other.
 - **Limit:** 200 requests for a type in one language. A type that needs more gets no `gaps`, and neither does one whose list changes meanwhile. The log and the report name it.
 
+Drupal cuts one more list in the same way: the one sorted by the type's own numeric id alone, such as `sort=drupal_internal__nid`. A resource can have another place in it. On the Umami site a node that was unpublished with a new revision went to the end of the default list, and kept its place by id. So a type with gaps has a second map, `gapsById`:
+
+```json
+{ "node--page": { "gaps": { "<uuid>": 2 }, "gapsById": { "": 1, "<uuid>": 1 } } }
+```
+
+Its keys are the resource with the next lower id, and an empty key for the places below the lowest one. It is of the rising order. The falling one has the same places backwards.
+
+- **Which id:** the one attribute that starts with `drupal_internal__` and has a number on every resource of the type, apart from the id of a revision (`drupal_internal__vid` or `drupal_internal__revision_id`). Where there is none or more than one, or Drupal refuses the sort, the type has `gaps` alone. The log and the report say so. That goes for a type that the reader sees no resource of too.
+- **Cost:** the whole list once more in pages of 50, then as many requests for a gap as above. A type without gaps in the default order has none by id, so it is not asked.
+- **Limit:** 200 requests of its own, besides the pages. When the search fails or needs more, the type gets neither map.
+
 A list with one resource that nobody sees answers as an empty one does, so nothing is written for it.
 
-At the administrator level these are the places that the administrator gets nothing for. The mock does not read `gaps` yet.
+At the administrator level these are the places that the administrator gets nothing for.
+
+The mock does not read either map yet, so its pages still leave these places out.
 
 ## The order of configuration
 

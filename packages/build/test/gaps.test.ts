@@ -33,7 +33,10 @@ const run = async (site: Site, config: Record<string, unknown> = {}, options: Pa
   const gaps = (langcode?: string, type = TYPE) => (recording.access(langcode)[type] as ListedAccess | undefined)?.gaps
   /** The requests for a part of a list. The one that asks whether an offset is refused names no limit. */
   const parts = () => recording.lines().filter((line) => /offset%5D=\d+&page%5Blimit%5D=(?!50$)/.test(line))
-  return { ...recording, gaps, parts }
+  const gapsById = (langcode?: string, type = TYPE) => (recording.access(langcode)[type] as ListedAccess | undefined)?.gapsById
+  /** The requests for a list in the order of its id. */
+  const sorted = () => recording.lines().filter((line) => line.includes('sort=drupal_internal__'))
+  return { ...recording, gaps, gapsById, parts, sorted }
 }
 const o = (count: number): string => 'o'.repeat(count)
 const x = (count: number): string => 'x'.repeat(count)
@@ -90,6 +93,138 @@ describe('a list with places of resources that the reader may not see', () => {
   it('makes a snapshot that the mock still reads', async () => {
     const { folder } = await run(siteOf('oxo'))
     expect(loadDump(join(folder, 'dump')).access!.en![TYPE]).toEqual({ gaps: { r0: 1 } })
+  })
+})
+
+/** Rows by their id, in the default order. A negative one is not read. */
+const numbered = (ids: number[], more: Record<string, unknown> = {}, type = TYPE): Row[] => ids.map((id) => ({
+  ...row(type, `n${Math.abs(id)}`, { drupal_internal__nid: Math.abs(id), drupal_internal__vid: 1000 - Math.abs(id), ...more }), ...(id < 0 ? { visitor: 'none' as const } : {}),
+}))
+const numberedSite = (ids: number[], more: Partial<Site> = {}): Site => ({ types: { [TYPE]: numbered(ids) }, pages: [TYPE], ...more })
+/** What the gaps should be in the order the ids are given in. */
+const gapsAfter = (ids: number[]): Record<string, number> => {
+  const gaps: Record<string, number> = {}
+  let last = ''
+  for (const id of ids) if (id > 0) last = `n${id}`; else gaps[last] = (gaps[last] ?? 0) + 1
+  return gaps
+}
+const rising = (ids: number[]): number[] => [...ids].sort((a, b) => Math.abs(a) - Math.abs(b))
+/** Whole numbers from one to another, with the ones in `hidden` negative. */
+const span = (from: number, to: number, hidden: number[] = []): number[] => Array.from({ length: to - from + 1 }, (_, index) => from + index).map((id) => hidden.includes(id) ? -id : id)
+const BY_ID = '/jsonapi/node/page?sort=drupal_internal__nid&page%5Boffset%5D=0&page%5Blimit%5D='
+
+describe('the order of the id', () => {
+  it.each([
+    // Unpublished with a new revision, a node goes to the end of the default list and keeps its place by id.
+    ['the ones at the end of the default order are in the middle', [1, 2, 4, 5, 7, 8, -3, -6]],
+    ['they are at the start, at the end and side by side', [2, 5, 6, 3, -1, -7, -8, -4]],
+    ['both orders are the same', [1, -2, 3, -4]],
+    ['the default order falls', [5, -4, -3, 2, 1]],
+    ['the list has more pages than one', [...span(1, 130, [20, 49, 50, 51, 52, 120]).filter((id) => id > 0), -20, -49, -50, -51, -52, -120]],
+    ['a page by id has none that is read', [...span(1, 50), ...span(101, 103), ...span(51, 100).map((id) => -id)]],
+  ])('has a map of its own: %s', async (_, ids) => {
+    const { code, gaps, gapsById, out } = await run(numberedSite(ids))
+    expect(code, out.join('\n')).toBe(0)
+    expect(gaps()).toEqual(gapsAfter(ids))
+    expect(gapsById()).toEqual(gapsAfter(rising(ids)))
+  })
+
+  it('is asked for only where the default order has gaps, and counts with the others', async () => {
+    expect((await run(numberedSite(span(1, 7)))).sorted()).toEqual([])
+    const { sorted, parts, out } = await run(numberedSite([1, 3, -2]))
+    expect(sorted()[0]).toBe(`GET ${BY_ID}50`)
+    expect(sorted().length).toBeLessThanOrEqual(8)
+    const asked = new Set([...sorted(), ...parts()])
+    expect(out).toContain(`Requests for the places of resources that the reader may not see, among the requests above: ${asked.size}.`)
+  })
+
+  it('is asked for in each language', async () => {
+    const { gapsById } = await run(numberedSite([1, 3, -2]), { languages: { en: '', es: 'es' } })
+    expect(gapsById('es')).toEqual({ n1: 1 })
+  })
+
+  it.each([
+    ['media--image', 'drupal_internal__mid', 'drupal_internal__vid'],
+    ['taxonomy_term--tags', 'drupal_internal__tid', 'drupal_internal__revision_id'],
+    ['block_content--basic', 'drupal_internal__id', 'drupal_internal__revision_id'],
+  ])('is the one of its own id, for %s', async (type, key, revision) => {
+    const rows = [1, 3, -2].map((id) => ({ ...row(type, `n${Math.abs(id)}`, { [revision]: 9 - Math.abs(id), [key]: Math.abs(id) }), ...(id < 0 ? { visitor: 'none' as const } : {}) }))
+    const { gapsById, sorted } = await run({ types: { [type]: rows }, pages: [type] })
+    expect(gapsById('en', type)).toEqual({ n1: 1 })
+    expect(sorted().every((line) => line.includes(`sort=${key}&`))).toBe(true)
+  })
+
+  it('has the gaps after a resource that is left out at the one before it by id', async () => {
+    const file = (id: number, scheme: string, hidden = false): Row => ({ ...row('file--file', `f${id}`, { drupal_internal__fid: id, uri: { value: `${scheme}://${id}`, url: `/${id}` } }), ...(hidden ? { visitor: 'none' as const } : {}) })
+    const { gaps, gapsById } = await run({ types: { 'file--file': [file(5, 'public'), file(3, 'private'), file(2, 'public'), file(4, 'public', true), file(1, 'public', true)] }, pages: ['file--file'] })
+    expect(gaps('en', 'file--file')).toEqual({ f2: 2 })
+    expect(gapsById('en', 'file--file')).toEqual({ '': 1, f2: 1 })
+    const first = await run({ types: { 'file--file': [file(3, 'public'), file(1, 'private'), file(2, 'public', true)] }, pages: ['file--file'] })
+    expect(first.gapsById('en', 'file--file')).toEqual({ '': 1 })
+  })
+})
+
+describe('a type whose order by id is not known', () => {
+  const lacks = `The places of resources that a visitor may not see in the lists by id of: ${TYPE}. The pages of the mock can differ from the site's in that order.`
+
+  it.each([
+    ['has no internal id', { drupal_internal__nid: undefined }],
+    ['has one that is no number', { drupal_internal__nid: 'one' }],
+    ['has two that could be it', { drupal_internal__other: 1 }],
+  ])('keeps the gaps of the default order where it %s', async (_, more) => {
+    const { gaps, gapsById, sorted, out, report } = await run({ types: { [TYPE]: numbered([1, 3, -2], more) }, pages: [TYPE] })
+    expect(gaps()).toEqual({ n3: 1 })
+    expect(gapsById()).toBeUndefined()
+    expect(sorted()).toEqual([])
+    expect(out).toContain(`  ${TYPE}: their places by id are not kept, as no resource of it shows which number is its id`)
+    expect(report()!.json.lacks).toContain(lacks)
+  })
+
+  it.each([400, 403])('keeps the gaps of the default order where Drupal refuses it with a %d', async (status) => {
+    const { gaps, gapsById, sorted, out, report } = await run(numberedSite([1, 3, -2], { more: { [`${BY_ID}50`]: { status, body: { errors: [] } } } }))
+    expect(gaps()).toEqual({ n3: 1 })
+    expect(gapsById()).toBeUndefined()
+    expect(sorted()).toHaveLength(1)
+    expect(out).toContain(`  ${TYPE}: their places by id are not kept, as Drupal refuses that order`)
+    expect(report()!.json.lacks).toContain(lacks)
+  })
+})
+
+describe('gaps that are found in the default order and not by id', () => {
+  const data = (ids: number[]) => numbered(ids).map(({ resource }) => resource)
+  const next = (offset: number) => ({ next: { href: `/jsonapi/node/page?page%5Boffset%5D=${offset}` } })
+  const neither = async (site: Site, config: Record<string, unknown> = {}) => {
+    const { code, access, out, report, ...rest } = await run(site, config)
+    expect(code).toBe(0)
+    expect(access()[TYPE]).toBeUndefined()
+    expect(out.join()).toContain(`${TYPE}: this reader may not see some of its resources, and their places were not found in`)
+    expect(report()!.json.lacks.join()).toContain(`in the lists of: ${TYPE}.`)
+    return rest
+  }
+
+  it.each([
+    ['fails', { status: 500, body: {} }],
+    ['is no list', { body: { data: null } }],
+    ['does not come in time', { hangs: 'before' as const }],
+    ['is in another order', { body: { data: data([3, 1]), links: {} } }],
+    ['lacks a resource', { body: { data: data([1]), links: {} } }],
+    ['has another resource', { body: { data: data([1, 4]), links: {} } }],
+    ['goes on after the last place', { body: { data: data([1, 3]), links: next(50) } }],
+    ['goes on from its own start', { body: { data: data([1, 3]), links: next(0) } }],
+  ])('are all left out where the list by id %s', async (_, answer) => {
+    await neither(numberedSite([1, 3, -2], { more: { [`${BY_ID}50`]: answer } }), { politeness: { timeoutMs: 300 } })
+  })
+
+  it('are all left out where the two orders have not as many', async () => {
+    const whole = Object.fromEntries([50, 2].map((limit) => [`${BY_ID}${limit}`, { body: { data: data([1, 3]), links: {} } }]))
+    await neither(numberedSite([1, 3, -2], { more: whole }))
+  })
+
+  it('are all left out where the search by id takes more than 200 requests', async () => {
+    const hidden = Array.from({ length: 300 }, (_, index) => 2 * index + 1)
+    const ids = span(1, 600, hidden)
+    const { parts } = await neither(numberedSite([...ids.filter((id) => id > 0), ...ids.filter((id) => id < 0)]))
+    expect(parts().filter((line) => line.includes('sort='))).toHaveLength(200)
   })
 })
 
@@ -202,7 +337,7 @@ describe('gaps that cannot be placed', () => {
 
 describe('the plan of a recording', () => {
   it('says that the number of these requests is not known, where the site may keep silent', async () => {
-    const line = '  Parts of a list with resources that the reader may not see, where the site does not name them. How many cannot be told before, and it is 200 at most for a type in one language'
+    const line = '  Parts of a list with resources that the reader may not see, where the site does not name them. How many cannot be told before, and it is 200 at most for a type in one language, and 200 more in the order of its id'
     expect((await run(siteOf('ox'), {}, { flags: ['--plan'] })).out).toContain(line)
     expect((await run(siteOf('ox'), { drupal: { ...drupal, jsonapiDebug: true } }, { flags: ['--plan'] })).out).not.toContain(line)
   })

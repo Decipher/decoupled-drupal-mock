@@ -4,9 +4,9 @@
  * This asks for parts of such a page until it is known after which resource each gap comes. It keeps no resource.
  */
 
-import type { Access, Document } from 'decoupled-drupal-mock'
+import type { Access, Document, Resource } from 'decoupled-drupal-mock'
 import { parseQuery } from 'decoupled-drupal-mock'
-import type { SiteClient } from '../site/client.ts'
+import type { SiteAnswer, SiteClient } from '../site/client.ts'
 import type { LanguageReading, RecordContext } from './context.ts'
 import { isConfigType } from './hidden-fields.ts'
 import { namesOnlyInDebug } from './omissions.ts'
@@ -19,22 +19,27 @@ export interface ListedAccess extends Access {
    * the list are under an empty key.
    */
   gaps?: Record<string, number>
+  /** The same places in the list sorted by the numeric id of the type, rising. */
+  gapsById?: Record<string, number>
 }
 
 /** The gaps of one list: every id of it in its order, and the gaps after each. */
-export interface FoundGaps { order: string[], after: Record<string, number> }
+interface FoundGaps { order: string[], after: Record<string, number> }
 
 /** What the search found in one language. */
 export interface GapReading {
-  types: Record<string, FoundGaps>
+  /** The gaps of each type in the default order, and in the order of its id where that is known. */
+  types: Record<string, { listed: FoundGaps, byId?: FoundGaps | undefined }>
   /** The types whose gaps could not be placed. */
   unplaced: string[]
+  /** The types whose gaps are placed in the default order alone. */
+  notById: string[]
   requests: number
 }
 
 /** The most resources Drupal puts on a page. */
 const PAGE = 50
-/** The most requests for the gaps of one type in one language. A list with more gaps than that takes is recorded without any. */
+/** The most requests for the gaps of one list. A type with more gaps than that takes is recorded without any. */
 export const MOST_REQUESTS = 200
 
 /** A page of a list as it was read: where it starts, the ids on it, and where the next one starts. */
@@ -125,8 +130,87 @@ const isSought = ({ options, omissions }: RecordContext, pages: ReadPage[]): boo
   return namesOnlyInDebug(options.drupal.core) || pages.some(({ offset, ids, next }) => next !== undefined && ids.length < next - offset)
 }
 
+/** How many places nobody gets a resource for. */
+const missingIn = ({ after }: FoundGaps): number => Object.values(after).reduce((sum, count) => sum + count, 0)
+
+/** Asks for a part of a list. It gives nothing for an answer that does not come in time. */
+type AskPart = (sort: string, offset: number, limit: number) => Promise<SiteAnswer | undefined>
+
+/** Finds the gaps of one list, given the pages it was read in. */
+const placeGaps = async (part: AskPart, sort: string, pages: ReadPage[]): Promise<FoundGaps> => {
+  let sent = 0
+  const ask: AskStart = async ({ offset, ids }, places) => {
+    if (sent >= MOST_REQUESTS) throw new UnplacedError()
+    sent++
+    const answer = await part(sort, offset, places)
+    const { data, links } = Object(answer?.body) as Document
+    // A list that changed since it was read, or whose order does, has no place to go by.
+    if (answer?.status !== 200 || !Array.isArray(data) || data.some(({ id }, index) => id !== ids[index])) throw new UnplacedError()
+    return { count: data.length, more: !!links?.next }
+  }
+  const after: Record<string, number> = {}
+  let last = ''
+  for (const page of pages) {
+    for (const [before, count] of await gapsOn(page, ask)) {
+      const id = before ? page.ids[before - 1]! : last
+      after[id] = (after[id] ?? 0) + count
+    }
+    last = page.ids.at(-1) ?? last
+  }
+  return { order: pages.flatMap(({ ids }) => ids), after }
+}
+
+/** The ids of a revision, which every resource of a type with revisions has beside its own. */
+const REVISION_KEYS = ['drupal_internal__vid', 'drupal_internal__revision_id']
+const valueAt = ({ attributes }: Resource, key: string): unknown => (attributes as Record<string, unknown> | undefined)?.[key]
+
+/** The attribute that has the numeric id of a type's resources, or nothing where they do not tell which one that is. */
+const idKeyOf = (resources: Resource[]): string | undefined => {
+  const keys = Object.keys(resources[0]?.attributes ?? {}).filter((key) => key.startsWith('drupal_internal__') && !REVISION_KEYS.includes(key) && resources.every((resource) => typeof valueAt(resource, key) === 'number'))
+  return keys.length === 1 ? keys[0] : undefined
+}
+
+/** Reads a list again in the rising order of its id. It gives nothing where Drupal refuses that order. */
+const pagesById = async (part: AskPart, key: string, { order }: FoundGaps, places: number): Promise<ReadPage[] | undefined> => {
+  const pages: ReadPage[] = []
+  let highest = -Infinity
+  let offset: number | undefined = 0
+  while (offset !== undefined) {
+    const answer = await part(`sort=${key}&`, offset, PAGE)
+    if (!offset && (answer?.status === 400 || answer?.status === 403)) return undefined
+    const { data, links } = Object(answer?.body) as Document
+    if (answer?.status !== 200 || !Array.isArray(data)) throw new UnplacedError()
+    for (const resource of data) {
+      const id = valueAt(resource, key)
+      if (typeof id !== 'number' || id <= highest) throw new UnplacedError()
+      highest = id
+    }
+    const next: number | undefined = links?.next ? offsetIn(links.next.href) : undefined
+    if (next !== undefined && (next <= offset || next >= places)) throw new UnplacedError()
+    pages.push({ offset, ids: data.map(({ id }) => id), next })
+    offset = next
+  }
+  const read = new Set(pages.flatMap(({ ids }) => ids))
+  if (read.size !== order.length || !order.every((id) => read.has(id))) throw new UnplacedError()
+  return pages
+}
+
+/** Finds the gaps of a list in the order of its id, given the ones in its default order. It gives why they are not known instead. */
+const placeById = async (part: AskPart, listed: FoundGaps, resources: Resource[]): Promise<FoundGaps | string> => {
+  const key = idKeyOf(resources)
+  if (!key) return 'no resource of it shows which number is its id'
+  const missing = missingIn(listed)
+  const pages = await pagesById(part, key, listed, listed.order.length + missing)
+  if (!pages) return 'Drupal refuses that order'
+  const byId = await placeGaps(part, `sort=${key}&`, pages)
+  // The two orders are of the same places, so another number of them means that the list changed.
+  if (missingIn(byId) !== missing) throw new UnplacedError()
+  return byId
+}
+
 /**
- * Finds the gaps in the list of a type, as the build reads it, and keeps them with the language.
+ * Finds the gaps in the list of a type, as the build reads it, and keeps them with the language. Where it has some, it
+ * finds them in the order of the id too, which Drupal cuts into pages in the same way.
  *
  * @param context - The recording.
  * @param reading - The language. What is found is put in it.
@@ -135,51 +219,40 @@ const isSought = ({ options, omissions }: RecordContext, pages: ReadPage[]): boo
  * @param pages - The pages of the list, as it was read.
  */
 export const findGaps = async (context: RecordContext, reading: LanguageReading, type: string, href: string, pages: ReadPage[]): Promise<void> => {
-  if (!isSought(context, pages) || isConfigType(context, type, reading.listed[type]!)) return
+  const resources = reading.listed[type]!
+  if (!isSought(context, pages) || isConfigType(context, type, resources)) return
   const { client, pathOf, authorized, log } = context
   const { gaps: found } = reading
-  let sent = 0
-  const ask: AskStart = async ({ offset, ids }, places) => {
-    if (sent >= MOST_REQUESTS) throw new UnplacedError()
-    sent++
+  const before = found.requests
+  const part: AskPart = (sort, offset, limit) => {
     found.requests++
-    const answer = await getInTime(client, `${pathOf(href)}?page%5Boffset%5D=${offset}&page%5Blimit%5D=${places}`, authorized(), [])
-    const { data, links } = Object(answer?.body) as Document
-    // A list that changed since it was read, or whose order does, has no place to go by.
-    if (answer?.status !== 200 || !Array.isArray(data) || data.some(({ id }, index) => id !== ids[index])) throw new UnplacedError()
-    return { count: data.length, more: !!links?.next }
+    return getInTime(client, `${pathOf(href)}?${sort}page%5Boffset%5D=${offset}&page%5Blimit%5D=${limit}`, authorized(), [])
   }
-  const after: Record<string, number> = {}
-  let last = ''
   try {
-    for (const page of pages) {
-      for (const [before, count] of await gapsOn(page, ask)) {
-        const id = before ? page.ids[before - 1]! : last
-        after[id] = (after[id] ?? 0) + count
-      }
-      last = page.ids.at(-1) ?? last
-    }
+    const listed = await placeGaps(part, '', pages)
+    const count = missingIn(listed)
+    if (!count) return
+    const byId = await placeById(part, listed, resources)
+    found.types[type] = { listed, byId: typeof byId === 'string' ? undefined : byId }
+    log(`  ${type}: ${count} of its resources may not be seen by this reader, and their places are kept`)
+    if (typeof byId !== 'string') return
+    found.notById.push(type)
+    log(`  ${type}: their places by id are not kept, as ${byId}`)
   } catch (err) {
     if (!(err instanceof UnplacedError)) throw err
+    // One order without the other would have the mock count the places in some lists and not in others.
     found.unplaced.push(type)
-    log(`  ${type}: this reader may not see some of its resources, and their places were not found in ${sent} requests, so the mock's pages leave them out`)
-    return
+    log(`  ${type}: this reader may not see some of its resources, and their places were not found in ${found.requests - before} requests, so the mock's pages leave them out`)
   }
-  const count = Object.values(after).reduce((sum, one) => sum + one, 0)
-  if (!count) return
-  found.types[type] = { order: pages.flatMap(({ ids }) => ids), after }
-  log(`  ${type}: ${count} of its resources may not be seen by this reader, and their places are kept`)
 }
 
 /**
- * The gaps of a type by the resources that stay. The ones after a resource that does not are put after the one before it.
+ * The gaps of a list by the resources that stay. The ones after a resource that does not are put after the one before it.
  *
- * @param reading - The language, once it is known what is dropped.
- * @param type - The resource type.
+ * @param found - The gaps, as they were found.
+ * @param kept - The ids of the resources that stay.
  */
-const placed = ({ resources, gaps }: LanguageReading, type: string): Record<string, number> => {
-  const { order, after } = gaps.types[type]!
-  const kept = new Set((resources[type] ?? []).map(({ id }) => id))
+const placed = ({ order, after }: FoundGaps, kept: Set<string>): Record<string, number> => {
   const placed: Record<string, number> = {}
   let last = ''
   for (const id of ['', ...order]) {
@@ -196,9 +269,11 @@ const placed = ({ resources, gaps }: LanguageReading, type: string): Record<stri
  */
 export const accessWithGaps = (reading: LanguageReading): Record<string, ListedAccess> => {
   const access: Record<string, ListedAccess> = { ...reading.access }
-  for (const type of Object.keys(reading.gaps.types)) {
+  for (const [type, { listed, byId }] of Object.entries(reading.gaps.types)) {
     const { forbidden, omitted, phantom } = access[type] ?? {}
-    if (!forbidden && !omitted && !phantom) access[type] = { ...access[type], gaps: placed(reading, type) }
+    if (forbidden || omitted || phantom) continue
+    const kept = new Set((reading.resources[type] ?? []).map(({ id }) => id))
+    access[type] = { ...access[type], gaps: placed(listed, kept), ...(byId ? { gapsById: placed(byId, kept) } : {}) }
   }
   return access
 }

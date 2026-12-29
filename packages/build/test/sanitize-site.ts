@@ -23,7 +23,10 @@ export interface Site {
   config?: string[]
   /** The ids that a list of a type names as omitted, for every reader. Nobody gets the resources. */
   omits?: Record<string, string[]>
-  /** The types whose lists are cut into pages before what the reader may not see is left out, without a word of it, as Drupal does with content. */
+  /**
+   * The types whose lists are cut into pages before what the reader may not see is left out, without a word of it, as Drupal
+   * does with content. The default order is the one of `types`. A list sorted by an internal id is in the order of its values.
+   */
   pages?: string[]
   /** Answers by path, before anything else. */
   more?: Record<string, Answer>
@@ -55,9 +58,12 @@ const typeAnswer = ({ types, config = [], omits, pages }: Site, type: string, id
   if (query.has('filter[id.decoupled_drupal_mock]') && !config.includes(type)) return failure(400, 'Invalid.')
   if ([...query.keys()].some((key) => /^filter\[[^\]]+\]$/.test(key))) return { body: { data: [] } }
   if (pages?.includes(type)) {
-    const [offset, limit] = [Number(query.get('page[offset]') ?? 0), Number(query.get('page[limit]') ?? 50)]
-    const next = `${reader.langcode === 'en' ? '' : `/${reader.langcode}`}/jsonapi/${type.replace('--', '/')}?page%5Boffset%5D=${offset + limit}&page%5Blimit%5D=${limit}`
-    return { body: { data: rows.slice(offset, offset + limit).flatMap(read), links: rows.length > offset + limit ? { next: { href: next } } : {} } }
+    const [offset, limit, sort] = [Number(query.get('page[offset]') ?? 0), Number(query.get('page[limit]') ?? 50), query.get('sort')]
+    const valueOf = ({ resource }: Row): number => (resource.attributes as Record<string, number>)[sort!.replace('-', '')]!
+    if (sort && rows.some((one) => valueOf(one) === undefined)) return failure(400, 'Invalid nested filtering. The field does not exist.')
+    const list = sort ? [...rows].sort((a, b) => (valueOf(a) - valueOf(b)) * (sort.startsWith('-') ? -1 : 1)) : rows
+    const next = `${reader.langcode === 'en' ? '' : `/${reader.langcode}`}/jsonapi/${type.replace('--', '/')}?${sort ? `sort=${sort}&` : ''}page%5Boffset%5D=${offset + limit}&page%5Blimit%5D=${limit}`
+    return { body: { data: list.slice(offset, offset + limit).flatMap(read), links: list.length > offset + limit ? { next: { href: next } } : {} } }
   }
   const named = omits?.[type]?.map((id) => `/jsonapi/${type.replace('--', '/')}/${id}`)
   return { body: { data: rows.flatMap(read), ...(named ? { meta: omitted(...named) } : {}) } }
