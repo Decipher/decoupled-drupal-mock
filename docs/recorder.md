@@ -155,6 +155,7 @@ A failure exits with the code of its class, and `exit.ts` is the one place that 
 | `record/omissions.ts`         | What Drupal says it omits, which resource that is, and that `jsonapi.debug` is on    |
 | `record/phantom-values.ts`    | The values of what Drupal omits, from the filters that matched it                    |
 | `record/gaps.ts`              | Where a list has places that the reader gets nothing for, when Drupal names none     |
+| `record/order.ts`             | The order of a type of configuration, read again until two reads agree               |
 | `record/filters.ts`           | What Drupal answers a filter on each field                                           |
 | `record/hidden-fields.ts`     | What Drupal answers a filter or a sort by a field the reader cannot see              |
 | `record/failing-probes.ts`    | Which filters need not be tried, as the site failed at one like them                 |
@@ -213,6 +214,14 @@ Each count is of the places directly after the resource with that UUID, and an e
 A list with one resource that nobody sees answers as an empty one does, so nothing is written for it.
 
 At the administrator level these are the places that the administrator gets nothing for. The mock does not read `gaps` yet.
+
+## The order of configuration
+
+Drupal can list the same configuration in two orders. A recording of the Umami site had its menus and formats in another order than the requests that came after it. `CachedStorage::readMultiple()` of Drupal 11.5.1 explains it: configuration found in the cache comes first, and what has to be loaded comes after. That is read from core's code and was not traced on the site.
+
+`record/order.ts` compares the first page of such a list with the answer to `page[offset]=0`, which `record` asks of every type anyway. Where a visitor cannot read the whole list, it reads the list again as the administrator instead. When the orders differ it reads on, up to two whole lists more, until two reads in a row agree. The snapshot has the last order. When no two agree, the log says so.
+
+Each read has a page size of its own, so neither Drupal's page cache nor `askOnce` answers it from an earlier one. A type that the site always lists in the same order costs a visitor's recording nothing. `author` does none of this and keeps the order it read.
 
 ## What `filters.json.gz` holds
 

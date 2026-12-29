@@ -7,6 +7,7 @@ import type { Resource } from 'decoupled-drupal-mock'
 import { NEVER_READ } from '../sanitize/defaults.ts'
 import { matches } from '../sanitize/names.ts'
 import { SKIPPED } from '../site/client.ts'
+import type { SiteAnswer } from '../site/client.ts'
 import { TokenRefusedError } from '../site/errors.ts'
 import { accessTo, unfilterable } from './access.ts'
 import type { VisitorRead } from './access.ts'
@@ -19,6 +20,7 @@ import { BELOW_ID, probeFilters } from './filters.ts'
 import type { Answer } from './filters.ts'
 import { accessWithGaps, findGaps, watchPages } from './gaps.ts'
 import { filtersFile, matchingFields, probeHidden } from './hidden-fields.ts'
+import { settleOrder } from './order.ts'
 import { collect, getInTime, getSteady, SINGLE, TIMED_OUT, UNREADABLE } from './pages.ts'
 import { keyOf, record } from './routes.ts'
 import { cannotList } from './skip-types.ts'
@@ -78,20 +80,24 @@ const readVisitor = async (context: RecordContext, reading: LanguageReading, typ
 /**
  * A type whose entity query refuses JSON:API's offset, as Drupal Canvas's config entity query does, is recorded
  * refusing one, so the engine fails a page past the first where Drupal does.
+ *
+ * @returns What a visitor got.
  */
-const recordOffset = async (context: RecordContext, type: string, href: string): Promise<void> => {
+const recordOffset = async (context: RecordContext, type: string, href: string): Promise<SiteAnswer> => {
   const { client, log } = context
   const offset = `${context.pathOf(href)}?page%5Boffset%5D=0`
   // A server's failure is tried again, as a collection's page is, so only one that stays is recorded.
   // That goes for a 503 too, which stops the build at any other request.
-  const refusal = apart(scrub(await getSteady(client, offset, {}, CACHED, { keepUnavailable: true }), context.exclusion), context.cache)
-  if (refusal.status < 500) return
+  const answer = await getSteady(client, offset, {}, CACHED, { keepUnavailable: true })
+  if (answer.status < 500) return answer
+  const refusal = apart(scrub(answer, context.exclusion), context.cache)
   // Only JSON:API's own error is recorded, as the engine points its via link at each request. Anything else, such
   // as a proxy's page, is not Drupal's answer.
   if (Array.isArray((refusal.body as { errors?: unknown } | null)?.errors)) {
     context.recorded[`GET ${offset}`] = refusal
     log(`  ${type}: refuses page[offset], answering ${refusal.status}`)
   } else log(`  ${type}: page[offset] answered ${refusal.status} without a JSON:API error, so nothing is recorded`)
+  return answer
 }
 
 /**
@@ -106,6 +112,7 @@ const recordOffset = async (context: RecordContext, type: string, href: string):
  */
 export const recordType = async (context: RecordContext, reading: LanguageReading, type: string, href: string, collected: Resource[], visitorRead?: VisitorRead): Promise<void> => {
   const { options, exclusion, snapshot } = context
+  const ids = collected.map(({ id }) => id)
   const full = options.exclude ? collected.filter((resource) => !options.exclude!(resource)) : collected
   for (const resource of collected) if (!full.includes(resource)) exclusion.ids.add(idOf(resource))
   await readVisitor(context, reading, type, href, full, visitorRead)
@@ -119,12 +126,13 @@ export const recordType = async (context: RecordContext, reading: LanguageReadin
     if (below !== undefined && below !== 200 && below !== 400) (reading.unsure ??= new Set()).add(type)
     if (options.hiddenFields) await probeHidden(context, reading, type, href, full, asked, spared)
   }
+  const second = await recordOffset(context, type, href)
+  // A preset keeps the order it was read in.
+  if (context.readOnly) await settleOrder(context, reading, type, href, ids, full, second)
   reading.listed[type] = full
-  if (full.length) {
-    reading.resources[type] = full
-    snapshot.write(`resources/${reading.langcode}/${type}.json.gz`, full)
-  }
-  await recordOffset(context, type, href)
+  if (!full.length) return
+  reading.resources[type] = full
+  snapshot.write(`resources/${reading.langcode}/${type}.json.gz`, full)
 }
 
 /**
