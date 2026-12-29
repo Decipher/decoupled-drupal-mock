@@ -1,4 +1,4 @@
-import type { TypeFilters } from './types.js'
+import type { HiddenField, HiddenOutcome, TypeFilters } from './types.js'
 
 /** What the path check reads of the dump. */
 export interface Schema {
@@ -9,6 +9,8 @@ export interface Schema {
   targets: (type: string, field: string) => Set<string> | undefined
   /** Whether Drupal refuses this reader the fields it refused a visitor on a type. */
   refuses: (type: string) => boolean
+  /** What Drupal answered this reader by a field it does not see on a type, where the recording asked. */
+  hidden?: (type: string, field: string) => HiddenField | undefined
 }
 
 /** Drupal's answer to a path it will not filter or sort by. */
@@ -20,6 +22,14 @@ const missing = (field: string, path: string): PathError => nested(`The field ${
 const elided = (property: string, path: string, kept: string, given: string): PathError => nested(`The property ${tick(property)}, given in the path ${tick(path)}, does not exist. Filter by ${tick(kept)}, not ${tick(given)} (the JSON:API module elides property names from single-property fields).`)
 const failure = (detail: string): PathError => ({ status: 500, detail })
 
+/** For a failure whose words a recording does not have. */
+const UNSAID = 'Drupal failed to answer.'
+/** Drupal's refusal as it gave it, which can end with a reason of its own, naming this path. */
+const refusal = (detail: string | undefined, field: string, path: string): PathError => ({
+  status: 403,
+  detail: (detail || `The current user is not authorized to filter by the ${tick(field)} field, given in the path ${tick(field)}.`).replace(/(given in the path )`[^`]*`/, (_, words: string) => `${words}${tick(path)}`),
+})
+
 /**
  * Checks a filter or sort path as JSON:API's field resolver walks it: each field must exist on the types reached so
  * far, the reader must be allowed to filter by it, and its last part must be one Drupal resolves. What Drupal decides
@@ -28,9 +38,10 @@ const failure = (detail: string): PathError => ({ status: 500, detail })
  * @param schema - What the dump knows of the types.
  * @param type - The collection's resource type.
  * @param path - The path, such as `uid.entity:user.name`.
+ * @param use - Whether it is a sort's path, which Drupal can answer otherwise than a filter's, and a filter's operator.
  * @returns Drupal's error, or nothing when Drupal resolves the path.
  */
-export const checkPath = (schema: Schema, type: string, path: string): PathError | undefined => {
+export const checkPath = (schema: Schema, type: string, path: string, { sorts = false, operator = '=' }: { sorts?: boolean, operator?: string } = {}): PathError | undefined => {
   const segments = path.split('.')
   const filtersOf = (types: Set<string>) => [...types].map((current) => schema.filters(current))
   const known = (types: Set<string>, field: string): boolean | undefined => {
@@ -50,17 +61,42 @@ export const checkPath = (schema: Schema, type: string, path: string): PathError
   for (let index = 0; index < segments.length; index++) {
     const field = segments[index]!
     named.push(field)
-    if (known(types, field) === false) return missing(field, path)
+    // A field the reader does not see is on no resource, and Drupal does not say that it is missing.
+    const hidden = [...types].map((current) => schema.hidden?.(current, field)).filter((entry): entry is HiddenField => !!entry)
+    const outcomes = hidden.map((entry): HiddenField | HiddenOutcome => (sorts && 'sort' in entry && entry.sort) || entry)
+    const refused = outcomes.find((entry): entry is HiddenOutcome => entry.state === 'refused')
+    if (refused) return refusal(refused.detail, field, named.join('.'))
+    // Drupal's own answer stands, whether or not the dump has a resource to read the fields of.
+    if (outcomes.length === types.size && outcomes.every((entry) => entry.state === 'missing')) return missing(field, path)
+    if (known(types, field) === false && outcomes.every((entry) => entry.state === 'missing')) return missing(field, path)
     const filters = filtersOf(types)
-    if ([...types].some((current, at) => schema.refuses(current) && filters[at]?.refused?.includes(field))) return { status: 403, detail: `The current user is not authorized to filter by the ${tick(field)} field, given in the path ${tick(named.join('.'))}.` }
-    const specifiers = filters.find((entry) => entry?.specifiers?.[field])?.specifiers?.[field]
+    if ([...types].some((current, at) => schema.refuses(current) && filters[at]?.refused?.includes(field))) return refusal(undefined, field, named.join('.'))
+    const incomplete = outcomes.find((entry) => entry.state === 'incomplete')
+    const specifiers = filters.find((entry) => entry?.specifiers?.[field])?.specifiers?.[field] || incomplete?.specifiers
     const failures = Object.assign({}, ...filters.map((entry) => entry?.failures || {})) as Record<string, string>
     const rest = segments.slice(index + 1)
+    // What Drupal answered by the very path asked for, on each type that recorded it.
+    const asked: HiddenOutcome[] = []
+    for (const entry of outcomes) {
+      if (entry.state === 'failed') failures[field] = entry.detail || UNSAID
+      if (entry.state !== 'incomplete' || !entry.below) continue
+      const below = (sorts && entry.below.sort) || entry.below
+      if (below.state === 'failed') failures[entry.below.path] = below.detail || UNSAID
+      if ([field, ...rest].join('.') === entry.below.path) asked.push(below)
+    }
+    const refusedBelow = asked.find((entry) => entry.state === 'refused')
+    if (refusedBelow) return refusal(refusedBelow.detail, field, [...named, ...rest].join('.'))
+    const failedBelow = asked.find((entry) => entry.state === 'failed')
+    if (failedBelow) return failure(failedBelow.detail || UNSAID)
+    if (asked.length === types.size && asked.every((entry) => entry.state === 'missing')) return missing(rest[rest.length - 1] || field, path)
     // Every type the relationship reaches from any type so far, so the order of the data changes nothing.
     const reached = [...types].map((current) => schema.targets(current, field)).filter((set): set is Set<string> => !!set)
-    const targets = reached.length ? new Set(reached.flatMap((set) => [...set])) : undefined
+    // A relationship the reader does not see is known by what a path to it must end with, and its types are not.
+    const targets = reached.length || incomplete?.specifiers.includes('id') ? new Set(reached.flatMap((set) => [...set])) : undefined
     if (!rest.length) {
       if (failures[field]) return failure(failures[field])
+      // Whether a relationship is there at all can be asked of the relationship itself.
+      if (specifiers?.includes('id') && /^IS (NOT )?NULL$/.test(operator)) return undefined
       if (specifiers) return nested(`The field ${tick(field)}, given in the path ${tick(path)} is incomplete, it must end with one of the following specifiers: ${specifiers.map(tick).join(', ')}.`)
       return undefined
     }

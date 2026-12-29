@@ -135,8 +135,11 @@ const matches = (values: unknown[], condition: Condition): boolean => {
   }
 }
 
-/** Whether a resource passes the filter's tree of groups and conditions. */
-export const passes = (resource: Resource, filter: Filter, read: Reader): boolean => {
+/**
+ * Whether a resource passes the filter's tree of groups and conditions. A condition whose path is `guarded` fails,
+ * whatever its operator: Drupal adds the access condition of the type it reaches to it, which none passes.
+ */
+export const passes = (resource: Resource, filter: Filter, read: Reader, guarded: (path: string[]) => boolean = () => false): boolean => {
   const visited = new Set<string>()
   const evaluate = (group: string): boolean => {
     // A group that names itself, or a cycle, is evaluated once.
@@ -144,7 +147,13 @@ export const passes = (resource: Resource, filter: Filter, read: Reader): boolea
     visited.add(group)
     const conjunction = group === '@root' ? 'AND' : filter.groups[group]?.conjunction || 'AND'
     const results = [
-      ...Object.values(filter.conditions).filter((condition) => condition.memberOf === group).map((condition) => matches(read(resource, condition.path.split('.')), condition)),
+      ...Object.values(filter.conditions).filter((condition) => condition.memberOf === group).map((condition) => {
+        const path = condition.path.split('.')
+        // Whether a relationship is there at all asks nothing of what it reaches.
+        const relationship = path.length === 1 && condition.operator.endsWith('NULL') ? resource.relationships?.[path[0]!] : undefined
+        if (relationship) return matches([relationship.data].flat(), condition)
+        return !guarded(path) && matches(read(resource, path), condition)
+      }),
       ...Object.entries(filter.groups).filter(([name, member]) => member.memberOf === group && name !== group).map(([name]) => evaluate(name)),
     ]
     if (!results.length) return true
