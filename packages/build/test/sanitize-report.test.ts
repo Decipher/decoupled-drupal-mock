@@ -71,7 +71,7 @@ describe('the report', () => {
   it('warns of what the operator has to decide on', async () => {
     const { json } = (await recordSiteOf(site, { ...config, sanitize: { ...config.sanitize, users: { anonymise: false } } })).report()!
     expect(json.warnings.map((line) => line.split('.')[0])).toEqual([
-      'With `sanitize', 'The site was read as an administrator', 'Unpublished resources in the snapshot: 1', 'The config names no module, so nothing tells whether the site has one that decides who reads a node, such as Group',
+      'With `sanitize', 'The site was read as an administrator', 'Unpublished resources in the snapshot: 1', 'The config names no module with its version, so nothing tells whether the site has one that decides who reads a node, such as Group',
       'The config keeps types that are left out by default, as they can hold private data: key--key', 'Kept fields that look personal: 2', 'The field storage was not read, so rules by the type of a field were not used',
     ])
     expect(json.accounts).toEqual({ editor: ['the account 7'] })

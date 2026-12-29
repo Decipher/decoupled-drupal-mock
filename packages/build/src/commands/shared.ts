@@ -46,8 +46,8 @@ export const loadConfig = (path: string, env: Environment, io: CommandIo, check?
   return read.config
 }
 
-/** The install profile of a config that names none. No visitor can read it, and the mock does nothing with it. */
-const UNKNOWN_PROFILE = 'unknown'
+/** The install profile of a config that names none, and the version of a module that is known by name alone. No visitor can read either. */
+export const UNKNOWN = 'unknown'
 
 /** The versions a config states by hand, which the mock cannot do without. */
 const statedIn = ({ core, modules }: Partial<RecordOptions['drupal']>): Pick<RecordOptions['drupal'], 'core' | 'modules'> => {
@@ -61,8 +61,8 @@ const statedIn = ({ core, modules }: Partial<RecordOptions['drupal']>): Pick<Rec
 }
 
 /** What the site really runs, from its own lock file, so a preset cannot misstate it. Patches are applied by composer. */
-const drupalOf = ({ drupal: given, composerDir, patched }: Config): RecordOptions['drupal'] => {
-  const drupal = { ...given, profile: given?.profile ?? UNKNOWN_PROFILE }
+export const drupalOf = ({ drupal: given, composerDir, patched }: Pick<Config, 'drupal' | 'composerDir' | 'patched'>): RecordOptions['drupal'] => {
+  const drupal = { ...given, profile: given?.profile ?? UNKNOWN }
   if (!composerDir) {
     if (patched) throw new ConfigError('`patched` reads the patches from composer: set `composerDir` too.')
     return { ...drupal, ...statedIn(drupal) }

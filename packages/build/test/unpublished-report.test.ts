@@ -193,7 +193,7 @@ describe('the report on node access modules', () => {
     const { said, about, section, ids } = await reportOf(drupal({})).then((run) => ({ ...run, ids: run.resources('node--article')!.map(({ id }) => id) }))
     expect(ids).toEqual(['a', 'bb', 'ccc'])
     expect(said.nodeAccess).toEqual({ modules: [], checked: false, setting: 'drop', left: 0 })
-    expect(about[1]).toBe('The config names no module, so nothing tells whether the site has one that decides who reads a node, such as Group. The rules for unpublished nodes can then differ from the site\'s. Set `composerDir`, or list the modules in `drupal.modules`.')
+    expect(about[1]).toBe('The config names no module with its version, so nothing tells whether the site has one that decides who reads a node, such as Group. The rules for unpublished nodes can then differ from the site\'s. Set `composerDir`, or list the modules in `drupal.modules`.')
     expect(section).toContain(about[1])
     expect((await reportOf()).section).toContain('No node access module is in the module list.')
   })

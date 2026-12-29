@@ -35,7 +35,7 @@ const unpublishedLines = ({ unpublished, unpublishedWithNodeAccess }: Policy, { 
   return [
     `Unpublished content: that of nodes, media, content blocks and terms is kept, with the rules for who reads it${added.length ? ` and what the config adds to them for ${added.join(', ')}` : ''}. That of any other type is left out, unless a rule keeps the type.`,
     ...(found.length ? [`Unpublished nodes: ${unpublishedWithNodeAccess === 'keep' ? 'kept' : 'left out unless a rule keeps their type'}. The module list names ${found.join(', ')}, which decides who reads a node.`] : []),
-    ...(modulesUnknown ? ['Unpublished nodes: the config names no module, so nothing tells whether the site has one that decides who reads a node.'] : []),
+    ...(modulesUnknown ? ['Unpublished nodes: the config names no module with its version, so nothing tells whether the site has one that decides who reads a node.'] : []),
   ]
 }
 
