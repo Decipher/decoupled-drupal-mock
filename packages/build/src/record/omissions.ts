@@ -11,7 +11,7 @@ import type { RecordContext } from './context.ts'
 /** The collection of each type in each language: its path, and the language's prefix with its slash. */
 export const collectionsOf = ({ languages, pathOf }: Pick<RecordContext, 'languages' | 'pathOf'>): Collections[] => Object.values(languages).map(({ lang, links }) => ({
   lang,
-  paths: Object.fromEntries(Object.entries(links).flatMap(([type, link]) => type !== 'self' && link?.href ? [[type, pathOf(link.href).split('?')[0]!]] : [])),
+  paths: Object.fromEntries(Object.entries(links).flatMap(([type, link]) => link?.href ? [[type, pathOf(link.href).split('?')[0]!]] : [])),
 }))
 
 /**

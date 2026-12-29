@@ -61,7 +61,7 @@ export const typesOf = ({ languages, options }: RecordContext, policy: Policy, {
       ...(count && action !== 'drop' ? { left: { 'published and hidden from visitors': count.hidden, unpublished: count.drafts, ...(count.uncovered ? { 'unpublished, and no rule covers the type': count.uncovered } : {}), ...(count.nodeAccess ? { 'unpublished, beside a node access module': count.nodeAccess } : {}), ...(count.unread ? { 'named by Drupal and read by nobody': count.unread } : {}), ...(count.private ? { 'private files': count.private } : {}), ...(count.unreferenced ? { 'that nothing refers to': count.unreferenced } : {}), ...(count.revisions ? { 'at a revision that nothing refers to': count.revisions } : {}) }, unpublished: count.unpublished - count.drafts - count.uncovered - count.nodeAccess } : {}),
     }
   })
-  const rest = new Set(Object.values(languages).flatMap(({ links }) => Object.keys(links)).filter((type) => type !== 'self' && !decisions.has(type)))
+  const rest = new Set(Object.values(languages).flatMap(({ links }) => Object.keys(links)).filter((type) => !decisions.has(type)))
   return [...read, ...[...rest].map((type) => emptyType(policy, options.skipTypes ?? [], type))].sort((a, b) => a.type < b.type ? -1 : 1)
 }
 

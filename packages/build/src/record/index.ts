@@ -10,7 +10,7 @@ import type { CanvasPreview, CanvasSite } from './canvas.ts'
 import { recordCollections, writeLearned } from './collections.ts'
 import type { LanguageReading, RecordContext } from './context.ts'
 import { recordFiles } from './files.ts'
-import { linksOf, readIndexes } from './indexes.ts'
+import { linksOf, notAType, readIndexes } from './indexes.ts'
 import { filesOf, publicPathOf, recordPublicFiles } from './public-files.ts'
 import { keepUnchanged, learnValues } from './phantom-values.ts'
 import { logRequests, recordRequests } from './requests.ts'
@@ -31,7 +31,8 @@ export interface RecordHooks {
 const openLanguage = (context: RecordContext, langcode: string, prefix: string, index: SiteAnswer): LanguageReading => {
   const lang = prefix ? `/${prefix}` : ''
   context.log(`${langcode}: the index`)
-  const links = linksOf(index, langcode, lang, context.pathOf)
+  const { types: links, others } = linksOf(index, langcode, lang, context.pathOf)
+  for (const name of others) context.log(notAType(name))
   context.snapshot.write(`index/${langcode}.json`, index.body)
   const reading: LanguageReading = { langcode, lang, links, resources: {}, listed: {}, tails: {}, phantom: {}, copies: {}, places: {}, access: {}, filters: {}, hidden: { types: {}, requests: {} }, lostLinks: {}, gaps: { types: {}, unplaced: [], notById: [], requests: 0 } }
   context.languages[langcode] = reading

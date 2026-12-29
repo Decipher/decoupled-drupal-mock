@@ -28,6 +28,8 @@ export interface Site {
    * does with content. The default order is the one of `types`. A list sorted by an internal id is in the order of its values.
    */
   pages?: string[]
+  /** What a module adds to the links of the index. An address is given without the prefix of a language. */
+  links?: Record<string, { href: string, meta?: unknown }>
   /** The types whose list a visitor is refused. */
   forbids?: string[]
   /** Answers by path, before anything else. A function is given whether the administrator asks. */
@@ -84,7 +86,7 @@ export const serveSite = (site: Site): ReturnType<typeof serve> => serve(({ url,
   const answer = site.more?.[url]
   if (answer) return typeof answer === 'function' ? answer(!!headers.authorization) : answer
   const { pathname, searchParams } = new URL(path, 'http://site.test')
-  if (pathname === '/jsonapi') return { headers: { 'cache-control': 'max-age=60, public' }, body: { links: Object.fromEntries(Object.keys(site.types).map((type) => [type, { href: `${prefix}/jsonapi/${type.replace('--', '/')}` }])) } }
+  if (pathname === '/jsonapi') return { headers: { 'cache-control': 'max-age=60, public' }, body: { links: { ...Object.fromEntries(Object.keys(site.types).map((type) => [type, { href: `${prefix}/jsonapi/${type.replace('--', '/')}` }])), ...Object.fromEntries(Object.entries(site.links ?? {}).map(([name, link]) => [name, { ...link, href: `${prefix}${link.href}` }])) } } }
   const [, entity, bundle, id = ''] = /^\/jsonapi\/([^/]+)\/([^/]+)(?:\/([^/]+))?$/.exec(pathname) ?? []
   const type = `${entity}--${bundle}`
   return type in site.types ? typeAnswer(site, type, id, searchParams, { admin: !!headers.authorization, langcode: prefix ? 'es' : 'en' }) : site.rest

@@ -21,6 +21,11 @@ describe('the types of a site', () => {
     expect((await detect(oneLanguage(['node--page', 'user--user']))).found.links).toEqual({ 'node--page': '/jsonapi/node/page', 'user--user': '/jsonapi/user/user' })
   })
 
+  it('are not the other links that a module adds to it', async () => {
+    const links = { 'node--page': { href: '/jsonapi/node/page' }, 'menu_items--main': { href: '/jsonapi/menu_items/main', meta: { linkParams: { rel: ['menu_items'] } } }, 'log-out': { href: '/user/logout' } }
+    expect((await detect({ ...oneLanguage([]), '/jsonapi': inLanguage('en', { body: { links } }) })).found.links).toEqual({ 'node--page': '/jsonapi/node/page' })
+  })
+
   it.each<[string, Answer]>([
     ['a login page', { headers: { 'content-type': 'text/html' }, body: '<form>Sign in</form>' }],
     ['another API', { body: { hello: 'you' } }],

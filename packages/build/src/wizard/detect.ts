@@ -86,12 +86,12 @@ const readLanguages = async (asked: Pick<RecordContext, 'client' | 'pathOf'>): P
  *
  * @param asked - What the site is asked with.
  * @param languages - Langcode to URL prefix.
- * @returns The links of every index.
+ * @returns The links of every index to its types.
  * @throws {SiteError} When an answer is no JSON:API index, or links another language.
  */
 export const readLinks = async ({ client, pathOf }: Pick<RecordContext, 'client' | 'pathOf'>, languages: Record<string, string>): Promise<IndexLinks> => {
   const indexes = await readIndexes(client, languages)
-  return Object.assign({}, ...Object.entries(languages).map(([langcode, prefix]) => linksOf(indexes[langcode]!, langcode, prefix ? `/${prefix}` : '', pathOf))) as IndexLinks
+  return Object.assign({}, ...Object.entries(languages).map(([langcode, prefix]) => linksOf(indexes[langcode]!, langcode, prefix ? `/${prefix}` : '', pathOf).types)) as IndexLinks
 }
 
 /**
@@ -105,7 +105,7 @@ export const readLinks = async ({ client, pathOf }: Pick<RecordContext, 'client'
 export const detectSite = async (client: SiteClient, pathOf: RecordContext['pathOf']): Promise<Detected> => {
   const languages = await readLanguages({ client, pathOf })
   const main = languages ? languages.languages[languages.defaultLanguage]! : ''
-  const { self: _self, ...links } = await readLinks({ client, pathOf }, languages?.languages ?? { en: '' })
+  const links = await readLinks({ client, pathOf }, languages?.languages ?? { en: '' })
   return {
     links: Object.fromEntries(Object.entries(links).map(([type, link]) => [type, link ? pathOf(link.href) : ''])),
     modules: [...modulesByType(Object.keys(links)), ...await modulesByRoute(client, main ? `/${main}` : '')],

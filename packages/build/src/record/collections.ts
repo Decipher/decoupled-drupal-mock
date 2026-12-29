@@ -164,6 +164,13 @@ const recordFailing = async ({ client, recorded, exclusion, cache, log }: Record
 }
 
 /**
+ * Whether what a link of the index answers is a route's answer and no type's. The engine would answer a type with a list,
+ * so one resource or none is a route's. Drupal gives each resource of a type the name that the index links it by.
+ */
+const isRoute = (type: string, collected: Resource[] | number): boolean =>
+  typeof collected === 'number' ? collected === SINGLE : collected.length > 0 && collected.every((resource) => resource.type !== type)
+
+/**
  * Records every type a language's index links, but the accounts of a sanitized recording, which are read last.
  *
  * @param context - The recording.
@@ -172,23 +179,24 @@ const recordFailing = async ({ client, recorded, exclusion, cache, log }: Record
 export const recordCollections = async (context: RecordContext, reading: LanguageReading): Promise<void> => {
   const { options, log, pathOf } = context
   const { langcode } = reading
-  /** The index's links that answer one resource, recorded once every type is read, so what is excluded is known. */
-  const singles: string[] = []
+  /** The index's links that are no type's, recorded once every type is read, so what is excluded is known. */
+  const routes: string[] = []
   /** The collections that failed, each a type and its path. */
   const failing: Array<[string, string]> = []
   for (const [type, link] of Object.entries(reading.links)) {
     const refused = cannotList(type)
     if (link && refused && langcode === options.defaultLanguage) log(`  ${type}: skipped, as ${refused}`)
-    if (type === 'self' || !link || isNeverRead(type) || options.skipTypes?.includes(type) || context.sanitizer?.leavesOut(type) || context.sanitizer?.readsLater(type)) continue
+    if (!link || isNeverRead(type) || options.skipTypes?.includes(type) || context.sanitizer?.leavesOut(type) || context.sanitizer?.readsLater(type)) continue
     const { client: watched, pages } = watchPages(context.client)
     const { client, tail } = watchTail(watched)
     const collected = await collect({ ...context, client }, langcode, link.href, context.authorized(), reading.phantom[link.href] = new Set()).catch((err: unknown) => {
       // A token Drupal goes on refusing would leave out every type read after it.
       throw err instanceof TokenRefusedError ? new TokenRefusedError(`GET ${link.href}`, err.advice, `the build would leave ${type} out`) : err
     })
-    // One resource, or none, is a route's answer and no type's: the engine would answer a type with a list.
-    if (collected === SINGLE) {
-      singles.push(pathOf(link.href))
+    if (isRoute(type, collected)) {
+      log(`  ${type}: not a type, as it does not list resources of its name. It is recorded as a route`)
+      delete reading.links[type]
+      routes.push(pathOf(link.href))
       continue
     }
     if (typeof collected === 'number') {
@@ -202,7 +210,7 @@ export const recordCollections = async (context: RecordContext, reading: Languag
     await recordType(context, reading, type, link.href, collected, undefined, pages())
     if (!reading.phantom[link.href]!.size) await findGaps(context, reading, type, link.href, pages())
   }
-  for (const path of singles) await record(context, path)
+  for (const path of routes) await record(context, path)
   for (const [type, path] of failing) await recordFailing(context, type, path)
 }
 

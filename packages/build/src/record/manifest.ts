@@ -62,7 +62,7 @@ const byName = <T>(entries: Array<[string, T]>): Record<string, T> => Object.fro
 /** What became of the types where no rule was used: all is kept but what no recording reads and what the config skips. */
 const unsanitizedTypes = ({ languages, options }: RecordContext): SnapshotBlock['sanitize']['types'] => {
   const left = [...NEVER_READ, ...options.skipTypes ?? []]
-  const types = new Set(Object.values(languages).flatMap(({ links }) => Object.keys(links)).filter((type) => type !== 'self'))
+  const types = new Set(Object.values(languages).flatMap(({ links }) => Object.keys(links)))
   return byName([...types].map((type) => [type, left.some((pattern) => matches(pattern, type)) ? 'drop' : 'keep']))
 }
 

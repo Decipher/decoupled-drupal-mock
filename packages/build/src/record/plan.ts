@@ -12,7 +12,7 @@ import { sanitizedWith } from '../sanitize/report.ts'
 import { MOST_REQUESTS } from './gaps.ts'
 import type { ClientSetup, GivenOptions, RecordOptions } from './context.ts'
 import { openClient, pathsOn } from './context.ts'
-import { linksOf, readIndexes } from './indexes.ts'
+import { linksOf, notAType, readIndexes } from './indexes.ts'
 import { settleLanguages } from './languages.ts'
 import { checkToken } from './reader.ts'
 import { whyOf } from './report.ts'
@@ -84,8 +84,9 @@ export const planOf = async (given: GivenOptions, setup: ClientSetup, warnings: 
   const { languages } = options
   const indexes = await readIndexes(client, languages)
   if (auth) await checkToken({ client, options, authorized: client.authorized })
-  const links = Object.entries(languages).flatMap(([langcode, prefix]) => Object.keys(linksOf(indexes[langcode]!, langcode, prefix ? `/${prefix}` : '', pathOf)))
-  const types = [...new Set(links)].filter((type) => type !== 'self').sort()
+  const links = Object.entries(languages).map(([langcode, prefix]) => linksOf(indexes[langcode]!, langcode, prefix ? `/${prefix}` : '', pathOf))
+  const types = [...new Set(links.flatMap((link) => Object.keys(link.types)))].sort()
+  const others = [...new Set(links.flatMap((link) => link.others))].sort()
   const read = types.filter((type) => !skipTypes.some((pattern) => matches(pattern, type)) && !(policy && decideType(policy, type).action === 'drop'))
   return [
     'This is a plan. Nothing but the index was read, and nothing is written.',
@@ -107,6 +108,7 @@ export const planOf = async (given: GivenOptions, setup: ClientSetup, warnings: 
     ...(policy?.unreferencedRevisions === 'drop' ? ['Parts of content at another revision than the one that is referred to: left out.'] : []),
     `Types: ${types.length}`,
     ...types.map((type) => policy ? typeLine(policy, skipTypes, type) : `  ${type}`),
+    ...(others.length ? [`Other links of the index: ${others.length}`, ...others.map(notAType)] : []),
     'Requests it would send:',
     ...familyLines(options, read.length),
     ...(warnings.length ? ['Warnings:', ...warnings.map((warning) => `  ${warning}`)] : []),

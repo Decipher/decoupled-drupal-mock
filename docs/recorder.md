@@ -156,7 +156,7 @@ A failure exits with the code of its class, and `exit.ts` is the one place that 
 | `record/manifest.ts`           | The manifest, and how it says the snapshot was made                                  |
 | `record/context.ts`            | What the parts share, and the first requests of a build                              |
 | `record/reader.ts`             | Whether the build's token reads the index, and whether it read more than a visitor   |
-| `record/indexes.ts`            | Each language's JSON:API index                                                       |
+| `record/indexes.ts`            | Each language's JSON:API index, and which of its links are types                     |
 | `record/languages.ts`          | The languages of the site, where the config does not name them                       |
 | `record/collections.ts`        | Every type an index links, and which types are left out                              |
 | `record/pages.ts`              | One collection, read to its last page, and the second try of a page that failed      |
@@ -197,6 +197,17 @@ A failure exits with the code of its class, and `exit.ts` is the one place that 
 | `authoring/left-behind.ts`     | Naming the types that the write scripts left with more or fewer resources            |
 | `authoring/identities.ts`      | The `identities.json` file, and whether the site has the password grant              |
 | `authoring/options.ts`         | The options these files take                                                         |
+
+## The links of the index that are no type
+
+A module can add a link to `/jsonapi` that leads to no resource type, as JSON:API Hypermedia lets it. `linksOf` in `record/indexes.ts` tells the two apart, for `record`, `author`, the plan and `init`.
+
+The name says nothing. Commerce API has a type `currency`, and JSON:API Menu Items can name a link `menu_items--main`. The relation and the address of a link do.
+
+- Drupal gives the link of a type its own name for a relation, and leaves a relation out of the answer when it is the name of the link. So a link that has another one in `meta.linkParams.rel` is no type's.
+- A link that leads out of `/jsonapi` is no type's either.
+
+Neither kind is followed. The plan and the log name each as `not a type, not read`. A link that passes both can still be a module's, such as Commerce API's `current-store`. That shows once it is read: it answers no list, or a list of resources that all have other types. It is then recorded as a route, and the log says so. The plan counts it as a type, as it reads the index alone.
 
 ## Optional keys of a config
 
