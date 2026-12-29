@@ -33,6 +33,7 @@ The pipeline runs more, and each has a local command:
 | Links between the repository's files                                        | CI only (lychee `--offline`)                                                                              |
 | Secrets, in the whole history and inside every gzipped recording            | CI only (gitleaks)                                                                                        |
 | A packed install, which refuses a `workspace:` range in a published package | CI only (`test:pack`)                                                                                     |
+| The commands of the CI recipes in `examples/ci/`                            | `yarn test:recipes`, after building both packages                                                         |
 | YAML and the workflows                                                      | CI only (yamllint and actionlint)                                                                         |
 
 The prose linter reads the merge request description too. To check one before you open it, set `MERGE_REQUEST_DESCRIPTION="$(cat description.md)"` as well.
@@ -58,6 +59,10 @@ Check what a real Drupal answers first. To cover it with a recording, add the re
 
 `packages/snapshot` is split into modules, and lint rules hold each to its job. [Inside the recorder](docs/recorder.md) names them, and says where to add a recorded route and its test.
 
+## A change to a command
+
+`yarn test:recipes` runs the commands of the recipes in `examples/ci/` against the Umami preset, once both packages are built. It needs a free port, 9260 unless `--port` names another, and publishes nothing.
+
 ## Changes that affect users
 
 Add a changeset with `yarn changeset`. The engine, the snapshot tool and the presets are versioned together, so a changeset names each package it changes, and Changesets releases them all at one version. The examples are not published and need none.
@@ -68,8 +73,9 @@ The maintainer cuts releases from `1.0.x`, in this order:
 
 1. `yarn changeset version` writes the versions and changelogs.
 2. `yarn install --mode=update-lockfile` brings `yarn.lock` up to date. Changesets doesn't, and each preset's peer range on the engine is in the lock file, so without this the pipeline's `yarn install --immutable` fails on the version commit.
-3. Commit the result.
-4. `yarn changeset publish` publishes the engine, the snapshot tool and every preset.
+3. Set `TOOL_VERSION` in both recipes in `examples/ci/` to the new version. `yarn test:recipes` fails until they match.
+4. Commit the result.
+5. `yarn changeset publish` publishes the engine, the snapshot tool and every preset.
 
 ## Licence
 

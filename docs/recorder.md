@@ -1,6 +1,6 @@
 # Inside the recorder
 
-`packages/snapshot` records a Drupal site into a dump. This page is for changing that code. [Building a preset](building-a-preset.md) is for running it.
+`packages/snapshot` records a Drupal site into a snapshot, which the code calls a dump. This page is for changing that code. To run it, read [Recording your own site](snapshot-guide.md) or [Recording a preset](preset-guide.md).
 
 It is published as `decoupled-drupal-mock-snapshot`, compiled to `dist/`. In this repository `yarn crawl` and `yarn dump:diff` run it from its source, with no build of it first. The code reads `schema.json` by its place in the package. Keep such a file at the root and name it in `files` of `package.json`, as `package.test.ts` checks.
 

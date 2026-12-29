@@ -1,0 +1,68 @@
+---
+# Records a Drupal site on a schedule and publishes the snapshot as a private package of this project.
+#
+# Before you copy it:
+#   - Commit the `snapshot.config.json` that `decoupled-drupal-mock-snapshot init` wrote.
+#   - Set SNAPSHOT_PACKAGE below. Its scope can be any name.
+#   - Set two CI/CD variables. Mask and protect both, so that only a protected branch gets them.
+#       SNAPSHOT_SITE_URL       the address of the staging site
+#       SNAPSHOT_CLIENT_SECRET  the secret of the OAuth client, for a config that reads as an administrator
+#   - Add a pipeline schedule. The job also runs by hand, from a new pipeline.
+#
+# The runner must reach the staging site, github.com and the npm registry. Give the job the `tags` of a runner inside
+# your network when the site isn't public.
+#
+# Whoever can read this project's packages can read the snapshot, so keep the project private.
+
+snapshot:
+  image: node:24
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "schedule"
+    - if: $CI_PIPELINE_SOURCE == "web"
+  variables:
+    TOOL_VERSION: '1.0.0-alpha.7'
+    SNAPSHOT_PACKAGE: '@acme/site-snapshot'
+    REGISTRY: '${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/npm/'
+    GITLEAKS_VERSION: '8.30.1'
+    GITLEAKS_SHA256: '551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb'
+  script:
+    # Record, and stop when a value in the snapshot looks personal or secret.
+    - npx --yes "decoupled-drupal-mock-snapshot@$TOOL_VERSION" record snapshot.config.json
+    - npx --yes "decoupled-drupal-mock-snapshot@$TOOL_VERSION" check snapshot --strict
+
+    # Look for credentials. The scanner can't read a gzipped file, so it gets an unpacked copy.
+    # This is the scanner for a runner on x64.
+    - curl -sSfLo gitleaks.tar.gz "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+    - echo "$GITLEAKS_SHA256  gitleaks.tar.gz" | sha256sum -c -
+    - tar -xzf gitleaks.tar.gz gitleaks
+    - cp -r snapshot unpacked
+    - find unpacked -name '*.json.gz' -exec gunzip {} +
+    - ./gitleaks detect --no-git --source unpacked --no-banner --redact
+
+    # Get the last published snapshot. The first run finds none, and any other failure stops the job.
+    - npm config set "${REGISTRY#*:}:_authToken" "$CI_JOB_TOKEN"
+    - npm config set "${SNAPSHOT_PACKAGE%%/*}:registry" "$REGISTRY"
+    - npm view "$SNAPSHOT_PACKAGE" version > last-version.txt 2> last-error.txt || { cat last-error.txt; grep -q E404 last-error.txt; }
+    - |
+      if [ -s last-version.txt ]; then
+        mkdir previous
+        tar -xzf "$(npm pack "$SNAPSHOT_PACKAGE" --silent)" -C previous --strip-components=1
+      fi
+
+    # Say what changed since then. The comparison names pages by their titles.
+    - echo "No earlier snapshot to compare with." > snapshot-diff.md
+    - |
+      if [ -d previous ]; then
+        npx --yes "decoupled-drupal-mock-snapshot@$TOOL_VERSION" diff previous/dump snapshot > snapshot-diff.md
+      fi
+
+    # The version has the date and the number of the pipeline, such as 2027.304.17 for 4 March.
+    - npx --yes "decoupled-drupal-mock-snapshot@$TOOL_VERSION" pack snapshot --name "$SNAPSHOT_PACKAGE" --version "$(date -u +%Y.%-m%d).$CI_PIPELINE_IID" --registry "$REGISTRY"
+    - npm publish ./snapshot.package
+  artifacts:
+    when: always
+    access: developer
+    expire_in: 3 months
+    paths:
+      - snapshot-diff.md
+      - snapshot.report/
