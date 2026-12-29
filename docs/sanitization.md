@@ -1,6 +1,22 @@
 # Sanitizing a snapshot
 
-The recorder does not apply these rules yet, so a snapshot made today has everything its reader could read. This page is for whoever changes them.
+The `record` command replaces personal values before it writes a snapshot, at both access levels. The rules for fields are applied to every resource, in the site's own types and in each recorded answer. The run prints how many values it replaced in each field.
+
+It does not search free text yet. A name in a body or in the title of a menu link stays, so read a snapshot before you share it. The actions below are not applied yet either.
+
+`sanitize.fields` in the config changes what happens to a field:
+
+```json
+{
+  "sanitize": {
+    "fields": {
+      "node--office.field_email": "keep",
+      "node--person.field_phone": "fake",
+      "*.field_notes": "redact"
+    }
+  }
+}
+```
 
 Each resource type gets one of four actions:
 

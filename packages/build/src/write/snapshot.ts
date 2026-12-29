@@ -34,7 +34,7 @@ export interface SnapshotHashes {
   oracleFiles: Record<string, string>
 }
 
-/** Every method but `finish` keeps what it is given in memory. A body must not change after it is given. */
+/** Until `finish`, everything is held in memory. A body must not change after it is given. */
 export interface SnapshotWriter {
   /** Keeps a file of the dump as it is. */
   writeBytes: (file: string, bytes: Buffer) => void
@@ -43,11 +43,19 @@ export interface SnapshotWriter {
   /** Keeps an oracle recording. It is written gzipped, with its origin rewritten and its tokens masked. */
   recordOracle: (file: string, body: unknown) => void
   /**
+   * Passes each JSON body it holds through a function, those of the oracle too, and holds what that gives instead. A
+   * file it gives nothing for is left out. Bytes are not passed.
+   */
+  revise: (change: (file: string, body: unknown) => unknown) => void
+  /**
    * Writes every file, then the manifest, and removes the files of an earlier build. When it fails, the earlier build is
    * as it was.
    */
   finish: (manifestOf: (hashes: SnapshotHashes) => Manifest) => Manifest
 }
+
+/** A file as it is held: a JSON body, or bytes that are written as they are. */
+type Held = { body: unknown } | { bytes: Buffer }
 
 const MANIFEST = 'manifest.json'
 /** Lists the files of a build with no manifest, a file to a line, so that the next one can still remove them. */
@@ -56,6 +64,16 @@ const UNFINISHED = '.unfinished'
 const ORACLE_FILES = ['reads.json.gz', 'writes.json.gz', 'graphql.json.gz']
 
 const sha256 = (bytes: Buffer): string => createHash('sha256').update(bytes).digest('hex')
+
+/** The bytes of a file. A JSON body is made into them only as it is written, so only one is held in both forms at a time. */
+const bytesOf = (file: string, held: Held, textOf: (body: unknown) => string): Buffer => {
+  if ('bytes' in held) return held.bytes
+  const bytes = Buffer.from(textOf(held.body))
+  return file.endsWith('.gz') ? gzipSync(bytes, { level: 9 }) : bytes
+}
+
+/** An oracle recording as text. A token is good for minutes, and the tests never read one: this keeps them out of a public repository anyway. */
+const maskedText = (body: unknown): string => JSON.stringify(body, (key: string, value: unknown) => (typeof value === 'string' && /^(access_token|refresh_token|csrf_token|logout_token)$/.test(key) ? '<token>' : value))
 
 /** The files an earlier build into a folder lists, the finished and the unfinished. They are removed, so none may be outside. */
 const earlierFiles = (out: string): string[] => {
@@ -109,23 +127,21 @@ export const createSnapshot = (options: SnapshotOptions): SnapshotWriter => {
   const earlier = earlierFiles(out)
   const partials = new Map([out, oracleOut].map((root) => [root, partialFor(root)]))
 
-  /** Each file as a function that gives its bytes, so only one is held in both forms at a time. */
-  const dump = new Map<string, () => Buffer>()
-  const oracle = new Map<string, () => Buffer>()
+  const dump = new Map<string, Held>()
+  const oracle = new Map<string, Held>()
 
-  const writeBytes: SnapshotWriter['writeBytes'] = (file, bytes) => { dump.set(file, () => bytes) }
-  const write: SnapshotWriter['write'] = (file, body) => {
-    dump.set(file, () => {
-      const bytes = Buffer.from(relink(JSON.stringify(body)))
-      return file.endsWith('.gz') ? gzipSync(bytes, { level: 9 }) : bytes
-    })
-  }
-  const recordOracle: SnapshotWriter['recordOracle'] = (file, body) => {
-    oracle.set(file, () => {
-      // A token is good for minutes, and the tests never read one: this keeps them out of a public repository anyway.
-      const text = JSON.stringify(body, (key: string, value: unknown) => (typeof value === 'string' && /^(access_token|refresh_token|csrf_token|logout_token)$/.test(key) ? '<token>' : value))
-      return gzipSync(Buffer.from(relink(text)), { level: 9 })
-    })
+  const writeBytes: SnapshotWriter['writeBytes'] = (file, bytes) => { dump.set(file, { bytes }) }
+  const write: SnapshotWriter['write'] = (file, body) => { dump.set(file, { body }) }
+  const recordOracle: SnapshotWriter['recordOracle'] = (file, body) => { oracle.set(file, { body }) }
+  const revise: SnapshotWriter['revise'] = (change) => {
+    for (const files of [dump, oracle]) {
+      for (const [file, held] of files) {
+        if ('bytes' in held) continue
+        const body = change(file, held.body)
+        if (body === undefined) files.delete(file)
+        else files.set(file, { body })
+      }
+    }
   }
 
   /** Writes a new file to the partial folder of the one it is for, and gives its hash. */
@@ -135,10 +151,11 @@ export const createSnapshot = (options: SnapshotOptions): SnapshotWriter => {
     writeFileSync(path, bytes)
     return sha256(bytes)
   }
-  const stageAll = (root: string, held: Map<string, () => Buffer>): Record<string, string> => Object.fromEntries([...held].map(([file, bytes]) => [file, stage(root, file, bytes())]))
+  const stageAll = (root: string, files: Map<string, Held>, textOf: (body: unknown) => string): Record<string, string> => Object.fromEntries([...files].map(([file, held]) => [file, stage(root, file, bytesOf(file, held, (body) => relink(textOf(body))))]))
+
   const finish: SnapshotWriter['finish'] = (manifestOf) => {
     try {
-      const manifest = manifestOf({ files: stageAll(out, dump), oracleFiles: stageAll(oracleOut, oracle) })
+      const manifest = manifestOf({ files: stageAll(out, dump, (body) => JSON.stringify(body)), oracleFiles: stageAll(oracleOut, oracle, maskedText) })
       stage(out, MANIFEST, Buffer.from(JSON.stringify(manifest, null, 2)))
       const folders: Folder[] = [
         // The manifest goes last, as a folder without one is no finished build.
@@ -156,5 +173,5 @@ export const createSnapshot = (options: SnapshotOptions): SnapshotWriter => {
     }
   }
 
-  return { writeBytes, write, recordOracle, finish }
+  return { writeBytes, write, recordOracle, revise, finish }
 }

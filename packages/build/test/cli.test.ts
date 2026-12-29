@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 import type { Identities } from 'decoupled-drupal-mock'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { accountScript, consumerScript } from '../src/accounts'
-import { UNSANITIZED, USAGE } from '../src/args'
+import { SANITIZED, USAGE } from '../src/args'
 import { main } from '../src/cli'
 import type { Io } from '../src/cli'
 import { WRITES } from '../src/commands/author'
@@ -305,7 +305,7 @@ describe('the record command', () => {
     const { code, out, err, crawled, sites } = await record({ ...base, [key]: value })
     expect(code).toBe(1)
     expect(err).toEqual([`The config has \`${key}\`, which is for signing accounts in, running drush or writing to the site. The \`author\` command does that. \`record\` only reads the site.`])
-    expect(out).toEqual([UNSANITIZED])
+    expect(out).toEqual([SANITIZED])
     expect([crawled, sites]).toEqual([[], []])
   })
 
@@ -331,7 +331,7 @@ describe('the record command', () => {
     expect(await record({ ...rest, name: preset, out, baseUrl: 'http://127.0.0.1:1' })).toMatchObject({
       code: 2,
       err: [expect.stringMatching(/^GET \/jsonapi: /)],
-      out: [UNSANITIZED, 'Requests sent:', '      1  GET     /jsonapi', 'Requests in all: 1. Answers: no answer 1.', expect.stringMatching(/^ {2}Time: /), '  Size: 0 B in all, largest 0 B (GET /jsonapi), once decompressed', '  Waits: 0 between requests (0.0 s), 0 to send one again (0.0 s)', 'GET and HEAD requests: 1. Token requests: 0.'],
+      out: [SANITIZED, 'Requests sent:', '      1  GET     /jsonapi', 'Requests in all: 1. Answers: no answer 1.', expect.stringMatching(/^ {2}Time: /), '  Size: 0 B in all, largest 0 B (GET /jsonapi), once decompressed', '  Waits: 0 between requests (0.0 s), 0 to send one again (0.0 s)', 'GET and HEAD requests: 1. Token requests: 0.'],
     })
   })
 
@@ -490,9 +490,9 @@ describe('a config the command checks', () => {
   })
 
   it('counts one problem as one', async () => {
-    const { code, err } = await run({ ...base, sanitize: {} })
+    const { code, err } = await run({ ...base, mask: {} })
     expect(code).toBe(1)
-    expect(err).toEqual([expect.stringMatching(/build\.json has a problem:$/), '  `sanitize` is not a known key.'])
+    expect(err).toEqual([expect.stringMatching(/build\.json has a problem:$/), '  `mask` is not a known key.'])
   })
 
   it('gives the crawl the same options for the new names as for the old, and only a config with old ones a notice', async () => {

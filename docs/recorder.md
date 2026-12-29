@@ -118,6 +118,7 @@ A failure exits with the code of its class, and `exit.ts` is the one place that 
 | `record/files.ts`             | The public files the content names                                                 |
 | `record/exclude.ts`           | Taking excluded resources out of an answer                                         |
 | `record/skip-types.ts`        | Which paths lead to a type in `skipTypes`, and taking such a type out of an answer |
+| `record/sanitize.ts`          | Applying `sanitize/` to everything the snapshot holds                              |
 | `record/cache.ts`             | The cache headers kept with an answer                                              |
 | `authoring/sessions.ts`       | Signing accounts in and out                                                        |
 | `authoring/flood.ts`          | Stopping the build when flood control has blocked a login                          |
@@ -201,7 +202,9 @@ The rules were held against the recorded filters of the seven presets, which hav
 
 ## Inside `sanitize/`
 
-Nothing calls this folder yet. `record` writes what it reads until a later change joins the two.
+`record/sanitize.ts` applies these rules to the whole recording, once everything but the files is read. It hands them each JSON body the snapshot holds with `revise` of `write/snapshot.ts`, the oracle's too. So a new kind of route needs nothing of its own, and a resource gets the same values wherever it is. `author` never sanitizes, and refuses a config with `sanitize`.
+
+It takes two passes. The first finds each resource, as a stable key and a field's storage type can come from any copy. The second replaces the values.
 
 A replacement is made from the resource's type, its stable key and the field, and never from the original. `replaceValues` returns the originals with their replacements, so its result must not be printed or written.
 
@@ -214,6 +217,7 @@ A replacement is made from the resource's type, its stable key and the field, an
 | `sanitize/keys.ts`           | The stable key of each resource, which its replacements are made from             |
 | `sanitize/field-rules.ts`    | Which fields are replaced: by kind of resource, by name and by storage type       |
 | `sanitize/values.ts`         | The made-up values, and keeping the JSON shape of what they replace               |
+| `sanitize/document.ts`       | The resources of a body, at any depth                                             |
 | `sanitize/replace.ts`        | The values of one resource, and the list of what was replaced                     |
 
 ## Recording another route

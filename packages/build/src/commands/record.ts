@@ -1,6 +1,6 @@
 // The `record` command: records a site and only reads it.
 // Nothing it imports, directly or through another module, may sign an account in, write to the site or run drush.
-import { UNSANITIZED } from '../args.ts'
+import { SANITIZED } from '../args.ts'
 import { AUTHORING_KEYS } from '../config/index.ts'
 import type { Config } from '../config/index.ts'
 import { ConfigError, GuardError } from '../exit.ts'
@@ -31,6 +31,9 @@ const brokenTable = ({ broken = [], languages }: RecordContext): string[] => {
   }
   return found.size ? ['Collections the site failed to answer. They are left out, or taken as closed to visitors if the administrator read them:', ...[...found].map(([type, failures]) => `  ${type}: ${failures.join(', ')}`)] : []
 }
+
+/** Printed in place of `SANITIZED` when the caller has `record` leave everything as it is. */
+const UNSANITIZED = 'Nothing is sanitized: the snapshot is a full copy of what the reader could read.'
 
 /** Printed when the config turns the probe of hidden fields off. */
 const HIDDEN_FIELDS_OFF = 'With `hiddenFields` off, no filter or sort is tried by a field that a reader cannot see. The mock will say such a field does not exist, where Drupal may refuse it or answer an empty list.'
@@ -74,9 +77,10 @@ const guardProduction = (config: Config, io: CommandIo): Config => {
  * @param io - Where lines are printed.
  */
 export const recordCommand = async (path: string, env: Environment, io: CommandIo): Promise<void> => {
-  io.stdout(UNSANITIZED)
+  io.stdout(io.unsanitized ? UNSANITIZED : SANITIZED)
   const config = guardProduction(loadConfig(path, env, io, refuseAuthoring), io)
-  const options = { hiddenFields: true, ...optionsOf(config, io.stdout) }
+  const { sanitize = {}, ...given } = optionsOf(config, io.stdout)
+  const options = { hiddenFields: true, ...given, ...(io.unsanitized ? {} : { sanitize }) }
   if (!options.hiddenFields) io.stdout(HIDDEN_FIELDS_OFF)
   refuseAccounts(options.oracle)
   let context: RecordContext | undefined

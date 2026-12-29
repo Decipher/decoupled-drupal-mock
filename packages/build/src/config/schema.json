@@ -258,6 +258,21 @@
         }
       }
     },
+    "sanitize": {
+      "description": "What `record` replaces in a snapshot, over its built-in rules. `author` refuses this key, as it replaces nothing.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "fields": {
+          "description": "A rule for each `<type>.<field>` or `<type>.<field>.<property>`, where `*` stands for any part of a name. `fake` makes up a value, `redact` empties it of what it says, `null` takes it out and `keep` leaves it.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "enum": ["fake", "redact", "null", "keep"]
+          }
+        }
+      }
+    },
     "skipTypes": {
       "description": "Resource types to leave out, such as `node--order`. `author` leaves out their collections. `record` asks for no resource of them by any route, and takes them out of every answer it keeps.",
       "type": "array",

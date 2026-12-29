@@ -13,6 +13,7 @@ import { recordFiles } from './files.ts'
 import { linksOf, readIndexes } from './indexes.ts'
 import { recordRequests } from './requests.ts'
 import { record, recordMenus, recordRouter, recordViews } from './routes.ts'
+import { sanitizeSnapshot } from './sanitize.ts'
 
 /** The steps of a build that sign an account in, which the recording runs at their place in its order. */
 export interface RecordHooks {
@@ -62,5 +63,7 @@ export const recordSite = async (context: RecordContext, hooks: RecordHooks = {}
   await recordRequests(context, hooks.cookieFor)
   // After the requests, as one that is refused records its path among the routes.
   context.snapshot.write('recorded/routes.json.gz', context.recorded)
+  // Before the files are fetched, and the last thing done to what was read before it is written.
+  if (context.policy) sanitizeSnapshot(context, context.policy)
   await recordFiles(context)
 }

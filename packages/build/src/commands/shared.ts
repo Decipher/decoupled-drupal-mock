@@ -21,6 +21,8 @@ export interface CommandIo {
   stderr: (line: string) => void
   /** Waits between requests. A test gives its own, so it need not wait. */
   sleep?: ClientSetup['sleep'] | undefined
+  /** Has `record` write what it read. No command line or config sets it. A test compares a snapshot with such a copy. */
+  unsanitized?: boolean | undefined
 }
 
 export type Environment = Record<string, string | undefined>

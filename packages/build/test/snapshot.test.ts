@@ -43,6 +43,25 @@ describe('the snapshot writer', () => {
     expect(files).toEqual({ 'index/en.json': hash(out, 'index/en.json'), 'resources/en/node--page.json.gz': hash(out, 'resources/en/node--page.json.gz') })
   })
 
+  it('holds what a revision gives in place of each JSON body, and leaves out a file it gives nothing for', () => {
+    const out = directory()
+    const { write, writeBytes, recordOracle, revise, finish } = createSnapshot({ out, relink })
+    write('a.json', { a: 1 })
+    write('b.json', { b: 1 })
+    writeBytes('files/c.txt', Buffer.from('c'))
+    recordOracle('reads.json.gz', [1])
+    const given: string[] = []
+    revise((file, body) => {
+      given.push(file)
+      return file === 'b.json' ? undefined : { was: body }
+    })
+    const { files } = finish(manifestOf)
+    expect(given).toEqual(['a.json', 'b.json', 'reads.json.gz'])
+    expect(Object.keys(files)).toEqual(['a.json', 'files/c.txt'])
+    expect(text(out, 'a.json')).toBe('{"was":{"a":1}}')
+    expect(unzipped(`${out}.oracle`, 'reads.json.gz')).toEqual({ was: [1] })
+  })
+
   it('writes bytes as they are', () => {
     const out = directory()
     const { writeBytes, finish } = createSnapshot({ out, relink })
