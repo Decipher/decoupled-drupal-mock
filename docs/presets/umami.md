@@ -40,7 +40,7 @@ The baseline is the site as released modules answer it, and `dump/manifest.json`
 
 ## Accounts and OAuth clients
 
-The build added these to the site, and the mock signs them in. Each password, and each client's secret, is the same as its name.
+The recording added these to the site, and the mock signs them in. Each password, and each client's secret, is the same as its name.
 
 | Account  | Role                                                                                                                  |
 | -------- | --------------------------------------------------------------------------------------------------------------------- |
@@ -60,11 +60,11 @@ The password grant is not installed. Simple OAuth 6 provides it as a separate mo
 
 ## A site with more
 
-The preset is the stock site only. A site with a contrib module or a patch the preset lacks records the difference as an overlay of its own, from a build of that site: see [Overlays](https://github.com/Decipher/decoupled-drupal-mock/blob/1.0.x/docs/overlays.md). [`examples/overlays/`](https://github.com/Decipher/decoupled-drupal-mock/tree/1.0.x/examples/overlays) holds three made that way, Druxt's language routing patches among them, which the engine's tests replay. None is published with the preset.
+The preset is the stock site only. A site with a contrib module or a patch the preset lacks records the difference as an overlay of its own, from a recording of that site: see [Overlays](https://github.com/Decipher/decoupled-drupal-mock/blob/1.0.x/docs/overlays.md). [`examples/overlays/`](https://github.com/Decipher/decoupled-drupal-mock/tree/1.0.x/examples/overlays) holds three made that way, Druxt's language routing patches among them, which the engine's tests replay. None is published with the preset.
 
-## Rebuilding it
+## Recording it again
 
-`site.sh` stands up the site from a stock `drupal/recommended-project` on the core release `build.json` names. It installs the `demo_umami` profile and applies the recipe in `recipe/` over it. Every module the recipe installs is pinned to a release in its `composer.json`. `build.json` is the build's configuration. It doesn't name a machine or hold a secret. The site's address and directory come from the environment, and so does the build client's secret:
+`site.sh` stands up the site from a stock `drupal/recommended-project` on the core release `build.json` names. It installs the `demo_umami` profile and applies the recipe in `recipe/` over it. Every module the recipe installs is pinned to a release in its `composer.json`. `build.json` is the config of the recording. It doesn't name a machine or hold a secret. The site's address and directory come from the environment, and so does the secret of the client that reads it:
 
 ```sh
 export DECOUPLED_DRUPAL_MOCK_CLIENT_SECRET=$(openssl rand -hex 24)
@@ -74,10 +74,10 @@ git fetch origin
 yarn rebuild:summary origin/1.0.x
 ```
 
-The last step prints what the rebuild changed against the dump on the branch the pull request targets, as the recordings are gzipped and their diff can't be read. Name that branch if it isn't `1.0.x`, and read the summary before committing. On GitHub the pipeline puts the same summary in the job summary, and posts it as a comment on a pull request that isn't from a fork. On GitLab it saves it as a file the merge request links to. Then move the overlays in `examples/overlays/` onto the new dump, as [Overlays](https://github.com/Decipher/decoupled-drupal-mock/blob/1.0.x/docs/overlays.md) describes, or record them again as [their README](https://github.com/Decipher/decoupled-drupal-mock/blob/1.0.x/examples/overlays/README.md) describes.
+The last step prints what changed against the snapshot on the branch the pull request targets, as the recordings are gzipped and their diff can't be read. Name that branch if it isn't `1.0.x`, and read the summary before committing. On GitHub the pipeline puts the same summary in the job summary, and posts it as a comment on a pull request that isn't from a fork. On GitLab it saves it as a file the merge request links to. Then move the overlays in `examples/overlays/` onto the new snapshot, as [Overlays](https://github.com/Decipher/decoupled-drupal-mock/blob/1.0.x/docs/overlays.md) describes, or record them again as [their README](https://github.com/Decipher/decoupled-drupal-mock/blob/1.0.x/examples/overlays/README.md) describes.
 
 ## Published files and evidence
 
-`dump/` is what the mock loads, and what this package publishes. `dump/manifest.json` names the Drupal core version the build came from, the hash of every file, and the hash of every recording the tests replay. A manifest with no `format` is format 1, which this engine reads.
+`dump/` is what the mock loads, and what this package publishes. `dump/manifest.json` names the Drupal core version of the site, the hash of every file, and the hash of every recording the tests replay. A manifest with no `format` is format 1, which this engine reads.
 
-The rest is evidence, kept in the repository and not published. `oracle.txt` and `writes.json` list the requests the build sends to a real Drupal. `oracle/` stores Drupal's answers, and the engine's tests check against them.
+The rest is evidence, kept in the repository and not published. `oracle.txt` and `writes.json` list the requests that a recording sends to a real Drupal. `oracle/` stores Drupal's answers, and the engine's tests check against them.

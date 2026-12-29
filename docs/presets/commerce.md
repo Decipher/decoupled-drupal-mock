@@ -49,14 +49,14 @@ A visitor to this site may not view stores or currencies, nor how a variation ty
 
 - **The cart, past an empty one.** `GET /jsonapi/carts` answers as Drupal does for a visitor with no cart, whatever `Commerce-Cart-Token` it is sent. `POST /jsonapi/cart/add` answers 404, where Drupal adds the item. So does every request that changes a cart's items.
 - **Checkout and payment.** `/jsonapi/checkout/{order}` and `/jsonapi/checkout/{order}/payment` answer 404.
-- **Orders, payments, customers, delivery and promotions.** The build leaves their types out, with the site's payment gateway and mail settings. The mock answers each of them as an empty collection, to a signed-in reader too.
+- **Orders, payments, customers, delivery and promotions.** The recording leaves their types out, with the site's payment gateway and mail settings. The mock answers each of them as an empty collection, to a signed-in reader too.
 - **Writes to Commerce's types.** A `POST`, `PATCH` or `DELETE` on a product answers 405.
 
 A test that needs a full cart can write its answers as an extension: see [Extensions](https://github.com/Decipher/decoupled-drupal-mock/blob/1.0.x/docs/extensions.md).
 
 ## Accounts and OAuth clients
 
-The build added `reader` to the site, and the mock signs it in. Its password, and the client's secret, are the same as their names.
+The recording added `reader` to the site, and the mock signs it in. Its password, and the client's secret, are the same as their names.
 
 | Account  | Role                                                                                                                  |
 | -------- | --------------------------------------------------------------------------------------------------------------------- |
@@ -82,9 +82,9 @@ Two of Drupal's answers may surprise you, and the mock gives the same:
 
 A site that patches core for this, or changes the content, answers differently. Record that as an [overlay](../overlays.md) of this preset, beside the frontend that needs it.
 
-## Rebuilding it
+## Recording it again
 
-`site.sh` stands up the site. The site's address and directory come from the environment, and so does the build client's secret:
+`site.sh` stands up the site. The site's address and directory come from the environment, and so does the secret of the client that reads it:
 
 ```sh
 export DECOUPLED_DRUPAL_MOCK_CLIENT_SECRET=$(openssl rand -hex 24)
@@ -94,10 +94,10 @@ git fetch origin
 yarn rebuild:summary origin/1.0.x
 ```
 
-The last step prints what the rebuild changed, as for the Umami preset. Build from a new site, as a cart or an order left on it by a storefront changes what Drupal answers.
+The last step prints what changed, as for the Umami preset. Record a new site, as a cart or an order left on it by a storefront changes what Drupal answers.
 
 ## Published files and evidence
 
-`dump/` is what the mock loads, and what this package publishes. `dump/manifest.json` names the Drupal core version the build came from, the hash of every file, and the hash of every recording the tests replay.
+`dump/` is what the mock loads, and what this package publishes. `dump/manifest.json` names the Drupal core version of the site, the hash of every file, and the hash of every recording the tests replay.
 
-The rest is evidence, kept in the repository and not published. `oracle.txt` lists the requests the build sends to a real Drupal, and `oracle/` stores Drupal's answers, which the engine's tests check against.
+The rest is evidence, kept in the repository and not published. `oracle.txt` lists the requests that a recording sends to a real Drupal, and `oracle/` stores Drupal's answers, which the engine's tests check against.

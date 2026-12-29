@@ -91,7 +91,7 @@ curl -c cookies.txt -H 'Content-Type: application/json' \
   'http://127.0.0.1:3011/user/login?_format=json'
 ```
 
-Or with one of the OAuth clients that the build added. Each client's secret is the same as its name:
+Or with one of the OAuth clients that the recording added. Each client's secret is the same as its name:
 
 | OAuth client                          | Grants             | Acts as         | Scope            |
 | ------------------------------------- | ------------------ | --------------- | ---------------- |
@@ -106,7 +106,7 @@ Or with one of the OAuth clients that the build added. Each client's secret is t
 - **A change of access.** Who may read each recorded thing is as it was on the site. A test that creates a membership does not open the group's content to the member.
 - **A narrower token.** A token reads what its account reads, whatever its scope. On the site, a scope can hold fewer roles than its account has.
 - **Search.** The site's search pages use Search API, which JSON:API doesn't serve here.
-- **Vote results.** The build leaves out `vote_result--vote_result` and `search_api_task--search_api_task`, which the site answers with a 500. Count the likes in `vote--like` instead.
+- **Vote results.** The recording leaves out `vote_result--vote_result` and `search_api_task--search_api_task`, which the site answers with a 500. Count the likes in `vote--like` instead.
 - **Private pictures.** Open Social keeps its default profile picture in private files, which this package doesn't include. Its address in the content answers 404.
 
 ## The site it was recorded from
@@ -116,13 +116,13 @@ Or with one of the OAuth clients that the build added. Each client's secret is t
 - **Druxt, Decoupled Settings and Simple OAuth are enabled.** They come from released versions. A visitor may `access druxt resources` and `read decoupled settings`, and JSON:API's read-only mode is off.
 - **The pictures are drawings.** The demo's 38 photographs and the front page's one don't say who took them, or under which licence. `pictures.php` draws each one again, at its own size and under its own name. That includes the members' portraits. The drawings are part of this package, under its licence.
 - **Email addresses are changed.** Each keeps the name before the `@`, at `example.com`.
-- **Dates count from 28 December 2026.** The demo dates its events from the day it is installed. Counted from one day, they are the same in every build. The events run from 6 December 2026 to 29 December 2027.
+- **Dates count from 28 December 2026.** The demo dates its events from the day it is installed. Counted from one day, they are the same in every recording. The events run from 6 December 2026 to 29 December 2027.
 - **The scheduled tasks ran once.** They fill the members' streams and notifications. The site's mail is switched off.
-- **Drupal's page caches are off.** The build asks the same path as one account after another, and each answer has to be that account's own.
+- **Drupal's page caches are off.** The recorder asks for the same path as one account after another, and each answer has to be that account's own.
 
 The rest of the demo's content is Open Social's own, with its fictional people and groups.
 
-## Rebuilding it
+## Recording it again
 
 `site.sh` stands up the site. Give it an empty MySQL or MariaDB database. The script refuses one that isn't empty.
 
@@ -135,10 +135,10 @@ git fetch origin
 yarn rebuild:summary origin/1.0.x
 ```
 
-The build reads the whole site once for each account, so it takes most of an hour. Start each build from a new site. The last thing a build does is record the writes, and a comment leaves traces, such as a followed topic, after it is deleted. The last step prints what the rebuild changed, as for the Umami preset.
+The recorder reads the whole site once for each account, so it takes most of an hour. Start each recording from a new site. The last thing it does is record the writes, and a comment leaves traces, such as a followed topic, after it is deleted. The last step prints what changed, as for the Umami preset.
 
 ## Published files and evidence
 
-`dump/` is what the mock loads, and what this package publishes. `dump/manifest.json` names the Drupal core version the build came from, the hash of every file, and the hash of every recording the tests replay. `dump/accounts.json.gz` holds what each account may read.
+`dump/` is what the mock loads, and what this package publishes. `dump/manifest.json` names the Drupal core version of the site, the hash of every file, and the hash of every recording the tests replay. `dump/accounts.json.gz` holds what each account may read.
 
-The rest is evidence, kept in the repository and not published. `oracle.txt` lists the requests the build sends to a real Drupal, as a visitor and as five of the members. `oracle/` stores Drupal's answers, which the engine's tests check against.
+The rest is evidence, kept in the repository and not published. `oracle.txt` lists the requests that a recording sends to a real Drupal, as a visitor and as five of the members. `oracle/` stores Drupal's answers, which the engine's tests check against.

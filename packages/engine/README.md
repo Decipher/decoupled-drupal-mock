@@ -129,7 +129,7 @@ const response = await drupal.fetch('https://drupal.test/jsonapi/node/recipe?pag
 
 - [Test runners](https://github.com/Decipher/decoupled-drupal-mock/blob/1.0.x/docs/test-runners.md), with an example for Jest, Vitest, Playwright and Cypress
 - [Extensions](https://github.com/Decipher/decoupled-drupal-mock/blob/1.0.x/docs/extensions.md): add your own endpoints, or make an answer fail
-- [Record your own site](https://github.com/Decipher/decoupled-drupal-mock/blob/1.0.x/docs/building-a-preset.md) as a preset
+- [Record your own site](https://github.com/Decipher/decoupled-drupal-mock/blob/1.0.x/docs/snapshot-guide.md) into a snapshot, and serve that
 - [The full guide](https://github.com/Decipher/decoupled-drupal-mock#readme): the HTTP server and its options, writes and sign-in
 
 ## Licence

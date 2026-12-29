@@ -9,7 +9,7 @@
 - [ ] `yarn lint`, `yarn typecheck` and `yarn test` pass
 - [ ] `yarn test:coverage` and `yarn size` pass
 - [ ] A changeset, if someone using the packages sees the change
-- [ ] A change to what a recording answers was rebuilt from a real Drupal, not edited by hand
+- [ ] A change to what a snapshot answers was recorded from a real Drupal, not edited by hand
 - [ ] Nothing private reached a tracked file
 
 ## AI disclosure
