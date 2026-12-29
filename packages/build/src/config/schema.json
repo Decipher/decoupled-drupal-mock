@@ -259,10 +259,18 @@
       }
     },
     "sanitize": {
-      "description": "What `record` replaces in a snapshot, over its built-in rules. `author` refuses this key, as it replaces nothing.",
+      "description": "What `record` leaves out of a snapshot and what it replaces, over its built-in rules. `author` refuses this key, as it keeps everything.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "types": {
+          "description": "What to keep of each type or pattern, such as `node--*`. `keep` is all of it, `permitted` what a visitor reads and what is unpublished, `seen` only what a visitor reads and `drop` none of it.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "enum": ["keep", "permitted", "seen", "drop"]
+          }
+        },
         "fields": {
           "description": "A rule for each `<type>.<field>` or `<type>.<field>.<property>`, where `*` stands for any part of a name. `fake` makes up a value, `redact` empties it of what it says, `null` takes it out and `keep` leaves it.",
           "type": "object",

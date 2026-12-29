@@ -10,7 +10,7 @@ const PAGE = fileURLToPath(new URL('../../../docs/sanitization.md', import.meta.
 
 const named = (type: string) => decideType(policy, type)
 /** Decides a type that has a name of the site's own, from its fields. */
-const renamed = (...fields: string[]) => decideType(policy, 'acme--thing', { read: 3, visible: 3, fields: new Set(fields) })
+const renamed = (...fields: string[]) => decideType(policy, 'acme--thing', { read: 3, visible: 3, unpublished: 0, fields: new Set(fields) })
 
 describe('the built-in table', () => {
   it.each(['consumer--consumer', 'oauth2_scope--oauth2_scope', 'oauth2_token_type--oauth2_token_type', 'oauth2_token--access_token', 'action--action'])('never reads %s', (type) => {

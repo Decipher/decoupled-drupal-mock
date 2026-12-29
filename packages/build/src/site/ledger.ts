@@ -101,7 +101,7 @@ export const tableOf = (entries: LedgerEntry[]): string[] => {
 
 /** The requests that a config skips, each family with its whole path, as there are few. */
 export const skippedTable = (entries: LedgerEntry[]): string[] =>
-  entries.length ? ['Not sent, as the config skips them:', ...entries.map(({ method, path, count }) => rowOf(count, `${method.padEnd(6)}  ${path}`))] : []
+  entries.length ? ['Not sent, as what they ask for is left out:', ...entries.map(({ method, path, count }) => rowOf(count, `${method.padEnd(6)}  ${path}`))] : []
 
 /** How many requests only read, and how many did not. */
 export const totalsOf = (entries: LedgerEntry[]): { reads: number, others: number } => {

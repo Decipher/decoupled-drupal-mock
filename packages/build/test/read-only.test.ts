@@ -131,7 +131,7 @@ const everything = (baseUrl: string): Required<Omit<RecordOptions, 'auth'>> => {
     oracle: ['/session/token', '/jsonapi/node/page/{node--page:1}?include=uid', '/jsonapi/node/page?sort=title'],
     politeness: { delayMs: 40, userAgent: 'recorder/1' },
     hiddenFields: true,
-    sanitize: { fields: { 'node--page.title': 'fake' } },
+    sanitize: { types: { 'node--page': 'keep' }, fields: { 'node--page.title': 'fake' } },
     skipTypes: ['node--order'],
     routes: ['/jsonapi/carts?include=items', '/old'],
     exclude: ({ attributes }) => (attributes as { name?: string } | undefined)?.name === 'builder',

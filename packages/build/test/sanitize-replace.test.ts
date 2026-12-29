@@ -24,7 +24,7 @@ const sanitize = (resources: Resource[], rules: SanitizeRules = {}) => {
   const policy = createPolicy(rules, DEFAULTS)
   const kindOf = (type: string) => {
     const ofType = resources.filter((item) => item.type === type)
-    return decideType(policy, type, { read: ofType.length, visible: ofType.length, fields: fieldsOf(ofType) }).kind
+    return decideType(policy, type, { read: ofType.length, visible: ofType.length, unpublished: 0, fields: fieldsOf(ofType) }).kind
   }
   const replacements = { policy, kindOf, keyOf: stableKeys(resources, (type) => kindOf(type) === 'user'), storageOf: storageTypes(resources) }
   return resources.map((item) => replaceValues(item, replacements))

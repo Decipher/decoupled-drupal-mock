@@ -12,7 +12,7 @@ const TABLE: DefaultRule[] = [
 ]
 
 const policy = (rules: SanitizeRules = {}) => createPolicy(rules, TABLE)
-const reading = (read: number, visible: number, ...fields: string[]): TypeReading => ({ read, visible, fields: new Set(fields) })
+const reading = (read: number, visible: number, ...fields: string[]): TypeReading => ({ read, visible, unpublished: 0, fields: new Set(fields) })
 
 describe('matches', () => {
   it.each([
@@ -88,6 +88,10 @@ describe('the action of a type', () => {
     expect(decideType(policy(), 'acme_ledger--entry', reading(40, 0))).toEqual({ action: 'drop', by: 'fallback' })
   })
 
+  it.each([[3, 'permitted'], [2, 'drop']])('takes a type that no visitor reads and that has %i of 3 unpublished for one to %s', (unpublished, action) => {
+    expect(decideType(policy(), 'node--page', { ...reading(3, 0), unpublished })).toEqual({ action, by: 'fallback' })
+  })
+
   it.each([[40, 40], [40, 1], [0, 0]])('falls back to permitted when %i were read and a visitor reads %i', (read, visible) => {
     expect(decideType(policy(), 'node--article', reading(read, visible))).toEqual({ action: 'permitted', by: 'fallback' })
   })
@@ -105,12 +109,12 @@ describe('the action of a type', () => {
 describe('a type the site has renamed', () => {
   it('is known by its fields', () => {
     const fields = fieldsOf([{ type: 'purchase', id: '1', attributes: { orderNumber: '7' }, relationships: { 'order-items': { data: [] } } }])
-    expect(decideType(policy(), 'purchase', { read: 1, visible: 1, fields })).toEqual({ action: 'drop', by: 'fields', rule: 'commerce_order--*' })
+    expect(decideType(policy(), 'purchase', { read: 1, visible: 1, unpublished: 0, fields })).toEqual({ action: 'drop', by: 'fields', rule: 'commerce_order--*' })
   })
 
   it('is known when each resource has only some of the fields', () => {
     const resources: Resource[] = [{ type: 'purchase', id: '1', attributes: { order_number: '7' } }, { type: 'purchase', id: '2', relationships: { order_items: { data: [] } } }, { type: 'purchase', id: '3' }]
-    expect(decideType(policy(), 'purchase', { read: 3, visible: 3, fields: fieldsOf(resources) }).by).toBe('fields')
+    expect(decideType(policy(), 'purchase', { read: 3, visible: 3, unpublished: 0, fields: fieldsOf(resources) }).by).toBe('fields')
   })
 
   it('is an account when a display name is all a visitor gets of it', () => {

@@ -5,7 +5,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { main } from '../src/cli'
-import { eachResource, mapResources } from '../src/sanitize/document'
 import { closeServers } from './serve'
 import { recordSiteOf, resource, row } from './sanitize-site'
 import type { Row, Site } from './sanitize-site'
@@ -100,22 +99,5 @@ describe('rules that cannot be used', () => {
     writeFileSync(file, JSON.stringify({ sanitize: {} }))
     expect(await main(['author', file], {}, { stdout: () => undefined, stderr: (line) => err.push(line), drush: never, crawl: never })).toBe(1)
     expect(err).toEqual(['The config has `sanitize`, and `author` keeps everything it reads. The `record` command sanitizes.'])
-  })
-})
-
-describe('the resources of a body', () => {
-  const deep = { list: [null, 'text', { type: 'a--a', id: '1', attributes: { nested: { type: 'b--b', id: '2', links: {} } } }, { type: 'c--c', id: '3' }, { type: 'd--d', attributes: {} }] }
-
-  it('are found at any depth, and an identifier is not one', () => {
-    const found: string[] = []
-    eachResource(deep, ({ type }) => { found.push(type) })
-    expect(found).toEqual(['a--a', 'b--b'])
-  })
-
-  it('are changed in a copy', () => {
-    const before = structuredClone(deep)
-    const after = mapResources(deep, (item) => ({ ...item, meta: { seen: true } })) as typeof deep
-    expect(after.list[2]).toEqual({ type: 'a--a', id: '1', attributes: { nested: { type: 'b--b', id: '2', links: {}, meta: { seen: true } } }, meta: { seen: true } })
-    expect(deep).toEqual(before)
   })
 })

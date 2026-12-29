@@ -1,14 +1,18 @@
 # Sanitizing a snapshot
 
-The `record` command replaces personal values before it writes a snapshot, at both access levels. The rules for fields are applied to every resource, in the site's own types and in each recorded answer. The run prints how many values it replaced in each field.
+The `record` command leaves out what a visitor cannot read and replaces personal values before it writes a snapshot. It does so at both access levels. The rules for fields are applied to every resource, in the site's own types and in each recorded answer. The run prints what it left out and how many values it replaced in each field.
 
-It does not search free text yet. A name in a body or in the title of a menu link stays, so read a snapshot before you share it. The actions below are not applied yet either.
+It does not search free text yet. A name in a body or in the title of a menu link stays, so read a snapshot before you share it.
 
-`sanitize.fields` in the config changes what happens to a field:
+The config changes what happens to a type or a field:
 
 ```json
 {
   "sanitize": {
+    "types": {
+      "node--press_release": "drop",
+      "acme_ledger--*": "keep"
+    },
     "fields": {
       "node--office.field_email": "keep",
       "node--person.field_phone": "fake",
@@ -20,14 +24,18 @@ It does not search free text yet. A name in a body or in the title of a menu lin
 
 Each resource type gets one of four actions:
 
-| Action      | What a snapshot keeps                                                     |
-| ----------- | ------------------------------------------------------------------------- |
-| `keep`      | What was read, all of it                                                  |
-| `permitted` | What a visitor reads, and unpublished resources with the rule for reading |
-| `seen`      | What a visitor reads                                                      |
-| `drop`      | Nothing                                                                   |
+| Action      | What a snapshot keeps                           |
+| ----------- | ----------------------------------------------- |
+| `keep`      | What was read, all of it                        |
+| `permitted` | What a visitor reads, and unpublished resources |
+| `seen`      | What a visitor reads                            |
+| `drop`      | Nothing                                         |
 
-A rule in the config comes first and this table is next. A type that is in neither takes the fallback, which is `drop` when a visitor reads nothing of the type and `permitted` when a visitor reads some of it.
+A rule in the config comes first and this table is next. A type that is in neither takes the fallback. That is `drop` when a visitor reads nothing of the type, unless all of it is unpublished. Otherwise it is `permitted`.
+
+An unpublished resource is kept so that a frontend can be built for the people who edit it. For now the mock shows one to any account that signs in, and the files hold it for whoever opens them. A resource that is published and hidden from visitors is left out.
+
+What is dropped is in no collection and no recorded answer, and a relationship to it is emptied. References to an entity that nobody could read are left as Drupal wrote them.
 
 A site can rename its types, so the table also names fields. They are used for a type whose name is not in the table. A row marked unverified comes from reading source code, and no live site has confirmed it.
 

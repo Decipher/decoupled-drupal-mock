@@ -55,6 +55,8 @@ export interface TypeReading {
   read: number
   /** How many of them a visitor gets. */
   visible: number
+  /** How many of them are unpublished and no visitor gets. */
+  unpublished: number
   /** The attributes and relationships they have, from `fieldsOf`. */
   fields: ReadonlySet<string>
 }
@@ -162,8 +164,10 @@ export const decideType = (policy: Policy, type: string, reading?: TypeReading):
   if (rule) return { action: rule[1], by: 'config', rule: rule[0], ...kind }
   if (known?.row.action) return { action: known.row.action, by: known.by, rule: known.rule, ...kind }
   if (!reading) return { by: 'reading', ...kind }
-  // Drupal answers a visitor with an empty list and not with a refusal, so the counts are what tells.
-  return { action: reading.read > 0 && reading.visible === 0 ? 'drop' : 'permitted', by: 'fallback', ...kind }
+  // Drupal answers a visitor with an empty list and not with a refusal, so the counts are what tells. A type of drafts
+  // alone is not one the site hides.
+  const { read, visible, unpublished } = reading
+  return { action: read > 0 && visible === 0 && unpublished < read ? 'drop' : 'permitted', by: 'fallback', ...kind }
 }
 
 /**

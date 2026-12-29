@@ -164,7 +164,7 @@ describe('a path the config skips', () => {
     expect(code).toBe(0)
     expect(lines(seen).filter((line) => /\/user\/1|jsonapi\/file/.test(line))).toEqual([])
     expect(out).toContain('  file--file: skipped by the config, left out')
-    expect(out).toContain('Not sent, as the config skips them:')
+    expect(out).toContain('Not sent, as what they ask for is left out:')
     expect(out).toContain('      1  GET     /es/user/{id}')
     expect(out).toContain('      1  GET     /user/{id}')
     expect(Object.keys(read(dump, 'recorded/routes.json.gz') as object).filter((key) => key.includes('user/1'))).toEqual([])

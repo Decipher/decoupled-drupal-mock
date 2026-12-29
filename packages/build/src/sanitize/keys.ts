@@ -5,7 +5,8 @@ import { STABLE_KEYS } from '../stable-keys.ts'
 /** A comment's own id. The overlay tooling does not know comments, so it is not in its list. */
 const KEYS = [...STABLE_KEYS, 'drupal_internal__cid']
 
-const idOf = ({ type, id }: ResourceIdentifier): string => `${type}:${id}`
+/** A resource, or a reference to one, as one string. */
+export const idOf = ({ type, id }: ResourceIdentifier): string => `${type}:${id}`
 
 /**
  * Finds the stable key of each resource: its internal id or machine name, or its UUID when it has neither.

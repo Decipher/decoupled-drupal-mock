@@ -4,6 +4,8 @@
  */
 
 import type { Resource } from 'decoupled-drupal-mock'
+import { NEVER_READ } from '../sanitize/defaults.ts'
+import { matches } from '../sanitize/names.ts'
 import { SKIPPED } from '../site/client.ts'
 import { TokenRefusedError } from '../site/errors.ts'
 import { accessTo, unfilterable } from './access.ts'
@@ -18,10 +20,8 @@ import { collect, getSteady, SINGLE, UNREADABLE } from './pages.ts'
 import { record } from './routes.ts'
 import { watchTail } from './tail.ts'
 
-/** The resource types the crawl leaves out: they hold secrets or vary per install. */
-const SKIP = new Set(['consumer--consumer', 'oauth2_scope--oauth2_scope', 'oauth2_token_type--oauth2_token_type', 'action--action'])
-/** Whether the build leaves a type out: Simple OAuth's tokens, whatever their bundle, hold each token's identifier. */
-const skipped = (type: string): boolean => SKIP.has(type) || type.startsWith('oauth2_token--')
+/** Whether no build reads a type, such as Simple OAuth's tokens, which hold each token's identifier. */
+const isNeverRead = (type: string): boolean => NEVER_READ.some((pattern) => matches(pattern, type))
 
 /** Learns what a visitor may read of a type, and places among its resources the ones no user reads. */
 const readVisitor = async (context: RecordContext, reading: LanguageReading, type: string, href: string, full: Resource[]): Promise<void> => {
@@ -100,7 +100,7 @@ export const recordCollections = async (context: RecordContext, reading: Languag
   /** The index's links that answer one resource, recorded once every type is read, so what is excluded is known. */
   const singles: string[] = []
   for (const [type, link] of Object.entries(reading.links)) {
-    if (type === 'self' || !link || skipped(type) || options.skipTypes?.includes(type)) continue
+    if (type === 'self' || !link || isNeverRead(type) || options.skipTypes?.includes(type) || context.sanitizer?.leavesOut(type)) continue
     const { client, tail } = watchTail(context.client)
     const collected = await collect({ ...context, client }, langcode, link.href, context.authorized(), reading.phantom[link.href] = new Set()).catch((err: unknown) => {
       // A token Drupal goes on refusing would leave out every type read after it.

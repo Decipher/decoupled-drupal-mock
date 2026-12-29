@@ -125,3 +125,6 @@ export const DEFAULTS: readonly DefaultRule[] = [
     basis: 'The Open Social preset. Its label is the name of an account',
   },
 ]
+
+/** The types that are not even read: they hold secrets, or vary with each install. No rule of a config turns one on. */
+export const NEVER_READ: readonly string[] = DEFAULTS.filter(({ action }) => action === 'never').flatMap(({ types }) => types)

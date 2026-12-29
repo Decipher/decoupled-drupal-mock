@@ -97,37 +97,38 @@ A failure exits with the code of its class, and `exit.ts` is the one place that 
 
 ## Inside `record/` and `authoring/`
 
-| File                          | What it owns                                                                       |
-| ----------------------------- | ---------------------------------------------------------------------------------- |
-| `record/index.ts`             | The order the parts run in                                                         |
-| `record/manifest.ts`          | The manifest, which makes a recording a finished build                             |
-| `record/context.ts`           | What the parts share, and the first requests of a build                            |
-| `record/reader.ts`            | Whether the build's token reads the index, and whether it read more than a visitor |
-| `record/indexes.ts`           | Each language's JSON:API index                                                     |
-| `record/collections.ts`       | Every type an index links, and which types are left out                            |
-| `record/pages.ts`             | One collection, read to its last page, and the second try of a page that failed    |
-| `record/tail.ts`              | The last page of each collection, which `authoring/left-behind.ts` reads again     |
-| `record/access.ts`            | What a visitor or an account may read of each type                                 |
-| `record/filters.ts`           | What Drupal answers a filter on each field                                         |
-| `record/hidden-fields.ts`     | What Drupal answers a filter or a sort by a field the reader cannot see            |
-| `record/failing-probes.ts`    | Which filters need not be tried, as the site failed at one like them               |
-| `record/base-fields.ts`       | The base fields core gives each content entity type                                |
-| `record/routes.ts`            | Router lookups, menus, views and the paths in `routes`                             |
-| `record/canvas.ts`            | Canvas Headless's routes                                                           |
-| `record/requests.ts`          | The oracle's reads                                                                 |
-| `record/files.ts`             | The public files the content names                                                 |
-| `record/exclude.ts`           | Taking excluded resources out of an answer                                         |
-| `record/skip-types.ts`        | Which paths lead to a type in `skipTypes`, and taking such a type out of an answer |
-| `record/sanitize.ts`          | Applying `sanitize/` to everything the snapshot holds                              |
-| `record/cache.ts`             | The cache headers kept with an answer                                              |
-| `authoring/sessions.ts`       | Signing accounts in and out                                                        |
-| `authoring/flood.ts`          | Stopping the build when flood control has blocked a login                          |
-| `authoring/account-access.ts` | Reading the site again as each account in `accountAccess`                          |
-| `authoring/canvas-preview.ts` | The token Canvas drafts are read with                                              |
-| `authoring/write-scripts.ts`  | Running the write scripts, and deleting what they created                          |
-| `authoring/left-behind.ts`    | Naming the types that the write scripts left with more or fewer resources          |
-| `authoring/identities.ts`     | The `identities.json` file, and whether the site has the password grant            |
-| `authoring/options.ts`        | The options these files take                                                       |
+| File                          | What it owns                                                                         |
+| ----------------------------- | ------------------------------------------------------------------------------------ |
+| `record/index.ts`             | The order the parts run in                                                           |
+| `record/manifest.ts`          | The manifest, which makes a recording a finished build                               |
+| `record/context.ts`           | What the parts share, and the first requests of a build                              |
+| `record/reader.ts`            | Whether the build's token reads the index, and whether it read more than a visitor   |
+| `record/indexes.ts`           | Each language's JSON:API index                                                       |
+| `record/collections.ts`       | Every type an index links, and which types are left out                              |
+| `record/pages.ts`             | One collection, read to its last page, and the second try of a page that failed      |
+| `record/tail.ts`              | The last page of each collection, which `authoring/left-behind.ts` reads again       |
+| `record/access.ts`            | What a visitor or an account may read of each type                                   |
+| `record/filters.ts`           | What Drupal answers a filter on each field                                           |
+| `record/hidden-fields.ts`     | What Drupal answers a filter or a sort by a field the reader cannot see              |
+| `record/failing-probes.ts`    | Which filters need not be tried, as the site failed at one like them                 |
+| `record/base-fields.ts`       | The base fields core gives each content entity type                                  |
+| `record/routes.ts`            | Router lookups, menus, views and the paths in `routes`                               |
+| `record/canvas.ts`            | Canvas Headless's routes                                                             |
+| `record/requests.ts`          | The oracle's reads                                                                   |
+| `record/files.ts`             | The public files the content names                                                   |
+| `record/exclude.ts`           | Taking excluded resources out of an answer                                           |
+| `record/skip-types.ts`        | Which paths lead to a type that is left out, and taking such a type out of an answer |
+| `record/sanitize.ts`          | Deciding what is dropped, before a route is asked for                                |
+| `record/clean.ts`             | Applying `sanitize/` to everything the snapshot holds                                |
+| `record/cache.ts`             | The cache headers kept with an answer                                                |
+| `authoring/sessions.ts`       | Signing accounts in and out                                                          |
+| `authoring/flood.ts`          | Stopping the build when flood control has blocked a login                            |
+| `authoring/account-access.ts` | Reading the site again as each account in `accountAccess`                            |
+| `authoring/canvas-preview.ts` | The token Canvas drafts are read with                                                |
+| `authoring/write-scripts.ts`  | Running the write scripts, and deleting what they created                            |
+| `authoring/left-behind.ts`    | Naming the types that the write scripts left with more or fewer resources            |
+| `authoring/identities.ts`     | The `identities.json` file, and whether the site has the password grant              |
+| `authoring/options.ts`        | The options these files take                                                         |
 
 ## What `filters.json.gz` holds
 
@@ -202,9 +203,11 @@ The rules were held against the recorded filters of the seven presets, which hav
 
 ## Inside `sanitize/`
 
-`record/sanitize.ts` applies these rules to the whole recording, once everything but the files is read. It hands them each JSON body the snapshot holds with `revise` of `write/snapshot.ts`, the oracle's too. So a new kind of route needs nothing of its own, and a resource gets the same values wherever it is. `author` never sanitizes, and refuses a config with `sanitize`.
+`record` reads every type in every language before it asks for a route. Then `record/sanitize.ts` decides what is dropped, as nothing is asked for on account of a dropped resource. A type that is dropped by its name is never read.
 
-It takes two passes. The first finds each resource, as a stable key and a field's storage type can come from any copy. The second replaces the values.
+`record/clean.ts` applies the rules to the whole recording, once everything but the files is read. `revise` of `write/snapshot.ts` hands it each JSON body the snapshot holds, the oracle's too. So a new kind of route needs nothing of its own, and a resource gets the same values wherever it is. `author` never sanitizes, and refuses a config with `sanitize`.
+
+It takes two passes. The first finds each resource, as a stable key and a field's storage type can come from any copy. The second takes out what is dropped and replaces the values.
 
 A replacement is made from the resource's type, its stable key and the field, and never from the original. `replaceValues` returns the originals with their replacements, so its result must not be printed or written.
 
@@ -217,7 +220,8 @@ A replacement is made from the resource's type, its stable key and the field, an
 | `sanitize/keys.ts`           | The stable key of each resource, which its replacements are made from             |
 | `sanitize/field-rules.ts`    | Which fields are replaced: by kind of resource, by name and by storage type       |
 | `sanitize/values.ts`         | The made-up values, and keeping the JSON shape of what they replace               |
-| `sanitize/document.ts`       | The resources of a body, at any depth                                             |
+| `sanitize/drops.ts`          | Which types and resources are left out, once their types are read                 |
+| `sanitize/document.ts`       | The resources of a body at any depth, and taking the dropped ones out             |
 | `sanitize/replace.ts`        | The values of one resource, and the list of what was replaced                     |
 
 ## Recording another route

@@ -8,9 +8,9 @@ import type { Access, Manifest, Recorded, Resource, TypeFilters } from 'decouple
 import { relinker } from 'decoupled-drupal-mock'
 import { createClient } from '../site/client.ts'
 import type { ClientOptions, Politeness, SiteClient } from '../site/client.ts'
-import { DEFAULTS } from '../sanitize/defaults.ts'
+import { DEFAULTS, NEVER_READ } from '../sanitize/defaults.ts'
 import { createPolicy } from '../sanitize/policy.ts'
-import type { Policy, SanitizeRules } from '../sanitize/policy.ts'
+import type { SanitizeRules } from '../sanitize/policy.ts'
 import type { BuildAccess } from '../site/token.ts'
 import { createSnapshot } from '../write/snapshot.ts'
 import type { SnapshotWriter } from '../write/snapshot.ts'
@@ -21,6 +21,8 @@ import type { FailingProbes } from './failing-probes.ts'
 import type { HiddenReading } from './hidden-fields.ts'
 import { indexOrder, indexPath } from './indexes.ts'
 import type { IndexLinks } from './indexes.ts'
+import { createSanitizer } from './sanitize.ts'
+import type { Sanitizer } from './sanitize.ts'
 import { NO_SKIPS, typeSkips } from './skip-types.ts'
 import type { TypeSkips } from './skip-types.ts'
 import type { Tail } from './tail.ts'
@@ -127,10 +129,10 @@ export interface RecordContext {
   /** The cache headers the site sends, which each recorded route's are kept apart from. */
   cache: Manifest['cache']
   exclusion: Exclusion
-  /** What is left out of a type in `skipTypes`, beside its collection. */
+  /** What is left out of the types that are never read and those in `skipTypes`, beside their collections. */
   skips: TypeSkips
-  /** The rules the recording is sanitized with. None for one that is written as it was read. */
-  policy: Policy | undefined
+  /** Sanitizes the recording. None for one that is written as it was read. */
+  sanitizer: Sanitizer | undefined
   /** The collections that are left out as they fail. Without a list, one that fails stops the build. */
   broken: BrokenCollection[] | undefined
   /** What is known of the filters that the site fails at. None for a build of a preset, which asks them all. */
@@ -177,15 +179,15 @@ export const createContext = async (options: RecordOptions, { started, ...setup 
   const pathOf = pathsOn(base)
   const readOnly = setup.mode === 'read-only'
   // A rule with a mistake stops the recording before it asks the site anything.
-  const policy = readOnly && options.sanitize ? createPolicy(options.sanitize, DEFAULTS) : undefined
+  const sanitizer = readOnly && options.sanitize ? createSanitizer(createPolicy(options.sanitize, DEFAULTS)) : undefined
   const client = createClient(base, { ...options.politeness, ...setup, access: options.auth, prefixes: Object.values(options.languages) })
   started?.(client)
   const log = options.log || ((line: string) => console.log(line))
   // Every form the origin is written in, as a link or encoded in a query value.
   const snapshot = createSnapshot({ out: options.out, oracleOut: options.oracleOut, relink: relinker(base, origin), log })
   const languages: RecordContext['languages'] = {}
-  // A preset is recorded with the resources of these types that an answer carries, so only `record` drops them.
-  const skips = readOnly ? typeSkips(options.skipTypes ?? [], options, languages, pathOf) : NO_SKIPS
+  // A preset is recorded with the resources of these types that an answer carries, so only `record` drops them everywhere.
+  const skips = readOnly ? typeSkips([...NEVER_READ, ...options.skipTypes ?? []], options, languages, pathOf) : NO_SKIPS
   client.leaveOut(skips.leads)
   await client.requestToken()
   return {
@@ -201,7 +203,7 @@ export const createContext = async (options: RecordOptions, { started, ...setup 
     cache: await readCachePairs(client, indexPath(indexOrder(options.languages)[0]![1])),
     exclusion: { exclude: options.exclude, ids: new Set() },
     skips,
-    policy,
+    sanitizer,
     broken: readOnly ? [] : undefined,
     failing: readOnly ? createFailingProbes(log) : undefined,
     recorded: {},
