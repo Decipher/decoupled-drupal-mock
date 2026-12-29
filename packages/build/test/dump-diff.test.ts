@@ -75,6 +75,17 @@ describe('the summary of a rebuild', () => {
     expect(summary).not.toContain('`GET /x`')
   })
 
+  it('gives the fields a reader cannot see lines of their own, by type, and never takes their key for a type', () => {
+    const hidden = (state: string) => ({ 'user--user': { visitor: { mail: { state } } }, 'node--page': { visitor: { revision_log: { state: 'empty' } } } })
+    const of = (hiddenFields?: object) => build({ 'manifest.json': manifest('11', {}), 'filters.json.gz': { 'node--page': {}, ...(hiddenFields ? { hiddenFields } : {}) } })
+    const paths = (from: string, to: string) => summarise(from, to).split('## Filter paths\n\n')[1]!.trim()
+    expect(paths(of(), of(hidden('refused')))).toBe('- Fields a reader cannot see: recorded for 2 types, where the dump had no record')
+    expect(paths(of(hidden('refused')), of())).toBe('- Fields a reader cannot see: no record, where the dump had one')
+    expect(paths(of(hidden('refused')), of(hidden('empty')))).toBe('- What Drupal answers a filter on a field the reader cannot see changed for `user--user`')
+    expect(paths(of(hidden('refused')), of(hidden('refused')))).toBe('No change.')
+    expect(paths(build({ 'manifest.json': manifest('11', {}) }), of(hidden('refused')))).toBe('- Recorded for 1 types, where the dump had no record\n- Fields a reader cannot see: recorded for 2 types, where the dump had no record')
+  })
+
   it('says when the filter probes are first recorded, and which types Drupal answers differently since', () => {
     const base = { 'manifest.json': manifest('11', {}) }
     const first = build({ ...base, 'filters.json.gz': { 'node--page': { refused: ['field_secret'] }, 'user--user': {} } })

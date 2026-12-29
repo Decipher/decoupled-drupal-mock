@@ -105,6 +105,6 @@ export default tseslint.config(
     // `summarise` was one function of 142 lines with a complexity of 85 when the limits were set. They only go down, and
     // this block goes when the function is split.
     files: ['packages/build/src/dump-diff.ts'],
-    rules: { 'max-lines-per-function': ['error', 145], complexity: ['error', 86] },
+    rules: { 'max-lines-per-function': ['error', 135], complexity: ['error', 78] },
   },
 )
