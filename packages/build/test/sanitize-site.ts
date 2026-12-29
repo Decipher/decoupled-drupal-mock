@@ -28,6 +28,8 @@ export interface Site {
    * does with content. The default order is the one of `types`. A list sorted by an internal id is in the order of its values.
    */
   pages?: string[]
+  /** The types whose list a visitor is refused. */
+  forbids?: string[]
   /** Answers by path, before anything else. A function is given whether the administrator asks. */
   more?: Record<string, Answer | ((admin: boolean) => Answer)>
   /** The answer to any path that nothing else here answers. It is a 404 by default. */
@@ -44,7 +46,7 @@ export const omitted = (...paths: string[]) => ({ omitted: { detail: 'Some resou
 const failure = (status: number, detail: string): Answer => ({ status, body: { errors: [{ status: String(status), detail }] } })
 
 /** Answers a type's collection, or one resource of it. */
-const typeAnswer = ({ types, config = [], omits, pages }: Site, type: string, id: string, query: URLSearchParams, reader: { admin: boolean, langcode: string }): Answer => {
+const typeAnswer = ({ types, config = [], omits, pages, forbids }: Site, type: string, id: string, query: URLSearchParams, reader: { admin: boolean, langcode: string }): Answer => {
   const rows = types[type]!.filter(({ onlyIn }) => !onlyIn || onlyIn === reader.langcode)
   const read = ({ resource, visitor }: Row): Resource[] => reader.admin || !visitor ? [resource] : visitor === 'none' ? [] : [visitor]
   if (id) {
@@ -53,6 +55,7 @@ const typeAnswer = ({ types, config = [], omits, pages }: Site, type: string, id
     const [data] = read(found)
     return data ? { body: { data } } : failure(403, 'The current user is not allowed to GET the selected resource. It is hidden.')
   }
+  if (!reader.admin && forbids?.includes(type)) return failure(403, 'Not authorized.')
   const uid = query.get('filter[drupal_internal__uid]')
   if (uid && uid !== 'x') return reader.admin ? { body: { data: rows.flatMap(read).filter(({ attributes }) => String(attributes!.drupal_internal__uid) === uid) } } : failure(403, 'Not authorized.')
   if (query.has('filter[id.decoupled_drupal_mock]') && !config.includes(type)) return failure(400, 'Invalid.')
@@ -75,6 +78,18 @@ const textOf = (folder: string): string => existsSync(folder) ? (readdirSync(fol
   return (file.name.endsWith('.gz') ? gunzipSync(bytes) : bytes).toString('utf8')
 }).join('\n') : ''
 
+/** Starts a site, which is read in English, and in Spanish under `/es`. */
+export const serveSite = (site: Site): ReturnType<typeof serve> => serve(({ url, headers }) => {
+  const [, prefix = '', path = ''] = /^(\/es)?(\/.*)$/.exec(url)!
+  const answer = site.more?.[url]
+  if (answer) return typeof answer === 'function' ? answer(!!headers.authorization) : answer
+  const { pathname, searchParams } = new URL(path, 'http://site.test')
+  if (pathname === '/jsonapi') return { headers: { 'cache-control': 'max-age=60, public' }, body: { links: Object.fromEntries(Object.keys(site.types).map((type) => [type, { href: `${prefix}/jsonapi/${type.replace('--', '/')}` }])) } }
+  const [, entity, bundle, id = ''] = /^\/jsonapi\/([^/]+)\/([^/]+)(?:\/([^/]+))?$/.exec(pathname) ?? []
+  const type = `${entity}--${bundle}`
+  return type in site.types ? typeAnswer(site, type, id, searchParams, { admin: !!headers.authorization, langcode: prefix ? 'es' : 'en' }) : site.rest
+})
+
 /**
  * Records a site with the `record` command.
  *
@@ -83,16 +98,7 @@ const textOf = (folder: string): string => existsSync(folder) ? (readdirSync(fol
  * @param options - Who reads it, the lines of a requests file, whether the config turns sanitizing off, and the options of the command.
  */
 export const recordSiteOf = async (site: Site, config: Record<string, unknown> = {}, { visitor, requests, unsanitized, flags = [] }: { visitor?: boolean, requests?: string[], unsanitized?: boolean, flags?: string[] } = {}) => {
-  const { base, seen } = await serve(({ url, headers }) => {
-    const [, prefix = '', path = ''] = /^(\/es)?(\/.*)$/.exec(url)!
-    const answer = site.more?.[url]
-    if (answer) return typeof answer === 'function' ? answer(!!headers.authorization) : answer
-    const { pathname, searchParams } = new URL(path, 'http://site.test')
-    if (pathname === '/jsonapi') return { headers: { 'cache-control': 'max-age=60, public' }, body: { links: Object.fromEntries(Object.keys(site.types).map((type) => [type, { href: `${prefix}/jsonapi/${type.replace('--', '/')}` }])) } }
-    const [, entity, bundle, id = ''] = /^\/jsonapi\/([^/]+)\/([^/]+)(?:\/([^/]+))?$/.exec(pathname) ?? []
-    const type = `${entity}--${bundle}`
-    return type in site.types ? typeAnswer(site, type, id, searchParams, { admin: !!headers.authorization, langcode: prefix ? 'es' : 'en' }) : site.rest
-  })
+  const { base, seen } = await serveSite(site)
   const dir = mkdtempSync(join(tmpdir(), 'sanitized-'))
   const dump = join(dir, 'dump')
   if (requests) writeFileSync(join(dir, 'requests.txt'), requests.join('\n'))
