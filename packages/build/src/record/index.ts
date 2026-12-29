@@ -7,7 +7,7 @@
 import type { SiteAnswer } from '../site/client.ts'
 import { openCanvas, recordCanvas } from './canvas.ts'
 import type { CanvasPreview, CanvasSite } from './canvas.ts'
-import { recordCollections } from './collections.ts'
+import { recordCollections, writeLearned } from './collections.ts'
 import type { LanguageReading, RecordContext } from './context.ts'
 import { recordFiles } from './files.ts'
 import { linksOf, readIndexes } from './indexes.ts'
@@ -55,7 +55,7 @@ export const recordSite = async (context: RecordContext, hooks: RecordHooks = {}
   const readRoutes = async (reading: LanguageReading): Promise<void> => {
     // The default language also answers unprefixed, with the same index.
     if (reading.langcode === options.defaultLanguage && reading.lang) await record(context, '/jsonapi')
-    const paths = await recordRouter(context, reading)
+    const paths = await recordRouter(context, reading, context.sanitizer?.hidesPath)
     // Canvas Headless resolves a path itself, so its content API is recorded for every path the router was asked.
     canvas ??= await openCanvas(context, hooks.canvasPreview)
     await recordCanvas(context, canvas, paths, reading.resources, hooks.canvasPreview)
@@ -65,18 +65,26 @@ export const recordSite = async (context: RecordContext, hooks: RecordHooks = {}
   }
   const languages = Object.entries(options.languages)
   if (context.sanitizer) {
-    // What is dropped is known once each type is read in every language, and no route is asked for on its account.
+    // What is dropped is known once each type is read in every language, and no route is asked for on its account. The
+    // accounts are read last, as they are kept for what refers to them.
     const readings: LanguageReading[] = []
     for (const language of languages) readings.push(await readTypes(language))
-    context.sanitizer.judge(context)
+    await context.sanitizer.judge(context)
+    for (const reading of readings) writeLearned(context, reading)
     for (const reading of readings) await readRoutes(reading)
-  } else for (const language of languages) await readRoutes(await readTypes(language))
+  } else {
+    for (const language of languages) {
+      const reading = await readTypes(language)
+      writeLearned(context, reading)
+      await readRoutes(reading)
+    }
+  }
   for (const path of options.routes || []) await record(context, path)
   await hooks.readAccounts?.()
   await recordRequests(context, hooks.cookieFor)
   // After the requests, as one that is refused records its path among the routes.
   context.snapshot.write('recorded/routes.json.gz', context.recorded)
   // Before the files are fetched, and the last thing done to what was read before it is written.
-  context.sanitizer?.finish(context)
-  await recordFiles(context)
+  const unused = context.sanitizer?.finish(context)
+  await recordFiles(context, unused)
 }

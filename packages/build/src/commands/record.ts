@@ -12,6 +12,7 @@ import { recordSite } from '../record/index.ts'
 import { finish } from '../record/manifest.ts'
 import { checkToken, readMore } from '../record/reader.ts'
 import { askedAs } from '../record/requests.ts'
+import type { SanitizeRules } from '../sanitize/policy.ts'
 import { skippedTable, totalsOf } from '../site/ledger.ts'
 import { noticesOf, politenessOf } from './politeness.ts'
 import { loadConfig, optionsOf, withLedger } from './shared.ts'
@@ -37,6 +38,12 @@ const UNSANITIZED = 'Nothing is sanitized: the snapshot is a full copy of what t
 
 /** Printed when the config turns the probe of hidden fields off. */
 const HIDDEN_FIELDS_OFF = 'With `hiddenFields` off, no filter or sort is tried by a field that a reader cannot see. The mock will say such a field does not exist, where Drupal may refuse it or answer an empty list.'
+
+/** What the config keeps of the accounts that it would not by default. */
+const accountWarnings = ({ keep, anonymise }: NonNullable<SanitizeRules['users']>): string[] => [
+  ...(anonymise === false ? ['With `sanitize.users.anonymise` off, the snapshot has the real names and addresses of the accounts it keeps. Use it for a site of test accounts alone.'] : []),
+  ...(keep === 'all' ? ['With `sanitize.users.keep` at `all`, the snapshot has every account of the site. By default it has the ones its content refers to.'] : []),
+]
 
 /** Refuses a config with a key of the `author` command, before its references are read, as a reader may not have them. */
 const refuseAuthoring = (given: unknown): void => {
@@ -81,6 +88,7 @@ export const recordCommand = async (path: string, env: Environment, io: CommandI
   const config = guardProduction(loadConfig(path, env, io, refuseAuthoring), io)
   const { sanitize = {}, ...given } = optionsOf(config, io.stdout)
   const options = { hiddenFields: true, ...given, ...(io.unsanitized ? {} : { sanitize }) }
+  if (!io.unsanitized) for (const warning of accountWarnings(sanitize.users ?? {})) io.stderr(warning)
   if (!options.hiddenFields) io.stdout(HIDDEN_FIELDS_OFF)
   refuseAccounts(options.oracle)
   let context: RecordContext | undefined

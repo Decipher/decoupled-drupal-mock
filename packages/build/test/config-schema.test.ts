@@ -77,7 +77,7 @@ describe('the shipped schema and the validator', () => {
 
   it('refuse a value outside each list of values', () => {
     const listed = values(schema).filter(({ item }) => item.enum)
-    expect(listed.map(({ path }) => path)).toEqual(['drupal.jsonapiDebug', 'access.level', 'sanitize.types.any', 'sanitize.fields.any', 'identities.consumers[0].grants[0]'])
+    expect(listed.map(({ path }) => path)).toEqual(['drupal.jsonapiDebug', 'access.level', 'sanitize.users.keep', 'sanitize.types.any', 'sanitize.fields.any', 'identities.consumers[0].grants[0]'])
     for (const { item, path } of listed) {
       const wrong = item.type === 'boolean' ? false : 'root'
       expect(validate(changed(holding(path), path, (holder, key) => { holder[key] = wrong }), schema)).toEqual([`\`${path}\` must be ${item.enum!.map((value) => JSON.stringify(value)).join(' or ')}.`])
@@ -86,7 +86,7 @@ describe('the shipped schema and the validator', () => {
 
   it('refuse a number below the least the schema takes', () => {
     const least = values(schema).filter(({ item }) => item.minimum !== undefined)
-    expect(least.map(({ path }) => path)).toEqual(['delayMs', 'maxRequests', 'stopAfterErrors', 'stopAfterSlow', 'slowMs', 'timeoutMs'].map((key) => `politeness.${key}`))
+    expect(least.map(({ path }) => path)).toEqual(['delayMs', 'maxRequests', 'stopAfterErrors', 'stopAfterSlow', 'slowMs', 'timeoutMs'].map((key) => `politeness.${key}`).concat('sanitize.users.named[0]'))
     expect(validate({ ...base, politeness: { delayMs: 0 } }, schema)).toEqual([])
     expect(validate({ ...base, politeness: { delayMs: -1 } }, schema)).toEqual(['`politeness.delayMs` must be 0 or more.'])
   })

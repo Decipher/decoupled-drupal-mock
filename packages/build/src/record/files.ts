@@ -22,9 +22,14 @@ const refusalOf = ({ status, headers }: Response): string => {
   return status >= 300 && status < 400 && headers.has('location') ? `${status}, a redirect to another host` : String(status)
 }
 
-/** Downloads every public file the recorded languages name. */
-export const recordFiles = async ({ client, languages, log, snapshot }: Pick<RecordContext, 'client' | 'languages' | 'log' | 'snapshot'>): Promise<void> => {
-  const publicFiles = publicFilesOf(Object.values(languages).flatMap(({ resources }) => resources['file--file'] || []))
+/**
+ * Downloads the public files the recorded languages name.
+ *
+ * @param context - The recording.
+ * @param left - The ids of file entities whose files are left out.
+ */
+export const recordFiles = async ({ client, languages, log, snapshot }: Pick<RecordContext, 'client' | 'languages' | 'log' | 'snapshot'>, left: ReadonlySet<string> = new Set()): Promise<void> => {
+  const publicFiles = publicFilesOf(Object.values(languages).flatMap(({ resources }) => (resources['file--file'] || []).filter(({ id }) => !left.has(id))))
   let kept = 0
   for (const url of publicFiles) {
     // Drupal writes a name into a URL encoded, and the server looks for the name itself.

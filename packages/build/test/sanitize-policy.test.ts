@@ -160,8 +160,8 @@ describe('a config with a mistake', () => {
   })
 
   it('anonymises accounts unless told not to', () => {
-    expect(policy().anonymise).toBe(true)
-    expect(policy({ users: {} }).anonymise).toBe(true)
-    expect(policy({ users: { anonymise: false } }).anonymise).toBe(false)
+    expect(policy().users.anonymise).toBe(true)
+    expect(policy({ users: {} }).users.anonymise).toBe(true)
+    expect(policy({ users: { anonymise: false } }).users.anonymise).toBe(false)
   })
 })

@@ -4,11 +4,28 @@ The `record` command leaves out what a visitor cannot read and replaces personal
 
 It does not search free text yet. A name in a body or in the title of a menu link stays, so read a snapshot before you share it.
 
+## Accounts
+
+An account is kept when a kept resource refers to it through a relationship. Its name becomes `user-<uid>` and its address `user-<uid>@example.com`. Its picture is not fetched, and the router is not asked for its path.
+
+| Setting under `sanitize.users` | What it does                                                                       |
+| ------------------------------ | ---------------------------------------------------------------------------------- |
+| `keep`                         | `"referenced"` is the default. `"all"` keeps every account and `"none"` keeps none |
+| `named`                        | The internal ids of accounts to keep besides, such as an editor's                  |
+| `anonymise`                    | `false` keeps the real names and addresses, for a site of test accounts            |
+
+What accounts say of each other does not keep one. A reference to an account that is not kept is emptied.
+
+A visitor may read an account without its internal id. Then the name is made from the UUID, unless a reference has the id.
+
+## Rules
+
 The config changes what happens to a type or a field:
 
 ```json
 {
   "sanitize": {
+    "users": { "named": [12] },
     "types": {
       "node--press_release": "drop",
       "acme_ledger--*": "keep"

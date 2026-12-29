@@ -263,6 +263,30 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "users": {
+          "description": "Which accounts to keep, and whether to replace their names and addresses.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "keep": {
+              "description": "`referenced` keeps the accounts that a kept resource refers to, which is the default. `all` keeps every one and `none` keeps none.",
+              "type": "string",
+              "enum": ["referenced", "all", "none"]
+            },
+            "named": {
+              "description": "The internal ids of accounts to keep besides, such as an editor's to sign in as.",
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "anonymise": {
+              "description": "Whether the kept accounts get made-up names and addresses. They do unless this is false, which is for a site of test accounts.",
+              "type": "boolean"
+            }
+          }
+        },
         "types": {
           "description": "What to keep of each type or pattern, such as `node--*`. `keep` is all of it, `permitted` what a visitor reads and what is unpublished, `seen` only what a visitor reads and `drop` none of it.",
           "type": "object",

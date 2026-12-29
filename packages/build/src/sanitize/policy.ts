@@ -12,6 +12,9 @@ export type Action = typeof ACTIONS[number]
 export const FIELD_ACTIONS = ['null', 'redact', 'fake', 'keep'] as const
 export type FieldAction = typeof FIELD_ACTIONS[number]
 
+/** Which accounts a config can keep. */
+export type UsersKept = 'referenced' | 'all' | 'none'
+
 /** The settings a config can give, under `sanitize`. */
 export interface SanitizeRules {
   /** An action for each type or pattern, such as `node--*`. */
@@ -19,6 +22,10 @@ export interface SanitizeRules {
   /** An action for each `<type>.<field>` or `<type>.<field>.<property>`. */
   fields?: Record<string, FieldAction>
   users?: {
+    /** Which accounts are kept: those a kept resource refers to, which is the default, all of them, or none. */
+    keep?: UsersKept
+    /** The internal ids of accounts to keep besides. */
+    named?: number[]
     /** Whether the accounts lose their names and addresses. True by default. */
     anonymise?: boolean
   }
@@ -80,7 +87,7 @@ interface FieldRule { rule: string, type: string, field: string, property?: stri
 export interface Policy {
   types: Array<[string, Action]>
   fields: FieldRule[]
-  anonymise: boolean
+  users: { keep: UsersKept, named: number[], anonymise: boolean }
   defaults: readonly DefaultRule[]
 }
 
@@ -111,7 +118,7 @@ export const createPolicy = (rules: SanitizeRules, defaults: readonly DefaultRul
     return parsed ?? []
   })
   if (problems.length) throw new ConfigError(problems.join('\n'))
-  return { types, fields, anonymise: rules.users?.anonymise ?? true, defaults }
+  return { types, fields, users: { keep: 'referenced', named: [], anonymise: true, ...rules.users }, defaults }
 }
 
 /**

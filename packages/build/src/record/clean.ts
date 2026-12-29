@@ -5,6 +5,7 @@
  */
 
 import type { Access, Recorded, Resource, ResourceIdentifier } from 'decoupled-drupal-mock'
+import { unusedFiles } from '../sanitize/accounts.ts'
 import { cleanBody, eachResource, isAboutDropped } from '../sanitize/document.ts'
 import { pruneAccess } from '../sanitize/drops.ts'
 import type { Drops } from '../sanitize/drops.ts'
@@ -69,8 +70,9 @@ const prunedFilters = (filters: Record<string, unknown>, isLeft: (type: string) 
  *
  * @param context - The recording, once all but its files is read.
  * @param rules - What is dropped, and what the values are replaced by.
+ * @returns The ids of the files that nothing refers to any more, as an account's picture. They are not fetched.
  */
-export const cleanSnapshot = ({ snapshot, log }: Pick<RecordContext, 'snapshot' | 'log'>, rules: CleanRules): void => {
+export const cleanSnapshot = ({ snapshot, log }: Pick<RecordContext, 'snapshot' | 'log'>, rules: CleanRules): Set<string> => {
   const { policy, decisions, isDropped } = rules
   const resources: Resource[] = []
   snapshot.revise((_, body) => {
@@ -83,11 +85,16 @@ export const cleanSnapshot = ({ snapshot, log }: Pick<RecordContext, 'snapshot' 
   if (!replacements.storageOf) log('No field storage was read, so fields are known by their names alone and not by their types.')
   const isLeft = (type: string): boolean => decisions.get(type)?.action === 'drop'
   const { dropped, replaced, lines } = tally()
+  const emptied = new Set<string>()
+  const written: unknown[] = []
   const clean = (body: unknown, own: boolean): unknown => cleanBody(body, { isDropped, dropped, change: (given) => {
     const { resource, changes } = replaceValues(given, replacements)
     // The changes hold the originals, so only the names of their fields leave this function. The search for the originals
     // in the rest of the snapshot is to start from them.
-    for (const { field } of changes) replaced(`${given.type}.${field}`, own)
+    for (const { field } of changes) {
+      replaced(`${given.type}.${field}`, own)
+      for (const { type, id } of [given.relationships?.[field]?.data ?? []].flat()) if (type === 'file--file') emptied.add(id)
+    }
     return resource
   } })
   const stays = ({ body }: Recorded): boolean => !isAboutDropped(body, isDropped)
@@ -97,8 +104,13 @@ export const cleanSnapshot = ({ snapshot, log }: Pick<RecordContext, 'snapshot' 
     if (file === 'recorded/routes.json.gz') return clean(Object.fromEntries(Object.entries(body as Record<string, Recorded>).filter(([, answer]) => stays(answer))), false)
     // A request stays when its answer was about more than what is dropped, with the rest of that answer.
     if (file === 'reads.json.gz') return clean((body as Recorded[]).filter(stays), false)
-    const cleaned = clean(body, file.startsWith('resources/'))
+    const own = file.startsWith('resources/')
+    const cleaned = clean(body, own)
+    if (own) written.push(cleaned)
     return Array.isArray(cleaned) && !cleaned.length ? undefined : cleaned
   })
   for (const line of lines()) log(line)
+  const kept: Resource[] = []
+  eachResource(written, (resource) => { kept.push(resource) })
+  return unusedFiles(emptied, kept)
 }

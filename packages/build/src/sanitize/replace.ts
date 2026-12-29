@@ -67,7 +67,7 @@ const changeOf = (subject: Subject, field: string, original: unknown): Change | 
   const built = builtInRule(field, kind, storageOf?.(place.type, field))
   const rule = configFieldRule(policy, place.type, field)
   // An account that is not anonymised keeps every value but those a config names.
-  const choice = rule ? chosen(rule.action, rule.rule, built, field) : kind === 'user' && !policy.anonymise ? undefined : built
+  const choice = rule ? chosen(rule.action, rule.rule, built, field) : kind === 'user' && !policy.users.anonymise ? undefined : built
   const whole = choice ? REPLACERS[choice.replacer](original, { ...place, field }) : original
   let last: { rule: FieldChoice, property: string } | undefined
   const replacement = withProperties(subject, field, original, whole, (used, property) => { last = { rule: used, property } })
@@ -84,7 +84,7 @@ const linkOf = ({ policy, kind, place }: Subject, field: string, { data }: Relat
   const targets = [data ?? []].flat()
   if (!targets.length) return undefined
   const rule = configFieldRule(policy, place.type, field)
-  const emptied = rule ? rule.action !== 'keep' : kind === 'user' && policy.anonymise && isAccountFile(field, targets)
+  const emptied = rule ? rule.action !== 'keep' : kind === 'user' && policy.users.anonymise && isAccountFile(field, targets)
   if (!emptied) return undefined
   const from: FieldChoice = rule ? { by: 'config', rule: rule.rule, replacer: 'null' } : { by: 'kind', rule: 'user.files', replacer: 'null' }
   return { field, ...from, original: data, replacement: Array.isArray(data) ? [] : null }

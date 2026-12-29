@@ -1,0 +1,119 @@
+/**
+ * The accounts of a sanitized recording. They are read last of all types and each by its id, so that a site with many
+ * accounts is asked for the few that are kept. It only reads, and logs counts and no name.
+ */
+
+import type { Document, Resource } from 'decoupled-drupal-mock'
+import { mentionedAccounts } from '../sanitize/accounts.ts'
+import type { SiteAnswer, SiteClient } from '../site/client.ts'
+import type { VisitorRead } from './access.ts'
+import { recordType } from './collections.ts'
+import type { LanguageReading, RecordContext } from './context.ts'
+import { getSteady } from './pages.ts'
+
+/** What is to be read of the accounts. */
+export interface UserRequest {
+  /** The types that hold accounts and are not read yet. */
+  types: string[]
+  /** Whether a type holds accounts. */
+  isAccount: (type: string) => boolean
+  /** Whether what refers to an account is reason to keep it. */
+  referenced: boolean
+  /** The accounts to keep whatever refers to them, by their internal id. */
+  named: number[]
+}
+
+const uidOf = ({ attributes }: Resource): string | undefined => attributes?.drupal_internal__uid === undefined ? undefined : String(attributes.drupal_internal__uid)
+
+const onlyOf = ({ status, body }: SiteAnswer): Resource[] => {
+  const { data } = Object(body) as Document
+  return status === 200 && data ? [data as Resource].flat() : []
+}
+
+/** Finds the accounts a config names. The site is asked for one that nothing read so far has the id of. */
+const findNamed = async ({ client, pathOf, authorized, log }: RecordContext, readings: LanguageReading[], { types, isAccount, named }: UserRequest, uids: ReadonlyMap<string, string | undefined>): Promise<string[]> => {
+  const known = new Map([...uids].map(([id, uid]) => [uid, id]))
+  for (const { resources } of readings) for (const [type, list] of Object.entries(resources)) if (isAccount(type)) for (const account of list) known.set(uidOf(account), account.id)
+  const hrefs = types.flatMap((type) => readings.find(({ links }) => links[type])?.links[type]?.href ?? [])
+  const found: string[] = []
+  for (const uid of named) {
+    let id = known.get(String(uid))
+    for (const href of id === undefined ? hrefs : []) id ??= onlyOf(await client.get(`${pathOf(href)}?filter%5Bdrupal_internal__uid%5D=${uid}`, authorized()))[0]?.id
+    if (id === undefined) log(`The account ${uid} of \`sanitize.users.named\` is not there, or this reader may not look it up, so it is not in the snapshot.`)
+    else found.push(id)
+  }
+  return found
+}
+
+/** A client that asks for a visitor's path once, as an account's refusal is read for what it says after it is met. */
+const remembering = (client: SiteClient): SiteClient => {
+  const answers = new Map<string, SiteAnswer>()
+  const get: SiteClient['get'] = async (path, headers = {}, ...rest) => {
+    if (Object.keys(headers).length) return client.get(path, headers, ...rest)
+    const answer = answers.get(path) ?? await client.get(path, headers, ...rest)
+    answers.set(path, answer)
+    return answer
+  }
+  return { ...client, get }
+}
+
+/**
+ * Reads accounts as a visitor, each by its id. The first page of their collection is read too. It says whether a visitor
+ * may list them, and whether the site names what it omits from a page.
+ */
+const asVisitor = ({ client, pathOf, broken }: RecordContext, langcode: string, href: string, ids: string[]): VisitorRead => async (omitted) => {
+  const page = await getSteady(client, `${pathOf(href)}?page%5Blimit%5D=50`, {}, [])
+  if (page.status >= 500) broken?.push({ langcode, href, status: page.status })
+  if (page.status !== 200) return page.status
+  const omissions = (Object(page.body) as Document).meta?.omitted as { links?: Record<string, unknown> } | undefined
+  const named = Object.keys(omissions?.links ?? {}).some((key) => key !== 'help')
+  const seen: Resource[] = []
+  for (const id of ids) {
+    const read = onlyOf(await client.get(`${pathOf(href)}/${id}`))
+    seen.push(...read)
+    if (named && !read.length) omitted.add(id)
+  }
+  return seen
+}
+
+/**
+ * Reads the accounts of one type in one language, as the build and then as a visitor. Where none is kept, what a visitor
+ * is answered of the type is still recorded.
+ */
+const readType = async (context: RecordContext, reading: LanguageReading, type: string, ids: string[]): Promise<void> => {
+  const { pathOf, authorized, log } = context
+  const href = reading.links[type]?.href
+  if (!href) return
+  const client = remembering(context.client)
+  const accounts: Resource[] = []
+  const refused = new Map<number, number>()
+  for (const id of ids) {
+    const answer = await getSteady(client, `${pathOf(href)}/${id}`, authorized(), [])
+    const read = onlyOf(answer)
+    accounts.push(...read)
+    if (!read.length) refused.set(answer.status, (refused.get(answer.status) ?? 0) + 1)
+  }
+  for (const [status, count] of refused) log(`  ${type}: ${count} of ${ids.length} accounts answered ${status}, left out`)
+  reading.phantom[href] = new Set()
+  await recordType({ ...context, client }, reading, type, href, accounts, asVisitor({ ...context, client }, reading.langcode, href, accounts.map(({ id }) => id)))
+}
+
+/**
+ * Reads the accounts that are kept: the ones that a resource refers to, and the ones that are named.
+ *
+ * @param context - The recording, once every other type is read and what is dropped is taken out.
+ * @param request - Which accounts, and which types hold them.
+ * @returns The ids of the accounts that are kept, with those that could not be read among them.
+ */
+export const readUsers = async (context: RecordContext, request: UserRequest): Promise<Set<string>> => {
+  const readings = Object.values(context.languages)
+  const resources = readings.flatMap((reading) => Object.values(reading.resources).flat())
+  const uids = mentionedAccounts(resources, request.isAccount)
+  const kept = new Set([...(request.referenced ? uids.keys() : []), ...await findNamed(context, readings, request, uids)])
+  // Drupal lists accounts by their UUID, and the mock lists them as the snapshot does.
+  const ids = [...kept].sort()
+  for (const type of request.types) for (const reading of readings) await readType(context, reading, type, ids)
+  context.log(`Accounts kept: ${kept.size}${request.referenced ? ', which kept resources refer to or the config names' : ', which the config names'}`)
+  return kept
+}
+

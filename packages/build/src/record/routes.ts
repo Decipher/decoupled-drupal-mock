@@ -85,11 +85,12 @@ export const routerPaths = (resources: Record<string, Resource[]>, lang: string,
  *
  * @param context - The recording.
  * @param reading - The language, once its collections are read.
+ * @param hidesPath - Whether the alias of a type's resources is left out, as an account's is where its name is replaced.
  * @returns The paths, which Canvas is asked for too.
  */
-export const recordRouter = async (context: RecordContext, { langcode, lang, resources }: LanguageReading): Promise<string[]> => {
+export const recordRouter = async (context: RecordContext, { langcode, lang, resources }: LanguageReading, hidesPath: (type: string) => boolean = () => false): Promise<string[]> => {
   const { log } = context
-  const { prefixed, paths } = routerPaths(resources, lang, langcode === context.options.defaultLanguage, log)
+  const { prefixed, paths } = routerPaths(Object.fromEntries(Object.entries(resources).filter(([type]) => !hidesPath(type))), lang, langcode === context.options.defaultLanguage, log)
   log(`${langcode}: ${paths.length} router lookups`)
   for (const path of paths) await record(context, `/router/translate-path?path=${encodeURIComponent(path)}`)
   // Under a language's prefix the router answers in that language, asked for the path with its prefix or without.

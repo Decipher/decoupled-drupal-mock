@@ -119,6 +119,7 @@ A failure exits with the code of its class, and `exit.ts` is the one place that 
 | `record/exclude.ts`           | Taking excluded resources out of an answer                                           |
 | `record/skip-types.ts`        | Which paths lead to a type that is left out, and taking such a type out of an answer |
 | `record/sanitize.ts`          | Deciding what is dropped, before a route is asked for                                |
+| `record/users.ts`             | Reading the accounts that are kept, each by its id                                   |
 | `record/clean.ts`             | Applying `sanitize/` to everything the snapshot holds                                |
 | `record/cache.ts`             | The cache headers kept with an answer                                                |
 | `authoring/sessions.ts`       | Signing accounts in and out                                                          |
@@ -205,24 +206,27 @@ The rules were held against the recorded filters of the seven presets, which hav
 
 `record` reads every type in every language before it asks for a route. Then `record/sanitize.ts` decides what is dropped, as nothing is asked for on account of a dropped resource. A type that is dropped by its name is never read.
 
+`record/users.ts` reads the accounts last, once it is known which kept resources there are to refer to one. It asks for each by its id, as the build and as a visitor, so a site with many accounts costs requests for its authors alone. A type of accounts that the site has renamed is only known by its fields, so that one is read as a list and then limited.
+
 `record/clean.ts` applies the rules to the whole recording, once everything but the files is read. `revise` of `write/snapshot.ts` hands it each JSON body the snapshot holds, the oracle's too. So a new kind of route needs nothing of its own, and a resource gets the same values wherever it is. `author` never sanitizes, and refuses a config with `sanitize`.
 
 It takes two passes. The first finds each resource, as a stable key and a field's storage type can come from any copy. The second takes out what is dropped and replaces the values.
 
 A replacement is made from the resource's type, its stable key and the field, and never from the original. `replaceValues` returns the originals with their replacements, so its result must not be printed or written.
 
-| File                         | What it owns                                                                      |
-| ---------------------------- | --------------------------------------------------------------------------------- |
-| `sanitize/names.ts`          | Matching a name to a pattern, and undoing the ways a module writes a field's name |
-| `sanitize/policy.ts`         | The action of each type, and the rule a config has for a field                    |
-| `sanitize/defaults.ts`       | The built-in table                                                                |
-| `sanitize/defaults-table.ts` | That table as Markdown, for [Sanitizing a snapshot](sanitization.md)              |
-| `sanitize/keys.ts`           | The stable key of each resource, which its replacements are made from             |
-| `sanitize/field-rules.ts`    | Which fields are replaced: by kind of resource, by name and by storage type       |
-| `sanitize/values.ts`         | The made-up values, and keeping the JSON shape of what they replace               |
-| `sanitize/drops.ts`          | Which types and resources are left out, once their types are read                 |
-| `sanitize/document.ts`       | The resources of a body at any depth, and taking the dropped ones out             |
-| `sanitize/replace.ts`        | The values of one resource, and the list of what was replaced                     |
+| File                         | What it owns                                                                          |
+| ---------------------------- | ------------------------------------------------------------------------------------- |
+| `sanitize/names.ts`          | Matching a name to a pattern, and undoing the ways a module writes a field's name     |
+| `sanitize/policy.ts`         | The action of each type, and the rule a config has for a field                        |
+| `sanitize/defaults.ts`       | The built-in table                                                                    |
+| `sanitize/defaults-table.ts` | That table as Markdown, for [Sanitizing a snapshot](sanitization.md)                  |
+| `sanitize/keys.ts`           | The stable key of each resource, which its replacements are made from                 |
+| `sanitize/field-rules.ts`    | Which fields are replaced: by kind of resource, by name and by storage type           |
+| `sanitize/values.ts`         | The made-up values, and keeping the JSON shape of what they replace                   |
+| `sanitize/drops.ts`          | Which types and resources are left out, once their types are read                     |
+| `sanitize/accounts.ts`       | Which accounts the kept resources refer to, and which files lose their last reference |
+| `sanitize/document.ts`       | The resources of a body at any depth, and taking the dropped ones out                 |
+| `sanitize/replace.ts`        | The values of one resource, and the list of what was replaced                         |
 
 ## Recording another route
 
