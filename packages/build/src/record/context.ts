@@ -206,7 +206,7 @@ export interface ClientSetup extends Pick<ClientOptions, 'mode' | 'sleep' | 'now
 }
 
 /** The client a recording asks the site with. It has sent nothing yet. */
-export const openClient = (options: GivenOptions, { started, ...setup }: ClientSetup): SiteClient => {
+export const openClient = (options: Pick<GivenOptions, 'baseUrl' | 'politeness' | 'auth' | 'languages'>, { started, ...setup }: ClientSetup): SiteClient => {
   const client = createClient(options.baseUrl.replace(/\/+$/, ''), { ...options.politeness, ...setup, access: options.auth, prefixes: Object.values(options.languages ?? {}) })
   started?.(client)
   return client
