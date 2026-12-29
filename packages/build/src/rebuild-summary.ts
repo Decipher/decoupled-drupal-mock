@@ -3,7 +3,11 @@ import { execFileSync } from 'node:child_process'
 import { appendFileSync, existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { summarise } from './dump-diff.ts'
+import type { Manifest } from 'decoupled-drupal-mock'
+import { read } from './compare/align.ts'
+import { compareSnapshots } from './compare/diff.ts'
+import { markdownOf } from './compare/markdown.ts'
+import type { Side } from './compare/sides.ts'
 
 /** What a pull request whose recordings are all as its base has them says, in place of a summary. */
 export const NO_REBUILD = 'This change leaves every preset\'s recordings as the base has them.\n'
@@ -11,14 +15,39 @@ export const NO_REBUILD = 'This change leaves every preset\'s recordings as the 
 /** How a summary starts when a preset's recordings changed and are not a build, so it never reads as a clean one. */
 export const NOT_A_BUILD = '## The rebuild summary is incomplete\n\nSome recordings changed and are not a build, so this change cannot merge as it is:\n\n'
 
+/** One dump, with the recordings in a folder of their own. A recording that is not there was never made. */
+const sideOf = (folder: string, recordings: string | undefined): Side => ({
+  folder,
+  manifest: read<NonNullable<Side['manifest']>>(folder, 'manifest.json'),
+  recordings: Object.fromEntries(['reads.json.gz', 'writes.json.gz'].map((file) => [file, join(recordings ?? '', file)] as const).filter(([, path]) => recordings !== undefined && existsSync(path))),
+})
+
 /**
- * The summary of one preset's rebuild, under the preset's name, with the summary's sections a level below it.
+ * What a rebuild changed, as a page a reviewer reads in a minute. It is what `diff` prints of the two.
+ *
+ * @param from - The dump before, which need not exist: a preset's first build has none.
+ * @param to - The dump after.
+ * @param oracles - The folder of the recordings of each dump, when there are some.
+ * @param oracles.from - The old dump's recordings.
+ * @param oracles.to - The new dump's recordings.
+ * @returns The summary, as Markdown.
+ * @throws {Error} When the dump after is not a finished build.
+ */
+export const summarise = (from: string, to: string, oracles: { from?: string | undefined, to?: string | undefined } = {}): string => {
+  const [before, after] = [sideOf(from, oracles.from), sideOf(to, oracles.to)]
+  if (!after.manifest) throw new Error(`${to} has no manifest.json: it is not a finished build.`)
+  const { drupal, defaultLanguage } = after.manifest as Manifest
+  return `${before.manifest ? '' : `No build before this one. Core ${drupal.core}, profile ${drupal.profile}.\n\n`}${markdownOf(compareSnapshots(before, after), defaultLanguage)}`
+}
+
+/**
+ * The summary of one preset's rebuild, under the preset's name, with the summary's headings a level lower.
  *
  * @param preset - The preset's name, as its directory under `presets/` names it.
  * @param summary - What `summarise` wrote.
  * @returns The preset's part of the review summary.
  */
-export const rebuildSection = (preset: string, summary: string): string => `## The ${preset} rebuild\n\n${summary.replace(/^## /gm, '### ')}`
+export const rebuildSection = (preset: string, summary: string): string => `## The ${preset} rebuild\n\n${summary.replace(/^(##+) /gm, '#$1 ')}`
 
 /**
  * Says what each preset's rebuild changed against a base, for the review of the change that holds it. A rebuild's

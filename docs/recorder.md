@@ -2,7 +2,7 @@
 
 `packages/build` records a Drupal site into a dump. This page is for changing that code. [Building a preset](building-a-preset.md) is for running it.
 
-`cli.ts` runs one of five commands. `author` records a preset and writes to its site: `yarn crawl` runs it. `setup` creates the client that `record` reads as an administrator with, and `teardown` removes it. `record` only reads a site, and cannot reach the code that does anything else. `check` works from the files of a snapshot and sends nothing. An import rule keeps every module but those of `author`, `setup` and `teardown` from importing what signs in, writes or runs drush, and a test in `cli.test.ts` follows each import from `commands/record.ts` to its end.
+`cli.ts` runs one of six commands. `author` records a preset and writes to its site: `yarn crawl` runs it. `setup` creates the client that `record` reads as an administrator with, and `teardown` removes it. `record` only reads a site, and cannot reach the code that does anything else. `check` and `diff` work from the files of a snapshot and send nothing. An import rule keeps every module but those of `author`, `setup` and `teardown` from importing what signs in, writes or runs drush, and a test in `cli.test.ts` follows each import from `commands/record.ts` to its end.
 
 Requests are sent from one file, `site/client.ts`. A client in read-only mode refuses anything but a GET, a HEAD or the token request before it leaves. It also refuses a request to another host, apart from the one for its token. Processes are started in `site/drush.ts`, and files are written under `write/`. ESLint refuses each of those anywhere else in the recorder, so there is one place to read for each.
 
@@ -21,6 +21,8 @@ The paths are under `packages/build/src`. The rules are in [`eslint.config.js`](
 | `commands/record.ts`       | The `record` command, and the configs it refuses                                        | Import `authoring/`, `crawl.ts` or `site/drush.ts`, itself or through another module | `no-restricted-imports`, and `cli.test.ts`      |
 |                            |                                                                                         | Send anything but a GET, a HEAD or its token request                                 | `read-only.test.ts`                             |
 | `commands/check.ts`        | The `check` command: which files of a snapshot are looked at, and the counts it prints  | Send a request, write a file or print a value it finds                               | The import rules, and `check.test.ts`           |
+| `commands/diff.ts`         | The `diff` command                                                                      | Send a request or write a file                                                       | The import rules, and `cli.test.ts`             |
+| `compare/`                 | What `diff` finds and how it is printed, and opening a finished snapshot                | Send a request or write a file                                                       | The import rules, and `cli.test.ts`             |
 | `commands/author.ts`       | The `author` command: it asks drush its questions and starts the crawl                  | Send a request, run a process or write a file                                        | The import rules, and the ban on `fetch`        |
 | `commands/setup.ts`        | The `setup` command, and what `--print` writes                                          | Send a request, run a process or write a file                                        | The import rules, and the ban on `fetch`        |
 |                            |                                                                                         | Print the secret but once, or put one in the script                                  | `setup.test.ts`                                 |
@@ -61,7 +63,7 @@ The paths are under `packages/build/src`. The rules are in [`eslint.config.js`](
 | `public-path.ts`           | Where Drupal has its public files                                                       | Hold anything else                                                                   | Review                                          |
 | `composer.ts`              | The modules and patches the site's composer files name                                  | Write to them                                                                        | `no-restricted-imports`                         |
 
-`overlay.ts`, `dump-diff.ts` and `rebuild-summary.ts` work on finished builds and are not part of the recorder. `overlay.ts` may write files, and `rebuild-summary.ts` may also run git and tar. The lint config exempts those two by name.
+`overlay.ts` and `rebuild-summary.ts` work on finished builds and are not part of the recorder. `overlay.ts` may write files, and `rebuild-summary.ts` may also run git and tar. The lint config exempts both by name. `rebuild-summary.ts` prints what `diff` does, for each preset that a change rebuilt.
 
 ESLint also limits the length of a file and of a function, and a function's complexity. The limits were measured from the code and only go down. Split a function that passes one.
 

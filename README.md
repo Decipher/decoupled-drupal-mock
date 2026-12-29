@@ -259,7 +259,7 @@ Each preset includes an oracle: a list of real client requests, with the answers
 
 ## Building a preset
 
-A preset can be recorded from any Drupal with JSON:API enabled, including your own site. See [Building a preset](docs/building-a-preset.md).
+A preset can be recorded from any Drupal with JSON:API enabled, including your own site. See [Building a preset](docs/building-a-preset.md). [Comparing snapshots](docs/comparing.md) says what changed between two recordings.
 
 ## Development
 

@@ -18,6 +18,8 @@ Commands:
                    A config named without a command runs this one.
   check <snapshot> Looks for personal and secret values in the files of a finished snapshot, and prints counts. It
                    needs no config and sends no request.
+  diff <old> <new> Prints what changed between two snapshots: the shape of the API first, then the content. It names
+                   entities by their titles, so take care where you post it. It sends no request.
   setup [config]   Creates the client \`record\` reads as an administrator with: an OAuth scope that grants one role, and
                    a consumer. It runs the site's drush, and prints the client's secret once.
   teardown [config]
@@ -29,6 +31,11 @@ Options of record:
 
 Options of check:
   --strict  Exits with 3 when it finds any.
+
+Options of diff:
+  --shape          Prints the shape alone.
+  --exit-code      Exits with 1 when the shape changed.
+  --format=<name>  markdown, which is the default, or json.
 
 Options of author:
   --allow-production-writes  Writes to a site that may be production. No config key does this.
@@ -48,7 +55,7 @@ Options:
 
 Exit codes:
   0   It did what was asked.
-  1   There is a mistake in the command or the config.
+  1   There is a mistake in the command or the config. Or the shape changed, and --exit-code was given.
   2   The site refused or failed.
   3   A check found something, and --strict was given.
   4   A guard refused to go on.
@@ -60,15 +67,20 @@ export class UsageError extends ConfigError {}
 /** The options a command was given, each with its value. One that takes none has an empty value. */
 export type Options = ReadonlyMap<string, string>
 
-type Command = 'record' | 'check' | 'author' | 'setup' | 'teardown'
+type Command = 'record' | 'check' | 'diff' | 'author' | 'setup' | 'teardown'
 
 /** What a command line asks for. The config of `check` is the folder of a snapshot. */
-export type Asked = { command: 'help' } | { command: 'version' } | { command: Command, config: string, options: Options }
+export type Asked =
+  | { command: 'help' }
+  | { command: 'version' }
+  | { command: Exclude<Command, 'diff'>, config: string, options: Options }
+  | { command: 'diff', snapshots: [string, string], options: Options }
 
-/** The options of each command, besides the two that all have, and whether each takes a value. */
-const OPTIONS: Record<Command, Record<string, boolean>> = {
+/** The options of each command, besides the two that all have, and whether each takes a value. A list has the values it may have. */
+const OPTIONS: Record<Command, Record<string, boolean | string[]>> = {
   record: { '--plan': false, '--strict': false },
   check: { '--strict': false },
+  diff: { '--shape': false, '--exit-code': false, '--format': ['markdown', 'json'] },
   author: { '--allow-production-writes': false },
   setup: { '--print': false, '--site-dir': true, '--role': true, '--user': true },
   teardown: { '--site-dir': true },
@@ -87,7 +99,7 @@ const isPath = (word: string, exists: (path: string) => boolean): boolean => /[.
 
 /** Reads the options. A message names one without its value, which may be a secret. */
 const readOptions = (words: string[], command: Command | undefined): Options => {
-  const known: Record<string, boolean> = { '--help': false, '--version': false, ...(command ? OPTIONS[command] : {}) }
+  const known: Record<string, boolean | string[]> = { '--help': false, '--version': false, ...(command ? OPTIONS[command] : {}) }
   const options = new Map(words.map((word) => {
     const [, name, value] = /^([^=]*)=?(.*)$/s.exec(word) as unknown as [string, string, string]
     return [name, value]
@@ -98,22 +110,33 @@ const readOptions = (words: string[], command: Command | undefined): Options => 
       const instead = command && INSTEAD[command]?.[name]
       throw new UsageError(`${command ? `\`${command}\` does not take the option` : 'Unknown option'} ${name}.${instead ? ` ${instead}` : ''}`)
     }
-    if (known[name] && !value) throw new UsageError(`The option ${name} needs a value, as ${name}=<value>.`)
+    const values = known[name]
+    if (Array.isArray(values)) {
+      if (!values.includes(value ?? '')) throw new UsageError(`The option ${name} needs a value: ${values.join(' or ')}.`)
+    } else if (values && !value) throw new UsageError(`The option ${name} needs a value, as ${name}=<value>.`)
     // A switch with a value, such as `=false` or an empty one, would be taken for the switch being on.
-    if (!known[name] && value !== undefined) throw new UsageError(`The option ${name} takes no value.`)
+    if (!values && value !== undefined) throw new UsageError(`The option ${name} takes no value.`)
   }
   return options
+}
+
+/** Joins `--format json` into one word. Only an option with a list of values can stand apart from its value, as any other word may be a path. */
+const joined = (argv: string[]): string[] => {
+  const lists = Object.assign({}, ...Object.values(OPTIONS)) as Record<string, boolean | string[]>
+  const takes = (option: string | undefined, word: string | undefined): boolean => { const values = lists[option ?? '']; return Array.isArray(values) && word !== undefined && values.includes(word) }
+  return argv.flatMap((word, at) => takes(argv[at - 1], word) ? [] : takes(word, argv[at + 1]) ? [`${word}=${argv[at + 1]}`] : [word])
 }
 
 /**
  * Reads a command line.
  *
- * @param argv - The arguments after the script's name.
+ * @param given - The arguments after the script's name.
  * @param exists - Whether a file is there.
  * @returns What it asks for.
  * @throws {UsageError} When it asks for nothing the command can do.
  */
-export const readArgs = (argv: string[], exists: (path: string) => boolean): Asked => {
+export const readArgs = (given: string[], exists: (path: string) => boolean): Asked => {
+  const argv = joined(given)
   const [first, ...rest] = argv.filter((word) => !word.startsWith('-'))
   // The presets are recorded with a config and no command.
   const command = first === undefined || isCommand(first) ? first : isPath(first, exists) ? 'author' : undefined
@@ -123,6 +146,11 @@ export const readArgs = (argv: string[], exists: (path: string) => boolean): Ask
   if (options.has('--version')) return { command: 'version' }
   if (!command) throw new UsageError('No command was given.')
   const paths = first === command ? rest : [first!, ...rest]
+  if (command === 'diff') {
+    if (paths.length < 2) throw new UsageError('`diff` needs two snapshots.')
+    if (paths.length > 2) throw new UsageError(`\`diff\` takes two snapshots, and ${paths.length} were given.`)
+    return { command, snapshots: paths as [string, string], options }
+  }
   const what = command === 'check' ? 'snapshot' : 'config'
   if (paths.length > 1) throw new UsageError(`\`${command}\` takes one ${what}, and ${paths.length} were given.`)
   const config = paths[0] ?? (command === 'author' || command === 'check' ? undefined : 'snapshot.config.json')

@@ -7,6 +7,7 @@ import { readArgs, USAGE, UsageError } from './args.ts'
 import { authorCommand } from './commands/author.ts'
 import type { AuthorIo } from './commands/author.ts'
 import { checkCommand } from './commands/check.ts'
+import { diffCommand } from './commands/diff.ts'
 import { recordCommand } from './commands/record.ts'
 import { setupCommand } from './commands/setup.ts'
 import type { Environment } from './commands/shared.ts'
@@ -25,6 +26,7 @@ const run = async (argv: string[], env: Environment, io: Io): Promise<void> => {
   else if (asked.command === 'version') io.stdout(version())
   else if (asked.command === 'record') await recordCommand(asked.config, env, io, asked.options)
   else if (asked.command === 'check') checkCommand(asked.config, io, asked.options.has('--strict'))
+  else if (asked.command === 'diff') diffCommand(asked.snapshots, io, asked.options)
   else if (asked.command === 'setup') setupCommand(asked.config, env, io, asked.options)
   else if (asked.command === 'teardown') teardownCommand(asked.config, env, io, asked.options)
   else await authorCommand(asked.config, env, io, asked.options.has('--allow-production-writes'))

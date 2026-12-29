@@ -4,11 +4,11 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { gzipSync } from 'node:zlib'
 import { describe, expect, it } from 'vitest'
-import { summarise } from '../src/dump-diff'
+import { summarise } from '../src/rebuild-summary'
 
 /** A build directory from a map of its files. */
 const build = (files: Record<string, unknown>): string => {
-  const dir = mkdtempSync(join(tmpdir(), 'dump-diff-'))
+  const dir = mkdtempSync(join(tmpdir(), 'rebuild-'))
   for (const [file, body] of Object.entries(files)) {
     mkdirSync(dirname(join(dir, file)), { recursive: true })
     const text = Buffer.from(JSON.stringify(body))
@@ -21,11 +21,14 @@ const manifest = (core: string, modules: Record<string, string>) => ({ preset: '
 const user = (id: string, uid: number, name: string, created: string) => ({ type: 'user--user', id, attributes: { drupal_internal__uid: uid, name, created, changed: created } })
 const page = (id: string, nid: number, title: string, created: string) => ({ type: 'node--page', id, attributes: { drupal_internal__nid: nid, title, created } })
 
+/** What is said of two builds that are alike. */
+const SAME = '## Shape\n\nNo change.\n\n## Content\n\nNo change.\n'
+
 describe('the summary of a rebuild', () => {
   it('is empty of changes when only UUIDs and install times differ', () => {
     const from = build({ 'manifest.json': manifest('11.4.6', {}), 'index/en.json': { links: { 'node--page': {} } }, 'resources/en/node--page.json.gz': [page('3f0c2a8e-6b1d-4c7e-9a52-1d2e3f4a5b6c', 1, 'About', '2026-01-01')] })
     const to = build({ 'manifest.json': manifest('11.4.6', {}), 'index/en.json': { links: { 'node--page': {} } }, 'resources/en/node--page.json.gz': [page('8d9e0f1a-2b3c-4d5e-8f60-718293a4b5c6', 1, 'About', '2026-11-04')] })
-    expect(summarise(from, to)).toBe('## Drupal\n\nNo change.\n\n## Index\n\nNo change.\n\n## Resources\n\nNo change.\n\n## Recorded routes\n\nNo change.\n\n## Visitor access\n\nNo change.\n\n## Filter paths\n\nNo change.\n')
+    expect(summarise(from, to)).toBe(SAME)
   })
 
   it('names the versions, the index types and the entities that changed', () => {
@@ -44,27 +47,27 @@ describe('the summary of a rebuild', () => {
       'access/en.json.gz': { 'node--page': { visible: [] } },
     })
     const summary = summarise(from, to)
-    expect(summary).toContain('- Core 11.4.6 to 11.4.11')
-    expect(summary).toContain('- Added decoupled_settings 1.0.0')
-    expect(summary).toContain('- Removed graphql')
-    expect(summary).toContain('- Updated simple_oauth 6.1.1 to 6.1.3')
+    expect(summary).toContain('- Core: 11.4.6 to 11.4.11')
+    expect(summary).toContain('- Added modules: decoupled_settings 1.0.0')
+    expect(summary).toContain('- Removed modules: graphql 4.14.0')
+    expect(summary).toContain('- Updated modules: simple_oauth 6.1.1 to 6.1.3')
     expect(summary).toContain('- en: added `menu--menu`')
     expect(summary).toContain('- en: removed `graphql_server--graphql_server`')
     expect(summary).toContain('| `graphql_server--graphql_server` | gone, was 1 |')
     expect(summary).toContain('| `menu--menu` | new, 1 |')
     expect(summary).toContain('| `user--user` | 2 to 2: 1 added, 1 removed, 1 changed (`name`) |')
-    expect(summary).toContain('- `user--user`, en: added 12 (reader). removed 11 (author). changed 10 (author) from 10 (editor)')
-    expect(summary).toContain('- en: what a visitor may read changed for `node--page`')
+    expect(summary).toContain('- `user--user`, en: added 12 (reader). removed 11 (author). changed 10 (author), was 10 (editor)')
+    expect(summary).toContain('- en: which resources a visitor may read changed for `node--page`')
   })
 
-  it('counts the accounts that read something else, and says nothing of a preset that records none', () => {
+  it('names the accounts that read something else by their ids, and says nothing of a preset that records none', () => {
     const base = { 'manifest.json': manifest('11', {}) }
     const reads = (visible: string[]) => ({ en: { 'node--page': { visible } } })
-    const from = build({ ...base, 'accounts.json.gz': { a: reads(['1']), b: reads(['1']) } })
-    expect(summarise(from, from)).toContain('## Account access\n\nNo change.')
-    expect(summarise(from, build({ ...base, 'accounts.json.gz': { a: reads(['1']), b: reads(['1', '2']) } }))).toContain('- what 1 signed-in account may read changed')
-    expect(summarise(from, build(base))).toContain('- what 2 signed-in accounts may read changed')
-    expect(summarise(build(base), build(base))).not.toContain('Account access')
+    const from = build({ ...base, 'accounts.json.gz': { 3: reads(['1']), 4: reads(['1']) } })
+    expect(summarise(from, from)).toBe(SAME)
+    expect(summarise(from, build({ ...base, 'accounts.json.gz': { 3: reads(['1']), 4: reads(['1', '2']) } }))).toContain('### Account access\n\n- Which resources the accounts with these ids may read changed: 4\n')
+    expect(summarise(from, build(base))).toContain('may read changed: 3, 4\n')
+    expect(summarise(build(base), build(base))).toBe(SAME)
   })
 
   it('names the account an oracle read was asked as', () => {
@@ -78,22 +81,12 @@ describe('the summary of a rebuild', () => {
   it('gives the fields a reader cannot see lines of their own, by type, and never takes their key for a type', () => {
     const hidden = (state: string) => ({ 'user--user': { visitor: { mail: { state } } }, 'node--page': { visitor: { revision_log: { state: 'empty' } } } })
     const of = (hiddenFields?: object) => build({ 'manifest.json': manifest('11', {}), 'filters.json.gz': { 'node--page': {}, ...(hiddenFields ? { hiddenFields } : {}) } })
-    const paths = (from: string, to: string) => summarise(from, to).split('## Filter paths\n\n')[1]!.trim()
-    expect(paths(of(), of(hidden('refused')))).toBe('- Fields a reader cannot see: recorded for 2 types, where the dump had no record')
-    expect(paths(of(hidden('refused')), of())).toBe('- Fields a reader cannot see: no record, where the dump had one')
-    expect(paths(of(hidden('refused')), of(hidden('empty')))).toBe('- What Drupal answers a filter on a field the reader cannot see changed for `user--user`')
-    expect(paths(of(hidden('refused')), of(hidden('refused')))).toBe('No change.')
-    expect(paths(build({ 'manifest.json': manifest('11', {}) }), of(hidden('refused')))).toBe('- Recorded for 1 types, where the dump had no record\n- Fields a reader cannot see: recorded for 2 types, where the dump had no record')
-  })
-
-  it('says when the filter probes are first recorded, and which types Drupal answers differently since', () => {
-    const base = { 'manifest.json': manifest('11', {}) }
-    const first = build({ ...base, 'filters.json.gz': { 'node--page': { refused: ['field_secret'] }, 'user--user': {} } })
-    expect(summarise(build(base), first)).toContain('- Recorded for 2 types, where the dump had no record')
-    expect(summarise(first, build(base))).toContain('- No record, where the dump had one')
-    const changed = build({ ...base, 'filters.json.gz': { 'node--page': { refused: [] }, 'user--user': {} } })
-    expect(summarise(first, changed)).toContain('- What Drupal answers a filter on changed for `node--page`')
-    expect(summarise(first, first)).toContain('## Filter paths\n\nNo change.')
+    const none = 'Not compared, as only one of the two has a record of it: '
+    expect(summarise(of(), of(hidden('refused')))).toBe(`${none}filters on fields that a reader cannot see.\n\n${SAME}`)
+    expect(summarise(of(hidden('refused')), of())).toBe(`${none}filters on fields that a reader cannot see.\n\n${SAME}`)
+    expect(summarise(of(hidden('refused')), of(hidden('empty')))).toContain('### Filter paths\n\n- What Drupal answers a filter on a field that a reader cannot see changed for `user--user`\n')
+    expect(summarise(of(hidden('refused')), of(hidden('refused')))).toBe(SAME)
+    expect(summarise(build({ 'manifest.json': manifest('11', {}) }), of(hidden('refused')))).toBe(`${none}filter paths, filters on fields that a reader cannot see.\n\n${SAME}`)
   })
 
   it('gives the status changes by name, and the rest as counts, with themed pages set aside', () => {
@@ -104,14 +97,16 @@ describe('the summary of a rebuild', () => {
     expect(summary).toContain('- 1 added: `GET /new`')
     expect(summary).toContain('- 1 removed: `GET /gone`')
     expect(summary).toContain('- `GET /a`: 200 to 403')
+    expect(summary).toContain('### Recorded routes\n\n- `GET /a`: 200 to 403\n\n## Content')
     expect(summary).toContain('- 1 of 4 answer with the same status and a different body: `GET /same`')
     expect(summary).not.toContain('GET /page')
   })
 
-  it('cuts a long list to what a reader takes in', () => {
-    const many = (prefix: string) => Object.fromEntries(Array.from({ length: 12 }, (_, index) => [`${prefix}-${index}--x`, {}]))
-    const summary = summarise(build({ 'manifest.json': manifest('11', {}), 'index/en.json': { links: {} } }), build({ 'manifest.json': manifest('11', {}), 'index/en.json': { links: many('type') } }))
-    expect(summary).toContain('and 4 more')
+  it('cuts a long list of the content to what a reader takes in', () => {
+    const routes = (status: number, prefix: string) => build({ 'manifest.json': manifest('11', {}), 'resources/en/node--page.json.gz': [page(`p${status}`, status, 'About', 'x')], 'recorded/routes.json.gz': Object.fromEntries(Array.from({ length: 12 }, (_, at) => [[`GET /router/translate-path?path=${at}`, { status, headers: {}, body: {} }], [`GET /${prefix}${at}`, { status: 200, headers: {}, body: {} }]]).flat()) })
+    const summary = summarise(routes(200, 'a'), routes(403, 'b'))
+    expect(summary).toMatch(/- 12 added: .* and 4 more\n/)
+    expect(summary).toContain('- and 4 more changes of status')
   })
 
   it('compares the recordings when it has them: the reads as routes, and the write scripts by status', () => {
@@ -120,9 +115,9 @@ describe('the summary of a rebuild', () => {
     const from = build({ 'reads.json.gz': [{ request: '/x', status: 200, body: {} }], 'writes.json.gz': [...scripts([422, 200]), ...scripts([200], 'gone')] })
     const to = build({ 'reads.json.gz': [{ request: '/x', status: 404, body: {} }], 'writes.json.gz': [...scripts([422, 201]), ...scripts([200], 'new')] })
     const summary = summarise(dump, dump, { from, to })
-    expect(summary).toContain('## Oracle reads\n\n- `GET /x`: 200 to 404')
+    expect(summary).toContain('### Recorded requests\n\n- `GET /x`: 200 to 404')
     expect(summary).toContain('- "a visitor writes": 422 200 to 422 201')
-    expect(summary).toContain('- New script "new": 200')
+    expect(summary).toContain('- New script "new"')
     expect(summary).toContain('- Script "gone" is gone')
   })
 
@@ -130,28 +125,28 @@ describe('the summary of a rebuild', () => {
     const dump = build({ 'manifest.json': manifest('11', {}) })
     const to = build({ 'reads.json.gz': [{ request: '/x', status: 200, body: {} }], 'writes.json.gz': [{ name: 'first', as: 'anonymous', steps: [], answers: [{ status: 201, headers: {}, body: {} }] }] })
     const summary = summarise(dump, dump, { to })
-    expect(summary).toContain('## Oracle reads\n\n- 1 added: `GET /x`')
-    expect(summary).toContain('- New script "first": 201')
+    expect(summary).toContain('### Recorded requests\n\n- 1 added: `GET /x`')
+    expect(summary).toContain('- New script "first"')
   })
 
   it('names a change of default language, and an index link that moved', () => {
     const from = build({ 'manifest.json': manifest('11', {}), 'index/en.json': { links: { 'node--page': { href: 'https://drupal.invalid/jsonapi/node/page' } } } })
     const to = build({ 'manifest.json': { ...manifest('11', {}), defaultLanguage: 'es' }, 'index/en.json': { links: { 'node--page': { href: 'https://drupal.invalid/jsonapi/pages' } } } })
     const summary = summarise(from, to)
-    expect(summary).toContain('- Default language en to es')
-    expect(summary).toContain('- en: links somewhere else for `node--page`')
+    expect(summary).toContain('- Default language: en to es')
+    expect(summary).toContain('- en: another path for `node--page`')
   })
 
   it('reads only the recordings in a resources directory', () => {
     const files = { 'manifest.json': manifest('11', {}), 'resources/en/node--page.json.gz': [page('a', 1, 'About', 'x')], 'resources/en/.DS_Store': '' }
-    expect(summarise(build(files), build(files))).toContain('## Resources\n\nNo change.')
+    expect(summarise(build(files), build(files))).toBe(SAME)
   })
 
   it('refuses a dump after that is not a build, and summarises one with no build before it', () => {
     const to = build({ 'manifest.json': manifest('11.4.11', {}), 'resources/en/node--page.json.gz': [page('a', 1, 'About', 'x')] })
     expect(() => summarise(to, build({}))).toThrow('has no manifest.json: it is not a finished build.')
     const summary = summarise(join(to, 'missing'), to)
-    expect(summary).toContain('- No build before this one. Core 11.4.11, profile demo_umami')
+    expect(summary).toContain('No build before this one. Core 11.4.11, profile demo_umami.')
     expect(summary).toContain('| `node--page` | new, 1 |')
   })
 })
@@ -196,7 +191,7 @@ describe('the summary of each preset\'s rebuild', () => {
     expect(ok).toBe(true)
     expect(log).toEqual(['p: the recordings changed'])
     expect(summary.startsWith('## The p rebuild\n')).toBe(true)
-    expect(summary).toContain('### Drupal\n\n- No build before this one. Core 11.4.11, profile demo_umami')
+    expect(summary).toContain('No build before this one. Core 11.4.11, profile demo_umami.\n\n### Shape\n')
     // Nothing is written beside the recordings.
     expect(existsSync(join(root, 'presets', 'p', 'REBUILD.md'))).toBe(false)
   })
@@ -220,7 +215,7 @@ describe('the summary of each preset\'s rebuild', () => {
     expect(withoutGit(() => rebuildSummaries({ base, root, log: (line) => log.push(line) }))).toEqual({ ok: true, summary: NO_REBUILD })
     expect(log).toEqual([`p: the recordings are as ${base} has them`])
     preset(root, '11.4.11')
-    expect(withoutGit(() => rebuildSummaries({ base, root, log: () => {} })).summary).toContain('- Core 11.4.10 to 11.4.11')
+    expect(withoutGit(() => rebuildSummaries({ base, root, log: () => {} })).summary).toContain('- Core: 11.4.10 to 11.4.11')
   })
 
   it('fails when a rebuild leaves recordings with no manifest, and says so in the summary rather than skipping the preset', async () => {
@@ -258,7 +253,7 @@ describe('the summary of each preset\'s rebuild', () => {
 describe('a preset\'s part of the review summary', () => {
   it('puts the summary under the preset\'s name, a level below it', async () => {
     const { rebuildSection } = await import('../src/rebuild-summary')
-    expect(rebuildSection('umami', '## Drupal\n\n- Core 11.4.6 to 11.4.11\n')).toBe('## The umami rebuild\n\n### Drupal\n\n- Core 11.4.6 to 11.4.11\n')
+    expect(rebuildSection('umami', '## Shape\n\n### Drupal\n\n- Core: 11.4.6 to 11.4.11\n')).toBe('## The umami rebuild\n\n### Shape\n\n#### Drupal\n\n- Core: 11.4.6 to 11.4.11\n')
   })
 })
 

@@ -477,6 +477,12 @@ describe('the record command', () => {
     expect(names.filter((name) => /^(site|record|write|authoring)\//.test(name))).toEqual(['site/errors.ts'])
   })
 
+  it('is not what `diff` runs either, which only reads files', () => {
+    const names = reachedBy('commands/diff.ts', false)
+    expect(names).toContain('compare/align.ts')
+    expect(names.filter((name) => /^(site|record|write|authoring|overlay)\b/.test(name))).toEqual(['site/errors.ts'])
+  })
+
   it('reaches no module that signs in, writes to the site or runs drush', () => {
     const names = reachedBy('commands/record.ts')
     expect(names).toEqual(expect.arrayContaining(['site/client.ts', 'record/index.ts', 'config/index.ts']))
