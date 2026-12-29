@@ -5,7 +5,7 @@
 
 import type { Access, Document } from 'decoupled-drupal-mock'
 import { SiteError, TokenRefusedError } from '../site/errors.ts'
-import type { RecordContext } from './context.ts'
+import type { RecordContext, RecordOptions } from './context.ts'
 import { checkIndex, indexOrder, indexPath } from './indexes.ts'
 
 /**
@@ -14,7 +14,7 @@ import { checkIndex, indexOrder, indexPath } from './indexes.ts'
  * @param context - A recording with a token.
  * @throws {SiteError} When the token does not read the index. It gives the site's reason, where the site gave one.
  */
-export const checkToken = async ({ client, options, authorized }: Pick<RecordContext, 'client' | 'options' | 'authorized'>): Promise<void> => {
+export const checkToken = async ({ client, options, authorized }: Pick<RecordContext, 'client' | 'authorized'> & { options: Pick<RecordOptions, 'languages'> }): Promise<void> => {
   const path = indexPath(indexOrder(options.languages)[0]![1])
   const answer = await client.get(path, authorized()).catch((err: unknown) => {
     throw err instanceof TokenRefusedError && err.reason ? new SiteError(`${err.message} The site said: ${err.reason}`) : err

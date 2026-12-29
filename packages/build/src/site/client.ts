@@ -76,6 +76,8 @@ export interface SiteClient {
   requestToken: () => Promise<void>
   /** The headers of a request the build sends as itself. None without a token. */
   authorized: () => Record<string, string>
+  /** How many seconds the token in use was given for, where the site said. */
+  tokenLifetime: () => number | undefined
   /** What was sent so far, by method and path family. A request that was refused is not in it. */
   ledger: () => LedgerEntry[]
   /** What was left out so far, as the config skips it. */
@@ -239,5 +241,5 @@ export const createClient = (base: string, options: ClientOptions): SiteClient =
     return { status: response.status, headers: { 'content-type': type.split(';')[0]!.trim(), ...kept, ...(away ? { location: away } : {}) }, body }
   }
 
-  return { send, request, get, requestToken: token.request, authorized: token.authorized, ledger: books.ledger.entries, skipped: skipped.entries, leaveOut: bounds.leaveOut, addPrefixes: bounds.addPrefixes, asksOnce, summary: books.meter.lines }
+  return { send, request, get, requestToken: token.request, authorized: token.authorized, tokenLifetime: token.lifetime, ledger: books.ledger.entries, skipped: skipped.entries, leaveOut: bounds.leaveOut, addPrefixes: bounds.addPrefixes, asksOnce, summary: books.meter.lines }
 }
