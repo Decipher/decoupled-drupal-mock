@@ -3,9 +3,9 @@
 [![npm](https://img.shields.io/npm/v/decoupled-drupal-mock-snapshot/alpha)](https://www.npmjs.com/package/decoupled-drupal-mock-snapshot)
 [![Licence: GPL-2.0-or-later](https://img.shields.io/badge/licence-GPL--2.0--or--later-blue.svg)](#licence)
 
-**Built by a human using an AI assistant.** Much of the code and documentation in this project was written with an AI coding assistant, directed and reviewed by its maintainer. The mock's answers are checked against answers recorded from a real Drupal.
+Built by a human using an AI assistant. Much of the code and documentation was written with an AI coding assistant, directed and reviewed by its maintainer. The mock's answers are checked against answers recorded from a real Drupal. See [AI use](https://github.com/Decipher/decoupled-drupal-mock/blob/1.0.x/docs/ai-use.md).
 
-The rules that sanitize a snapshot were written the same way and are a best effort, so read the report before you share one.
+The sanitization rules were written the same way. They are a best effort: read the report before you share a snapshot.
 
 Record your Drupal site into a snapshot, then build and test a frontend on it without the site. [decoupled-drupal-mock](https://www.npmjs.com/package/decoupled-drupal-mock) serves the snapshot and answers as your Drupal did.
 

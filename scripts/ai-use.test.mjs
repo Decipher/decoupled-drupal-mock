@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { AI_USE_PAGE, SANITIZATION, STATEMENT } from '../packages/snapshot/src/ai-use.ts'
@@ -8,6 +8,13 @@ const read = (file) => readFileSync(join(root, file), 'utf8')
 
 /** The first text of a page, after its title and badges. */
 const opening = (page) => page.split(/\n{2,}/).find((block) => !/^(?:#|\[!\[)/.test(block))
+
+/** The folder of each package that npm publishes, by the package's name. */
+const published = ['packages', 'presets'].flatMap((group) => readdirSync(join(root, group)).map((name) => `${group}/${name}`))
+  .filter((folder) => existsSync(join(root, folder, 'package.json')))
+  .map((folder) => ({ folder, manifest: JSON.parse(read(`${folder}/package.json`)) }))
+  .filter(({ manifest }) => !manifest.private)
+  .map(({ folder, manifest }) => [manifest.name, folder])
 
 describe('the statement on AI use', () => {
   it('is three sentences at most', () => {
@@ -27,5 +34,17 @@ describe('the statement on AI use', () => {
 
   it('is one link away from the guide for contributors', () => {
     expect(read('CONTRIBUTING.md')).toContain('](docs/ai-use.md)')
+  })
+
+  it('is looked for in every package that is published', () => {
+    expect(published.map(([name]) => name)).toEqual(expect.arrayContaining(['decoupled-drupal-mock', 'decoupled-drupal-mock-snapshot', 'decoupled-drupal-mock-umami']))
+  })
+
+  it.each(published)('opens the README of %s, with the address of the page', (_, folder) => {
+    expect(opening(read(`${folder}/README.md`))).toBe(`${STATEMENT} See [AI use](${AI_USE_PAGE}).`)
+  })
+
+  it('says what it means for sanitizing in the README of the snapshot tool', () => {
+    expect(read('packages/snapshot/README.md')).toContain(`\n\n${SANITIZATION}\n\n`)
   })
 })

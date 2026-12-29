@@ -3,6 +3,8 @@
 [![npm](https://img.shields.io/npm/v/decoupled-drupal-mock-commerce/alpha)](https://www.npmjs.com/package/decoupled-drupal-mock-commerce)
 [![Licence: GPL-2.0-or-later](https://img.shields.io/badge/licence-GPL--2.0--or--later-blue.svg)](#licence)
 
+Built by a human using an AI assistant. Much of the code and documentation was written with an AI coding assistant, directed and reviewed by its maintainer. The mock's answers are checked against answers recorded from a real Drupal. See [AI use](https://github.com/Decipher/decoupled-drupal-mock/blob/1.0.x/docs/ai-use.md).
+
 [Commerce Kickstart](https://www.drupal.org/project/commerce_kickstart)'s demo store, recorded from a real [Drupal Commerce](https://www.drupal.org/project/commerce) site. Build and test a storefront on its products, prices and images, with no Drupal to run.
 
 [![The catalogue: product cards with photos and prices, beside filters for category and price](https://raw.githubusercontent.com/Decipher/decoupled-drupal-mock/1.0.x/docs/images/commerce-wide.webp)](https://stackblitz.com/github/druxt/druxt-example-commerce/tree/1.0.x)
