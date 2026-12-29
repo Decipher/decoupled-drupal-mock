@@ -10,6 +10,7 @@ import type { FilesReport } from '../sanitize/report.ts'
 import { SiteError, StopError } from '../site/errors.ts'
 import type { RecordContext } from './context.ts'
 import { refusalOf } from './files.ts'
+import { counted } from './progress.ts'
 
 /** What a snapshot has of the public files: their bytes, a line about each, or nothing. */
 export type FilesMode = 'bundle' | 'placeholder' | 'none'
@@ -219,7 +220,7 @@ export const recordPublicFiles = async (context: RecordContext, { unusedFiles, p
   if (mode === 'none') leaveOut('`files.mode` is `none`', wanted.size)
   if (mode === 'placeholder') for (const [path, file] of wanted) putPlaceholder(path, file, '`files.mode` is `placeholder`', file.size)
   if (mode === 'bundle') {
-    for (const [path, file] of wanted) {
+    for (const [path, file] of counted(context.progress, 'files', [...wanted])) {
       // The site says how large a file is, so one that is too large is not fetched.
       const over = file.size === undefined ? undefined : limitOver(config, counts.bytes, file.size)
       if (over) { putPlaceholder(path, file, over, file.size); continue }

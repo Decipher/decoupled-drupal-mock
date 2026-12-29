@@ -132,7 +132,7 @@ export const recordCommand = async (path: string, env: Environment, io: CommandI
   }
   let context: RecordContext | undefined
   await withLedger(io, async (setup) => {
-    context = await createContext(options, { ...setup, mode: 'read-only' })
+    context = await createContext(options, { ...setup, mode: 'read-only' }, io.progress)
     if (context.hasToken) await checkToken(context)
     await recordSite(context)
     if (flags.has('--strict')) refuseFindings(context)

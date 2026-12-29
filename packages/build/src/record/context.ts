@@ -31,6 +31,7 @@ import { watchOmissions } from './omissions.ts'
 import type { Omissions } from './omissions.ts'
 import type { PastLimits } from './past-limits.ts'
 import type { Places } from './places.ts'
+import type { Progress } from './progress.ts'
 import type { FilesConfig } from './public-files.ts'
 import { createSanitizer } from './sanitize.ts'
 import type { Sanitizer } from './sanitize.ts'
@@ -153,6 +154,8 @@ export interface RecordContext {
   client: SiteClient
   snapshot: SnapshotWriter
   log: (line: string) => void
+  /** Is told how far the recording is. None for a build of a preset. */
+  progress: Progress | undefined
   /** The origin written into the dump. */
   origin: string
   /** A link as a path on the crawled site, whatever host the site wrote it with. */
@@ -226,8 +229,9 @@ export const openClient = (options: Pick<GivenOptions, 'baseUrl' | 'politeness' 
  *
  * @param given - What to record, and where from.
  * @param setup - What its client may send, and what a caller replaces of it.
+ * @param progress - Is told how far it is.
  */
-export const createContext = async (given: GivenOptions, setup: ClientSetup): Promise<RecordContext> => {
+export const createContext = async (given: GivenOptions, setup: ClientSetup, progress?: Progress): Promise<RecordContext> => {
   const base = given.baseUrl.replace(/\/+$/, '')
   const origin = (given.origin || PLACEHOLDER).replace(/\/+$/, '')
   const pathOf = pathsOn(base)
@@ -250,6 +254,7 @@ export const createContext = async (given: GivenOptions, setup: ClientSetup): Pr
     client,
     snapshot,
     log,
+    progress,
     origin,
     pathOf,
     hasToken: 'authorization' in client.authorized(),

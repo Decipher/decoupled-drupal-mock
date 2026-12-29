@@ -95,6 +95,7 @@ const readType = async (context: RecordContext, reading: LanguageReading, type: 
     if (!read.length) refused.set(answer.status, (refused.get(answer.status) ?? 0) + 1)
   }
   for (const [status, count] of refused) log(`  ${type}: ${count} of ${ids.length} accounts answered ${status}, left out`)
+  context.progress?.type(reading.langcode, type, accounts.length, true)
   reading.phantom[href] = new Set()
   await recordType({ ...context, client }, reading, type, href, accounts, asVisitor({ ...context, client }, reading.langcode, href, accounts.map(({ id }) => id)))
 }

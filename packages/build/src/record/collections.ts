@@ -26,6 +26,7 @@ import type { TypeRead } from './limits.ts'
 import { keepOrder } from './order.ts'
 import { collect, getInTime, getSteady, SINGLE, TIMED_OUT, UNREADABLE } from './pages.ts'
 import { placePhantoms, resourcesFile, takeCopies } from './phantoms.ts'
+import { watchCount } from './progress.ts'
 import { withVisitorLinks } from './reader-links.ts'
 import { keyOf, record } from './routes.ts'
 import { cannotList } from './skip-types.ts'
@@ -205,7 +206,7 @@ export const recordCollections = async (context: RecordContext, reading: Languag
     if (link && refused && reading.langcode === options.defaultLanguage) log(`  ${type}: skipped, as ${refused}`)
     if (!link || isNeverRead(type) || options.skipTypes?.includes(type) || context.sanitizer?.leavesOut(type) || context.sanitizer?.readsLater(type)) continue
     const { client: watched, pages } = watchPages(context.client)
-    const { client, tail } = watchTail(watched)
+    const { client, tail } = watchTail(watchCount(watched, (count) => context.progress?.type(reading.langcode, type, count, false)))
     const { collected, limited, visitorRead, client: next = context.client } = await readType(context, client, reading, type, link.href)
     if (isRoute(type, collected)) {
       log(`  ${type}: not a type, as it does not list resources of its name. It is recorded as a route`)
@@ -219,6 +220,7 @@ export const recordCollections = async (context: RecordContext, reading: Languag
       if (collected >= 500) failing.push([type, pathOf(link.href)])
       continue
     }
+    context.progress?.type(reading.langcode, type, collected.length, true)
     const last = tail()
     if (last) reading.tails[type] = last
     if (limited) {

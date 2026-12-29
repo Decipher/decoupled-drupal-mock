@@ -34,6 +34,7 @@ The paths are under `packages/build/src`. The rules are in [`eslint.config.js`](
 | `commands/teardown.ts`     | The `teardown` command                                                                  | The same as `commands/setup.ts`                                                      | The import rules, and the ban on `fetch`                  |
 | `commands/setup-shared.ts` | What those two take from a config, and the sites they refuse                            | The same as `commands/setup.ts`                                                      | The import rules, and the ban on `fetch`                  |
 | `commands/politeness.ts`   | The politeness of `record` where the config says nothing, and the lines that explain it | Send a request or print                                                              | Review                                                    |
+| `commands/progress.ts`     | Printing the lines of a command, and how far a recording is                             | Print a path, a name or a value of the site                                          | `progress.test.ts`                                        |
 | `commands/shared.ts`       | What `record` and `author` do with a config, and printing the counts of a run           | The same as `commands/record.ts`                                                     | `no-restricted-imports`, and `cli.test.ts`                |
 | `config/`                  | The config's schema, its checks, its old keys and its environment references            | Send a request, run a process or write a file                                        | The import rules, and the ban on `fetch`                  |
 |                            |                                                                                         | Print a value of the config                                                          | Review, and `cli.test.ts`                                 |
@@ -112,6 +113,25 @@ The PHP is not run by the tests here. After a change to it, run both commands on
 
 `config/values.ts` refuses an `http://` address that a credential would be sent to, before any request. That goes for a client secret and a token, and for the accounts in `identities`. A loopback or private address may have one, and so may a development name or a name of one label. `"allowHttpCredentials": true` in the config allows any other. The reads of a visitor are not refused, as no credential goes with them.
 
+## Progress
+
+`record` prints how far it is on standard error, so standard output has the same lines as without it. It names languages, types and families of requests with their counts, and never a path or a value.
+
+On a terminal that is one line, which is written over and taken away before any other line:
+
+```text
+en router lookups: 40 of 142, 102 to go
+```
+
+Without a terminal, with `CI` set or with a `TERM` of `dumb`, a type or a family gets one line once it is done:
+
+```text
+en node--article: 70 resources
+en router lookups: 142 of 142
+```
+
+A new loop over requests goes through `counted` in `record/progress.ts`, with a name for its family. `author` and `--plan` print none of this.
+
 ## Politeness
 
 The keys are under `politeness` in the config, and `config/schema.json` describes each. `record` applies the strict ones by itself to a site that may be production, at either level. `author` applies one only when the config sets it. It repeats requests as before, and it leaves redirects to Node's `fetch`. Only the first step of one is counted there, and only that step is held against `maxRequests` and `skipPaths`.
@@ -172,6 +192,7 @@ A failure exits with the code of its class, and `exit.ts` is the one place that 
 | `record/order.ts`              | The order of a type of configuration, as the site gives it to a visitor              |
 | `record/limits.ts`             | Reading a type as far as its limit, as the build and as a visitor                    |
 | `record/past-limits.ts`        | Which answers and paths lead to a resource past a limit                              |
+| `record/progress.ts`           | Telling how far a recording is, in type names and counts                             |
 | `record/filters.ts`            | What Drupal answers a filter on each field                                           |
 | `record/hidden-fields.ts`      | What Drupal answers a filter or a sort by a field the reader cannot see              |
 | `record/failing-probes.ts`     | Which filters need not be tried, as the site failed at one like them                 |

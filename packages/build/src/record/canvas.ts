@@ -8,6 +8,7 @@ import { CANVAS_BAD_REQUEST, CANVAS_NOT_FOUND } from 'decoupled-drupal-mock'
 import { SiteError } from '../site/errors.ts'
 import { apart, CACHED } from './cache.ts'
 import type { RecordContext } from './context.ts'
+import { counted } from './progress.ts'
 import { record } from './routes.ts'
 
 /** How a build that previews gets the token the content API's drafts are read with. */
@@ -86,7 +87,7 @@ export const recordCanvas = async (context: RecordContext, site: CanvasSite, pat
     ...Object.entries(resources).filter(([type]) => type.startsWith('node--')).flatMap(([, list]) => entitiesOf(context, list, 'node', 'drupal_internal__nid')),
   ]
   const requests = [...paths.map((path) => `/canvas/content-api?requestUri=${encodeURIComponent(path)}`), ...entities.map(([type, id]) => `/canvas/content-api/entity?type=${type}&id=${String(id)}`)]
-  for (const request of requests) {
+  for (const request of counted(context.progress, 'Canvas Headless', requests)) {
     await record(context, request)
     if (!preview || !site.previewToken) continue
     // A preview token lives 900 seconds, and a crawl can outlast it. A refusal then is the lapsed token, not the draft.

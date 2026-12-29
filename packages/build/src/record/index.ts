@@ -13,8 +13,9 @@ import { recordFiles } from './files.ts'
 import { linksOf, notAType, readIndexes } from './indexes.ts'
 import { limitNotes } from './limits.ts'
 import { leaveOutRoutes, pastLines } from './past-limits.ts'
-import { filesOf, publicPathOf, recordPublicFiles } from './public-files.ts'
 import { keepUnchanged, learnValues } from './phantom-values.ts'
+import { counted } from './progress.ts'
+import { filesOf, publicPathOf, recordPublicFiles } from './public-files.ts'
 import { logRequests, recordRequests } from './requests.ts'
 import { record, recordMenus, recordRouter, recordViews } from './routes.ts'
 import { recordDraftLookups, recordRefusals } from './unpublished.ts'
@@ -90,7 +91,7 @@ export const recordSite = async (context: RecordContext, hooks: RecordHooks = {}
       await readRoutes(reading)
     }
   }
-  for (const path of options.routes || []) await record(context, path)
+  for (const path of counted(context.progress, 'routes', options.routes || [])) await record(context, path)
   await hooks.readAccounts?.()
   await recordRequests(context, hooks.cookieFor)
   leaveOutRoutes(context)

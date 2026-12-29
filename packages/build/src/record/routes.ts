@@ -10,6 +10,7 @@ import { apart, CACHED } from './cache.ts'
 import type { LanguageReading, RecordContext } from './context.ts'
 import { scrub } from './exclude.ts'
 import { holdsPast, withoutPastAliases } from './past-limits.ts'
+import { counted } from './progress.ts'
 
 /** The key a path's GET is recorded under. */
 export const keyOf = (path: string): string => {
@@ -120,18 +121,18 @@ export const recordRouter = async (context: RecordContext, reading: LanguageRead
   const { langcode, lang } = reading
   const asked = routerPaths(Object.fromEntries(Object.entries(withoutPastAliases(reading)).filter(([type]) => !hidesPath(type))), lang, langcode === context.options.defaultLanguage, log)
   log(`${langcode}: ${asked.paths.length} router lookups`)
-  for (const path of asked.paths) await record(context, lookupOf(path))
+  for (const path of counted(context.progress, `${langcode} router lookups`, asked.paths)) await record(context, lookupOf(path))
   if (lang) {
     const own = ownLookups(asked, lang)
     log(`${langcode}: ${own.length} router lookups under ${lang}`)
-    for (const path of own) await record(context, path)
+    for (const path of counted(context.progress, `${langcode} router lookups in the language`, own)) await record(context, path)
   }
   return asked.paths
 }
 
 /** Records each menu, as JSON:API Menu Items and as linksets. */
-export const recordMenus = async (context: RecordContext, { lang, resources }: LanguageReading): Promise<void> => {
-  for (const { id } of idsOf(context.log, resources['menu--menu'] || [], 'drupal_internal__id', 'its links are not recorded')) {
+export const recordMenus = async (context: RecordContext, { langcode, lang, resources }: LanguageReading): Promise<void> => {
+  for (const { id } of counted(context.progress, `${langcode} menus`, idsOf(context.log, resources['menu--menu'] || [], 'drupal_internal__id', 'its links are not recorded'))) {
     await record(context, `${lang}/jsonapi/menu_items/${id}`)
     await record(context, `${lang}/system/menu/${id}/linkset`)
   }
@@ -168,14 +169,13 @@ const recordViewPages = async (context: RecordContext, path: string, first: Reco
 }
 
 /** Records every display of every view, through JSON:API Views. `record` reads on where one has more pages. */
-export const recordViews = async (context: RecordContext, { lang, resources }: LanguageReading): Promise<void> => {
-  for (const { id, resource } of idsOf(context.log, resources['view--view'] || [], 'drupal_internal__id', 'its displays are not recorded')) {
-    for (const display of Object.keys(attributeOf(resource, 'display') || {})) {
-      const path = `${lang}/jsonapi/views/${id}/${display}`
-      const entry = await record(context, path)
-      if (entry.status !== 200) delete context.recorded[`GET ${path}`]
-      // A page with a resource past a limit is left out, and the ones after it are of no use without it.
-      else if (context.readOnly && !holdsPast(context, entry)) await recordViewPages(context, path, entry)
-    }
+export const recordViews = async (context: RecordContext, { langcode, lang, resources }: LanguageReading): Promise<void> => {
+  const views = idsOf(context.log, resources['view--view'] || [], 'drupal_internal__id', 'its displays are not recorded')
+  const paths = views.flatMap(({ id, resource }) => Object.keys(attributeOf(resource, 'display') || {}).map((display) => `${lang}/jsonapi/views/${id}/${display}`))
+  for (const path of counted(context.progress, `${langcode} views`, paths)) {
+    const entry = await record(context, path)
+    if (entry.status !== 200) delete context.recorded[`GET ${path}`]
+    // A page with a resource past a limit is left out, and the ones after it are of no use without it.
+    else if (context.readOnly && !holdsPast(context, entry)) await recordViewPages(context, path, entry)
   }
 }

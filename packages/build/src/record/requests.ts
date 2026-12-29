@@ -9,6 +9,7 @@ import { SKIPPED } from '../site/client.ts'
 import { apart, CACHED } from './cache.ts'
 import type { RecordContext } from './context.ts'
 import { requestLimits } from './past-limits.ts'
+import { counted } from './progress.ts'
 
 /** The file the reads are kept in, beside the dump. */
 const READS = 'reads.json.gz'
@@ -50,7 +51,7 @@ export const recordRequests = async (context: RecordContext, cookieFor?: (name: 
   const entries: Array<{ request: string, as?: string, status: number, headers: Record<string, string>, body: unknown }> = []
   const cookies = new Map<string, string>()
   const isPastLimit = requestLimits(context)
-  for (const line of options.oracle) {
+  for (const line of counted(context.progress, 'requests', options.oracle)) {
     // `@name` before a path asks for it as that account.
     const [as, request] = askedAs(line)
     const resolved = resolvedLine(request, resourceId)

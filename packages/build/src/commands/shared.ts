@@ -11,6 +11,7 @@ import { readJson } from '../config/json.ts'
 import { checkValues } from '../config/values.ts'
 import { ConfigError } from '../exit.ts'
 import type { ClientSetup, GivenOptions, RecordOptions } from '../record/context.ts'
+import type { Progress } from '../record/progress.ts'
 import type { SiteClient } from '../site/client.ts'
 import { tableOf } from '../site/ledger.ts'
 
@@ -22,6 +23,8 @@ export interface CommandIo {
   stderr: (line: string) => void
   /** Waits between requests. A test gives its own, so it need not wait. */
   sleep?: ClientSetup['sleep'] | undefined
+  /** Prints how far a recording is. A caller without it gets the other lines alone. */
+  progress?: Progress | undefined
 }
 
 export type Environment = Record<string, string | undefined>
