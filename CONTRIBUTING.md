@@ -53,7 +53,7 @@ This project follows [Drupal.org's policy on AI-generated contributions](https:/
 
 ## A change to the engine
 
-Check what a real Drupal answers first. To cover it with a recording, add the request to `presets/umami/oracle.txt` or a script to `presets/umami/writes.json`. Then rebuild, as [Building a preset](docs/building-a-preset.md) describes. A recording is rebuilt, never edited by hand.
+Check what a real Drupal answers first. To cover it with a recording, add the request to `presets/umami/oracle.txt` or a script to `presets/umami/writes.json`. Then record the preset again with `author`, as [Recording a preset](docs/preset-guide.md) describes. A recording is made again, never edited by hand. Sanitizing is not an edit by hand: `record` replaces values by declared rules before it writes a file, and the manifest says so. `author` sanitizes nothing, as the presets have demo content alone.
 
 ## A change to the recorder
 

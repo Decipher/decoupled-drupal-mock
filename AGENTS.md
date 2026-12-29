@@ -6,7 +6,8 @@ Drupal's decoupled APIs without a Drupal site, answered from recordings of a rea
 
 - **This repository is public.** Nothing that resolves only on a private network may reach a tracked file: no internal URLs, hostnames, repository names or issue links, in any file. `yarn lint:private` enforces the URL-shaped half. Check the rest yourself.
 - **Match real Drupal.** An answer comes from a recording or a probe of a real site, never from what seems right. Check a claim about Drupal's behaviour before changing the engine to match it.
-- **Never edit a recording or a dump by hand.** Rebuild them. A hand-written answer belongs in an extension, which the fidelity claim does not cover.
+- **Never edit a snapshot or its recorded requests by hand.** Record them again. A hand-written answer belongs in an extension, which the fidelity claim does not cover. Sanitizing is no edit by hand: `record` does it by declared rules before it writes a file, and the manifest says so.
+- **Presets are recorded with `author`,** which `yarn crawl` runs. It writes to the site and sanitizes nothing, so it is only for a throwaway site with demo content. `record` is for everybody else's sites and must never write to one.
 - **The coverage floor in `vitest.config.ts` goes up, never down.**
 - **Conventional Commits,** and the same for pull request titles. These repositories squash-merge, so the title becomes the commit subject.
 - **No AI tool is credited** in commits or tracked files: commitlint refuses the trailers. AI use is disclosed in the merge request's AI disclosure section instead, as Drupal.org's policy asks. Fill it in for every merge request an agent writes.
