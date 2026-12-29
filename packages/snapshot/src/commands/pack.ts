@@ -9,14 +9,12 @@ import { recordingFiles, reportFiles, snapshotFiles } from '../pack/contents.ts'
 import { engineFor, hasReadingRules } from '../pack/engine.ts'
 import { readmeOf } from '../pack/readme.ts'
 import { COMMAND_MODE, ENGINE, packageFiles } from '../pack/template.ts'
+import { isVersion } from '../version.ts'
 import { checkFree, writePackage } from '../write/package.ts'
 import type { CommandIo } from './shared.ts'
 
 const KEYWORDS = ['drupal', 'decoupled', 'jsonapi', 'mock', 'testing', 'fixtures']
 const NAME = /^@[a-z0-9][a-z0-9._-]*\/[a-z0-9][a-z0-9._-]*$/
-const NUMBER = '(?:0|[1-9]\\d*)'
-const LABEL = `(?:${NUMBER}|\\d*[a-zA-Z-][0-9a-zA-Z-]*)`
-const VERSION = new RegExp(`^${NUMBER}\\.${NUMBER}\\.${NUMBER}(?:-${LABEL}(?:\\.${LABEL})*)?(?:\\+[0-9a-zA-Z-]+(?:\\.[0-9a-zA-Z-]+)*)?$`)
 /** The registry that npm and Yarn publish to when nothing names another, under each of its names. */
 const PUBLIC_HOST = /(^|\.)(npmjs\.(org|com)|yarnpkg\.com)\.?$/
 
@@ -40,7 +38,7 @@ const registryOf = (options: Options): string | undefined => {
 /** The version of `--version`, or none where the date of the snapshot is to be it. */
 const versionOf = (options: Options): string | undefined => {
   const given = options.get('--version')
-  if (given !== undefined && !VERSION.test(given)) throw new ConfigError('--version must be a version as npm takes it, such as 1.2.3 or 2027.3.4.')
+  if (given !== undefined && !isVersion(given)) throw new ConfigError('--version must be a version as npm takes it, such as 1.2.3 or 2027.3.4.')
   return given
 }
 
@@ -86,7 +84,7 @@ export const packCommand = (path: string, io: Pick<CommandIo, 'stdout' | 'stderr
   const report = options.has('--with-report') ? reportFiles(path, opened) : undefined
   const recorded = day?.toISOString().slice(0, 10)
   const hasRules = hasReadingRules(opened)
-  const engine = engineFor(hasRules)
+  const { range: engine, why } = engineFor(manifest, hasRules)
   const generated = packageFiles({
     kind: 'snapshot',
     name,
@@ -105,7 +103,7 @@ export const packCommand = (path: string, io: Pick<CommandIo, 'stdout' | 'stderr
   const unlisted = files.length - held.size
   if (unlisted) io.stderr(`Files left out, as the manifest does not list them: ${unlisted}.`)
   io.stdout(`Wrote ${name} ${version} to ${out}. Files of the snapshot in it: ${held.size}.`)
-  io.stdout(`It asks for ${ENGINE} ${engine}.`)
+  io.stdout(`It asks for ${ENGINE} ${engine}. That is ${why}.`)
   if (hasRules) io.stdout('It has rules for who reads unpublished content. An earlier engine ignores them, and would show that content to every account that signs in.')
   io.stdout(registry ? `\`npm publish\` in that folder sends it to ${registry}.` : 'It is private, so `npm publish` refuses it. Give --registry=<url> to publish it to a registry of your own.')
   io.stdout('`npm pack` in that folder makes a tarball of it to hand on.')

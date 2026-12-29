@@ -1,6 +1,13 @@
 // The name and the version of this package, from its own package.json, and how its commands are typed. It reads nothing else.
 import { readFileSync } from 'node:fs'
 
+const NUMBER = '(?:0|[1-9]\\d*)'
+const LABEL = `(?:${NUMBER}|\\d*[a-zA-Z-][0-9a-zA-Z-]*)`
+const VERSION = new RegExp(`^${NUMBER}\\.${NUMBER}\\.${NUMBER}(?:-${LABEL}(?:\\.${LABEL})*)?(?:\\+[0-9a-zA-Z-]+(?:\\.[0-9a-zA-Z-]+)*)?$`)
+
+/** Whether a value is a version as npm takes it. */
+export const isVersion = (given: unknown): given is string => typeof given === 'string' && VERSION.test(given)
+
 /** The name and the version of this package. */
 export const tool = (): { name: string, version: string } => {
   const { name, version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { name: string, version: string }

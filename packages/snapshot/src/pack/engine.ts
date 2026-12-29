@@ -2,7 +2,7 @@
 import { join } from 'node:path'
 import { readBody } from '../compare/folder.ts'
 import type { Finished } from '../compare/folder.ts'
-import { engineRange } from '../version.ts'
+import { engineRange, isVersion } from '../version.ts'
 
 /**
  * The first release of the engine that holds an account to the `unpublished` rules of an access record. No release does
@@ -10,6 +10,9 @@ import { engineRange } from '../version.ts'
  * that applies the rules.
  */
 export const READS_RULES_FROM = '1.0.0-alpha.8'
+
+/** The names this package has had, which a manifest has for the tool that recorded the snapshot. */
+const OWN_NAMES: unknown[] = ['decoupled-drupal-mock-snapshot', 'decoupled-drupal-mock-build']
 
 /** The parts of a version in the order they are compared. A release comes after its prereleases. */
 const partsOf = (version: string): Array<string | number> => {
@@ -40,5 +43,30 @@ export const hasReadingRules = ({ folder, manifest }: Finished): boolean => Obje
   .filter((file) => /^access\/[^/]+\.json(\.gz)?$/.test(file))
   .some((file) => Object.values(Object(readBody(join(folder, file), file, 'packed')) as Record<string, unknown>).some((access) => Object.hasOwn(Object(access) as object, 'unpublished')))
 
-/** The range of engines that answer from a snapshot as its site did. */
-export const engineFor = (hasRules: boolean): string => hasRules ? rangeFrom(engineRange(), READS_RULES_FROM) : engineRange()
+/** The version of this package that recorded a snapshot, where the manifest has one. The manifest can be anybody's. */
+const recorderOf = ({ snapshot }: Finished['manifest']): string | undefined => {
+  const { name, version } = Object(snapshot?.tool) as { name?: unknown, version?: unknown }
+  // A range has no use for the build after a `+`.
+  return OWN_NAMES.includes(name) && isVersion(version) ? version.split('+')[0] : undefined
+}
+
+/**
+ * The engines that answer from a snapshot as its site did. They start at the latest of the version of this package, the
+ * one that recorded the snapshot and, where it has reading rules, the first that knows those.
+ *
+ * @param manifest - The manifest of the snapshot.
+ * @param hasRules - Whether it has reading rules.
+ * @returns The range, and which of the three it starts at.
+ */
+export const engineFor = (manifest: Finished['manifest'], hasRules: boolean): { range: string, why: string } => {
+  const recorder = recorderOf(manifest)
+  let found = { range: engineRange(), why: 'the version of this tool' }
+  for (const [needed, why] of [
+    [recorder, 'the version of the tool that recorded the snapshot'],
+    [hasRules ? READS_RULES_FROM : undefined, 'the first version that knows its rules for who reads unpublished content'],
+  ] as const) {
+    const range = needed ? rangeFrom(found.range, needed) : found.range
+    if (range !== found.range) found = { range, why }
+  }
+  return found
+}

@@ -235,8 +235,8 @@ describe('the engine a package asks for', () => {
 
   const RULES = { read: [{ permissions: ['bypass node access'] }], listed: [] }
   /** Packs a snapshot with an access record for each language, and gives the range and what was printed. */
-  const asked = async (access: Files) => {
-    const folder = finished({ ...BODIES, ...access }, { snapshot: SANITIZED })
+  const asked = async (access: Files, tool: unknown = SANITIZED.tool) => {
+    const folder = finished({ ...BODIES, ...access }, { snapshot: { ...SANITIZED, tool } })
     const { code, out } = await runOn('pack', folder, NAME)
     expect(code).toBe(0)
     const { peerDependencies } = manifestIn(`${folder}.package`) as { peerDependencies: Record<string, string> }
@@ -269,6 +269,40 @@ describe('the engine a package asks for', () => {
     }
   })
 
+  const WITH_RULES = { 'access/en.json.gz': { 'node--page': { unpublished: RULES } } }
+  const BY_TOOL = 'the version of this tool'
+  const BY_RECORDER = 'the version of the tool that recorded the snapshot'
+  const BY_RULES = 'the first version that knows its rules for who reads unpublished content'
+
+  it.each<[string, Files, unknown, string, string]>([
+    ['the tool that packs it', {}, { name: 'decoupled-drupal-mock-snapshot', version: '1.0.0-alpha.1' }, toolVersion, BY_TOOL],
+    ['the tool that packs it, when the recorder is as old', {}, { name: 'decoupled-drupal-mock-snapshot', version: toolVersion }, toolVersion, BY_TOOL],
+    ['a later tool that recorded it', {}, { name: 'decoupled-drupal-mock-snapshot', version: '9.0.0-alpha.10' }, '9.0.0-alpha.10', BY_RECORDER],
+    ['a later tool under its earlier name', {}, { name: 'decoupled-drupal-mock-build', version: '9.0.0' }, '9.0.0', BY_RECORDER],
+    ['a later tool, without the build in its version', {}, { name: 'decoupled-drupal-mock-snapshot', version: '9.0.0+build-1' }, '9.0.0', BY_RECORDER],
+    ['the rules', WITH_RULES, { name: 'decoupled-drupal-mock-snapshot', version: '1.0.0-alpha.1' }, READS_RULES_FROM, BY_RULES],
+    ['a tool that is later than the rules', WITH_RULES, { name: 'decoupled-drupal-mock-snapshot', version: '9.0.0' }, '9.0.0', BY_RECORDER],
+  ])('starts at the latest of the three, and `pack` says which it was: %s', async (_, access, tool, from, why) => {
+    const { range, out } = await asked(access, tool)
+    expect(range).toBe(`^${from}`)
+    expect(out).toContain(`It asks for decoupled-drupal-mock ^${from}. That is ${why}.`)
+  })
+
+  it.each<[unknown]>([
+    [null], ['9.0.0'], [{}], [{ version: '9.0.0' }], [{ name: 'other', version: '9.0.0' }],
+    ...[undefined, null, 9, '', '9', 'v9.0.0', '9.0', '9.0.0-', '^9.0.0', '9.0.0 || *', ['9.0.0']].map((version): [unknown] => [{ name: 'decoupled-drupal-mock-snapshot', version }]),
+  ])('takes nothing from a manifest whose tool is %j', async (tool) => {
+    const { range, out } = await asked({}, tool)
+    expect(range).toBe(`^${toolVersion}`)
+    expect(out).toContain(`It asks for decoupled-drupal-mock ^${toolVersion}. That is ${BY_TOOL}.`)
+  })
+
+  it('takes nothing from a manifest that does not say how it was made', async () => {
+    const folder = finished(BODIES)
+    expect((await runOn('pack', folder, NAME, '--allow-unsanitized')).code).toBe(0)
+    expect(manifestIn(`${folder}.package`).peerDependencies).toEqual({ 'decoupled-drupal-mock': `^${toolVersion}` })
+  })
+
   it('is not guessed when an access record cannot be read', async () => {
     const folder = finished({ ...BODIES, 'access/en.json': 'hush' }, { snapshot: SANITIZED })
     expect(await runOn('pack', folder, NAME)).toMatchObject({ code: 1, out: [], err: ['access/en.json cannot be read, so the snapshot was not packed. Record it again, or get another copy.'] })
@@ -277,6 +311,8 @@ describe('the engine a package asks for', () => {
   it.each([
     ['1.0.0-alpha.7', '1.0.0-alpha.8', '1.0.0-alpha.8'],
     ['1.0.0-alpha.10', '1.0.0-alpha.8', '1.0.0-alpha.10'],
+    ['1.0.0-alpha.7', '1.0.0-alpha.10', '1.0.0-alpha.10'],
+    ['1.0.0-alpha.10', '1.0.0-alpha.7', '1.0.0-alpha.10'],
     ['1.0.0-alpha.8', '1.0.0-alpha.8', '1.0.0-alpha.8'],
     ['1.0.0-beta.0', '1.0.0-alpha.8', '1.0.0-beta.0'],
     ['1.0.0-alpha.8', '1.0.0-beta.0', '1.0.0-beta.0'],
