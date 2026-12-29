@@ -4,11 +4,14 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } fro
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { gunzipSync } from 'node:zlib'
-import type { Access, Recorded, Resource } from 'decoupled-drupal-mock'
+import type { Access, Manifest, Recorded, Resource } from 'decoupled-drupal-mock'
 import { main } from '../src/cli'
 import type { Report } from '../src/sanitize/report'
 import { lines, serve } from './serve'
 import type { Answer } from './serve'
+
+/** The setting that turns sanitizing off. */
+export const OFF = { profile: 'off', acknowledge: 'unsanitized' }
 
 /** A resource of the site, with what a visitor gets of it: all by default, none of it, or another copy. */
 export interface Row { resource: Resource, visitor?: 'none' | Resource, onlyIn?: string }
@@ -57,7 +60,7 @@ const textOf = (folder: string): string => existsSync(folder) ? (readdirSync(fol
  *
  * @param site - The site. It is read in English, and in Spanish under `/es`.
  * @param config - Keys of the config over the ones every run has.
- * @param options - Who reads it, the lines of a requests file, whether the snapshot is left as it was read, and the options of the command.
+ * @param options - Who reads it, the lines of a requests file, whether the config turns sanitizing off, and the options of the command.
  */
 export const recordSiteOf = async (site: Site, config: Record<string, unknown> = {}, { visitor, requests, unsanitized, flags = [] }: { visitor?: boolean, requests?: string[], unsanitized?: boolean, flags?: string[] } = {}) => {
   const { base, seen } = await serve(({ url, headers }) => {
@@ -75,11 +78,11 @@ export const recordSiteOf = async (site: Site, config: Record<string, unknown> =
   if (requests) writeFileSync(join(dir, 'requests.txt'), requests.join('\n'))
   writeFileSync(join(dir, 'config.json'), JSON.stringify({
     name: 's', baseUrl: base, out: dump, oracleOut: join(dir, 'oracle'), languages: { en: '', es: 'es' }, defaultLanguage: 'en', drupal: { core: '11.0.0', profile: 'minimal', modules: {} }, hiddenFields: false,
-    ...(visitor ? {} : { access: { level: 'administrator', token: 'given' } }), ...(requests ? { requests: join(dir, 'requests.txt') } : {}), ...config,
+    ...(visitor ? {} : { access: { level: 'administrator', token: 'given' } }), ...(requests ? { requests: join(dir, 'requests.txt') } : {}), ...config, ...(unsanitized ? { sanitize: OFF } : {}),
   }))
   const out: string[] = []
   const never = (): never => { throw new Error('called') }
-  const code = await main(['record', join(dir, 'config.json'), ...flags], {}, { stdout: (line) => out.push(line), stderr: (line) => out.push(line), drush: never, crawl: never, unsanitized })
+  const code = await main(['record', join(dir, 'config.json'), ...flags], {}, { stdout: (line) => out.push(line), stderr: (line) => out.push(line), drush: never, crawl: never })
   const read = <T>(folder: string, file: string): T | undefined => existsSync(join(folder, file)) ? JSON.parse(gunzipSync(readFileSync(join(folder, file))).toString('utf8')) as T : undefined
   return {
     code,
@@ -88,6 +91,7 @@ export const recordSiteOf = async (site: Site, config: Record<string, unknown> =
     folder: dir,
     lines: () => lines(seen),
     seen,
+    manifest: () => JSON.parse(readFileSync(join(dump, 'manifest.json'), 'utf8')) as Manifest,
     /** The resources of a type, or nothing when the snapshot has no file for it. */
     resources: (type: string, langcode = 'en') => read<Resource[]>(dump, `resources/${langcode}/${type}.json.gz`),
     access: (langcode = 'en') => read<Record<string, Access>>(dump, `access/${langcode}.json.gz`) ?? {},

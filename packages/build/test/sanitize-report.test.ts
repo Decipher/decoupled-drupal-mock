@@ -151,6 +151,7 @@ describe('the plan', () => {
   it('says when nothing is to be sanitized', async () => {
     const { out } = await recordSiteOf(site, {}, { flags: ['--plan'], unsanitized: true })
     expect(out).toContain('Nothing is sanitized.')
+    expect(out).toContain('  Nothing is sanitized: the snapshot is a full copy of what the reader could read.')
     expect(out).toContain('  key--key')
   })
 

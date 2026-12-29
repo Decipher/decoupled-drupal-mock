@@ -233,7 +233,7 @@ The rules were held against the recorded filters of the seven presets, which hav
 
 `record/users.ts` reads the accounts last, once it is known which kept resources there are to refer to one. It asks for each by its id, as the build and as a visitor, so a site with many accounts costs requests for its authors alone. A type of accounts that the site has renamed is only known by its fields, so that one is read as a list and then limited.
 
-`record/clean.ts` applies the rules to the whole recording, once everything but the files is read. `revise` of `write/snapshot.ts` hands it each JSON body the snapshot holds, the oracle's too. So a new kind of route needs nothing of its own, and a resource gets the same values wherever it is. `author` never sanitizes, and refuses a config with `sanitize`.
+`record/clean.ts` applies the rules to the whole recording, once everything but the files is read. `revise` of `write/snapshot.ts` hands it each JSON body the snapshot holds, the oracle's too. So a new kind of route needs nothing of its own, and a resource gets the same values wherever it is. `author` never sanitizes, and refuses a config with rules under `sanitize`. It takes the setting that turns sanitizing off, which changes nothing there. `config/profile.ts` reads that setting for both commands.
 
 It takes three passes. The first finds each resource, as a stable key and a field's storage type can come from any copy. The second takes out what is dropped and replaces the values. The third is the sweep, which looks for the replaced values in what is left.
 

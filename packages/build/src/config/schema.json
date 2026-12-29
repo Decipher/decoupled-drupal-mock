@@ -259,10 +259,20 @@
       }
     },
     "sanitize": {
-      "description": "What `record` leaves out of a snapshot and what it replaces, over its built-in rules. `author` refuses this key, as it keeps everything.",
+      "description": "What `record` leaves out of a snapshot and what it replaces, over its built-in rules. To write what was read as it is, give `profile` and `acknowledge` and nothing else. `author` keeps everything, and takes no more than those two.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "profile": {
+          "description": "`off` turns sanitizing off, so the snapshot is a full copy of what the reader could read. It needs `acknowledge` beside it. Without this key a snapshot is sanitized.",
+          "type": "string",
+          "enum": ["off"]
+        },
+        "acknowledge": {
+          "description": "`unsanitized` says that whoever turns sanitizing off knows what the snapshot then holds.",
+          "type": "string",
+          "enum": ["unsanitized"]
+        },
         "users": {
           "description": "Which accounts to keep, and whether to replace their names and addresses.",
           "type": "object",

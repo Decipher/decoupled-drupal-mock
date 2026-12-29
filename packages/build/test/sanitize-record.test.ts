@@ -1,10 +1,6 @@
 /** The `record` command and what it replaces, against a small Drupal whose personal values are all planted. */
 
-import { mkdtempSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { main } from '../src/cli'
 import { closeServers } from './serve'
 import { recordSiteOf, resource, row } from './sanitize-site'
 import type { Row, Site } from './sanitize-site'
@@ -70,14 +66,6 @@ describe('a sanitized recording', () => {
     const { resources } = await recordSiteOf(site, { sanitize: { fields: { 'node--page.title': 'redact', 'node--page.revision_log': 'keep' } } })
     expect(resources('node--page')![0]!.attributes).toMatchObject({ title: 'redacted', revision_log: 'planted log' })
   })
-
-  it('can be left out by a test, and by no config', async () => {
-    const { out, resources, everything } = await recordSiteOf(site, config, { requests, unsanitized: true })
-    expect(out[0]).toBe('Nothing is sanitized: the snapshot is a full copy of what the reader could read.')
-    expect(resources('user--user')).toEqual([sam.resource])
-    expect(everything()).toContain('gift@planted.test')
-    expect(await recordSiteOf(site, { unsanitized: true })).toMatchObject({ code: 1 })
-  })
 })
 
 describe('configuration', () => {
@@ -101,7 +89,7 @@ describe('configuration', () => {
 
 describe('rules that cannot be used', () => {
   it.each([
-    [{ sanitize: false }, '  `sanitize` must be an object, not true or false.'],
+    [{ sanitize: true }, '  `sanitize` must be an object, not true or false.'],
     [{ sanitize: { fields: { 'node--page.title': 'mask' } } }, '  `sanitize.fields.node--page.title` must be "fake" or "redact" or "null" or "keep".'],
     [{ sanitize: { fields: { title: 'keep' } } }, '`sanitize.fields.title` must name a type and a field, as `<type>.<field>` or `<type>.<field>.<property>`.'],
   ])('stop the command before it asks for anything: %#', async (config, message) => {
@@ -109,14 +97,5 @@ describe('rules that cannot be used', () => {
     expect(code).toBe(1)
     expect(out).toContain(message)
     expect(seen).toEqual([])
-  })
-
-  it('are refused by `author`, which would ignore them', async () => {
-    const err: string[] = []
-    const never = (): never => { throw new Error('called') }
-    const file = join(mkdtempSync(join(tmpdir(), 'author-')), 'build.json')
-    writeFileSync(file, JSON.stringify({ sanitize: {} }))
-    expect(await main(['author', file], {}, { stdout: () => undefined, stderr: (line) => err.push(line), drush: never, crawl: never })).toBe(1)
-    expect(err).toEqual(['The config has `sanitize`, and `author` keeps everything it reads. The `record` command sanitizes.'])
   })
 })

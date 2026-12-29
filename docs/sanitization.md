@@ -145,6 +145,20 @@ A rule that matches nothing on the site is named at the end of the run, as it ca
 
 With `--strict` a rule that matched nothing stops the run too, with exit code 3 and before a file is written. So does a replaced value that is left in configuration, in the path of a file or inside a longer word.
 
+### Turning it off
+
+A demo site has nobody's data in it, and its snapshot can hold everything that was read. That takes both of these keys, with no rule beside them:
+
+```json
+{
+  "sanitize": { "profile": "off", "acknowledge": "unsanitized" }
+}
+```
+
+The run warns that the snapshot is a full copy of what the reader could read. Its manifest has `"sanitized": false` under `snapshot.sanitize`, and `check` says so too. There is no report. `"sanitize": false` is refused, and so is one of the keys without the other.
+
+### The built-in rules
+
 A rule in the config comes first and this table is next. A type that is in neither takes the fallback. That is `drop` when a visitor reads nothing of the type, unless all of it is unpublished. Otherwise it is `permitted`.
 
 An unpublished resource is kept so that a frontend can be built for the people who edit it. For now the mock shows one to any account that signs in, and the files hold it for whoever opens them. A resource that is published and hidden from visitors is left out.

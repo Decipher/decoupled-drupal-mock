@@ -5,6 +5,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import { gunzipSync } from 'node:zlib'
 import type { Manifest } from 'decoupled-drupal-mock'
+import type { SnapshotBlock } from '../record/manifest.ts'
 import { ConfigError, StrictError } from '../exit.ts'
 import { hasAddress } from '../sanitize/personal.ts'
 import { findShapes, SHAPES, textHasAddress } from '../sanitize/shapes.ts'
@@ -50,7 +51,7 @@ const recordingsOf = (folder: string, { oracle = {} }: Partial<Manifest>): Array
 export const checkCommand = (path: string, io: Pick<CommandIo, 'stdout' | 'stderr'>, strict: boolean): void => {
   const folder = resolve(path)
   if (!existsSync(join(folder, 'manifest.json'))) throw new ConfigError(`${path} has no manifest.json, so it is no finished snapshot.`)
-  const manifest = Object(readBody(join(folder, 'manifest.json'), 'manifest.json')) as Partial<Manifest>
+  const manifest = Object(readBody(join(folder, 'manifest.json'), 'manifest.json')) as Partial<Manifest> & SnapshotBlock
   const files = filesIn(folder)
   const missing = Object.keys(manifest.files ?? {}).filter((file) => !files.includes(file)).length
   if (missing) throw new ConfigError(`${path} lacks ${missing} of the files its manifest lists, so it is no whole snapshot. Get another copy.`)
@@ -74,6 +75,7 @@ export const checkCommand = (path: string, io: Pick<CommandIo, 'stdout' | 'stder
   const recordings = recordingsOf(folder, manifest)
   for (const [file, found] of recordings) if (found) findShapes(file, readBody(found, file), prefixes, hit(file))
 
+  if (manifest.snapshot?.sanitize?.sanitized === false) io.stdout('This snapshot was recorded with sanitizing off, so it is a full copy of what its reader could read.')
   io.stdout(`Files checked: ${files.length - unread + recordings.filter(([, found]) => found).length}`)
   if (unread) io.stdout(`Files with no text in them, such as pictures, which this cannot check: ${unread}`)
   const absent = recordings.filter(([, found]) => !found).map(([file]) => file)

@@ -3,6 +3,7 @@
 import { checkAccounts } from '../authoring/sessions.ts'
 import type { crawl, CrawlOptions } from '../crawl.ts'
 import { readJson } from '../config/json.ts'
+import { OFF_SETTING, turnsOff } from '../config/profile.ts'
 import { ConfigError, GuardError } from '../exit.ts'
 import { negotiationOf } from '../negotiation.ts'
 import { phantomReader } from '../phantom.ts'
@@ -19,9 +20,9 @@ export interface AuthorIo extends CommandIo {
   crawl: typeof crawl
 }
 
-/** Refuses rules that would be ignored, as a preset would then hold what its config says to replace. */
+/** Refuses rules that would be ignored, as a preset would then hold what its config says to replace. The setting that turns sanitizing off is taken. */
 const refuseRules = (given: unknown): void => {
-  if (Object.hasOwn(Object(given) as object, 'sanitize')) throw new ConfigError('The config has `sanitize`, and `author` keeps everything it reads. The `record` command sanitizes.')
+  if (!turnsOff(given) && Object.hasOwn(Object(given) as object, 'sanitize')) throw new ConfigError(`The config has \`sanitize\`, and \`author\` keeps everything it reads. The \`record\` command sanitizes. All that \`author\` takes is ${OFF_SETTING}, which says so.`)
 }
 
 /** Printed before anything is asked of the site. */
@@ -38,7 +39,7 @@ export const WRITES = '`author` will write to the site. Its write scripts change
 export const authorCommand = async (path: string, env: Environment, io: AuthorIo, allowProduction: boolean): Promise<void> => {
   const config = loadConfig(path, env, io, refuseRules)
   if (mayBeProduction(config.baseUrl) && !allowProduction) throw new GuardError(`The site at \`baseUrl\` may be production, and \`author\` writes to it. Run it against a copy. ${BY_NAME} To go on, give --allow-production-writes on the command line. No config key allows it.`)
-  const options = optionsOf(config, io.stdout)
+  const { sanitize: _off, ...options } = optionsOf(config, io.stdout)
   const scripts = config.writesFile ? readJson(config.writesFile) as CrawlOptions['writes'] : undefined
   checkAccounts(options)
   io.stdout(WRITES)

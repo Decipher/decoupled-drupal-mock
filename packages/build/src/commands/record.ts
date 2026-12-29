@@ -4,6 +4,7 @@ import { SANITIZED } from '../args.ts'
 import type { Options } from '../args.ts'
 import { AUTHORING_KEYS } from '../config/index.ts'
 import type { Config } from '../config/index.ts'
+import { turnsOff } from '../config/profile.ts'
 import { ConfigError, GuardError, StrictError } from '../exit.ts'
 import { BY_NAME, mayBeProduction } from '../production.ts'
 import { createContext } from '../record/context.ts'
@@ -34,7 +35,7 @@ const brokenTable = ({ broken = [], languages }: RecordContext): string[] => {
   return found.size ? ['Collections the site failed to answer. They are left out, or taken as closed to visitors if the administrator read them:', ...[...found].map(([type, failures]) => `  ${type}: ${failures.join(', ')}`)] : []
 }
 
-/** Printed in place of `SANITIZED` when the caller has `record` leave everything as it is. */
+/** Printed in place of `SANITIZED`, and on standard error, when the config turns sanitizing off. */
 const UNSANITIZED = 'Nothing is sanitized: the snapshot is a full copy of what the reader could read.'
 
 /** Printed when the config turns the probe of hidden fields off. */
@@ -98,12 +99,18 @@ const refuseFindings = ({ findings }: RecordContext): void => {
  * @param flags - The options it was given.
  */
 export const recordCommand = async (path: string, env: Environment, io: CommandIo, flags: Options): Promise<void> => {
-  io.stdout(io.unsanitized ? UNSANITIZED : SANITIZED)
-  const config = guardProduction(loadConfig(path, env, io, refuseAuthoring), io)
+  let off = false
+  const config = guardProduction(loadConfig(path, env, io, (written) => {
+    off = turnsOff(written)
+    if (off) io.stderr(UNSANITIZED)
+    else io.stdout(SANITIZED)
+    refuseAuthoring(written)
+  }), io)
   const { sanitize = {}, ...given } = optionsOf(config, io.stdout)
-  const options = { hiddenFields: true, ...given, ...(io.unsanitized ? {} : { sanitize }) }
-  const warnings = [...(mayBeProduction(config.baseUrl) ? ['The site may be production. Record a copy of it where there is one.'] : []), ...accountWarnings(sanitize.users ?? {})]
-  if (!io.unsanitized) for (const warning of accountWarnings(sanitize.users ?? {})) io.stderr(warning)
+  const options = { hiddenFields: true, ...given, ...(off ? {} : { sanitize }) }
+  const ofAccounts = accountWarnings(sanitize.users ?? {})
+  const warnings = [...(mayBeProduction(config.baseUrl) ? ['The site may be production. Record a copy of it where there is one.'] : []), ...(off ? [UNSANITIZED] : ofAccounts)]
+  for (const warning of ofAccounts) io.stderr(warning)
   if (!options.hiddenFields) io.stdout(HIDDEN_FIELDS_OFF)
   refuseAccounts(options.oracle)
   if (flags.has('--plan')) {
@@ -117,7 +124,7 @@ export const recordCommand = async (path: string, env: Environment, io: CommandI
     await recordSite(context)
     if (flags.has('--strict')) refuseFindings(context)
     const summary = keepReport(context, { warnings, date: new Date() })
-    const manifest = finish(context)
+    const manifest = finish(context, off ? { snapshot: { sanitize: { sanitized: false, profile: 'off' } } } : {})
     io.stdout(`recorded ${manifest.preset} from Drupal ${manifest.drupal.core}: ${Object.keys(manifest.files).length} files`)
     if (context.hasToken && !readMore(context)) io.stdout(NOTHING_ADDED)
     for (const line of summary) io.stdout(line)
