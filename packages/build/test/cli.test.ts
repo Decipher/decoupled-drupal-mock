@@ -123,6 +123,9 @@ describe('the command line', () => {
     [['--help=no'], 'The option --help takes no value.'],
     [['record', '--version=hush'], 'The option --version takes no value.'],
     [['author'], '`author` needs a config.'],
+    [['check'], '`check` needs a snapshot.'],
+    [['check', 'a', 'b'], '`check` takes one snapshot, and 2 were given.'],
+    [['check', 'a', '--plan'], '`check` does not take the option --plan.'],
     [['author', 'a.json', 'b.json'], '`author` takes one config, and 2 were given.'],
     [['a.json', 'b.json'], '`author` takes one config, and 2 were given.'],
   ])('prints the usage and exits 1 for %j', async (argv, message) => {
@@ -454,16 +457,27 @@ describe('the record command', () => {
     })
   })
 
-  it('reaches no module that signs in, writes to the site or runs drush', () => {
-    const src = fileURLToPath(new URL('../src', import.meta.url))
+  const src = fileURLToPath(new URL('../src', import.meta.url))
+  /** Every module a command loads, itself or through another. A type is not loaded. */
+  const reachedBy = (command: string, types = true): string[] => {
     const reached = new Set<string>()
     const follow = (file: string): void => {
       if (reached.has(file)) return
       reached.add(file)
-      for (const [, next] of readFileSync(file, 'utf8').matchAll(/^(?:import|export)\b.*? from '(\.[^']+)'/gm)) follow(resolve(dirname(file), next!))
+      for (const [, isType, next] of readFileSync(file, 'utf8').matchAll(/^(?:import|export)\b( type\b)?.*? from '(\.[^']+)'/gm)) if (types || !isType) follow(resolve(dirname(file), next!))
     }
-    follow(join(src, 'commands/record.ts'))
-    const names = [...reached].map((file) => file.slice(src.length + 1))
+    follow(join(src, command))
+    return [...reached].map((file) => file.slice(src.length + 1))
+  }
+
+  it('is not what `check` runs, which reaches nothing that sends a request, starts a process or writes a file', () => {
+    const names = reachedBy('commands/check.ts', false)
+    expect(names).toContain('sanitize/shapes.ts')
+    expect(names.filter((name) => /^(site|record|write|authoring)\//.test(name))).toEqual(['site/errors.ts'])
+  })
+
+  it('reaches no module that signs in, writes to the site or runs drush', () => {
+    const names = reachedBy('commands/record.ts')
     expect(names).toEqual(expect.arrayContaining(['site/client.ts', 'record/index.ts', 'config/index.ts']))
     const banned = ['cli.ts', 'crawl.ts', 'commands/author.ts', 'commands/setup.ts', 'commands/setup-shared.ts', 'commands/teardown.ts', 'site/drush.ts', ...readdirSync(join(src, 'authoring')).map((file) => `authoring/${file}`)]
     expect(names.filter((name) => banned.includes(name))).toEqual([])

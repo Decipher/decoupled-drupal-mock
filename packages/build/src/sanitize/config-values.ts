@@ -3,13 +3,14 @@
 import { plainName } from './names.ts'
 
 /** What stands in configuration for a secret, and for an address. */
-const SECRET = '<redacted>'
+export const SECRET = '<redacted>'
 const ADDRESS = 'redacted@example.com'
 
 /** The words that make the value of a key a secret. `bypass` and `tokenize` hold one of them, and are other words. */
 const SECRET_KEY = /(^|_)(pass|dsn)(_|$)|password|passwd|secret(?!ar)|credential|api_?key|private_?key|token(?!i[sz])/
 
-const isSecretKey = (key: string): boolean => SECRET_KEY.test(plainName(key))
+/** Whether the value of a key is a secret. */
+export const isSecretKey = (key: string): boolean => SECRET_KEY.test(plainName(key))
 
 /** Whether a string is an address and nothing more. The name of an image such as `logo@2x.png` is not one. */
 export const isAddress = (text: string): boolean => /^\s*[^\s@<>]+@(?!\d+x\.)[^\s@<>]+\.[^\s@<>]+\s*$/.test(text)

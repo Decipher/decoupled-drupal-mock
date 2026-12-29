@@ -16,10 +16,19 @@ export interface PersonalField { field: string, look: Look, count: number }
 const PERSONAL_NAME = /(^|_)(first|last|full|family|given|middle|maiden|nick)_?names?(_|$)|(^|_)(surname|e_?mail|mail|phones?|telephone|mobile|cell|fax|address|street|post_?code|zip|birth(day|date)?|date_of_birth|dob|gender|sex|nationality|passport|iban|tax|ssn|salary|contact|whatsapp|facebook|linkedin|twitter)(_|$)/
 
 /** An address outside `example.com`. The name of an image such as `logo@2x.png` is none. */
-const ADDRESS = /[\w.+-]@(?!example\.com\b|\d+x\.)[\w-]+(\.[\w-]+)*\.[a-z]{2,}/i
+const ADDRESS = /[\w.+-]@(?!example\.com(?!\.?[\w-])|\d+x\.)[\w-]+(\.[\w-]+)*\.[a-z]{2,}/i
 
-/** A number as it is written to be called: with its country or a zero first, and eight digits or more. */
-const TELEPHONE = /(?<![\w.:/+#-])(?:\+\d|\(?0\d)(?:[ ().-]{0,2}\d){6,13}(?![\w-])/
+/**
+ * A number as it is written to be called: with its country or a zero first, and eight digits or more. The one that
+ * `REPLACERS` makes up is none.
+ */
+const TELEPHONE = /(?<![\w.:/+#-])(?!\+12025550100(?!\d))(?:\+\d|\(?0\d)(?:[ ().-]{0,2}\d){6,13}(?![\w-])/
+
+/** Whether a text has an address outside `example.com` in it. */
+export const hasAddress = (text: string): boolean => ADDRESS.test(text)
+
+/** Whether a text has something in it that looks like a telephone number. */
+export const hasTelephone = (text: string): boolean => TELEPHONE.test(text)
 
 const someText = (value: unknown, fits: (text: string) => boolean): boolean =>
   typeof value === 'string' ? fits(value) : typeof value === 'object' && value !== null && Object.values(value).some((item) => someText(item, fits))
@@ -42,8 +51,8 @@ export const personalFields = (resources: Iterable<Resource>, isConfig: (resourc
       if (isEmpty(value) || typeof value === 'boolean') continue
       const looks: Look[] = [
         ...(!config && !isReplaced(field) && PERSONAL_NAME.test(plainName(name)) ? ['name' as const] : []),
-        ...(someText(value, (text) => ADDRESS.test(text)) ? ['address' as const] : []),
-        ...(!config && someText(value, (text) => TELEPHONE.test(text)) ? ['telephone' as const] : []),
+        ...(someText(value, hasAddress) ? ['address' as const] : []),
+        ...(!config && someText(value, hasTelephone) ? ['telephone' as const] : []),
       ]
       for (const look of looks) {
         const entry = found.get(`${field} ${look}`) ?? { field, look, ids: new Set<string>() }

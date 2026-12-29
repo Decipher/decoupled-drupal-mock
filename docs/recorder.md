@@ -2,7 +2,7 @@
 
 `packages/build` records a Drupal site into a dump. This page is for changing that code. [Building a preset](building-a-preset.md) is for running it.
 
-`cli.ts` runs one of four commands. `author` records a preset and writes to its site: `yarn crawl` runs it. `setup` creates the client that `record` reads as an administrator with, and `teardown` removes it. `record` only reads a site, and cannot reach the code that does anything else. An import rule keeps every module but those of the other three from importing what signs in, writes or runs drush, and a test in `cli.test.ts` follows each import from `commands/record.ts` to its end.
+`cli.ts` runs one of five commands. `author` records a preset and writes to its site: `yarn crawl` runs it. `setup` creates the client that `record` reads as an administrator with, and `teardown` removes it. `record` only reads a site, and cannot reach the code that does anything else. `check` works from the files of a snapshot and sends nothing. An import rule keeps every module but those of `author`, `setup` and `teardown` from importing what signs in, writes or runs drush, and a test in `cli.test.ts` follows each import from `commands/record.ts` to its end.
 
 Requests are sent from one file, `site/client.ts`. A client in read-only mode refuses anything but a GET, a HEAD or the token request before it leaves. It also refuses a request to another host, apart from the one for its token. Processes are started in `site/drush.ts`, and files are written under `write/`. ESLint refuses each of those anywhere else in the recorder, so there is one place to read for each.
 
@@ -18,6 +18,7 @@ The paths are under `packages/build/src`. The rules are in [`eslint.config.js`](
 | `production.ts`            | Whether a host name may be production's, and how politely such a site is read           | Send a request or resolve a name                                                     | Review, and `production.test.ts`                |
 | `commands/record.ts`       | The `record` command, and the configs it refuses                                        | Import `authoring/`, `crawl.ts` or `site/drush.ts`, itself or through another module | `no-restricted-imports`, and `cli.test.ts`      |
 |                            |                                                                                         | Send anything but a GET, a HEAD or its token request                                 | `read-only.test.ts`                             |
+| `commands/check.ts`        | The `check` command: which files of a snapshot are looked at, and the counts it prints  | Send a request, write a file or print a value it finds                               | The import rules, and `check.test.ts`           |
 | `commands/author.ts`       | The `author` command: it asks drush its questions and starts the crawl                  | Send a request, run a process or write a file                                        | The import rules, and the ban on `fetch`        |
 | `commands/setup.ts`        | The `setup` command, and what `--print` writes                                          | Send a request, run a process or write a file                                        | The import rules, and the ban on `fetch`        |
 |                            |                                                                                         | Print the secret but once, or put one in the script                                  | `setup.test.ts`                                 |
@@ -265,6 +266,7 @@ No value of configuration is replaced for being the same as somebody's name. `ad
 | `sanitize/personal.ts`       | Which kept fields look personal, and which replacements do not fit their field        |
 | `sanitize/findings.ts`       | What the cleaning did in names and counts, and the lines a run prints of it           |
 | `sanitize/report.ts`         | The shape of the report, and the report as Markdown                                   |
+| `sanitize/shapes.ts`         | What `check` finds in a finished file by the shape of a value or by its key           |
 
 ## Recording another route
 

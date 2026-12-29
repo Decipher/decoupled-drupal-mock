@@ -82,6 +82,8 @@ export const recordSiteOf = async (site: Site, config: Record<string, unknown> =
   return {
     code,
     out,
+    /** Where the config, the snapshot and its recordings are. */
+    folder: dir,
     lines: () => lines(seen),
     seen,
     /** The resources of a type, or nothing when the snapshot has no file for it. */

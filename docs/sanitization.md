@@ -30,6 +30,25 @@ Start with the fields that were kept and look personal. The tool goes by the nam
 
 A recording that takes the place of an earlier one takes the place of its report too.
 
+## Checking a finished snapshot
+
+`check` looks through the files of a snapshot for values that look personal or secret. It works from the files alone, without a config or access to the site. So it also works on a snapshot that somebody gave you.
+
+```sh
+decoupled-drupal-mock-snapshot check dump --strict
+```
+
+It prints how many it found by file, type and field, and never a value:
+
+- An email address outside `example.com`.
+- A value under a key that names a secret, as [Configuration](#configuration) lists them.
+- What looks like a telephone number.
+- An IP address outside the ranges for documentation.
+
+With `--strict` it exits with 3 when it finds any, so a pipeline can stop before a snapshot is published. It exits with 1 for a folder that lacks its manifest or a file.
+
+It does not know the rules the snapshot was made with. So it counts the values of a field that a rule keeps, and it cannot know a name that was missed. The recorded requests are checked too when they are in `<snapshot>.oracle` or in `oracle` beside the snapshot. Of a public file only the text is read, and only for addresses.
+
 ## Accounts
 
 An account is kept when a kept resource refers to it through a relationship. Its name becomes `user-<uid>` and its address `user-<uid>@example.com`. Its picture is not fetched, and the router is not asked for its path.

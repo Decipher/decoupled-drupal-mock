@@ -11,6 +11,8 @@ Commands:
                    ${SANITIZED}
   author <config>  Records a preset and writes to the site: it creates accounts and runs write scripts.
                    A config named without a command runs this one.
+  check <snapshot> Looks for personal and secret values in the files of a finished snapshot, and prints counts. It
+                   needs no config and sends no request.
   setup [config]   Creates the client \`record\` reads as an administrator with: an OAuth scope that grants one role, and
                    a consumer. It runs the site's drush, and prints the client's secret once.
   teardown [config]
@@ -19,6 +21,9 @@ Commands:
 Options of record:
   --plan    Prints what it would do and writes nothing. It asks the site for its index alone.
   --strict  Writes nothing and exits with 3 when a replaced value is left somewhere, or a rule matched nothing.
+
+Options of check:
+  --strict  Exits with 3 when it finds any.
 
 Options of author:
   --allow-production-writes  Writes to a site that may be production. No config key does this.
@@ -49,14 +54,15 @@ export class UsageError extends ConfigError {}
 /** The options a command was given, each with its value. One that takes none has an empty value. */
 export type Options = ReadonlyMap<string, string>
 
-type Command = 'record' | 'author' | 'setup' | 'teardown'
+type Command = 'record' | 'check' | 'author' | 'setup' | 'teardown'
 
-/** What a command line asks for. */
+/** What a command line asks for. The config of `check` is the folder of a snapshot. */
 export type Asked = { command: 'help' } | { command: 'version' } | { command: Command, config: string, options: Options }
 
 /** The options of each command, besides the two that all have, and whether each takes a value. */
 const OPTIONS: Record<Command, Record<string, boolean>> = {
   record: { '--plan': false, '--strict': false },
+  check: { '--strict': false },
   author: { '--allow-production-writes': false },
   setup: { '--print': false, '--site-dir': true, '--role': true, '--user': true },
   teardown: { '--site-dir': true },
@@ -102,8 +108,9 @@ export const readArgs = (argv: string[], exists: (path: string) => boolean): Ask
   if (options.has('--version')) return { command: 'version' }
   if (!command) throw new UsageError('No command was given.')
   const paths = first === command ? rest : [first!, ...rest]
-  if (paths.length > 1) throw new UsageError(`\`${command}\` takes one config, and ${paths.length} were given.`)
-  const config = paths[0] ?? (command === 'author' ? undefined : 'snapshot.config.json')
-  if (!config) throw new UsageError('`author` needs a config.')
+  const what = command === 'check' ? 'snapshot' : 'config'
+  if (paths.length > 1) throw new UsageError(`\`${command}\` takes one ${what}, and ${paths.length} were given.`)
+  const config = paths[0] ?? (command === 'author' || command === 'check' ? undefined : 'snapshot.config.json')
+  if (!config) throw new UsageError(`\`${command}\` needs a ${what}.`)
   return { command, config, options }
 }
