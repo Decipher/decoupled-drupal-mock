@@ -150,9 +150,19 @@ It counts the mismatches by their kind, then prints each request with the first 
 
 | Exit code | When                                                                     |
 | --------- | ------------------------------------------------------------------------ |
-| 0         | No answer of the mock differs                                            |
+| 0         | No answer differs, or only the empty lists described below do            |
 | 1         | There is no whole snapshot in the folder, or it has no recorded requests |
 | 3         | At least one is answered in another way                                  |
+
+One difference is counted apart, and doesn't give exit code 3 by itself:
+
+```text
+An empty list with its links in another language, as Drupal was seen to answer: 6
+```
+
+This was seen in recordings of a site with two languages. Lists that were asked for under `/es` and had nothing in them came with links under `/en`. Drupal may keep an empty list in its cache without the language, but nobody has tried that on a cleared cache. The mock gives the links under the prefix that was asked for.
+
+A request is counted there when the recorded list is empty and everything but the prefix in its top-level `links` is as the mock has it. The prefix has to be that of another language in the snapshot. A request with any further difference is a mismatch.
 
 These are the rules that this repository holds its presets to:
 

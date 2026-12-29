@@ -3,6 +3,8 @@
 import { comparable } from 'decoupled-drupal-mock/testing'
 import { hasTelephone } from '../sanitize/looks.ts'
 import type { RecordedRead } from './answers.ts'
+import { inAskedLanguage } from './other-language.ts'
+import type { Addresses } from './other-language.ts'
 
 /** What the replay needs of the mock, so a test can replace it. */
 export interface Answerer {
@@ -19,6 +21,8 @@ export interface Replayed {
   matched: number
   /** How many of those are held to the status and headers alone. */
   withoutBody: number
+  /** How many are empty lists that differ in the language of their links alone. They are in neither of the others. */
+  inOtherLanguage: number
   /** How many answers, matched or not, are compared without what the site said it omits. */
   withoutOmitted: number
   mismatches: Mismatch[]
@@ -129,14 +133,18 @@ const compareAnswer = (mock: Answerer, read: RecordedRead, unnamed = new Set<Rec
  *
  * @param mock - The mock, with the snapshot in it.
  * @param reads - The recorded requests. One with an account is asked as that account, and any other as a visitor.
+ * @param addresses - The languages of the site.
  */
-export const replay = (mock: Answerer, reads: RecordedRead[]): Replayed => {
+export const replay = (mock: Answerer, reads: RecordedRead[], addresses: Addresses): Replayed => {
   const unnamed = new Set<RecordedRead>()
-  const compared = reads.map((read) => ({ read, found: compareAnswer(mock, read, unnamed) }))
+  const all = reads.map((read) => ({ read, found: compareAnswer(mock, read, unnamed) }))
+  // An answer that is the mock's but for the prefix of its links has no other difference to tell of.
+  const compared = all.filter(({ read, found }) => !found || !inAskedLanguage(read, addresses).some((moved) => !compareAnswer(mock, moved)))
   const matched = compared.filter(({ found }) => !found)
   return {
     matched: matched.length,
     withoutBody: matched.filter(({ read }) => isText(read)).length,
+    inOtherLanguage: all.length - compared.length,
     withoutOmitted: unnamed.size,
     mismatches: compared.flatMap(({ read, found }) => found ? [{ read, ...found }] : []),
   }
