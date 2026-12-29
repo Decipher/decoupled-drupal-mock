@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { AI_USE_PAGE, SANITIZATION, STATEMENT } from '../packages/snapshot/src/ai-use.ts'
+import { AI_USE_LINE, AI_USE_PAGE, SANITIZATION, STATEMENT } from '../packages/snapshot/src/ai-use.ts'
 
 const root = join(import.meta.dirname, '..')
 const read = (file) => readFileSync(join(root, file), 'utf8')
@@ -55,5 +55,9 @@ describe('the statement on AI use', () => {
 
   it('is in short in the introduction of the guide', () => {
     expect(read('docs/snapshot-guide.md').split('\n## ')[0]).toContain(`\n\n${STATEMENT.split('. ')[0]}. See [AI use](ai-use.md).\n`)
+  })
+
+  it('is in short in the notes of a release, as the steps for one say', () => {
+    expect(read('CONTRIBUTING.md').split('\n## Releases\n')[1].split('\n## ')[0]).toContain(`\n   ${AI_USE_LINE}\n`)
   })
 })

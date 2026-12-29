@@ -80,6 +80,11 @@ The maintainer cuts releases from `1.0.x`, in this order:
 3. Set `TOOL_VERSION` in both recipes in `examples/ci/` to the new version. `yarn test:recipes` fails until they match.
 4. Commit the result.
 5. `yarn changeset publish` publishes the engine, the snapshot tool and every preset.
+6. End the notes of the GitHub release with this line:
+
+   ```text
+   Built by a human using an AI assistant: https://github.com/Decipher/decoupled-drupal-mock/blob/1.0.x/docs/ai-use.md
+   ```
 
 ## Licence
 
