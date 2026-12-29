@@ -12,7 +12,7 @@ const SECRET_KEY = /(^|_)(pass|dsn)(_|$)|password|passwd|secret(?!ar)|credential
 const isSecretKey = (key: string): boolean => SECRET_KEY.test(plainName(key))
 
 /** Whether a string is an address and nothing more. The name of an image such as `logo@2x.png` is not one. */
-const isAddress = (text: string): boolean => /^\s*[^\s@<>]+@(?!\d+x\.)[^\s@<>]+\.[^\s@<>]+\s*$/.test(text)
+export const isAddress = (text: string): boolean => /^\s*[^\s@<>]+@(?!\d+x\.)[^\s@<>]+\.[^\s@<>]+\s*$/.test(text)
 
 /** A value of configuration with its secrets taken out, and where they were. */
 export interface RedactedConfig {

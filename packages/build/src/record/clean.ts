@@ -11,10 +11,15 @@ import { pruneAccess } from '../sanitize/drops.ts'
 import type { Drops } from '../sanitize/drops.ts'
 import { storageTypes } from '../sanitize/field-rules.ts'
 import { stableKeys } from '../sanitize/keys.ts'
-import { decideType, fieldsOf } from '../sanitize/policy.ts'
+import { createOriginals, SHORTEST, vocabularyOf } from '../sanitize/originals.ts'
+import { configFieldRule, decideType, fieldsOf } from '../sanitize/policy.ts'
 import type { Policy } from '../sanitize/policy.ts'
 import { replaceValues } from '../sanitize/replace.ts'
 import type { Replacements } from '../sanitize/replace.ts'
+import { createSweeper } from '../sanitize/sweep.ts'
+import type { Outcome, SweepCounts } from '../sanitize/sweep.ts'
+import { routeFamily, sweepBody } from '../sanitize/sweep-body.ts'
+import type { SweepRules } from '../sanitize/sweep-body.ts'
 import type { RecordContext } from './context.ts'
 import { HIDDEN_FIELDS } from './hidden-fields.ts'
 
@@ -67,6 +72,35 @@ const prunedFilters = (filters: Record<string, unknown>, isLeft: (type: string) 
   Object.entries(filters).filter(([type]) => !isLeft(type)).map(([type, found]) => [type, type === HIDDEN_FIELDS ? prunedFilters(found as Record<string, unknown>, isLeft) : found]),
 )
 
+/** What each outcome of the sweep is called in the lines of a run. */
+const OUTCOME_LINES: Array<[Outcome, string]> = [
+  ['replaced', 'Replaced in the rest of the snapshot, where the sweep found them'],
+  ['common', 'Left, as names that are too short or too common to look for'],
+  ['configuration', 'Left in configuration, where a name can be the name of anything'],
+  ['file', 'Left in the path or the name of a file, which the mock finds the file by'],
+  ['joined', 'Left inside a longer word'],
+]
+
+const totalOf = (places: Record<string, number>): number => Object.values(places).reduce((sum, count) => sum + count, 0)
+
+/** The lines that say what the sweep did, by place and in counts. */
+const sweepLines = ({ values, hits }: SweepCounts): string[] => [
+  `Replaced values looked for in the rest of the snapshot: ${values.sought}. Not looked for: ${values.short} shorter than ${SHORTEST} characters, and ${values.common} too common`,
+  ...OUTCOME_LINES.filter(([outcome]) => totalOf(hits[outcome])).flatMap(([outcome, words]) => [
+    `${words}: ${totalOf(hits[outcome])}`,
+    ...Object.entries(hits[outcome]).sort(([a], [b]) => a < b ? -1 : 1).map(([place, count]) => `  ${place}: ${count}`),
+  ]),
+]
+
+/** What a hit outside a resource is counted under, by the file it is in. */
+const PLACES: Array<[string, string]> = [['index/', 'index'], ['access/', 'access'], ['filters', 'filters'], ['reads', 'requests']]
+
+/** Sweeps one body the snapshot holds. A recorded route is swept with its key, so the mock answers the path that the rest names. */
+const sweepFile = (file: string, body: unknown, prefixes: string[], rules: SweepRules): unknown => {
+  if (file !== 'recorded/routes.json.gz') return sweepBody(body, PLACES.find(([start]) => file.startsWith(start))?.[1] ?? 'resources', rules)
+  return Object.assign({}, ...Object.entries(body as Record<string, Recorded>).map(([key, answer]) => sweepBody({ [key]: answer }, routeFamily(key, prefixes), rules))) as Record<string, Recorded>
+}
+
 /**
  * Cleans every JSON body a snapshot holds.
  *
@@ -74,7 +108,7 @@ const prunedFilters = (filters: Record<string, unknown>, isLeft: (type: string) 
  * @param rules - What is dropped, and what the values are replaced by.
  * @returns The ids of the files that nothing refers to any more, as an account's picture. They are not fetched.
  */
-export const cleanSnapshot = ({ snapshot, log }: Pick<RecordContext, 'snapshot' | 'log'>, rules: CleanRules): Set<string> => {
+export const cleanSnapshot = ({ snapshot, log, options }: Pick<RecordContext, 'snapshot' | 'log' | 'options'>, rules: CleanRules): Set<string> => {
   const { policy, decisions, isDropped, isConfig } = rules
   const resources: Resource[] = []
   snapshot.revise((_, body) => {
@@ -87,12 +121,12 @@ export const cleanSnapshot = ({ snapshot, log }: Pick<RecordContext, 'snapshot' 
   if (!replacements.storageOf) log('No field storage was read, so fields are known by their names alone and not by their types.')
   const isLeft = (type: string): boolean => decisions.get(type)?.action === 'drop'
   const { dropped, replaced, lines } = tally()
+  const originals = createOriginals()
   const emptied = new Set<string>()
-  const written: unknown[] = []
   const clean = (body: unknown, own: boolean): unknown => cleanBody(body, { isDropped, dropped, change: (given) => {
     const { resource, changes } = replaceValues(given, replacements)
-    // The changes hold the originals, so only the names of their fields leave this function. The search for the originals
-    // in the rest of the snapshot is to start from them, and to pass over configuration, which `isConfig` tells.
+    // The changes hold the originals, which only the sweep may have. The names of their fields are counted.
+    originals.add(given, changes, kindOf(given.type) === 'user')
     for (const { field, paths = [field] } of changes) {
       for (const path of paths) replaced(`${given.type}.${path}`, own)
       for (const { type, id } of [given.relationships?.[field]?.data ?? []].flat()) if (type === 'file--file') emptied.add(id)
@@ -106,13 +140,18 @@ export const cleanSnapshot = ({ snapshot, log }: Pick<RecordContext, 'snapshot' 
     if (file === 'recorded/routes.json.gz') return clean(Object.fromEntries(Object.entries(body as Record<string, Recorded>).filter(([, answer]) => stays(answer))), false)
     // A request stays when its answer was about more than what is dropped, with the rest of that answer.
     if (file === 'reads.json.gz') return clean((body as Recorded[]).filter(stays), false)
-    const own = file.startsWith('resources/')
-    const cleaned = clean(body, own)
-    if (own) written.push(cleaned)
+    const cleaned = clean(body, file.startsWith('resources/'))
     return Array.isArray(cleaned) && !cleaned.length ? undefined : cleaned
   })
   for (const line of lines()) log(line)
+  const sweeper = createSweeper(originals.sorted(vocabularyOf(resources, isConfig)))
+  const sweeping: SweepRules = { sweeper, isConfig, keeps: (type, field) => configFieldRule(policy, type, field)?.action === 'keep' }
   const kept: Resource[] = []
-  eachResource(written, (resource) => { kept.push(resource) })
+  snapshot.revise((file, body) => {
+    const swept = sweepFile(file, body, Object.values(options.languages), sweeping)
+    if (file.startsWith('resources/')) eachResource(swept, (resource) => { kept.push(resource) })
+    return swept
+  })
+  for (const line of sweepLines(sweeper.counts())) log(line)
   return unusedFiles(emptied, kept)
 }

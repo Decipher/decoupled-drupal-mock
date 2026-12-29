@@ -1,8 +1,8 @@
 // The command line: which command it names, its options and the usage. It reads no file and prints nothing.
 import { ConfigError } from './exit.ts'
 
-/** Said by the usage and by `record` as it starts, until free text is searched too. */
-export const SANITIZED = 'Personal values are replaced in the fields the rules know. Free text is not searched for them yet.'
+/** Said by the usage and by `record` as it starts. */
+export const SANITIZED = 'Personal values are replaced in the fields the rules know, and are then looked for in the rest of the snapshot.'
 
 export const USAGE = `Usage: decoupled-drupal-mock-crawl <command> [options]
 

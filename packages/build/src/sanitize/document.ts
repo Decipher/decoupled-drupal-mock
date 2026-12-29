@@ -2,11 +2,13 @@
 // in place of the rest. It is given functions that say which are dropped and what takes the place of a resource.
 import type { Resource, ResourceIdentifier } from 'decoupled-drupal-mock'
 
-type Fields = Record<string, unknown>
+/** A JSON object. */
+export type Fields = Record<string, unknown>
 
-const isFields = (value: unknown): value is Fields => typeof value === 'object' && value !== null && !Array.isArray(value)
+export const isFields = (value: unknown): value is Fields => typeof value === 'object' && value !== null && !Array.isArray(value)
 
-const isIdentifier = (value: unknown): value is ResourceIdentifier => isFields(value) && typeof value.type === 'string' && typeof value.id === 'string'
+/** Whether a value names a resource, or is one. */
+export const isIdentifier = (value: unknown): value is ResourceIdentifier => isFields(value) && typeof value.type === 'string' && typeof value.id === 'string'
 
 /** Whether a value is a resource, and not an identifier, which has a type and an id alone. */
 export const isResource = (value: unknown): value is Resource => isIdentifier(value) && ['attributes', 'relationships', 'links'].some((key) => isFields((value as unknown as Fields)[key]))

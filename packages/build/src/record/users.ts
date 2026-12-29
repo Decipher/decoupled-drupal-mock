@@ -116,4 +116,3 @@ export const readUsers = async (context: RecordContext, request: UserRequest): P
   context.log(`Accounts kept: ${kept.size}${request.referenced ? ', which kept resources refer to or the config names' : ', which the config names'}`)
   return kept
 }
-

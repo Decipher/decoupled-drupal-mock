@@ -57,7 +57,7 @@ describe('a sanitized recording', () => {
     const { out } = await recordSiteOf(site, config, { requests })
     expect(out).toContain('Values replaced: 14 in resources, and 6 where recorded answers repeat them')
     expect(out).toContain('  user--user.display_name: 2 and 2')
-    expect(out[0]).toBe('Personal values are replaced in the fields the rules know. Free text is not searched for them yet.')
+    expect(out[0]).toBe('Personal values are replaced in the fields the rules know, and are then looked for in the rest of the snapshot.')
   })
 
   it('knows a field by its name alone where no field storage was read, and says so', async () => {

@@ -2,7 +2,7 @@
 
 The `record` command leaves out what a visitor cannot read and replaces personal values before it writes a snapshot. It does so at both access levels. The rules for fields are applied to every resource, in the site's own types and in each recorded answer. The run prints what it left out and how many values it replaced in each field.
 
-It does not search free text yet. A name in a body or in the title of a menu link stays, so read a snapshot before you share it.
+A value that was replaced is then looked for in the rest of the snapshot. That finds an author's name in a body or in the title of a menu link. It cannot find a person who has no account and no field, so read a snapshot before you share it.
 
 ## Accounts
 
@@ -22,7 +22,31 @@ A visitor may read an account without its internal id. Then the name is made fro
 
 In a configuration entity, the value of a key that names a secret becomes `<redacted>`. Such a key has one of these words in it: `pass`, `password`, `secret`, `token`, `api_key`, `private_key`, `credential` or `dsn`. A value that is an email address becomes `redacted@example.com`. Nothing else in configuration is replaced, apart from the fields the rules know by name.
 
-An address inside a longer text stays, and so does one that is itself a key.
+An address inside a longer text stays, and so does one that is itself a key. The search for replaced values takes out the ones that were also the whole of some field.
+
+## The search for replaced values
+
+Each value a rule replaced is looked for in every body, in the recorded routes and in their paths. Its replacement takes its place, so a title that names an author has the made-up name that the author's account has. The search holds the values in memory, and only counts leave it.
+
+- **An address** is replaced wherever it is.
+- **A name** is replaced when it is a whole word. In a link it is found in its encoded form, and in markup too. A name that is one word of letters is only found in the case it was written in.
+- **Any other value** needs a space, a digit or a web address in it, as one word can be a choice from a list. It is not looked for when several resources hold it.
+
+Some of the values are ordinary words. An account called `editor` would lose that word from every sentence. So these are not looked for:
+
+- A value of fewer than six characters.
+- A name that is the word for a role, such as `author` or `administrator`.
+- A name of one word that the site's own configuration, types or fields use too.
+- A value that is the same as a whole value of configuration, such as the label of a block.
+- A date, a UUID, a town or a postcode, and anything from a metatag.
+
+The run counts how often the names among them still stand, by type and field. It also counts the names that were looked for and that stay:
+
+- **In configuration.** Only addresses and secrets are taken out there.
+- **In the path or the name of a file.** The mock finds the file by it, so changing it would lose the image. Rename the file on the site, or leave its type out.
+- **Inside a longer word**, or with its words joined as in `sam-planted.html`.
+
+A field that a rule of the config keeps is not searched.
 
 ## Rules
 
