@@ -20,6 +20,8 @@ export interface Site {
   config?: string[]
   /** Answers by path, before anything else. */
   more?: Record<string, Answer>
+  /** The answer to any path that nothing else here answers. It is a 404 by default. */
+  rest?: Answer
 }
 
 export const resource = (type: string, id: string, attributes: Record<string, unknown> = {}, relationships: Record<string, unknown> = {}): Resource =>
@@ -66,7 +68,7 @@ export const recordSiteOf = async (site: Site, config: Record<string, unknown> =
     if (pathname === '/jsonapi') return { headers: { 'cache-control': 'max-age=60, public' }, body: { links: Object.fromEntries(Object.keys(site.types).map((type) => [type, { href: `${prefix}/jsonapi/${type.replace('--', '/')}` }])) } }
     const [, entity, bundle, id = ''] = /^\/jsonapi\/([^/]+)\/([^/]+)(?:\/([^/]+))?$/.exec(pathname) ?? []
     const type = `${entity}--${bundle}`
-    return type in site.types ? typeAnswer(site, type, id, searchParams, { admin: !!headers.authorization, langcode: prefix ? 'es' : 'en' }) : undefined
+    return type in site.types ? typeAnswer(site, type, id, searchParams, { admin: !!headers.authorization, langcode: prefix ? 'es' : 'en' }) : site.rest
   })
   const dir = mkdtempSync(join(tmpdir(), 'sanitized-'))
   const dump = join(dir, 'dump')

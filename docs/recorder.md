@@ -272,7 +272,11 @@ No value of configuration is replaced for being the same as somebody's name. `ad
 
 Record it from `record/routes.ts`, or from a new file in `record/` when a module has several. Call it from `record/index.ts`. Use the `record` function in `record/routes.ts` rather than the client, as it takes excluded resources and skipped types out, and keeps the route's cache headers.
 
-Test it in `packages/build/test/crawl.test.ts`, which runs a whole crawl against a small fake Drupal over HTTP. Then add the route to the fake Drupal in `read-only.test.ts` and to its `FEATURES`. That test runs every reading feature and fails on any request that is not a read. Nothing needs a real site:
+Test it in `packages/build/test/crawl.test.ts`, which runs a whole crawl against a small fake Drupal over HTTP. Then add the route to the fake Drupal in `read-only.test.ts` and to its `FEATURES`. That test runs every reading feature and fails on any request that is not a read.
+
+`sanitize-planted.test.ts` records a site that has a personal value in every place, and reads each byte that was written. That site answers a path it does not know with such a value, so a new route is in the test as soon as it is recorded. Add the route to `planted-site.ts` where it takes a real answer to get that far. When a rule covers a new kind of value, plant one there.
+
+Nothing needs a real site:
 
 ```sh
 yarn vitest run packages/build
