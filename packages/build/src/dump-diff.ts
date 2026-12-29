@@ -4,7 +4,7 @@ import type { Document, Manifest, Recorded, Resource } from 'decoupled-drupal-mo
 import { comparable } from 'decoupled-drupal-mock/testing'
 import type { RecordedWrite } from 'decoupled-drupal-mock/recorded-writes'
 import { HIDDEN_FIELDS } from './record/hidden-fields.ts'
-import { INSTALL_TIMES, alignTo, read } from './overlay.ts'
+import { INSTALL_TIMES, alignTo, read } from './compare/align.ts'
 import { STABLE_KEYS } from './stable-keys.ts'
 
 /** How many items a list names before it gives the rest as a count. */

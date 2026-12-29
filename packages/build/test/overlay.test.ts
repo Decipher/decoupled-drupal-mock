@@ -4,7 +4,8 @@ import { dirname, join } from 'node:path'
 import { gunzipSync, gzipSync } from 'node:zlib'
 import { describe, expect, it } from 'vitest'
 import { createHash } from 'node:crypto'
-import { alignTo, diffBuilds, dropOverlayWrites, publishOverlayRecording, realignOverlay, writeOverlay } from '../src/overlay'
+import { alignTo } from '../src/compare/align'
+import { diffBuilds, dropOverlayWrites, publishOverlayRecording, realignOverlay, writeOverlay } from '../src/overlay'
 
 /** A build directory from a map of its files. */
 const build = (files: Record<string, unknown>): string => {
