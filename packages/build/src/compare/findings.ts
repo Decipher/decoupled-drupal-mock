@@ -1,5 +1,7 @@
 // What `diff` finds, as `--format json` prints it. docs/comparing.md documents each key, so a change here is one there.
 
+import type { Manifest } from 'decoupled-drupal-mock'
+
 /** What something was in the old snapshot, and what it is in the new one. */
 export interface Change<T = string> { from: T, to: T }
 
@@ -8,6 +10,9 @@ export interface StatusChange extends Change<number> { request: string }
 
 /** The fields of a type that differ. A field's kinds are the JSON types of its values. */
 export interface FieldChanges { added: string[], removed: string[], kinds: Record<string, Change<string[]>> }
+
+/** A cache header the site sends another value of, or none. `public` is an answer that a cache may keep. */
+export interface HeaderChange { answers: 'public' | 'private', header: string, from: string | null, to: string | null }
 
 /** What changed in the shape of the API. An empty list or object is no change. */
 export interface Shape {
@@ -29,6 +34,9 @@ export interface Shape {
   access: { visitor: Record<string, string[]>, accounts: string[] }
   /** The types that Drupal answers a filter on differently. */
   filters: { types: string[], hiddenFields: string[] }
+  cache: HeaderChange[]
+  /** The order the site detects a request's language in. */
+  languageDetection?: Change<NonNullable<Manifest['negotiation']>>
   statuses: { routes: StatusChange[], requests: StatusChange[], writes: Array<Change<number[]> & { script: string }> }
 }
 

@@ -43,6 +43,17 @@ export const compareLanguages = ({ before, after }: Sides): Shape['languages'] =
   return { added, removed, prefixes: pick(changed, (name) => ({ from: from[name]!, to: to[name]! })), ...changeOf('default', before.defaultLanguage, after.defaultLanguage) }
 }
 
+/** The names in a `vary` header, in one order. A site can name one twice, and the case says nothing. */
+const varied = (value: string): string => [...new Set(value.toLowerCase().split(',').map((name) => name.trim()))].sort().join()
+
+export const compareCache = ({ before: { cache: from }, after: { cache: to } }: Sides): Shape['cache'] => from && to
+  ? (['public', 'private'] as const).flatMap((answers) => both(Object.keys(from[answers]), Object.keys(to[answers]))
+    .map((header) => ({ answers, header, from: from[answers][header] ?? null, to: to[answers][header] ?? null }))
+    .filter(({ header, from, to }) => header === 'vary' ? varied(from ?? '') !== varied(to ?? '') : from !== to))
+  : []
+
+export const compareDetection = ({ before: { negotiation: from }, after: { negotiation: to } }: Sides): Pick<Shape, 'languageDetection'> => from && to && !same([from.interface, from.selected], [to.interface, to.selected]) ? { languageDetection: { from, to } } : {}
+
 /** The address of each type in an index. */
 const hrefsIn = (document: Document | undefined): Record<string, string | undefined> => Object.fromEntries(Object.entries(document?.links ?? {}).filter(([type]) => type !== 'self').map(([type, link]) => [type, link?.href]))
 

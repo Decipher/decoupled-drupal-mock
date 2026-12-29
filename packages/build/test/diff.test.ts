@@ -220,6 +220,34 @@ describe('a change of the shape', () => {
   })
 })
 
+describe('what the manifest says of the site\'s answers', () => {
+  const cache = (lifetime: string, vary: string, expires?: string) => ({ cache: { public: { 'cache-control': lifetime, vary, ...(expires ? { expires } : {}) }, private: { 'cache-control': 'no-cache, private' } } })
+  const detection = (...methods: string[]) => ({ negotiation: { interface: methods } })
+
+  it('has the old and new cache headers, and takes `vary` in any order', async () => {
+    const [from, to] = [finished({}, cache('max-age=300, public', 'Cookie, X-Consumer-ID', 'Sun, 19 Nov 1978 05:00:00 GMT')), finished({}, cache('max-age=60, public', 'x-consumer-id,Cookie'))]
+    expect((await found(from, to)).shape).toMatchObject({ changed: true, cache: [
+      { answers: 'public', header: 'cache-control', from: 'max-age=300, public', to: 'max-age=60, public' },
+      { answers: 'public', header: 'expires', from: 'Sun, 19 Nov 1978 05:00:00 GMT', to: null },
+    ] })
+    expect(parts((await runOn('diff', from, to)).text).shape).toBe('### Cache headers\n\n- `cache-control` of answers a cache may keep: `max-age=300, public` to `max-age=60, public`\n- `expires` of answers a cache may keep: `Sun, 19 Nov 1978 05:00:00 GMT` to none')
+    expect((await runOn('diff', from, finished({}, { cache: { ...cache('max-age=300, public', 'Cookie, X-Consumer-ID', 'Sun, 19 Nov 1978 05:00:00 GMT').cache, private: { vary: 'Cookie' } } }))).text).toContain('- `vary` of answers no cache may keep: none to `Cookie`')
+  })
+
+  it('has the order the site detects its language in, and the language it falls back to', async () => {
+    const [from, to] = [finished({}, detection('language-user', 'language-url')), finished({}, { negotiation: { interface: ['language-url', 'language-selected'], selected: 'es' } })]
+    expect((await found(from, to)).shape).toMatchObject({ changed: true, languageDetection: { from: { interface: ['language-user', 'language-url'] }, to: { interface: ['language-url', 'language-selected'], selected: 'es' } } })
+    expect(parts((await runOn('diff', from, to)).text).shape).toBe('### Language detection\n\n- language-user, language-url to language-url, language-selected (es)')
+    expect(parts((await runOn('diff', from, finished({}, detection()))).text).shape).toBe('### Language detection\n\n- language-user, language-url to none')
+    expect((await found(from, from)).shape.changed).toBe(false)
+  })
+
+  it('does not compare either with a snapshot that has no record of it', async () => {
+    const { shape, notCompared } = await found(finished(), finished({}, { ...cache('max-age=60, public', ''), ...detection('language-url') }))
+    expect({ changed: shape.changed, notCompared }).toEqual({ changed: false, notCompared: ['the cache headers', 'the order the site detects its language in'] })
+  })
+})
+
 describe('what only one snapshot has a record of', () => {
   it('is said and is no change', async () => {
     const [from, to] = [finished(), finished({ 'filters.json.gz': { 'node--article': {}, hiddenFields: {} } })]

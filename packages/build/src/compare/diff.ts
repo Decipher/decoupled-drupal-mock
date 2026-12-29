@@ -10,7 +10,7 @@ import type { Content, Findings, Shape } from './findings.ts'
 import { compareEntities, fieldComparer, pairOf } from './resources.ts'
 import { both, openSides, same } from './sides.ts'
 import type { Side, Sides } from './sides.ts'
-import { compareDrupal, compareIndex, compareLanguages, profileIsUnknown } from './site.ts'
+import { compareCache, compareDetection, compareDrupal, compareIndex, compareLanguages, profileIsUnknown } from './site.ts'
 
 /** What a part of the comparison found. */
 interface Part<S, C = undefined> { shape: S, content: C }
@@ -97,6 +97,12 @@ const compareRecordings = (sides: Sides, moved: boolean): LackingPart<Shape['sta
   }
 }
 
+/** What one manifest alone says of the site's answers. */
+const manifestLacks = (sides: Sides): string[] => [
+  ...(oneSided(sides, sides.before.cache, sides.after.cache) ? ['the cache headers'] : []),
+  ...(oneSided(sides, sides.before.negotiation, sides.after.negotiation) ? ['the order the site detects its language in'] : []),
+]
+
 /** Whether there is anything in a part of the findings. */
 const holds = (value: unknown): boolean => Array.isArray(value) ? value.length > 0 : typeof value === 'object' && value !== null ? Object.values(value).some(holds) : value !== undefined
 
@@ -111,9 +117,9 @@ export const compareSnapshots = (from: Side, to: Side): Findings & Required<Pick
   const resources = compareResources(sides)
   const filters = compareFilters(sides)
   const recordings = compareRecordings(sides, isMoved(resources.content.resources))
-  const shape = { drupal: compareDrupal(sides), languages: compareLanguages(sides), types: compareIndex(sides), ...resources.shape, filters: filters.shape, statuses: recordings.shape }
+  const shape = { drupal: compareDrupal(sides), languages: compareLanguages(sides), types: compareIndex(sides), ...resources.shape, filters: filters.shape, cache: compareCache(sides), ...compareDetection(sides), statuses: recordings.shape }
   return {
-    notCompared: [...(!sides.first && profileIsUnknown(sides) ? ['the install profile'] : []), ...filters.lacks, ...recordings.lacks],
+    notCompared: [...(!sides.first && profileIsUnknown(sides) ? ['the install profile'] : []), ...filters.lacks, ...manifestLacks(sides), ...recordings.lacks],
     shape: { changed: holds(shape), ...shape },
     content: { ...resources.content, ...recordings.content },
   }

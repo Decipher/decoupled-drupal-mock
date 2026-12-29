@@ -1,5 +1,5 @@
 // Writes what `diff` found as Markdown. It must not compare anything itself.
-import type { AnswerChanges, Change, Content, Findings, Shape, StatusChange, TypeChanges } from './findings.ts'
+import type { AnswerChanges, Change, Content, Findings, HeaderChange, Shape, StatusChange, TypeChanges } from './findings.ts'
 
 /** How many items a list of the content names before it gives the rest as a count. The shape is always whole. */
 const SHOWN = 8
@@ -43,7 +43,13 @@ const fieldLines = (fields: Shape['fields']): string[] => Object.entries(fields)
   ...Object.entries(kinds).map(([field, { from, to }]) => `\`${field}\` was ${from.join(' or ')} and is ${to.join(' or ')}`),
 ].join('. ')}`)
 
-const shapeSections = ({ drupal, languages, types, fields, access, filters, statuses }: Shape): Section[] => [
+const KEPT = { public: 'answers a cache may keep', private: 'answers no cache may keep' }
+const headerLine = ({ answers, header, from, to }: HeaderChange): string => `- \`${header}\` of ${KEPT[answers]}: ${[from, to].map((value) => value === null ? 'none' : `\`${value}\``).join(' to ')}`
+
+/** The methods in their order, with the language that the last one falls back to. */
+const methodsOf = ({ interface: methods, selected }: NonNullable<Shape['languageDetection']>['from']): string => `${methods.join(', ') || 'none'}${selected ? ` (${selected})` : ''}`
+
+const shapeSections = ({ drupal, languages, types, fields, access, filters, cache, languageDetection, statuses }: Shape): Section[] => [
   ['Drupal', drupalLines(drupal)],
   ['Languages', languageLines(languages)],
   ['Resource types', typeLines(types)],
@@ -54,6 +60,8 @@ const shapeSections = ({ drupal, languages, types, fields, access, filters, stat
     ...(filters.types.length ? [`- What Drupal answers a filter on changed for ${list(filters.types)}`] : []),
     ...(filters.hiddenFields.length ? [`- What Drupal answers a filter on a field that a reader cannot see changed for ${list(filters.hiddenFields)}`] : []),
   ]],
+  ['Cache headers', cache.map(headerLine)],
+  ['Language detection', languageDetection ? [`- ${methodsOf(languageDetection.from)} to ${methodsOf(languageDetection.to)}`] : []],
   ['Recorded routes', statuses.routes.map(statusLine)],
   ['Recorded requests', statuses.requests.map(statusLine)],
   ['Write scripts, by status', statuses.writes.map(({ script, from, to }) => `- "${script}": ${from.join(' ')} to ${to.join(' ')}`)],
