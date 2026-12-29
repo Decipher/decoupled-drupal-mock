@@ -37,7 +37,8 @@ cd "$site"
 # A copy, not a link, so the site holds the recipe it was built with.
 composer config repositories.umami '{"type": "path", "url": "'"$here/recipe"'", "options": {"symlink": false}}'
 # Only the root package may accept a beta, and the recipe pins one.
-composer require --no-interaction --no-progress --quiet drush/drush decoupled-drupal-mock/umami-recipe:@dev drupal/decoupled_settings:1.0.0-beta2@beta
+# Drush 15 has no `drush` command: it asks for `dr`, which the commands here and in the build don't use.
+composer require --no-interaction --no-progress --quiet 'drush/drush:^13' decoupled-drupal-mock/umami-recipe:@dev drupal/decoupled_settings:1.0.0-beta2@beta
 
 drush() { vendor/bin/drush "$@"; }
 drush site:install demo_umami --yes --db-url="sqlite://localhost/$site/site.sqlite" --account-pass="$(openssl rand -hex 12)" --site-name='Druxt examples'
