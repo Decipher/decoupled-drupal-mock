@@ -23,6 +23,7 @@ import type { UnpublishedReport } from '../sanitize/unpublished-report.ts'
 import { version } from '../version.ts'
 import { fieldNames } from './access.ts'
 import type { LanguageReading, RecordContext } from './context.ts'
+import { accessWithGaps, keptGaps } from './gaps.ts'
 import { NOTHING_ADDED, readMore } from './reader.ts'
 import { whySkipped } from './skip-types.ts'
 import { rolesWithoutAccount, unpublishedReportOf } from './unpublished-report.ts'
@@ -168,8 +169,7 @@ const lacksOf = ({ languages, options, broken = [], hasToken, omissions }: Recor
   const unread = types.filter(({ read, action }) => read === 0 && action !== 'drop').map(({ type }) => type)
   const failed = [...new Set(broken.map(({ langcode, href }) => Object.entries(languages[langcode]!.links).find(([, link]) => link?.href === href)![0]))]
   const unplaced = [...new Set(readings.flatMap(({ gaps }) => gaps.unplaced))]
-  // A type that keeps no resource has its places in both orders.
-  const notById = [...new Set(readings.flatMap(({ gaps, resources }) => gaps.notById.filter((type) => resources[type]?.length)))]
+  const notById = [...new Set(readings.flatMap((reading) => keptGaps(reading, accessWithGaps(reading)).filter(({ lacksById }) => lacksById).map(({ type }) => type)))]
   return [
     ...(readings.length > 1 && !options.negotiation ? ['The order the site detects its language in. The mock goes by the prefix of the URL.'] : []),
     ...(options.drupal.jsonapiDebug || omissions?.named() ? [] : ['The names of what JSON:API omits. No answer had one, so nothing tells whether the site has `jsonapi.debug` on.']),

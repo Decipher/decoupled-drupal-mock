@@ -18,7 +18,7 @@ import { idOf, scrub } from './exclude.ts'
 import { ASK_ALL } from './failing-probes.ts'
 import { BELOW_ID, probeFilters } from './filters.ts'
 import type { Answer } from './filters.ts'
-import { accessWithGaps, findGaps, watchPages } from './gaps.ts'
+import { accessWithGaps, findGaps, keptGaps, watchPages } from './gaps.ts'
 import type { ReadPage } from './gaps.ts'
 import { filtersFile, matchingFields, probeHidden } from './hidden-fields.ts'
 import { keepOrder } from './order.ts'
@@ -214,14 +214,23 @@ export const recordCollections = async (context: RecordContext, reading: Languag
   for (const [type, path] of failing) await recordFailing(context, type, path)
 }
 
-/** Writes what was learned of a language's types besides their resources, once the last of them is read. */
-export const writeLearned = ({ options, snapshot, log }: RecordContext, reading: LanguageReading): void => {
+/**
+ * Writes what was learned of a language's types besides their resources, once the last of them is read and what is dropped
+ * is known. So what it logs is what the snapshot has.
+ */
+export const writeLearned = ({ options, snapshot, log, sanitizer }: RecordContext, reading: LanguageReading): void => {
   const { langcode, resources } = reading
   const access = accessWithGaps(reading)
   if (Object.keys(access).length) snapshot.write(`access/${langcode}.json.gz`, access)
   if (langcode === options.defaultLanguage) {
     snapshot.write('filters.json.gz', filtersFile(reading))
     for (const line of matchingFields(reading.hidden)) log(line)
+  }
+  for (const { type, count, lacksById } of keptGaps(reading, access)) {
+    // What is written of a type that is left out has none.
+    if (sanitizer?.leavesOut(type)) continue
+    log(`  ${type}: ${count} of its resources may not be seen by this reader, and their places are kept`)
+    if (lacksById) log(`  ${type}: their places by id are not kept, as ${lacksById}`)
   }
   log(`${langcode}: ${Object.keys(resources).length} types, ${Object.values(resources).reduce((n, list) => n + list.length, 0)} resources, ${Object.keys(access).length} types with limited access`)
 }

@@ -34,7 +34,7 @@ const openLanguage = (context: RecordContext, langcode: string, prefix: string, 
   const { types: links, others } = linksOf(index, langcode, lang, context.pathOf)
   for (const name of others) context.log(notAType(name))
   context.snapshot.write(`index/${langcode}.json`, index.body)
-  const reading: LanguageReading = { langcode, lang, links, resources: {}, listed: {}, tails: {}, phantom: {}, copies: {}, places: {}, access: {}, filters: {}, hidden: { types: {}, requests: {} }, lostLinks: {}, gaps: { types: {}, unplaced: [], notById: [], requests: 0 } }
+  const reading: LanguageReading = { langcode, lang, links, resources: {}, listed: {}, tails: {}, phantom: {}, copies: {}, places: {}, access: {}, filters: {}, hidden: { types: {}, requests: {} }, lostLinks: {}, gaps: { types: {}, unplaced: [], requests: 0 } }
   context.languages[langcode] = reading
   context.skips.leaveOut(Object.keys(links).filter((type) => context.sanitizer?.leavesOut(type)))
   return reading
