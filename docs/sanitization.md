@@ -30,6 +30,32 @@ Start with the fields that were kept and look personal. The tool goes by the nam
 
 A recording that takes the place of an earlier one takes the place of its report too.
 
+## The `snapshot` block of the manifest
+
+`manifest.json` has a `snapshot` block that tells whoever gets the snapshot how it was made. It names the types of the site. It never has the host name, a credential or a value.
+
+```json
+{
+  "snapshot": {
+    "tool": { "name": "decoupled-drupal-mock-build", "version": "1.0.0" },
+    "access": "administrator",
+    "readOnly": true,
+    "sanitize": {
+      "sanitized": true,
+      "profile": "default",
+      "policy": "5f0c…",
+      "unpublished": "kept",
+      "users": "referenced",
+      "types": { "node--page": "permitted", "user--user": "keep" }
+    },
+    "files": "bundle",
+    "limits": {}
+  }
+}
+```
+
+`policy` is a hash of the rules, those of the config and the built-in ones together. Snapshots with the same hash were made by the same rules. `anonymise` is there as `false` when the accounts have their real names and addresses. A preset has no such block.
+
 ## Checking a finished snapshot
 
 `check` looks through the files of a snapshot for values that look personal or secret. It works from the files alone, without a config or access to the site. So it also works on a snapshot that somebody gave you.
@@ -169,7 +195,7 @@ A demo site has nobody's data in it, and its snapshot can hold everything that w
 }
 ```
 
-The run warns that the snapshot is a full copy of what the reader could read. Its manifest has `"sanitized": false` under `snapshot.sanitize`, and `check` says so too. There is no report. `"sanitize": false` is refused, and so is one of the keys without the other.
+The run warns that the snapshot is a full copy of what the reader could read. [Its manifest](#the-snapshot-block-of-the-manifest) has `"sanitized": false` under `snapshot.sanitize`, and `check` says so too. There is no report. `"sanitize": false` is refused, and so is one of the keys without the other.
 
 ### The built-in rules
 

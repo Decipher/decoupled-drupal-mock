@@ -40,7 +40,8 @@ const emptyType = (policy: Policy, skipTypes: string[], type: string): TypeRepor
   return { type, action: decision.action!, why: whyOf(decision), read: 0, visible: 0, kept: 0 }
 }
 
-const typesOf = ({ languages, options }: RecordContext, policy: Policy, { decisions, counts }: Drops, { kept }: Findings): TypeReport[] => {
+/** What became of each type of the site, and of each that only an answer had. */
+export const typesOf = ({ languages, options }: RecordContext, policy: Policy, { decisions, counts }: Drops, { kept }: Findings): TypeReport[] => {
   const read = [...decisions].map(([type, decision]): TypeReport => {
     const count = counts.get(type)
     const action = decision.action!
@@ -165,6 +166,7 @@ export const reportOf = (context: RecordContext, { warnings, date }: ReportSetup
     tool: `decoupled-drupal-mock-snapshot ${version()}`,
     date: date.toISOString(),
     access: context.hasToken ? 'administrator' : 'visitor',
+    profile: 'default',
     warnings: [...warnings, ...warningsOf(context, policy, drops, findings, types)],
     requests: requestsOf(context),
     types,

@@ -7,6 +7,7 @@ import { DEFAULTS } from '../sanitize/defaults.ts'
 import { matches } from '../sanitize/names.ts'
 import { createPolicy, decideType } from '../sanitize/policy.ts'
 import type { Policy } from '../sanitize/policy.ts'
+import { sanitizedWith } from '../sanitize/report.ts'
 import type { ClientSetup, RecordOptions } from './context.ts'
 import { openClient, pathsOn } from './context.ts'
 import { linksOf, readIndexes } from './indexes.ts'
@@ -67,6 +68,7 @@ export const planOf = async (options: RecordOptions, setup: ClientSetup, warning
     `Snapshot: ${options.out}`,
     ...(policy
       ? [
+          `The snapshot would be ${sanitizedWith('default')}.`,
           `Report: ${options.out}.report`,
           `Accounts: ${USERS[policy.users.keep]}${policy.users.named.length ? `, and ${policy.users.named.length} that the config names` : ''}. ${policy.users.anonymise ? 'Their names and addresses are replaced.' : 'They keep their names and addresses.'}`,
           'Unpublished content: kept, in the types that are kept or decided after reading. The mock shows it to any account that signs in.',

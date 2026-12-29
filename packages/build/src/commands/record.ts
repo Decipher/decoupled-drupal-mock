@@ -11,7 +11,7 @@ import { createContext } from '../record/context.ts'
 import type { RecordContext } from '../record/context.ts'
 import { probeCount } from '../record/hidden-fields.ts'
 import { recordSite } from '../record/index.ts'
-import { finish } from '../record/manifest.ts'
+import { finish, madeBy } from '../record/manifest.ts'
 import { planOf } from '../record/plan.ts'
 import { checkToken, NOTHING_ADDED, readMore } from '../record/reader.ts'
 import { keepReport } from '../record/report.ts'
@@ -129,7 +129,7 @@ export const recordCommand = async (path: string, env: Environment, io: CommandI
     await recordSite(context)
     if (flags.has('--strict')) refuseFindings(context)
     const summary = keepReport(context, { warnings, date: new Date() })
-    const manifest = finish(context, off ? { snapshot: { sanitize: { sanitized: false, profile: 'off' } } } : {})
+    const manifest = finish(context, madeBy(context))
     io.stdout(`recorded ${manifest.preset} from Drupal ${manifest.drupal.core}: ${Object.keys(manifest.files).length} files`)
     if (context.hasToken && !readMore(context)) io.stdout(NOTHING_ADDED)
     for (const line of summary) io.stdout(line)

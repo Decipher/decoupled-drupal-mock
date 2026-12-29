@@ -48,7 +48,7 @@ describe('a config that turns sanitizing off by name', () => {
     const { out, everything, manifest } = await recordSiteOf(site)
     expect(out).not.toContain(WARNING)
     expect(everything()).not.toMatch(/planted/i)
-    expect(manifest()).not.toHaveProperty('snapshot')
+    expect(manifest()).toMatchObject({ snapshot: { sanitize: { sanitized: true, profile: 'default' } } })
   })
 })
 

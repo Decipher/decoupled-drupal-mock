@@ -4,12 +4,19 @@ import { hitsOf, OUTCOME_WORDS, reasonsOf, soughtLine, totalOf } from './finding
 import type { RequestsLeft } from './findings.ts'
 import { LOOKS } from './personal.ts'
 import type { PersonalField } from './personal.ts'
+import type { Action } from './policy.ts'
 import type { SweepCounts } from './sweep.ts'
+
+/** The rules a snapshot was made by: the built-in ones with those of the config, or none. */
+export type Profile = 'default' | 'off'
+
+/** How a sanitized snapshot is spoken of, wherever it is. */
+export const sanitizedWith = (profile: Profile): string => `sanitized with the ${profile} profile`
 
 /** What became of one type. */
 export interface TypeReport {
   type: string
-  action: string
+  action: Action
   /** What decided the action. */
   why: string
   /** How many resources were read, or none for a type that was not. */
@@ -32,6 +39,7 @@ export interface Report {
   date: string
   /** Who the site was read as. */
   access: 'administrator' | 'visitor'
+  profile: Profile
   warnings: string[]
   /** The requests that were sent, by method and family of paths. */
   requests: Array<{ method: string, family: string, count: number }>
@@ -123,9 +131,9 @@ const recordingSections = ({ recordings: { routesRewritten, routesLeft, referenc
  * @param report - The report.
  */
 export const markdownOf = (report: Report): string => {
-  const { tool, date, access, warnings } = report
+  const { tool, date, access, profile, warnings } = report
   const sections = [
-    ['# What this snapshot holds', `Made by ${tool} on ${date}, reading as ${access === 'administrator' ? 'an administrator' : 'a visitor'}.`, 'This report has names and counts, and no value from the site. A snapshot is a copy of the site\'s data, and whoever shares it is responsible for it.'],
+    ['# What this snapshot holds', `Made by ${tool} on ${date}, reading as ${access === 'administrator' ? 'an administrator' : 'a visitor'}. The snapshot is ${sanitizedWith(profile)}.`, 'This report has names and counts, and no value from the site. A snapshot is a copy of the site\'s data, and whoever shares it is responsible for it.'],
     ['## Warnings', ...list(warnings, 'None.')],
     ...fieldSections(report).slice(0, 1),
     ...typeSections(report),

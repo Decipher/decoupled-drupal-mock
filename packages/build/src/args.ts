@@ -1,14 +1,19 @@
 // The command line: which command it names, its options and the usage. It reads no file and prints nothing.
 import { ConfigError } from './exit.ts'
+import { sanitizedWith } from './sanitize/report.ts'
+
+const PROFILE = `The snapshot is ${sanitizedWith('default')}.`
+const REPLACED = 'Personal values are replaced in the fields the rules know, and are then looked for in the rest of it.'
 
 /** Said by the usage and by `record` as it starts. */
-export const SANITIZED = 'Personal values are replaced in the fields the rules know, and are then looked for in the rest of the snapshot.'
+export const SANITIZED = `${PROFILE} ${REPLACED}`
 
 export const USAGE = `Usage: decoupled-drupal-mock-crawl <command> [options]
 
 Commands:
   record [config]  Records a site and only reads it. The config is snapshot.config.json by default.
-                   ${SANITIZED}
+                   ${PROFILE}
+                   ${REPLACED}
   author <config>  Records a preset and writes to the site: it creates accounts and runs write scripts.
                    A config named without a command runs this one.
   check <snapshot> Looks for personal and secret values in the files of a finished snapshot, and prints counts. It

@@ -139,7 +139,7 @@ A failure exits with the code of its class, and `exit.ts` is the one place that 
 | File                          | What it owns                                                                         |
 | ----------------------------- | ------------------------------------------------------------------------------------ |
 | `record/index.ts`             | The order the parts run in                                                           |
-| `record/manifest.ts`          | The manifest, which makes a recording a finished build                               |
+| `record/manifest.ts`          | The manifest, and how it says the snapshot was made                                  |
 | `record/context.ts`           | What the parts share, and the first requests of a build                              |
 | `record/reader.ts`            | Whether the build's token reads the index, and whether it read more than a visitor   |
 | `record/indexes.ts`           | Each language's JSON:API index                                                       |
@@ -263,6 +263,7 @@ No value of configuration is replaced for being the same as somebody's name. `ad
 | ---------------------------- | ------------------------------------------------------------------------------------- |
 | `sanitize/names.ts`          | Matching a name to a pattern, and undoing the ways a module writes a field's name     |
 | `sanitize/policy.ts`         | The action of each type, and the rule a config has for a field                        |
+| `sanitize/policy-hash.ts`    | The hash that tells the rules of one snapshot from those of another                   |
 | `sanitize/defaults.ts`       | The built-in table                                                                    |
 | `sanitize/defaults-table.ts` | That table as Markdown, for [Sanitizing a snapshot](sanitization.md)                  |
 | `sanitize/keys.ts`           | The stable key of each resource, which its replacements are made from                 |

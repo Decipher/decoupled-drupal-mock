@@ -207,6 +207,11 @@ describe('the crawl', () => {
     expect((read(out, 'access/en.json.gz') as Record<string, unknown>)['block_content--image']).toMatchObject({ phantom: ['b-2'], omitted: ['b-2'] })
   })
 
+  it('says nothing in the manifest of how a preset was made, whose keys are what they were', async () => {
+    const { out } = await build(site({ admin: [user('a', 'a')], visitor: [] }), { negotiation: { interface: ['language-url'] } })
+    expect(Object.keys(read(out, 'manifest.json') as Manifest)).toEqual(['preset', 'format', 'drupal', 'built', 'origin', 'languages', 'defaultLanguage', 'negotiation', 'files'])
+  })
+
   it('keeps a public file by its own name, as the server decodes the request for it, and writes none outside the dump', async () => {
     const file = (id: string, url: string) => ({ type: 'file--file', id, attributes: { uri: { url: `/sites/default/files/${url}` } } })
     const { out } = await build((path) => {
