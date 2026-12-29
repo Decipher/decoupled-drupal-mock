@@ -13,10 +13,10 @@ import { finish } from '../src/record/manifest'
 import { indexOrder, linksOf } from '../src/record/indexes'
 import { getSteady } from '../src/record/pages'
 import { askedAs, recordRequests, withoutToken } from '../src/record/requests'
-import { routerPaths } from '../src/record/routes'
+import { recordMenus, recordViews, routerPaths } from '../src/record/routes'
 import { SiteBusyError } from '../src/site/errors'
 import type { Resource } from 'decoupled-drupal-mock'
-import type { RecordContext, RecordOptions } from '../src/record/context'
+import type { LanguageReading, RecordContext, RecordOptions } from '../src/record/context'
 import type { SiteAnswer, SiteClient } from '../src/site/client'
 
 const resource = (type: string, id: string, attributes: Record<string, unknown> = {}): Resource => ({ type, id, attributes })
@@ -118,6 +118,38 @@ describe('the paths the router is asked for', () => {
     const prefixed = ['/en', '/en/node', '/en/about', '/en/node/1', '/en/recipes']
     expect(routerPaths(resources, '/en', true)).toEqual({ prefixed, paths: [...prefixed, '/', '/node', '/about', '/node/1', '/recipes'] })
     expect(routerPaths(resources, '/en', false).paths).toEqual(prefixed)
+  })
+
+  it('leave out each resource that JSON:API omits for every user, and log it', () => {
+    const bare = (type: string): Resource => ({ type, id: 'bare' })
+    const types = ['node--page', 'taxonomy_term--tags', 'canvas_page--canvas_page', 'view--view']
+    const lines: string[] = []
+    const omitted = Object.fromEntries(types.map((type) => [type, [bare(type)]]))
+    expect(routerPaths(omitted, '', true, (line) => lines.push(line)).paths).toEqual(['/', '/node'])
+    expect(lines).toEqual([
+      '  node--page: bare has no drupal_internal__nid, so the router is not asked for its system path',
+      '  taxonomy_term--tags: bare has no drupal_internal__tid, so the router is not asked for its system path',
+      '  canvas_page--canvas_page: bare has no drupal_internal__id, so the router is not asked for its system path',
+    ])
+  })
+})
+
+describe('a menu and a view with no attributes', () => {
+  it('are passed over and logged, and the others are recorded', async () => {
+    const asked: string[] = []
+    const lines: string[] = []
+    const context = { client: { get: async (path: string) => { asked.push(path); return answer({}) } }, recorded: {}, asked: new Set(), cache: undefined, exclusion: { ids: new Set() }, skips: NO_SKIPS, log: (line: string) => lines.push(line) } as unknown as RecordContext
+    const reading = { lang: '', resources: {
+      'menu--menu': [{ type: 'menu--menu', id: 'm' }, resource('menu--menu', 'n', { drupal_internal__id: 'main' })],
+      'view--view': [{ type: 'view--view', id: 'v' }, resource('view--view', 'w', { drupal_internal__id: 'recipes', display: { default: {} } }), resource('view--view', 'x', { drupal_internal__id: 'bare' })],
+    } } as unknown as LanguageReading
+    await recordMenus(context, reading)
+    await recordViews(context, reading)
+    expect(asked).toEqual(['/jsonapi/menu_items/main', '/system/menu/main/linkset', '/jsonapi/views/recipes/default'])
+    expect(lines).toEqual([
+      '  menu--menu: m has no drupal_internal__id, so its links are not recorded',
+      '  view--view: v has no drupal_internal__id, so its displays are not recorded',
+    ])
   })
 })
 
