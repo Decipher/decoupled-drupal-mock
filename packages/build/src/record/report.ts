@@ -32,6 +32,7 @@ export const whyOf = ({ by, rule }: TypeDecision): string => {
   if (by === 'config') return `the config's rule ${rule}`
   if (by === 'name') return `the built-in rule ${rule}`
   if (by === 'fields') return `its fields fit the built-in rule ${rule}`
+  if (by === 'parts') return 'unpublished content that is kept has parts of it'
   return by === 'reading' ? 'decided after reading' : 'no rule names it'
 }
 

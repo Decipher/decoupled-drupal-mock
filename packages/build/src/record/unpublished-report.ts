@@ -1,5 +1,6 @@
 /** Gathers what the report says of unpublished content, once a recording is sanitized. It gives names and counts. */
 
+import type { Drops } from '../sanitize/drops.ts'
 import { entityOf, isGoverned, nodeAccessIn, tableFor } from '../sanitize/unpublished.ts'
 import type { UnpublishedReport } from '../sanitize/unpublished-report.ts'
 import type { RecordContext } from './context.ts'
@@ -21,6 +22,12 @@ const uncoveredOf = ({ policy, drops: { counts, decisions } }: ReturnType<NonNul
   ? []
   : [...counts].filter(([type]) => !isGoverned(type) && decisions.get(type)!.by !== 'config' && decisions.get(type)!.action !== 'drop')
       .map(([type, { uncovered, drafts }]) => ({ type, left: uncovered + drafts, keepWith: settingOf(type) })).filter(({ left }) => left).sort((a, b) => a.type < b.type ? -1 : 1)
+
+/** The parts that stay with unpublished content, by type. One can still have been left out as nothing refers to its revision. */
+const draftPartsOf = ({ draftParts, hidden }: Drops): UnpublishedReport['parts'] => {
+  const types = [...draftParts].filter((key) => !hidden.has(key)).map((key) => key.slice(0, key.indexOf(':')))
+  return [...new Set(types)].sort().map((type) => ({ type, count: types.filter((one) => one === type).length }))
+}
 
 /**
  * What the report has of unpublished content.
@@ -47,6 +54,7 @@ export const unpublishedReportOf = (context: RecordContext, decided: ReturnType<
     core,
     probed: tableFor(core).probed,
     types,
+    parts: draftPartsOf(drops),
     uncovered: uncoveredOf(decided, settingOf),
     nodeAccess: { modules: nodeAccessIn(modules), checked: !modulesUnknown, setting: unpublishedWithNodeAccess, left: [...drops.counts.values()].reduce((sum, { nodeAccess }) => sum + nodeAccess, 0) },
     noAuthor: !accounts.size && types.some(({ type }) => rulesOf(type)?.read.some(({ own }) => own)),

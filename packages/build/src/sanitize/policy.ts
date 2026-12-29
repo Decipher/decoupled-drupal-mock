@@ -86,10 +86,10 @@ export interface TypeReading {
 }
 
 /** What decided the action of a type. */
-export type DecidedBy = 'never' | 'config' | 'name' | 'fields' | 'fallback' | 'reading'
+export type DecidedBy = 'never' | 'config' | 'name' | 'fields' | 'fallback' | 'parts' | 'reading'
 
 export interface TypeDecision {
-  /** None when it takes a read of the type to know. `by` is then `reading`. */
+  /** None when it takes a read of the type to know. `by` is then `reading`. It is `parts` for a type that stays for the parts of unpublished content alone. */
   action?: Action
   by: DecidedBy
   /** The pattern that matched, as the config or the table has it. */

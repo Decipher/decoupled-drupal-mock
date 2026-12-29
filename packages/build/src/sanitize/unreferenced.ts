@@ -18,7 +18,8 @@ export interface Unreferenced {
   revisions: Set<string>
 }
 
-const targetsOf = ({ relationships }: Resource): ResourceIdentifier[] => Object.values(relationships ?? {}).flatMap(({ data }) => data ?? [])
+/** What a resource refers to through its relationships. */
+export const targetsOf = ({ relationships }: Resource): ResourceIdentifier[] => Object.values(relationships ?? {}).flatMap(({ data }) => data ?? [])
 
 const UUID = /[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}/gi
 
@@ -158,7 +159,8 @@ export const leaveOutParts = ({ policy, drops, children, kept, isWhole, settle, 
   for (let before = -1; before < gone.unreferenced + gone.revisions;) {
     before = gone.unreferenced + gone.revisions
     const { unreferenced, revisions } = findUnreferenced(pointing(), children, isWhole)
-    if (policy.unreferenced === 'drop') leaveOut(unreferenced, 'unreferenced')
+    // A part that was kept for a draft goes with what led to it, whatever the setting is.
+    leaveOut(policy.unreferenced === 'drop' ? unreferenced : new Set([...unreferenced].filter((key) => drops.draftParts.has(key))), 'unreferenced')
     if (policy.unreferencedRevisions === 'drop') leaveOut(revisions, 'revisions')
     if (before < gone.unreferenced + gone.revisions) settle()
   }

@@ -24,6 +24,8 @@ export interface UnpublishedReport {
   core: string
   probed: string
   types: UnpublishedType[]
+  /** The published parts that were kept with the unpublished content they belong to, by type. */
+  parts: Array<{ type: string, count: number }>
   /** The types that lost their unpublished resources as no rule covers them. */
   uncovered: Array<{ type: string, left: number, keepWith: string }>
   nodeAccess: {
@@ -59,7 +61,7 @@ const nodeAccessWarnings = ({ setting, types, nodeAccess: { modules, checked, se
  * @param report - What the report has of it.
  */
 export const unpublishedWarnings = (report: UnpublishedReport): string[] => {
-  const { setting, types } = report
+  const { setting, types, parts } = report
   const count = types.reduce((sum, { resources }) => sum + resources, 0)
   const ruleless = types.filter(({ rules }) => !rules).map(({ type }) => type)
   const held = `Unpublished resources in the snapshot: ${count}.`
@@ -68,6 +70,7 @@ export const unpublishedWarnings = (report: UnpublishedReport): string[] => {
       ? `${held} \`sanitize.unpublished\` is \`drop\`, and they stay as they are published in another language or as the config keeps their type. Whoever has the files can read them. Set a type to \`drop\` to leave all of it out.`
       : `${held} Whoever has the files can read them, whatever the rules say. Set \`sanitize.unpublished\` to \`drop\` to leave them out.`] : []),
     ...(ruleless.length ? [`No rule says who reads the unpublished resources of these types, which the config keeps: ${ruleless.join(', ')}. The mock shows them to any account that signs in.`] : []),
+    ...(parts.length ? [`Parts of unpublished content in the snapshot: ${parts.reduce((sum, { count: some }) => sum + some, 0)}, of ${listed(parts.map(({ type }) => type))}. No rule says who reads them, so an account that the rules refuse the content can still get a part by its id.`] : []),
     ...nodeAccessWarnings(report),
   ]
 }
@@ -76,7 +79,7 @@ const code = (text: string): string => `\`${text}\``
 
 /** The part of the report on unpublished content, as lines of Markdown. */
 export const unpublishedLines = (report: UnpublishedReport, table: (heads: string[], rows: string[][], none: string) => string[]): string[] => {
-  const { added, moderation, core, probed, types, uncovered, nodeAccess: { modules, checked }, noAuthor } = report
+  const { added, moderation, core, probed, types, parts, uncovered, nodeAccess: { modules, checked }, noAuthor } = report
   return [
     '## Unpublished content', 'A copy counts for the language that it is written in. The rules say who reads one on the site.',
     ...table(['Type', 'Unpublished copies', 'Rules for who reads them'], types.map(({ type, copies, rules }) => [code(type), Object.entries(copies).map(([langcode, count]) => `${count} ${langcode}`).join(', '), rules ? 'in the snapshot' : 'none']), 'None is in the snapshot.'),
@@ -84,6 +87,10 @@ export const unpublishedLines = (report: UnpublishedReport, table: (heads: strin
       `The rules are from the answers of Drupal ${probed}${core === probed ? '' : `, and the site has ${core}`}.`,
       moderation.length ? `The site has Content Moderation: ${listed(moderation)}.` : `Content Moderation was not found, so no rule is for the permission ${code(ANY_UNPUBLISHED)}.`,
       ...(added.length ? [`The config adds to the rules for: ${added.join(', ')}.`] : []),
+    ] : []),
+    ...(parts.length ? [
+      'These parts were kept with the unpublished content that they belong to. They are published, and a visitor does not read them. No rule says who reads a part. An account that the rules refuse the content can still get a part of it by its id.',
+      ...table(['Type', 'Parts kept'], parts.map(({ type, count }) => [code(type), String(count)]), ''),
     ] : []),
     ...(noAuthor ? ['No account was kept, so none is the author of anything. A rule for the author of a resource holds for nobody.'] : []),
     ...nodeAccessWarnings(report),

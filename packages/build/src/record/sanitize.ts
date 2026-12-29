@@ -132,7 +132,7 @@ export const createSanitizer = (policy: Policy): Sanitizer => {
     const readings = Object.values(languages)
     // By all that was read, as what a part belongs to can be left out.
     const children = childTypes(resourcesOf(readings))
-    const facts: SiteFacts = { isConfig: (type) => configOf(context, type) ?? readings.some(({ resources }) => resources[type]?.some(looksConfig)), nodeAccess: nodeAccessIn(options.drupal.modules) }
+    const facts: SiteFacts = { isConfig: (type) => configOf(context, type) ?? readings.some(({ resources }) => resources[type]?.some(looksConfig)), nodeAccess: nodeAccessIn(options.drupal.modules), children }
     moderation = signsOfModeration(context)
     drops = findDrops(policy, readings, facts)
     // The ones that were not read, as their names were enough.

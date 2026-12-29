@@ -225,6 +225,8 @@ When the reader may not list the languages, the default one is recorded alone an
 
 `sanitize/unpublished.ts` has the table they come from. `test/unpublished-probe` has the answers of Drupal that a test holds it against. Change the table only with a new probe.
 
+A part of unpublished content, such as a paragraph of a draft, has no rule. Its type has the visitor's access as it was read, so a visitor is refused and an account that signs in is not.
+
 The list of a second language has the default language's copy of a resource that isn't translated. So what is counted by language goes by the `langcode` of the copy, and not by the list it is in.
 
 The recorded routes also have the answers for it:
@@ -419,6 +421,7 @@ No value of configuration is replaced for being the same as somebody's name. `ad
 | `sanitize/field-rules.ts`        | Which fields are replaced: by kind of resource, by name and by storage type           |
 | `sanitize/values.ts`             | The made-up values, and keeping the JSON shape of what they replace                   |
 | `sanitize/drops.ts`              | Which types and resources are left out, once their types are read                     |
+| `sanitize/draft-parts.ts`        | Which hidden parts stay with the unpublished content they belong to                   |
 | `sanitize/accounts.ts`           | Which accounts the kept resources refer to, and which files lose their last reference |
 | `sanitize/document.ts`           | The resources of a body at any depth, and taking the dropped ones out                 |
 | `sanitize/omissions.ts`          | Finding the names of what an answer omits, and taking them out                        |

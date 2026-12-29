@@ -295,6 +295,24 @@ A resource can be published in one language and unpublished in another. Both cop
 
 The rules are Drupal's own, taken from the answers of Drupal 11.5.1. The ones for `view any unpublished content` are used when the site has Content Moderation. That is a core module, so no lock file tells. The recorder goes by the module list, the configuration, the `moderation_state` of the content and the permissions of the roles.
 
+#### The parts of unpublished content
+
+A paragraph of a draft is published itself. A visitor can't read it all the same, as Paragraphs gives a paragraph the access of its parent. The snapshot keeps such a part with the draft, and the parts below it too. It follows the relationships of the draft, and what counts as a [part](#parts-that-nothing-refers-to) is told in the same way as for the parts that nothing refers to.
+
+**The snapshot has no rule for who reads a part.** The rules can refuse an account the draft, and the account can still get a part of it by its id. The report counts these parts by type, and the run warns of them.
+
+A part is left out in these cases:
+
+- **The draft is left out.** `"unpublished": "drop"` leaves out the parts of every draft, even where a rule keeps the type of the draft.
+- **Its type is left out by a rule.** Set the type of a part to `seen` or `drop` to keep a draft without it.
+- **It is unpublished itself.** No rule covers the type of a part.
+- **A page that visitors read has it too.** The visitor could not read it there, so the draft is not the reason.
+- **Its type is hidden on the site.** That is so when visitors read none of the type, and a page that they read has one.
+
+When only drafts have a type, nothing tells whether the site hides that type by a permission of its own. Its parts are then kept. Set the type to `drop` when they are not to be shared.
+
+A page, an account or a file that a draft refers to is no part, so it is kept or left out as without the draft. A part that only a text of the draft names, such as an embedded one, is not followed.
+
 #### Beside a node access module
 
 Group, Domain and some other modules decide who reads a node in their own way. A snapshot can't hold their rules. When the module list names one, unpublished nodes are left out and the run goes on. `"unpublishedWithNodeAccess": "keep"` under `sanitize` keeps them with the built-in rules, and so does the action `keep` on a node type. The mock can then show a node to an account that the site refuses.
@@ -316,7 +334,7 @@ The report counts both by type, and warns when there are any. They stay unless t
 ```
 
 - **`unreferenced`** is for a part that nothing kept refers to, or that only such a part refers to. No page loses anything without it.
-- **`unreferencedRevisions`** is for a part that is only referred to at another revision than the one the snapshot holds. The page loses that part, as the snapshot doesn't have the revision that the page shows.
+- **`unreferencedRevisions`** is for a part that is only referred to at another revision than the one the snapshot holds. The page loses that part, as the snapshot doesn't have the revision that the page shows. When it was kept for a draft, the parts below it go as well.
 
 A type is one of parts when something refers to it at a revision, as Entity Reference Revisions does. So is one whose resources have a `parent_id` and a `parent_type`. A type with a `path` never is, so a page that nothing links to is not counted. A UUID in a field counts as a reference too, such as the one of an embedded part.
 
@@ -336,9 +354,9 @@ The run warns that the snapshot is a full copy of what the reader could read. [I
 
 ### The built-in rules
 
-A rule in the config comes first and this table is next. A type that is in neither takes the fallback. That is `drop` when a visitor reads nothing of the type, unless all of it is unpublished. Otherwise it is `permitted`.
+A rule in the config comes first and this table is next. A type that is in neither takes the fallback. That is `drop` when a visitor reads nothing of the type, unless all of it is unpublished or a kept draft has parts of the type. Otherwise it is `permitted`.
 
-[Unpublished content](#unpublished-content) is kept where a rule says who reads it. A resource that is published and hidden from visitors is left out.
+[Unpublished content](#unpublished-content) is kept where a rule says who reads it. A resource that is published and hidden from visitors is left out, unless it is [a part of unpublished content](#the-parts-of-unpublished-content).
 
 What is dropped is in no collection and no recorded answer, and a relationship to it is emptied. References to an entity that nobody could read are left as Drupal wrote them, unless Drupal named it.
 
