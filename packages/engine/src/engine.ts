@@ -391,33 +391,34 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
     // A compound document lists each resource once: what `data` carries is never included again.
     const seen = new Set<string>(roots.map((resource) => `${resource.type}:${resource.id}`))
     const included: Resource[] = []
-    const walk = (resources: Resource[], path: string[]): void => {
-      const [head, ...rest] = path
-      if (head === undefined) return
-      const next: Resource[] = []
-      for (const resource of resources) {
-        // A relationship the user may not read is walked as if it were not there, and a target of a forbidden type is omitted.
-        const relationship = member(readable(langcode, resource, all).relationships, head)
-        if (!relationship) continue
-        const identifiers = Array.isArray(relationship.data) ? relationship.data : relationship.data ? [relationship.data] : []
-        for (const identifier of identifiers) {
-          const target = find(langcode, identifier)
-          if (!target) continue
-          if (isPhantom(langcode, target) || (!all && !reachable(langcode, target))) {
-            if (!omitted.includes(target)) omitted.push(target)
-            continue
+    for (const path of paths) {
+      let resources = roots
+      for (const head of path.split('.')) {
+        const next: Resource[] = []
+        for (const resource of resources) {
+          // A relationship the user may not read is walked as if it were not there, and a target of a forbidden type is omitted.
+          const relationship = member(readable(langcode, resource, all).relationships, head)
+          if (!relationship) continue
+          const identifiers = Array.isArray(relationship.data) ? relationship.data : relationship.data ? [relationship.data] : []
+          for (const identifier of identifiers) {
+            const target = find(langcode, identifier)
+            if (!target) continue
+            if (isPhantom(langcode, target) || (!all && !reachable(langcode, target))) {
+              if (!omitted.includes(target)) omitted.push(target)
+              continue
+            }
+            // Walked again along another path, listed once.
+            next.push(target)
+            const key = `${target.type}:${target.id}`
+            if (seen.has(key)) continue
+            seen.add(key)
+            included.push(sparse(target, fields, langcode, all))
           }
-          // Walked again along another path, listed once.
-          next.push(target)
-          const key = `${target.type}:${target.id}`
-          if (seen.has(key)) continue
-          seen.add(key)
-          included.push(sparse(target, fields, langcode, all))
         }
+        if (!next.length) break
+        resources = next
       }
-      walk(next, rest)
     }
-    for (const path of paths) walk(roots, path.split('.'))
     return included
   }
 

@@ -636,6 +636,17 @@ describe('what the first review found', () => {
     expect(relations.relationships.mock.calls.length).toBeLessThan(5)
   })
 
+  it('takes an include of any length', async () => {
+    // Two pages that lead to each other, so the path never ends, and one that leads nowhere.
+    const page = (id: string, to: string | null): Resource => ({ type: 'node--page', id, attributes: {}, relationships: { a: { data: to ? { type: 'node--page', id: to } : null } } })
+    const looped = createDrupal({ ...dump, resources: { ...dump.resources, en: { ...dump.resources.en, 'node--page': [page('p-1', 'p-2'), page('p-2', 'p-1'), page('p-3', null)] } } }, { baseUrl: 'https://drupal.test' })
+    const path = Array<string>(20_000).fill('a').join('.')
+    const ask = (id: string, include: string) => looped.handle('GET', `https://drupal.test/jsonapi/node/page/${id}?include=${include}`)
+    expect(ask('p-3', path).status).toBe(200)
+    expect((ask('p-1', path).body as Document).included!.map((resource) => resource.id)).toEqual(['p-2'])
+    expect(ask('p-1', `${path}.nope`).status).toBe(400)
+  })
+
   it('walks no hidden relationship, omits a forbidden target, and refuses the hidden relationship\'s route', async () => {
     const included = await read(hidden, '/jsonapi/node/page/p-1?include=field_secret')
     expect(included.status).toBe(200)
