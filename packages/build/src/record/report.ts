@@ -126,13 +126,14 @@ const warningsOf = (context: RecordContext, policy: Policy, drops: Drops, { pers
   ]
 }
 
-const lacksOf = ({ languages, options, broken = [], hasToken }: RecordContext, types: TypeReport[]): string[] => {
+const lacksOf = ({ languages, options, broken = [], hasToken, omissions }: RecordContext, types: TypeReport[]): string[] => {
   const readings = Object.values(languages)
   const phantoms = new Set(readings.flatMap(({ access }) => Object.values(access).flatMap(({ phantom = [] }) => phantom))).size
   const unread = types.filter(({ read, action }) => read === 0 && action !== 'drop').map(({ type }) => type)
   const failed = [...new Set(broken.map(({ langcode, href }) => Object.entries(languages[langcode]!.links).find(([, link]) => link?.href === href)![0]))]
   return [
     ...(readings.length > 1 && !options.negotiation ? ['The order the site detects its language in. The mock goes by the prefix of the URL.'] : []),
+    ...(options.drupal.jsonapiDebug || omissions?.named() ? [] : ['The names of what JSON:API omits. No answer had one, so nothing tells whether the site has `jsonapi.debug` on.']),
     ...(phantoms ? [`The data of resources that JSON:API gives to nobody: ${phantoms}. A collection only reports them as omitted.`] : []),
     ...(failed.length ? [`Types whose collection the site failed to answer: ${failed.join(', ')}`] : []),
     ...(options.hiddenFields ? [] : ['What Drupal answers a filter by a field that the reader cannot see.']),

@@ -154,7 +154,7 @@ describe('the report', () => {
     const { report } = await recordSiteOf({ types: {} }, { languages: { en: '' }, hiddenFields: true })
     const { json, markdown } = report()!
     expect(json.types).toEqual([])
-    expect(json.lacks).toHaveLength(1)
+    expect(json.lacks).toHaveLength(2)
     expect(markdown).toContain('No type was read.')
   })
 

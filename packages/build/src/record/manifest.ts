@@ -9,7 +9,14 @@ import { policyHash } from '../sanitize/policy-hash.ts'
 import type { Profile } from '../sanitize/report.ts'
 import { tool } from '../version.ts'
 import type { RecordContext } from './context.ts'
+import { namesOnlyInDebug } from './omissions.ts'
 import { typesOf } from './report.ts'
+
+/**
+ * What only the site's own drush tells for sure: whether `jsonapi.debug` is on, the data of configuration that JSON:API
+ * gives to nobody, and the order the site detects its language in. The engine falls back as it does for an older dump.
+ */
+export type Lack = 'jsonapiDebug' | 'phantomConfig' | 'languageDetection'
 
 /** How a snapshot was made. It names the types of the site, and must hold no host, credential or value of it. */
 export interface SnapshotBlock {
@@ -36,10 +43,12 @@ export interface SnapshotBlock {
   files: 'bundle'
   /** The limits of each type. No setting makes one yet. */
   limits: Record<string, never>
+  /** What the snapshot lacks because of how the site was read. */
+  lacks: Lack[]
 }
 
 /** What a manifest has beside what the engine reads. A preset's has nothing. */
-export interface Made { snapshot?: SnapshotBlock }
+export interface Made { snapshot?: SnapshotBlock, drupal?: Manifest['drupal'] }
 
 const byName = <T>(entries: Array<[string, T]>): Record<string, T> => Object.fromEntries(entries.sort(([a], [b]) => a < b ? -1 : 1))
 
@@ -65,12 +74,20 @@ const sanitizeOf = (context: RecordContext): SnapshotBlock['sanitize'] => {
   }
 }
 
+/** What was not learned. A site that names what it omits has `jsonapi.debug` on, or is of a release that always does. */
+const lacksOf = ({ options, omissions }: RecordContext): Lack[] => [
+  ...(options.drupal.jsonapiDebug || omissions?.named() ? [] : ['jsonapiDebug' as const]),
+  ...(options.phantomData ? [] : ['phantomConfig' as const]),
+  ...(options.negotiation ? [] : ['languageDetection' as const]),
+]
+
 /**
  * Tells how the `record` command made a snapshot.
  *
  * @param context - The recording, once it holds all it will.
  */
 export const madeBy = (context: RecordContext): Made => ({
+  ...(context.omissions?.named() && namesOnlyInDebug(context.options.drupal.core) ? { drupal: { ...context.options.drupal, jsonapiDebug: true } } : {}),
   snapshot: {
     tool: tool(),
     access: context.hasToken ? 'administrator' : 'visitor',
@@ -78,6 +95,7 @@ export const madeBy = (context: RecordContext): Made => ({
     sanitize: sanitizeOf(context),
     files: 'bundle',
     limits: {},
+    lacks: lacksOf(context),
   },
 })
 

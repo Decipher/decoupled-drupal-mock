@@ -23,6 +23,8 @@ import type { FileCounts } from './files.ts'
 import type { HiddenReading } from './hidden-fields.ts'
 import { indexOrder, indexPath } from './indexes.ts'
 import type { IndexLinks } from './indexes.ts'
+import { watchOmissions } from './omissions.ts'
+import type { Omissions } from './omissions.ts'
 import { createSanitizer } from './sanitize.ts'
 import type { Sanitizer } from './sanitize.ts'
 import { NO_SKIPS, skippedTypes, typeSkips } from './skip-types.ts'
@@ -140,6 +142,8 @@ export interface RecordContext {
   skips: TypeSkips
   /** Sanitizes the recording. None for one that is written as it was read. */
   sanitizer: Sanitizer | undefined
+  /** What the site was seen to omit by name. None for a preset, whose build asks the site itself. */
+  omissions: Omissions | undefined
   /** What sanitizing did, once it is done. */
   findings?: Findings | undefined
   /** What became of the site's public files, once they are fetched. */
@@ -199,7 +203,8 @@ export const createContext = async (given: RecordOptions, setup: ClientSetup): P
   const readOnly = setup.mode === 'read-only'
   // A rule with a mistake stops the recording before it asks the site anything.
   const sanitizer = readOnly && options.sanitize ? createSanitizer(createPolicy(options.sanitize, DEFAULTS)) : undefined
-  const client = openClient(options, setup)
+  const opened = openClient(options, setup)
+  const { client, omissions } = readOnly ? watchOmissions(opened) : { client: opened, omissions: undefined }
   const log = options.log || ((line: string) => console.log(line))
   // Every form the origin is written in, as a link or encoded in a query value.
   const snapshot = createSnapshot({ out: options.out, oracleOut: options.oracleOut, relink: relinker(base, origin), log })
@@ -222,6 +227,7 @@ export const createContext = async (given: RecordOptions, setup: ClientSetup): P
     exclusion: { exclude: options.exclude, ids: new Set() },
     skips,
     sanitizer,
+    omissions,
     broken: readOnly ? [] : undefined,
     failing: readOnly ? createFailingProbes(log) : undefined,
     recorded: {},

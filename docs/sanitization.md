@@ -49,12 +49,19 @@ A recording that takes the place of an earlier one takes the place of its report
       "types": { "node--page": "permitted", "user--user": "keep" }
     },
     "files": "bundle",
-    "limits": {}
+    "limits": {},
+    "lacks": ["phantomConfig", "languageDetection"]
   }
 }
 ```
 
 `policy` is a hash of the rules, those of the config and the built-in ones together. Snapshots with the same hash were made by the same rules. `anonymise` is there as `false` when the accounts have their real names and addresses. A preset has no such block.
+
+`lacks` names what only the site's own drush tells, which `record` doesn't run:
+
+- `jsonapiDebug`: whether the site has `jsonapi.debug` on. It isn't listed when an answer named a resource that it omits, as Drupal only does that in debug mode. The manifest then has `jsonapiDebug` under `drupal`, as a preset's does. A Drupal release from before the fix for SA-CORE-2026-020 always names them, so there it proves nothing and the manifest doesn't have the key.
+- `phantomConfig`: the data of configuration that JSON:API gives to nobody, such as a block that is shown on no page.
+- `languageDetection`: the order the site detects its language in. The mock goes by the prefix of the URL.
 
 ## Checking a finished snapshot
 

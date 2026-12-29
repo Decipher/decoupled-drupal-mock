@@ -1,7 +1,10 @@
 /** The `snapshot` block of a manifest: how the snapshot was made, and nothing of the site it was made from. */
 
 import { afterEach, describe, expect, it } from 'vitest'
+import { createDrupal } from 'decoupled-drupal-mock'
+import type { Dump, Manifest } from 'decoupled-drupal-mock'
 import { main } from '../src/cli'
+import { namesOnlyInDebug } from '../src/record/omissions'
 import { DEFAULTS } from '../src/sanitize/defaults'
 import { createPolicy } from '../src/sanitize/policy'
 import type { SanitizeRules } from '../src/sanitize/policy'
@@ -67,6 +70,68 @@ describe('the snapshot block', () => {
     expect(written).not.toContain(token)
     expect(written).not.toContain(new URL(`http://${run.seen[0]!.headers.host}`).port)
     expect(JSON.stringify(run.manifest())).not.toContain(token)
+  })
+})
+
+describe('what a read without drush lacks', () => {
+  const FIXED = '11.5.1'
+  const named = (path: string) => ({ meta: { omitted: { detail: 'Some.', links: { help: { href: 'https://www.drupal.org/docs' }, 'item--1': { href: path, meta: { rel: 'item' } } } } } })
+  const PAGE = '/jsonapi/node/page?page%5Blimit%5D=50'
+  const omitting = { [PAGE]: { body: { data: [site.types['node--page']![0]!.resource], ...named('/jsonapi/node/page/draft') } } }
+  const learned = async (more: Site['more'], drupal: Partial<Manifest['drupal']> = {}, options: Parameters<typeof recordSiteOf>[2] = { visitor: true }) => {
+    const run = await recordSiteOf({ ...site, more: more ?? {} }, { drupal: { core: FIXED, profile: 'minimal', modules: {}, ...drupal } }, options)
+    expect(run.code, run.out.join('\n')).toBe(0)
+    return { drupal: run.manifest().drupal, lacks: blockOf(run).lacks, report: run.report()?.json.lacks.join('\n') }
+  }
+  const NO_NAMES = 'The names of what JSON:API omits.'
+
+  it.each([['a visitor', { visitor: true }], ['an administrator', {}], ['a visitor who keeps everything', { visitor: true, unsanitized: true }]])('is all of it for %s, where no answer names what it omits', async (_, options) => {
+    const { drupal, lacks, report } = await learned({}, {}, options)
+    expect(lacks).toEqual(['jsonapiDebug', 'phantomConfig', 'languageDetection'])
+    expect(drupal).not.toHaveProperty('jsonapiDebug')
+    if (report !== undefined) expect(report).toContain(NO_NAMES)
+  })
+
+  it.each([['a visitor', { visitor: true }], ['an administrator', {}]])('is not `jsonapi.debug` where an answer to %s names one', async (_, options) => {
+    const { drupal, lacks, report } = await learned(omitting, {}, options)
+    expect(lacks).toEqual(['phantomConfig', 'languageDetection'])
+    expect(drupal).toEqual({ core: FIXED, profile: 'minimal', modules: {}, jsonapiDebug: true })
+    expect(report).not.toContain(NO_NAMES)
+  })
+
+  it('is told by a recorded request too', async () => {
+    const { drupal } = await learned({ '/jsonapi/list': { body: { data: [], ...named('/jsonapi/node/page/draft') } } }, {}, { visitor: true, requests: ['/jsonapi/list'] })
+    expect(drupal.jsonapiDebug).toBe(true)
+  })
+
+  it('is not told by an answer that says it omits some and names none', async () => {
+    const { lacks } = await learned({ [PAGE]: { body: { data: [], meta: { omitted: { links: { help: { href: 'x' } } } } } } })
+    expect(lacks).toContain('jsonapiDebug')
+  })
+
+  it('is not told by a release that names them whatever its parameters are', async () => {
+    const { drupal, lacks } = await learned(omitting, { core: '11.5.0' })
+    expect(drupal).not.toHaveProperty('jsonapiDebug')
+    expect(lacks).toEqual(['phantomConfig', 'languageDetection'])
+  })
+
+  it('is not lacking where the config says it', async () => {
+    const { drupal, lacks } = await learned({}, { jsonapiDebug: true })
+    expect(drupal.jsonapiDebug).toBe(true)
+    expect(lacks).toEqual(['phantomConfig', 'languageDetection'])
+  })
+
+  it.each(['10.5.9', '10.6.23', '10.6.24', '10.7.0', '11.3.12', '11.4.14', '11.4.15', '11.5.0', '11.5.1', '11.5.1-dev', '11.6.0', '12.0.0', '12.0.1', '12.1.0', '13.0.0', '9.5.11', '11', 'x'])('is asked of the releases that the mock takes to be quiet: %s', (core) => {
+    const dump = {
+      manifest: { preset: 'p', drupal: { core, profile: 'x', modules: {} }, built: '', origin: 'https://drupal.test', languages: { en: '' }, defaultLanguage: 'en', files: {} },
+      index: { en: { links: { 'node--page': { href: 'https://drupal.test/jsonapi/node/page' } } } },
+      resources: { en: { 'node--page': [{ type: 'node--page', id: 'a', attributes: {} }, { type: 'node--page', id: 'b' }] } },
+      recorded: {},
+      access: { en: { 'node--page': { omitted: ['b'], phantom: ['b'] } } },
+    } as unknown as Dump
+    const { body } = createDrupal(dump, { baseUrl: 'https://drupal.test' }).handle('GET', '/jsonapi/node/page')
+    expect((body as { data: unknown[] }).data).toHaveLength(1)
+    expect(namesOnlyInDebug(core)).toBe(!(body as { meta?: unknown }).meta)
   })
 })
 

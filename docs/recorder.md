@@ -147,6 +147,7 @@ A failure exits with the code of its class, and `exit.ts` is the one place that 
 | `record/pages.ts`             | One collection, read to its last page, and the second try of a page that failed      |
 | `record/tail.ts`              | The last page of each collection, which `authoring/left-behind.ts` reads again       |
 | `record/access.ts`            | What a visitor or an account may read of each type                                   |
+| `record/omissions.ts`         | What Drupal says it omits from an answer, and that the site has `jsonapi.debug` on   |
 | `record/filters.ts`           | What Drupal answers a filter on each field                                           |
 | `record/hidden-fields.ts`     | What Drupal answers a filter or a sort by a field the reader cannot see              |
 | `record/failing-probes.ts`    | Which filters need not be tried, as the site failed at one like them                 |
