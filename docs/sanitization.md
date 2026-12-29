@@ -18,6 +18,12 @@ What accounts say of each other does not keep one. A reference to an account tha
 
 A visitor may read an account without its internal id. Then the name is made from the UUID, unless a reference has the id.
 
+## Configuration
+
+In a configuration entity, the value of a key that names a secret becomes `<redacted>`. Such a key has one of these words in it: `pass`, `password`, `secret`, `token`, `api_key`, `private_key`, `credential` or `dsn`. A value that is an email address becomes `redacted@example.com`. Nothing else in configuration is replaced, apart from the fields the rules know by name.
+
+An address inside a longer text stays, and so does one that is itself a key.
+
 ## Rules
 
 The config changes what happens to a type or a field:

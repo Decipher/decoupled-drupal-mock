@@ -214,6 +214,8 @@ It takes two passes. The first finds each resource, as a stable key and a field'
 
 A replacement is made from the resource's type, its stable key and the field, and never from the original. `replaceValues` returns the originals with their replacements, so its result must not be printed or written.
 
+No value of configuration is replaced for being the same as somebody's name. `admin` is an account, and it can also be a theme or a role. `isConfig` in `record/clean.ts` tells configuration from content by the probe of a type's filters.
+
 | File                         | What it owns                                                                          |
 | ---------------------------- | ------------------------------------------------------------------------------------- |
 | `sanitize/names.ts`          | Matching a name to a pattern, and undoing the ways a module writes a field's name     |
@@ -226,6 +228,7 @@ A replacement is made from the resource's type, its stable key and the field, an
 | `sanitize/drops.ts`          | Which types and resources are left out, once their types are read                     |
 | `sanitize/accounts.ts`       | Which accounts the kept resources refer to, and which files lose their last reference |
 | `sanitize/document.ts`       | The resources of a body at any depth, and taking the dropped ones out                 |
+| `sanitize/config-values.ts`  | The secrets and addresses in a value of configuration                                 |
 | `sanitize/replace.ts`        | The values of one resource, and the list of what was replaced                         |
 
 ## Recording another route

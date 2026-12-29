@@ -80,6 +80,25 @@ describe('a sanitized recording', () => {
   })
 })
 
+describe('configuration', () => {
+  const display = { default: { display_options: { api_token: 'planted token', recipients: ['desk@planted.test'], theme: 'Sam', bypass: 'yes' } } }
+  const site: Site = {
+    types: { 'view--view': [row('view--view', 'v', { drupal_internal__id: 'v', display, dependencies: {} })], 'user--user': [sam], 'node--page': [row('node--page', 'a', { note: { api_token: 'kept' } }, bySam)] },
+    config: ['view--view'],
+    more: { '/jsonapi/unread': { body: { data: resource('acme--acme', 'x', { dependencies: {}, key_secret: 'planted secret' }) } } },
+  }
+
+  it('loses its secrets and addresses, and keeps a word that is somebody\'s name', async () => {
+    const { resources, recorded, out, everything } = await recordSiteOf(site, { routes: ['/jsonapi/unread'] })
+    expect(resources('view--view')![0]!.attributes!.display).toEqual({ default: { display_options: { api_token: '<redacted>', recipients: ['redacted@example.com'], theme: 'Sam', bypass: 'yes' } } })
+    // What a type that was not read is, its own fields tell.
+    expect(recorded()['GET /jsonapi/unread']!.body).toMatchObject({ data: { attributes: { key_secret: '<redacted>' } } })
+    expect(resources('node--page')![0]!.attributes).toEqual({ note: { api_token: 'kept' } })
+    expect(out).toContain('  view--view.display.default.display_options.api_token: 2 and 0')
+    expect(everything()).not.toMatch(/planted/)
+  })
+})
+
 describe('rules that cannot be used', () => {
   it.each([
     [{ sanitize: false }, '  `sanitize` must be an object, not true or false.'],

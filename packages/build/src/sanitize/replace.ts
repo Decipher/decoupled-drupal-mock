@@ -1,6 +1,8 @@
 // Replaces the values of one resource. The resource that was read is left as it was, and nothing is written or printed.
 // Which resources there are, and which are dropped, is for the caller.
 import type { Resource, ResourceIdentifier } from 'decoupled-drupal-mock'
+import { redactConfig } from './config-values.ts'
+import type { RedactedConfig } from './config-values.ts'
 import { builtInRule } from './field-rules.ts'
 import type { FieldChoice, StorageOf } from './field-rules.ts'
 import { plainName } from './names.ts'
@@ -18,6 +20,8 @@ export interface Replacements {
   keyOf: (resource: ResourceIdentifier) => string
   /** The storage type of each field, from `storageTypes`. None when no field storage was read. */
   storageOf?: StorageOf | undefined
+  /** Whether a resource is a configuration entity, which only loses its secrets and addresses. */
+  isConfig?: (resource: Resource) => boolean
 }
 
 /** A value that was replaced. It holds the original, so it must not be written or printed. */
@@ -25,6 +29,8 @@ export interface Change extends FieldChoice {
   field: string
   /** Set when the rule was for one property of the field. The values are still those of the whole field. */
   property?: string
+  /** Where in a value of configuration the replaced ones are, by their keys. */
+  paths?: string[]
   original: unknown
   replacement: unknown
 }
@@ -40,7 +46,7 @@ const faked = (built: FieldChoice | undefined, field: string): Replacer => {
   return /(phone|mobile|fax)(_number)?$/.test(plainName(field)) ? 'telephone' : 'sample'
 }
 
-interface Subject { policy: Policy, kind: Kind | undefined, place: Omit<Place, 'field'>, storageOf: StorageOf | undefined }
+interface Subject { policy: Policy, kind: Kind | undefined, config: boolean, place: Omit<Place, 'field'>, storageOf: StorageOf | undefined }
 
 /** Applies the rules a config has for the properties of a field, over what the rule for the field gave. */
 const withProperties = (subject: Subject, field: string, original: unknown, replaced: unknown, used: (rule: FieldChoice, property: string) => void): unknown => {
@@ -62,17 +68,21 @@ const withProperties = (subject: Subject, field: string, original: unknown, repl
 const chosen = (action: FieldAction, rule: string, built: FieldChoice | undefined, field: string): FieldChoice =>
   ({ by: 'config', rule, replacer: action === 'fake' ? faked(built, field) : action })
 
+const secretsOf = ({ paths }: RedactedConfig): FieldChoice | undefined => paths.length ? { by: 'configuration', rule: 'secrets', replacer: 'redact' } : undefined
+
 const changeOf = (subject: Subject, field: string, original: unknown): Change | undefined => {
-  const { policy, kind, place, storageOf } = subject
+  const { policy, kind, config, place, storageOf } = subject
   const built = builtInRule(field, kind, storageOf?.(place.type, field))
   const rule = configFieldRule(policy, place.type, field)
+  // An address in configuration has one form wherever it is, so the rule for a field's name does not come first there.
+  const secrets = config && !rule && (!built || built.rule === 'email') ? redactConfig(original, field) : undefined
   // An account that is not anonymised keeps every value but those a config names.
-  const choice = rule ? chosen(rule.action, rule.rule, built, field) : kind === 'user' && !policy.users.anonymise ? undefined : built
-  const whole = choice ? REPLACERS[choice.replacer](original, { ...place, field }) : original
+  const choice = secrets ? secretsOf(secrets) : rule ? chosen(rule.action, rule.rule, built, field) : kind === 'user' && !policy.users.anonymise ? undefined : built
+  const whole = secrets ? secrets.value : choice ? REPLACERS[choice.replacer](original, { ...place, field }) : original
   let last: { rule: FieldChoice, property: string } | undefined
   const replacement = withProperties(subject, field, original, whole, (used, property) => { last = { rule: used, property } })
   if (same(original, replacement)) return undefined
-  return choice && !same(original, whole) ? { field, ...choice, original, replacement } : { field, property: last!.property, ...last!.rule, original, replacement }
+  return choice && !same(original, whole) ? { field, ...choice, ...(secrets ? { paths: secrets.paths } : {}), original, replacement } : { field, property: last!.property, ...last!.rule, original, replacement }
 }
 
 type Relationships = NonNullable<Resource['relationships']>
@@ -98,11 +108,11 @@ const linkOf = ({ policy, kind, place }: Subject, field: string, { data }: Relat
  * @param replacements - What the replacements are made with.
  * @returns A copy with the values replaced, and each value that was.
  */
-export const replaceValues = (resource: Resource, { policy, kindOf, keyOf, storageOf }: Replacements): { resource: Resource, changes: Change[] } => {
+export const replaceValues = (resource: Resource, { policy, kindOf, keyOf, storageOf, isConfig }: Replacements): { resource: Resource, changes: Change[] } => {
   const { type } = resource
   const kind = kindOf(type)
   const key = keyOf(resource)
-  const subject: Subject = { policy, kind, storageOf, place: { type, key, name: `${(kind && NAMES[kind]) ?? type.split('--')[0]}-${key}` } }
+  const subject: Subject = { policy, kind, config: isConfig?.(resource) ?? false, storageOf, place: { type, key, name: `${(kind && NAMES[kind]) ?? type.split('--')[0]}-${key}` } }
   const values = Object.entries(resource.attributes ?? {}).flatMap(([field, value]) => changeOf(subject, field, value) ?? [])
   const links = Object.entries(resource.relationships ?? {}).flatMap(([field, link]) => linkOf(subject, field, link) ?? [])
   const copy = { ...resource }

@@ -6,7 +6,7 @@ import type { Kind } from './policy.ts'
 import type { Replacer } from './values.ts'
 
 /** What chose the replacement of a field. */
-export type ChosenBy = 'config' | 'kind' | 'name' | 'storage'
+export type ChosenBy = 'config' | 'kind' | 'name' | 'storage' | 'configuration'
 
 export interface FieldChoice { by: ChosenBy, rule: string, replacer: Replacer }
 

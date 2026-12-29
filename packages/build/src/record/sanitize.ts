@@ -41,6 +41,12 @@ const reasonOf = ({ by, rule }: TypeDecision, read: number): string => {
   return `${by === 'fields' ? `its fields fit the built-in rule ${rule}` : 'a visitor reads none of it'}, and ${read} were read. A rule in \`sanitize.types\` can keep it`
 }
 
+/** Whether a type is configuration, as the probe of its filters told. Nothing for a type that was not asked about. */
+const configOf = ({ languages, options }: RecordContext, type: string): boolean | undefined => {
+  const filters = languages[options.defaultLanguage]!.filters[type]
+  return filters && !!filters.config
+}
+
 /** The lines that name what is left out, with its counts. */
 const linesOf = ({ decisions, hidden }: Drops, readings: LanguageReading[]): string[] => {
   const left = [...decisions].filter(([, { action }]) => action === 'drop')
@@ -82,8 +88,7 @@ export const createSanitizer = (policy: Policy): Sanitizer => {
   const judge: Sanitizer['judge'] = async (context) => {
     const { languages, options, skips, log } = context
     const readings = Object.values(languages)
-    const { filters } = languages[options.defaultLanguage]!
-    const isConfig = (type: string): boolean => !!filters[type]?.config
+    const isConfig = (type: string): boolean => configOf(context, type) ?? false
     drops = findDrops(policy, readings, isConfig)
     // The ones that were not read, as their names were enough.
     for (const type of readings.flatMap(({ links }) => Object.keys(links))) if (leavesOut(type)) drops.decisions.set(type, decisionOf(type))
@@ -106,6 +111,12 @@ export const createSanitizer = (policy: Policy): Sanitizer => {
     readsLater,
     hidesPath: (type) => policy.users.anonymise && isAccount(type),
     judge,
-    finish: (context) => cleanSnapshot(context, { policy, decisions: drops.decisions, isDropped }),
+    finish: (context) => cleanSnapshot(context, {
+      policy,
+      decisions: drops.decisions,
+      isDropped,
+      // A type that only an answer holds was not asked about. What configuration has and content has not is its dependencies.
+      isConfig: ({ type, attributes }) => configOf(context, type) ?? Object.hasOwn(attributes ?? {}, 'dependencies'),
+    }),
   }
 }

@@ -25,6 +25,8 @@ export interface CleanRules {
   decisions: Drops['decisions']
   /** Whether a resource is left out. */
   isDropped: (target: ResourceIdentifier) => boolean
+  /** Whether a resource is a configuration entity. */
+  isConfig: (resource: Resource) => boolean
 }
 
 /** Decides on the types that only an answer holds, such as a cart's. A visitor got that answer, so none is hidden. */
@@ -73,7 +75,7 @@ const prunedFilters = (filters: Record<string, unknown>, isLeft: (type: string) 
  * @returns The ids of the files that nothing refers to any more, as an account's picture. They are not fetched.
  */
 export const cleanSnapshot = ({ snapshot, log }: Pick<RecordContext, 'snapshot' | 'log'>, rules: CleanRules): Set<string> => {
-  const { policy, decisions, isDropped } = rules
+  const { policy, decisions, isDropped, isConfig } = rules
   const resources: Resource[] = []
   snapshot.revise((_, body) => {
     eachResource(body, (resource) => { resources.push(resource) })
@@ -81,7 +83,7 @@ export const cleanSnapshot = ({ snapshot, log }: Pick<RecordContext, 'snapshot' 
   })
   decideRest(rules, resources)
   const kindOf: Replacements['kindOf'] = (type) => decisions.get(type)?.kind
-  const replacements: Replacements = { policy, kindOf, keyOf: stableKeys(resources, (type) => kindOf(type) === 'user'), storageOf: storageTypes(resources) }
+  const replacements: Replacements = { policy, kindOf, keyOf: stableKeys(resources, (type) => kindOf(type) === 'user'), storageOf: storageTypes(resources), isConfig }
   if (!replacements.storageOf) log('No field storage was read, so fields are known by their names alone and not by their types.')
   const isLeft = (type: string): boolean => decisions.get(type)?.action === 'drop'
   const { dropped, replaced, lines } = tally()
@@ -90,9 +92,9 @@ export const cleanSnapshot = ({ snapshot, log }: Pick<RecordContext, 'snapshot' 
   const clean = (body: unknown, own: boolean): unknown => cleanBody(body, { isDropped, dropped, change: (given) => {
     const { resource, changes } = replaceValues(given, replacements)
     // The changes hold the originals, so only the names of their fields leave this function. The search for the originals
-    // in the rest of the snapshot is to start from them.
-    for (const { field } of changes) {
-      replaced(`${given.type}.${field}`, own)
+    // in the rest of the snapshot is to start from them, and to pass over configuration, which `isConfig` tells.
+    for (const { field, paths = [field] } of changes) {
+      for (const path of paths) replaced(`${given.type}.${path}`, own)
       for (const { type, id } of [given.relationships?.[field]?.data ?? []].flat()) if (type === 'file--file') emptied.add(id)
     }
     return resource
