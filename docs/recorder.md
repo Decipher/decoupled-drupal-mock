@@ -255,6 +255,7 @@ No value of configuration is replaced for being the same as somebody's name. `ad
 | `sanitize/originals.ts`      | The values that were replaced, and which of them are looked for                       |
 | `sanitize/sweep.ts`          | Finding them in a text, and the counts of what became of each hit                     |
 | `sanitize/sweep-body.ts`     | Which strings of a body are searched, and the place a hit is counted under            |
+| `sanitize/requests.ts`       | Which recorded requests the snapshot can no longer answer as the site did             |
 
 ## Recording another route
 

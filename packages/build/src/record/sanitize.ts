@@ -10,7 +10,9 @@ import type { Drops } from '../sanitize/drops.ts'
 import { idOf } from '../sanitize/keys.ts'
 import { decideType } from '../sanitize/policy.ts'
 import type { Policy, TypeDecision } from '../sanitize/policy.ts'
+import type { Reason } from '../sanitize/requests.ts'
 import { cleanSnapshot } from './clean.ts'
+import type { RequestsLeft } from './clean.ts'
 import type { LanguageReading, RecordContext } from './context.ts'
 import { readUsers } from './users.ts'
 
@@ -26,6 +28,8 @@ export interface Sanitizer {
    * dropped is taken out of what the routes and files are found by.
    */
   judge: (context: RecordContext) => Promise<void>
+  /** Counts a recorded request that is left out as it is read. */
+  leaveOutRequest: (reason: Reason) => void
   /** Takes out what is dropped and replaces the values the rules name, in everything the snapshot holds. It gives the ids of the files that are not to be fetched. */
   finish: (context: RecordContext) => Set<string>
 }
@@ -78,6 +82,7 @@ export const createSanitizer = (policy: Policy): Sanitizer => {
   let drops: Drops = { decisions: new Map(), hidden: new Set() }
   const decisionOf = (type: string): TypeDecision => drops.decisions.get(type) ?? decideType(policy, type)
   const leavesOut: Sanitizer['leavesOut'] = (type) => decisionOf(type).action === 'drop'
+  const left: RequestsLeft = { dropped: 0, replaced: 0, named: 0, skipped: 0 }
   /** The accounts that are kept. None until that is known, and where all of them are. */
   let users: ReadonlySet<string> | undefined
   const isAccount = (type: string): boolean => decisionOf(type).kind === 'user'
@@ -111,10 +116,13 @@ export const createSanitizer = (policy: Policy): Sanitizer => {
     readsLater,
     hidesPath: (type) => policy.users.anonymise && isAccount(type),
     judge,
+    leaveOutRequest: (reason) => { left[reason]++ },
     finish: (context) => cleanSnapshot(context, {
       policy,
       decisions: drops.decisions,
       isDropped,
+      loses: (type) => (users !== undefined && isAccount(type)) || [...drops.hidden].some((id) => id.startsWith(`${type}:`)),
+      left,
       // A type that only an answer holds was not asked about. What configuration has and content has not is its dependencies.
       isConfig: ({ type, attributes }) => configOf(context, type) ?? Object.hasOwn(attributes ?? {}, 'dependencies'),
     }),

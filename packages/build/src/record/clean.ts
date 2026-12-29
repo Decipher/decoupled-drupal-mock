@@ -16,8 +16,10 @@ import { configFieldRule, decideType, fieldsOf } from '../sanitize/policy.ts'
 import type { Policy } from '../sanitize/policy.ts'
 import { replaceValues } from '../sanitize/replace.ts'
 import type { Replacements } from '../sanitize/replace.ts'
+import { askedTypes, heldDropped, judgeQuery, REASONS, relationsOf } from '../sanitize/requests.ts'
+import type { Reason } from '../sanitize/requests.ts'
 import { createSweeper } from '../sanitize/sweep.ts'
-import type { Outcome, SweepCounts } from '../sanitize/sweep.ts'
+import type { Outcome, SweepCounts, Sweeper } from '../sanitize/sweep.ts'
 import { routeFamily, sweepBody } from '../sanitize/sweep-body.ts'
 import type { SweepRules } from '../sanitize/sweep-body.ts'
 import type { RecordContext } from './context.ts'
@@ -30,8 +32,12 @@ export interface CleanRules {
   decisions: Drops['decisions']
   /** Whether a resource is left out. */
   isDropped: (target: ResourceIdentifier) => boolean
+  /** Whether a type that stays can have lost a resource. */
+  loses: (type: string) => boolean
   /** Whether a resource is a configuration entity. */
   isConfig: (resource: Resource) => boolean
+  /** The recorded requests that were left out before, which this adds to. */
+  left: RequestsLeft
 }
 
 /** Decides on the types that only an answer holds, such as a cart's. A visitor got that answer, so none is hidden. */
@@ -59,6 +65,7 @@ const tally = () => {
       counts[own ? 0 : 1]++
       values.set(name, counts)
     },
+    names: (): string[] => [...values.keys()],
     lines: (): string[] => [
       `Taken out of the files: ${taken.resource} copies of resources, and ${taken.reference} references to one that is left out`,
       `Values replaced: ${total(0)} in resources, and ${total(1)} where recorded answers repeat them`,
@@ -92,13 +99,58 @@ const sweepLines = ({ values, hits }: SweepCounts): string[] => [
   ]),
 ]
 
+/** How many recorded requests were left out, by the reason. */
+export type RequestsLeft = Record<Reason, number>
+
+/** The lines that say which recorded requests are left out. */
+const requestLines = (left: RequestsLeft): string[] => {
+  const reasons = (Object.keys(REASONS) as Reason[]).filter((reason) => left[reason])
+  return reasons.length ? [`Recorded requests left out, as the snapshot no longer answers them as the site did: ${totalOf(left)}`, ...reasons.map((reason) => `  ${left[reason]}: ${REASONS[reason]}`)] : []
+}
+
 /** What a hit outside a resource is counted under, by the file it is in. */
 const PLACES: Array<[string, string]> = [['index/', 'index'], ['access/', 'access'], ['filters', 'filters'], ['reads', 'requests']]
 
 /** Sweeps one body the snapshot holds. A recorded route is swept with its key, so the mock answers the path that the rest names. */
 const sweepFile = (file: string, body: unknown, prefixes: string[], rules: SweepRules): unknown => {
   if (file !== 'recorded/routes.json.gz') return sweepBody(body, PLACES.find(([start]) => file.startsWith(start))?.[1] ?? 'resources', rules)
-  return Object.assign({}, ...Object.entries(body as Record<string, Recorded>).map(([key, answer]) => sweepBody({ [key]: answer }, routeFamily(key, prefixes), rules))) as Record<string, Recorded>
+  const swept: Record<string, unknown> = {}
+  for (const [key, answer] of Object.entries(body as Record<string, Recorded>)) Object.assign(swept, sweepBody({ [key]: answer }, routeFamily(key, prefixes), rules))
+  return swept
+}
+
+type Request = Recorded & { request: string }
+
+/** The recorded requests that go, counted by their reason. */
+const createRequestFilter = (left: RequestsLeft) => (requests: Request[], reasonOf: (request: Request) => Reason | undefined): Request[] => requests.filter((request) => {
+  const reason = reasonOf(request)
+  if (reason) left[reason]++
+  return !reason
+})
+
+/** The path of each replaced value, by type: what the rules replaced and what the sweep did. */
+const replacedPaths = (names: string[]): Map<string, Set<string>> => {
+  const paths = new Map<string, Set<string>>()
+  for (const name of names) {
+    const [type, ...path] = name.split('.')
+    if (path.length) paths.set(type!, (paths.get(type!) ?? new Set()).add(path.filter((part) => !/^\d+$/.test(part)).join('.')))
+  }
+  return paths
+}
+
+/** The relationships of the resources that stay which name one that does not, as `<type>.<field>`. */
+const emptiedRelations = (resources: Resource[], isDropped: CleanRules['isDropped']): Set<string> => new Set(resources.filter((resource) => !isDropped(resource)).flatMap(({ type, relationships }) =>
+  Object.entries(relationships ?? {}).filter(([, { data }]) => [data ?? []].flat().some(isDropped)).map(([field]) => `${type}.${field}`)))
+
+/** Decides on a request by its query and its URL, once all that is replaced is known. */
+const requestJudge = ({ languages, pathOf }: Pick<RecordContext, 'languages' | 'pathOf'>, resources: Resource[], isDropped: CleanRules['isDropped'], replaced: string[], sweeper: Sweeper) => {
+  const relations = relationsOf(resources)
+  const rules = { relations, emptied: emptiedRelations(resources, isDropped), replaced: replacedPaths(replaced) }
+  const collections = Object.values(languages).map(({ lang, links }) => ({ lang, paths: Object.fromEntries(Object.entries(links).flatMap(([type, link]) => type !== 'self' && link?.href ? [[type, pathOf(link.href).split('?')[0]!]] : [])) }))
+  return ({ request, body }: Request): Reason | undefined => {
+    const [pathname, search = ''] = request.split('?') as [string, string?]
+    return judgeQuery(search, askedTypes(pathname, body, collections, relations), rules) ?? (sweeper.holds(request) ? 'named' : undefined)
+  }
 }
 
 /**
@@ -108,8 +160,9 @@ const sweepFile = (file: string, body: unknown, prefixes: string[], rules: Sweep
  * @param rules - What is dropped, and what the values are replaced by.
  * @returns The ids of the files that nothing refers to any more, as an account's picture. They are not fetched.
  */
-export const cleanSnapshot = ({ snapshot, log, options }: Pick<RecordContext, 'snapshot' | 'log' | 'options'>, rules: CleanRules): Set<string> => {
-  const { policy, decisions, isDropped, isConfig } = rules
+export const cleanSnapshot = (context: Pick<RecordContext, 'snapshot' | 'log' | 'options' | 'languages' | 'pathOf'>, rules: CleanRules): Set<string> => {
+  const { snapshot, log, options } = context
+  const { policy, decisions, isDropped, isConfig, left } = rules
   const resources: Resource[] = []
   snapshot.revise((_, body) => {
     eachResource(body, (resource) => { resources.push(resource) })
@@ -120,26 +173,26 @@ export const cleanSnapshot = ({ snapshot, log, options }: Pick<RecordContext, 's
   const replacements: Replacements = { policy, kindOf, keyOf: stableKeys(resources, (type) => kindOf(type) === 'user'), storageOf: storageTypes(resources), isConfig }
   if (!replacements.storageOf) log('No field storage was read, so fields are known by their names alone and not by their types.')
   const isLeft = (type: string): boolean => decisions.get(type)?.action === 'drop'
-  const { dropped, replaced, lines } = tally()
+  const { dropped, replaced, names, lines } = tally()
   const originals = createOriginals()
   const emptied = new Set<string>()
   const clean = (body: unknown, own: boolean): unknown => cleanBody(body, { isDropped, dropped, change: (given) => {
     const { resource, changes } = replaceValues(given, replacements)
     // The changes hold the originals, which only the sweep may have. The names of their fields are counted.
     originals.add(given, changes, kindOf(given.type) === 'user')
-    for (const { field, paths = [field] } of changes) {
+    for (const { field, property, paths = [property ? `${field}.${property}` : field] } of changes) {
       for (const path of paths) replaced(`${given.type}.${path}`, own)
       for (const { type, id } of [given.relationships?.[field]?.data ?? []].flat()) if (type === 'file--file') emptied.add(id)
     }
     return resource
   } })
-  const stays = ({ body }: Recorded): boolean => !isAboutDropped(body, isDropped)
+  const withRequests = createRequestFilter(left)
   snapshot.revise((file, body) => {
     if (file.startsWith('access/')) return pruneAccess(body as Record<string, Access>, (type, id) => id === undefined ? isLeft(type) : isDropped({ type, id }))
     if (file === 'filters.json.gz') return prunedFilters(body as Record<string, unknown>, isLeft)
-    if (file === 'recorded/routes.json.gz') return clean(Object.fromEntries(Object.entries(body as Record<string, Recorded>).filter(([, answer]) => stays(answer))), false)
-    // A request stays when its answer was about more than what is dropped, with the rest of that answer.
-    if (file === 'reads.json.gz') return clean((body as Recorded[]).filter(stays), false)
+    if (file === 'recorded/routes.json.gz') return clean(Object.fromEntries(Object.entries(body as Record<string, Recorded>).filter(([, answer]) => !isAboutDropped(answer.body, isDropped))), false)
+    // A route is rewritten, as the mock has to answer it. A request is evidence of what Drupal answered, so it goes.
+    if (file === 'reads.json.gz') return clean(withRequests(body as Request[], (request) => isAboutDropped(request.body, isDropped) || heldDropped(request.body, isDropped, rules.loses) ? 'dropped' : undefined), false)
     const cleaned = clean(body, file.startsWith('resources/'))
     return Array.isArray(cleaned) && !cleaned.length ? undefined : cleaned
   })
@@ -148,10 +201,13 @@ export const cleanSnapshot = ({ snapshot, log, options }: Pick<RecordContext, 's
   const sweeping: SweepRules = { sweeper, isConfig, keeps: (type, field) => configFieldRule(policy, type, field)?.action === 'keep' }
   const kept: Resource[] = []
   snapshot.revise((file, body) => {
-    const swept = sweepFile(file, body, Object.values(options.languages), sweeping)
+    // The requests come after every file of the dump, so what the sweep replaced there is known.
+    const stay = file === 'reads.json.gz' ? withRequests(body as Request[], requestJudge(context, resources, isDropped, [...names(), ...Object.keys(sweeper.counts().hits.replaced)], sweeper)) : body
+    if (file === 'reads.json.gz' && !(stay as Request[]).length) return undefined
+    const swept = sweepFile(file, stay, Object.values(options.languages), sweeping)
     if (file.startsWith('resources/')) eachResource(swept, (resource) => { kept.push(resource) })
     return swept
   })
-  for (const line of sweepLines(sweeper.counts())) log(line)
+  for (const line of [...sweepLines(sweeper.counts()), ...requestLines(left)]) log(line)
   return unusedFiles(emptied, kept)
 }

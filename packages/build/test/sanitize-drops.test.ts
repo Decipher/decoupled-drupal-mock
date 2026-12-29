@@ -87,10 +87,10 @@ describe('a sanitized administrator recording', () => {
     for (const path of ['/jsonapi/ledgers', '/jsonapi/alone', '/router/translate-path?path=%2Fold', '/jsonapi/node/page/a/owner']) expect(kept).not.toHaveProperty([`GET ${path}`])
   })
 
-  it('keeps a request with what is left of its answer, and none about a dropped resource alone', async () => {
-    const { reads } = await recordSiteOf(site, {}, { requests: ['/jsonapi/list', '/jsonapi/alone'] })
-    expect(reads()).toMatchObject([{ request: '/jsonapi/list', body: { data: [{ id: 'a' }] } }])
-    expect(reads()).toHaveLength(1)
+  it('leaves out a request whose answer had something that is dropped', async () => {
+    const { reads, out } = await recordSiteOf(site, {}, { requests: ['/jsonapi/list', '/jsonapi/alone', '/jsonapi/node/news'], visitor: false })
+    expect(reads().map(({ request }) => request)).toEqual(['/jsonapi/node/news'])
+    expect(out).toContain('Recorded requests left out, as the snapshot no longer answers them as the site did: 2')
   })
 
   it('asks for nothing on account of what is dropped', async () => {

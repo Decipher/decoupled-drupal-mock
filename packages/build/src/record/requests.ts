@@ -40,7 +40,7 @@ const resolvedLine = (request: string, resourceId: ReturnType<typeof resourceIds
  * @param cookieFor - Signs an account in and gives its session's cookie, for a line that names one.
  */
 export const recordRequests = async (context: RecordContext, cookieFor?: (name: string) => Promise<string>): Promise<void> => {
-  const { options, client, recorded } = context
+  const { options, client, recorded, sanitizer } = context
   if (!options.oracle?.length) return
   const resourceId = resourceIds(context)
   const entries: Array<{ request: string, as?: string, status: number, headers: Record<string, string>, body: unknown }> = []
@@ -56,7 +56,14 @@ export const recordRequests = async (context: RecordContext, cookieFor?: (name: 
     }
     // Drupal names the language it answered in, and how long a cache may keep the answer, which the oracle holds the
     // engine to.
-    const entry = context.skips.strip(withoutToken(await client.get(resolved, as ? { cookie: cookies.get(as)! } : {}, ['content-language', ...CACHED])))
+    const answer = withoutToken(await client.get(resolved, as ? { cookie: cookies.get(as)! } : {}, ['content-language', ...CACHED]))
+    const entry = context.skips.strip(answer)
+    // What is left of an answer is none that Drupal gave, so a sanitized recording has none of it.
+    if (sanitizer && entry?.status === SKIPPED) sanitizer.leaveOutRequest('skipped')
+    if (sanitizer && JSON.stringify(entry?.body) !== JSON.stringify(answer.body)) {
+      sanitizer.leaveOutRequest('dropped')
+      continue
+    }
     if (!entry || entry.status === SKIPPED) continue
     entries.push({ request: resolved, ...(as ? { as } : {}), ...entry, ...(isSessionToken(resolved) ? { body: '<token>' } : {}) })
     if (as) continue

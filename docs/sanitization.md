@@ -48,6 +48,20 @@ The run counts how often the names among them still stand, by type and field. It
 
 A field that a rule of the config keeps is not searched.
 
+## Recorded requests
+
+The requests file is evidence of what Drupal answered, and a sanitized snapshot cannot give every one of those answers. So `record` leaves a request out of the recordings for any of these reasons:
+
+- Its answer had a resource that is left out, or is a page that counts such resources or links to them.
+- Its query goes through a relationship that was emptied.
+- Its query filters or sorts by a field with a replaced value. Drupal answered in the order of the real ones.
+- Its URL has a value that was replaced.
+- It asks for a type that is left out, so it was not sent.
+
+A request whose answer only had values replaced stays, with the same replacements as the resources. The run counts the requests left out, by reason. A route is different: the mock has to answer a view or a menu, so a recorded route is rewritten and stays.
+
+A type in `skipTypes` counts as left out here too.
+
 ## Rules
 
 The config changes what happens to a type or a field:

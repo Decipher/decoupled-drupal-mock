@@ -264,12 +264,14 @@ describe('a type the config skips', () => {
     expect(recorded['GET /canvas/content-api?requestUri=%2Fold']!.body).toEqual({ redirect: { url: '/a', statusCode: 301 } })
   })
 
-  it('is taken out of the requests file\'s answers too', async () => {
+  it('leaves out the requests that were answered with it, which are then no answer of the site', async () => {
     const { base } = await site(more)
     const requests = join(mkdtempSync(join(tmpdir(), 'polite-')), 'requests.txt')
-    writeFileSync(requests, '/jsonapi/shop\n/jsonapi/me\n/jsonapi/user/user/{user--user:0}\n')
-    const { dir } = await record({ baseUrl: base, skipTypes, requests })
-    expect(read(join(dir, 'oracle'), 'reads.json.gz')).toMatchObject([{ request: '/jsonapi/shop', body: { data: shared, included: [file('a')] } }])
+    writeFileSync(requests, '/jsonapi/shop\n/jsonapi/me\n/jsonapi/user/user/1\n/jsonapi/file/file/a\n')
+    const { dir, out } = await record({ baseUrl: base, skipTypes, requests })
+    expect(read(join(dir, 'oracle'), 'reads.json.gz')).toMatchObject([{ request: '/jsonapi/file/file/a' }])
+    expect(out).toContain('  2: its answer had something that is left out, or counted or filtered by it')
+    expect(out).toContain('  1: it asks for a type that is left out or a path the config skips, so it was not sent')
   })
 
   it('is left out by `author` as a collection alone, as the presets are recorded', async () => {
