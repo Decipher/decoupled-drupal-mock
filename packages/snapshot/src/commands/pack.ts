@@ -6,9 +6,9 @@ import { openSnapshot } from '../compare/folder.ts'
 import type { Finished } from '../compare/folder.ts'
 import { ConfigError, GuardError } from '../exit.ts'
 import { recordingFiles, reportFiles, snapshotFiles } from '../pack/contents.ts'
+import { engineFor, hasReadingRules } from '../pack/engine.ts'
 import { readmeOf } from '../pack/readme.ts'
 import { ENGINE, packageFiles } from '../pack/template.ts'
-import { engineRange } from '../version.ts'
 import { checkFree, writePackage } from '../write/package.ts'
 import type { CommandIo } from './shared.ts'
 
@@ -85,7 +85,8 @@ export const packCommand = (path: string, io: Pick<CommandIo, 'stdout' | 'stderr
   const recordings = options.has('--with-recordings') ? recordingFiles(path, opened) : undefined
   const report = options.has('--with-report') ? reportFiles(path, opened) : undefined
   const recorded = day?.toISOString().slice(0, 10)
-  const engine = engineRange()
+  const hasRules = hasReadingRules(opened)
+  const engine = engineFor(hasRules)
   const generated = packageFiles({
     name,
     version,
@@ -104,6 +105,7 @@ export const packCommand = (path: string, io: Pick<CommandIo, 'stdout' | 'stderr
   if (unlisted) io.stderr(`Files left out, as the manifest does not list them: ${unlisted}.`)
   io.stdout(`Wrote ${name} ${version} to ${out}. Files of the snapshot in it: ${held.size}.`)
   io.stdout(`It asks for ${ENGINE} ${engine}.`)
+  if (hasRules) io.stdout('It has rules for who reads unpublished content. An earlier engine ignores them, and would show that content to every account that signs in.')
   io.stdout(registry ? `\`npm publish\` in that folder sends it to ${registry}.` : 'It is private, so `npm publish` refuses it. Give --registry=<url> to publish it to a registry of your own.')
   io.stdout('`npm pack` in that folder makes a tarball of it to hand on.')
 }

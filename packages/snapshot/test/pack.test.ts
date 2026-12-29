@@ -5,10 +5,16 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, 
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { startMock } from 'decoupled-drupal-mock/testing'
+import { rangeFrom, READS_RULES_FROM } from '../src/pack/engine'
 import { finished, runOn } from './finished'
 import type { Files } from './finished'
+import { recordSiteOf, resource, row } from './sanitize-site'
+import type { Site } from './sanitize-site'
+import { closeServers } from './serve'
+
+afterEach(closeServers)
 
 const umami = fileURLToPath(new URL('../../../presets/umami/dump', import.meta.url))
 const engine = fileURLToPath(new URL('../../engine', import.meta.url))
@@ -216,6 +222,64 @@ describe('what a package holds', () => {
       const folder = finished({ ...BODIES, [file]: 'x' }, { snapshot: SANITIZED })
       expect(await runOn('pack', folder, NAME)).toMatchObject({ code: 1, err: ['npm leaves 1 of the files out of any package because of its name, and the mock does not load a snapshot that lacks one. Record the site without it, or with `hashNames` on.'] })
     }
+  })
+})
+
+describe('the engine a package asks for', () => {
+  const RULES = { read: [{ permissions: ['bypass node access'] }], listed: [] }
+  /** Packs a snapshot with an access record for each language, and gives the range and what was printed. */
+  const asked = async (access: Files) => {
+    const folder = finished({ ...BODIES, ...access }, { snapshot: SANITIZED })
+    const { code, out } = await runOn('pack', folder, NAME)
+    expect(code).toBe(0)
+    const { peerDependencies } = manifestIn(`${folder}.package`) as { peerDependencies: Record<string, string> }
+    expect(readFileSync(join(`${folder}.package`, 'README.md'), 'utf8')).toContain(`"decoupled-drupal-mock@${peerDependencies['decoupled-drupal-mock']}"`)
+    return { range: peerDependencies['decoupled-drupal-mock'], out }
+  }
+
+  it('is one that knows the reading rules, when a type of any language has them', async () => {
+    const { range, out } = await asked({ 'access/en.json.gz': { 'node--page': { status: 200 } }, 'access/es.json.gz': { 'node--page': { status: 200, unpublished: RULES } } })
+    expect(range).toBe(`^${READS_RULES_FROM}`)
+    expect(out).toContain('It has rules for who reads unpublished content. An earlier engine ignores them, and would show that content to every account that signs in.')
+  })
+
+  it('is that one for what `record` writes of a site with drafts', async () => {
+    const page = (id: string, nid: number, status: boolean) => resource('node--page', id, { drupal_internal__nid: nid, title: `Page ${nid}`, status })
+    const site: Site = { types: { 'node--page': [row('node--page', 'a', { drupal_internal__nid: 1, title: 'Page 1', status: true }), { resource: page('b', 2, false), visitor: 'none' }] } }
+    for (const [visitor, from] of [[false, READS_RULES_FROM], [true, engineVersion]] as const) {
+      const { code, folder } = await recordSiteOf(site, {}, { visitor })
+      expect(code).toBe(0)
+      expect((await runOn('pack', join(folder, 'dump'), NAME)).code).toBe(0)
+      expect(manifestIn(join(folder, 'dump.package')).peerDependencies).toEqual({ 'decoupled-drupal-mock': `^${from}` })
+    }
+  })
+
+  it('is any that reads the format, when no type has rules', async () => {
+    for (const access of [{}, { 'access/en.json.gz': { 'node--page': { status: 200, ids: ['unpublished'], gaps: { a: 1 } }, 'node--none': null } }]) {
+      const { range, out } = await asked(access)
+      expect(range).toBe(`^${engineVersion}`)
+      expect(out.join()).not.toContain('rules')
+    }
+  })
+
+  it('is not guessed when an access record cannot be read', async () => {
+    const folder = finished({ ...BODIES, 'access/en.json': 'hush' }, { snapshot: SANITIZED })
+    expect(await runOn('pack', folder, NAME)).toMatchObject({ code: 1, out: [], err: ['access/en.json cannot be read, so the snapshot was not packed. Record it again, or get another copy.'] })
+  })
+
+  it.each([
+    ['1.0.0-alpha.7', '1.0.0-alpha.8', '1.0.0-alpha.8'],
+    ['1.0.0-alpha.10', '1.0.0-alpha.8', '1.0.0-alpha.10'],
+    ['1.0.0-alpha.8', '1.0.0-alpha.8', '1.0.0-alpha.8'],
+    ['1.0.0-beta.0', '1.0.0-alpha.8', '1.0.0-beta.0'],
+    ['1.0.0-alpha.8', '1.0.0-beta.0', '1.0.0-beta.0'],
+    ['1.0.0-alpha', '1.0.0-alpha.8', '1.0.0-alpha.8'],
+    ['1.0.0', '1.0.0-alpha.8', '1.0.0'],
+    ['1.0.0-alpha.8', '1.0.0', '1.0.0'],
+    ['1.2.0', '1.10.0', '1.10.0'],
+    ['2.0.0', '1.10.0', '2.0.0'],
+  ])('is the later of ^%s and %s', (range, needed, expected) => {
+    expect(rangeFrom(`^${range}`, needed)).toBe(`^${expected}`)
   })
 })
 
