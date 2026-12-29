@@ -10,7 +10,7 @@ import type { Made } from '../record/manifest.ts'
 import { hasAddress, hasTelephone } from '../sanitize/looks.ts'
 
 /** What a command does with a snapshot, for the message that says it did not. */
-type Done = 'checked' | 'compared' | 'replayed'
+type Done = 'checked' | 'compared' | 'packed' | 'replayed'
 
 /** A snapshot that has every file its manifest lists. */
 export interface Finished {

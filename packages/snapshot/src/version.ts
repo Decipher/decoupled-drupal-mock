@@ -1,11 +1,16 @@
 // The name and the version of this package, from its own package.json, and how its commands are typed. It reads nothing else.
 import { readFileSync } from 'node:fs'
 
+const manifest = () => JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { name: string, version: string, peerDependencies: Record<string, string> }
+
 /** The name and the version of this package. */
 export const tool = (): { name: string, version: string } => {
-  const { name, version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { name: string, version: string }
+  const { name, version } = manifest()
   return { name, version }
 }
+
+/** The range of engines that read the format this package writes, which is the one of its own peer. */
+export const engineRange = (): string => manifest().peerDependencies['decoupled-drupal-mock']!
 
 /** The version of this package. */
 export const version = (): string => tool().version

@@ -9,6 +9,7 @@ import type { AuthorIo } from './commands/author.ts'
 import { checkCommand } from './commands/check.ts'
 import { diffCommand } from './commands/diff.ts'
 import { initCommand } from './commands/init.ts'
+import { packCommand } from './commands/pack.ts'
 import { allowClosed, printer } from './commands/progress.ts'
 import type { InitIo } from './commands/init.ts'
 import { recordCommand } from './commands/record.ts'
@@ -34,6 +35,7 @@ const run = async (argv: string[], env: Environment, io: Io): Promise<void> => {
   else if (asked.command === 'check') checkCommand(asked.config, io, asked.options.has('--strict'))
   else if (asked.command === 'diff') diffCommand(asked.snapshots, io, asked.options)
   else if (asked.command === 'verify') verifyCommand(asked.config, io)
+  else if (asked.command === 'pack') packCommand(asked.config, io, asked.options)
   else if (asked.command === 'setup') setupCommand(asked.config, env, io, asked.options)
   else if (asked.command === 'teardown') teardownCommand(asked.config, env, io, asked.options)
   else await authorCommand(asked.config, env, io, asked.options.has('--allow-production-writes'))

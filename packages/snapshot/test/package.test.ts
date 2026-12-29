@@ -8,9 +8,12 @@ const manifest = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as
 /** npm packs the manifest whatever `files` says. */
 const packed = [...manifest.files, 'package.json']
 
-/** Every file that a module reads by its place in the package, as the compiled module in `dist/` looks for it. */
+/**
+ * Every file that a module reads by its place in the package, as the compiled module in `dist/` looks for it. The
+ * template of `pack` holds the text of another package's module, which reads a file of that package.
+ */
 const readByPlace = readdirSync(join(root, 'src'), { recursive: true, encoding: 'utf8' })
-  .filter((file) => file.endsWith('.ts'))
+  .filter((file) => file.endsWith('.ts') && file !== join('pack', 'template.ts'))
   .flatMap((file) => [...readFileSync(join(root, 'src', file), 'utf8').matchAll(/new URL\('([^']+)', import\.meta\.url\)/g)]
     .map(([, path]) => relative(root, join(root, 'dist', dirname(file), path!))))
 
