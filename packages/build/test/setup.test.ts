@@ -190,6 +190,12 @@ describe('the options', () => {
     expect((await run('setup', config, ['--print=hush'])).err).toEqual(['The option --print takes no value.', `\n${USAGE}`])
   })
 
+  it('names what to use for --plan, which `record` has', async () => {
+    const { code, err, sites } = await run('setup', config, ['--plan', USER])
+    expect({ code, sites, message: err[0] }).toEqual({ code: 1, sites: [], message: '`setup` does not take the option --plan. Use --print, which prints the script and runs nothing.' })
+    expect((await run('teardown', config, ['--plan'])).err[0]).toBe('`teardown` does not take the option --plan. `setup --print` says what to remove by hand, and runs nothing.')
+  })
+
   it('has no --print for teardown', async () => {
     expect((await run('teardown', config, ['--print'])).err[0]).toBe('`teardown` does not take the option --print.')
   })
