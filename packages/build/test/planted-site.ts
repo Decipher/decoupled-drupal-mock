@@ -7,7 +7,7 @@
  * then holds one without a change here.
  */
 
-import { resource, row } from './sanitize-site'
+import { omitted, resource, row } from './sanitize-site'
 import type { Row, Site } from './sanitize-site'
 import type { Answer } from './serve'
 
@@ -60,6 +60,7 @@ export const LEFT_OUT = {
   'an account that nothing refers to': 'Planted Stranger',
   'the picture of an account': 'planted picture bytes',
   'the URL of a request': 'Planted%20Author',
+  'the id of a draft that Drupal only names': 'planted-draft-id',
 } as const
 
 /** What the defaults keep, as no rule can know it or as it is somewhere the sweep does not change. */
@@ -110,6 +111,9 @@ const comment = row('comment--comment', 'c', {
 })
 const view = row('view--view', 'v', { drupal_internal__id: 'v', status: true, dependencies: {}, display: { default: { display_options: { api_token: REPLACED['a token in configuration'], to: REPLACED['an address in configuration'] } } } })
 
+/** Where the draft would be that Drupal names in what it omits, and gives to nobody. */
+const DRAFT = `/jsonapi/node/page/${LEFT_OUT['the id of a draft that Drupal only names']}`
+
 /** The site. */
 export const planted: Site = {
   types: {
@@ -129,6 +133,7 @@ export const planted: Site = {
     'contact_message--feedback': [row('contact_message--feedback', '1', { message: LEFT_OUT['a contact message'] })],
     'easy_email--default': [row('easy_email--default', '1', { body_html: LEFT_OUT['sent mail'] })],
   },
+  omits: { 'node--page': [LEFT_OUT['the id of a draft that Drupal only names']] },
   config: ['view--view', 'menu--menu', 'user_role--user_role', 'field_storage_config--field_storage_config'],
   more: {
     '/sites/default/files/kim-remains.png': { headers: { 'content-type': 'image/png' }, body: 'image' },
@@ -143,10 +148,11 @@ export const planted: Site = {
     '/canvas/content-api?requestUri=/': { body: {} },
     '/canvas/content-api?requestUri=%2Fnode%2F1': { body: { content: { element: 'js-text', props: { text: mention('canvas') } } } },
     // A module's own document, with resources some way down.
-    '/shop': { body: { note: mention('route'), carts: [{ item: resource('order_item--gift', 'g', { field_gift_email: REPLACED['an address of a resource that only a route has'], label: mention('module') }) }, { with: resource('acme--service', 's', { dependencies: {}, client_secret: REPLACED['a secret in configuration that only a route has'] }) }] } },
+    '/shop': { body: { meta: omitted(DRAFT), note: mention('route'), carts: [{ item: resource('order_item--gift', 'g', { field_gift_email: REPLACED['an address of a resource that only a route has'], label: mention('module') }) }, { with: resource('acme--service', 's', { dependencies: {}, client_secret: REPLACED['a secret in configuration that only a route has'] }) }] } },
     '/moved': { status: 302, headers: { location: `https://elsewhere.test/?to=${encodeURIComponent(mention('header'))}` }, body: '' },
     '/gone': html(LEFT_OUT['a page of the theme']),
     '/lost': html(LEFT_OUT['a requested page of the theme']),
+    '/jsonapi/node/page?page[limit]=1': { body: { data: [page.resource], meta: omitted(DRAFT) } },
     '/jsonapi/node/page/a?include=uid,field_people': { body: { data: page.resource, included: [author.visitor, comment.resource, row('node--page', 'b', { title: mention('included') }).resource], meta: { note: mention('request') } } },
   },
   rest: { body: { label: mention('elsewhere') } },
@@ -154,4 +160,4 @@ export const planted: Site = {
 
 /** The paths a config names, and the lines of its requests file. */
 export const routes = ['/shop', '/moved', '/gone', '/a-route-that-the-site-does-not-list']
-export const requests = ['/jsonapi/node/page/a?include=uid,field_people', '/lost', `/jsonapi/node/page?filter[title]=${LEFT_OUT['the URL of a request']}`, '/jsonapi/user/user?sort=name']
+export const requests = ['/jsonapi/node/page?page[limit]=1', '/jsonapi/node/page/a?include=uid,field_people', '/lost', `/jsonapi/node/page?filter[title]=${LEFT_OUT['the URL of a request']}`, '/jsonapi/user/user?sort=name']

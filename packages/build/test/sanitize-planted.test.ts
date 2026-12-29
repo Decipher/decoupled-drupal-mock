@@ -44,6 +44,12 @@ describe('a site with planted values', () => {
     expect(files.map(([file]) => file)).toEqual(expect.arrayContaining(['dump/access/en.json.gz', 'dump/recorded/routes.json.gz', 'dump/resources/es/node--page.json.gz', 'oracle/reads.json.gz']))
   })
 
+  it('has the draft that Drupal only names in each place that names it, when it is left as it was read', async () => {
+    const { files } = await record({ unsanitized: true })
+    const id = LEFT_OUT['the id of a draft that Drupal only names']
+    expect(files.filter(([, text]) => text.includes(id)).map(([file]) => file)).toEqual(expect.arrayContaining(['dump/access/en.json.gz', 'dump/resources/en/node--page.json.gz', 'dump/recorded/routes.json.gz', 'oracle/reads.json.gz']))
+  })
+
   it('has none of them in any byte that is written with the defaults, or on the terminal', async () => {
     const { files, out, everything, lacks } = await record({})
     expect(files.map(([file]) => file)).toEqual(expect.arrayContaining(['dump.report/report.md', 'dump.report/report.json', 'dump/manifest.json', 'dump/recorded/routes.json.gz', 'oracle/reads.json.gz']))

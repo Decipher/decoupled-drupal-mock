@@ -17,6 +17,7 @@ import type { Reason } from '../sanitize/requests.ts'
 import { cleanSnapshot } from './clean.ts'
 import type { CleanRules } from './clean.ts'
 import type { LanguageReading, RecordContext } from './context.ts'
+import { resourceAt } from './omissions.ts'
 import { readUsers } from './users.ts'
 import type { AccountsKept } from './users.ts'
 
@@ -71,6 +72,19 @@ const linesOf = ({ decisions, hidden }: Drops, readings: LanguageReading[]): str
     `Resources left out of the types that stay, as a visitor does not read them: ${hidden.size}`,
     ...byType.map(([type, count]) => `  ${type}: ${count}`),
   ]
+}
+
+/**
+ * Whether what Drupal names as omitted is left out. One that nobody read goes by its type, as nothing else is known of it.
+ * So does one of a type whose lists did not name it. A link that leads to no type of the site says less still.
+ */
+const namesDropped = (context: RecordContext, isDropped: (target: ResourceIdentifier) => boolean, keepsAll: (type: string) => boolean): (href: string) => boolean => {
+  const at = resourceAt(context)
+  const read = new Set(Object.values(context.languages).flatMap(({ resources }) => Object.values(resources).flat().map(idOf)))
+  return (href) => {
+    const target = at(href)
+    return !target || isDropped(target) || !(keepsAll(target.type) || read.has(idOf(target)))
+  }
 }
 
 /** Takes the dropped resources out of a language's reading, as the routes and the files are found by what is in it. */
@@ -141,6 +155,7 @@ export const createSanitizer = (policy: Policy): Sanitizer => {
       policy,
       decisions: drops.decisions,
       isDropped,
+      isNameDropped: namesDropped(context, isDropped, (type) => decisionOf(type).action === 'keep'),
       loses: (type) => (users !== undefined && isAccount(type)) || [...drops.hidden].some((id) => id.startsWith(`${type}:`)),
       leftOut: users?.leftOut ?? [],
       left,

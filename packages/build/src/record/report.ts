@@ -8,6 +8,7 @@ import type { Access } from 'decoupled-drupal-mock'
 import type { Drops } from '../sanitize/drops.ts'
 import { totalOf } from '../sanitize/findings.ts'
 import type { Findings } from '../sanitize/findings.ts'
+import { idOf } from '../sanitize/keys.ts'
 import { matches } from '../sanitize/names.ts'
 import { decideType } from '../sanitize/policy.ts'
 import type { Policy, TypeDecision } from '../sanitize/policy.ts'
@@ -51,7 +52,7 @@ export const typesOf = ({ languages, options }: RecordContext, policy: Policy, {
       why: whyOf(decision),
       ...(count ? { read: count.read, visible: count.visible } : {}),
       kept: kept.get(type) ?? 0,
-      ...(count && action !== 'drop' ? { left: { 'published and hidden from visitors': count.hidden, unpublished: count.drafts }, unpublished: count.unpublished - count.drafts } : {}),
+      ...(count && action !== 'drop' ? { left: { 'published and hidden from visitors': count.hidden, unpublished: count.drafts, ...(count.unread ? { 'named by Drupal and read by nobody': count.unread } : {}) }, unpublished: count.unpublished - count.drafts } : {}),
     }
   })
   const rest = new Set(Object.values(languages).flatMap(({ links }) => Object.keys(links)).filter((type) => type !== 'self' && !decisions.has(type)))
@@ -126,15 +127,15 @@ const warningsOf = (context: RecordContext, policy: Policy, drops: Drops, { pers
   ]
 }
 
-const lacksOf = ({ languages, options, broken = [], hasToken, omissions }: RecordContext, types: TypeReport[]): string[] => {
+const lacksOf = ({ languages, options, broken = [], hasToken, omissions }: RecordContext, { hidden }: Drops, types: TypeReport[]): string[] => {
   const readings = Object.values(languages)
-  const phantoms = new Set(readings.flatMap(({ access }) => Object.values(access).flatMap(({ phantom = [] }) => phantom))).size
+  const phantoms = new Set(readings.flatMap(({ access }) => Object.entries(access).flatMap(([type, { phantom = [] }]) => phantom.map((id) => idOf({ type, id })))).filter((id) => !hidden.has(id))).size
   const unread = types.filter(({ read, action }) => read === 0 && action !== 'drop').map(({ type }) => type)
   const failed = [...new Set(broken.map(({ langcode, href }) => Object.entries(languages[langcode]!.links).find(([, link]) => link?.href === href)![0]))]
   return [
     ...(readings.length > 1 && !options.negotiation ? ['The order the site detects its language in. The mock goes by the prefix of the URL.'] : []),
     ...(options.drupal.jsonapiDebug || omissions?.named() ? [] : ['The names of what JSON:API omits. No answer had one, so nothing tells whether the site has `jsonapi.debug` on.']),
-    ...(phantoms ? [`The data of resources that JSON:API gives to nobody: ${phantoms}. A collection only reports them as omitted.`] : []),
+    ...(phantoms ? [`The data of resources that JSON:API names and does not give: ${phantoms}. A collection only reports them as omitted.`] : []),
     ...(failed.length ? [`Types whose collection the site failed to answer: ${failed.join(', ')}`] : []),
     ...(options.hiddenFields ? [] : ['What Drupal answers a filter by a field that the reader cannot see.']),
     ...(types.some(({ unpublished }) => unpublished) ? ['Who may read each unpublished resource. The mock shows one to any account that signs in.'] : []),
@@ -184,7 +185,7 @@ export const reportOf = (context: RecordContext, { warnings, date }: ReportSetup
     files,
     unusedRules: findings.unusedRules,
     outside: fieldCounts(findings.outside),
-    lacks: lacksOf(context, types),
+    lacks: lacksOf(context, drops, types),
   }
   return masked(report, findings.mask) as Report
 }

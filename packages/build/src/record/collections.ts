@@ -28,7 +28,7 @@ const isNeverRead = (type: string): boolean => NEVER_READ.some((pattern) => matc
 
 /** Learns what a visitor may read of a type, and places among its resources the ones no user reads. */
 const readVisitor = async (context: RecordContext, reading: LanguageReading, type: string, href: string, full: Resource[], read?: VisitorRead): Promise<void> => {
-  const { options, hasToken, log } = context
+  const { options, hasToken, log, omissions } = context
   const { access } = reading
   if (!hasToken) {
     // A build without a token read the type as a visitor, so its filter guard is learned from that read.
@@ -41,13 +41,18 @@ const readVisitor = async (context: RecordContext, reading: LanguageReading, typ
   const ids = [...reading.phantom[href]!]
   if (!ids.length) return
   access[type] = { ...access[type], phantom: ids }
+  let bare = 0
   // With its data in the dump, a phantom filters and sorts as Drupal's does, and is never served.
   for (const id of ids) {
     const attributes = await options.phantomData?.(type, id)
     // Without its data it still takes its place, and answers 403 by its id.
     full.push({ type, id, ...(attributes ? { attributes } : {}) })
-    if (!attributes) log(`  ${type}: ${id} is omitted for every user and has no data, so no filter finds it`)
+    if (attributes) continue
+    bare++
+    // Nothing is dropped yet when a snapshot is read, and this can be a draft. So `record` only gives their number.
+    if (!omissions) log(`  ${type}: ${id} is omitted for every user and has no data, so no filter finds it`)
   }
+  if (omissions && bare) log(`  ${type}: ${bare} omitted for every user, and without data, so no filter finds ${bare === 1 ? 'it' : 'them'}`)
 }
 
 /**

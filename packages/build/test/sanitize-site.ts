@@ -21,6 +21,8 @@ export interface Site {
   types: Record<string, Row[]>
   /** The types a filter may go into at any depth, as Drupal has it for configuration. */
   config?: string[]
+  /** The ids that a list of a type names as omitted, for every reader. Nobody gets the resources. */
+  omits?: Record<string, string[]>
   /** Answers by path, before anything else. */
   more?: Record<string, Answer>
   /** The answer to any path that nothing else here answers. It is a 404 by default. */
@@ -31,10 +33,13 @@ export const resource = (type: string, id: string, attributes: Record<string, un
   ({ type, id, links: { self: { href: `/jsonapi/${type.replace('--', '/')}/${id}` } }, attributes, relationships }) as Resource
 export const row = (...given: Parameters<typeof resource>): Row => ({ resource: resource(...given) })
 
+/** What Drupal says of the resources it omits, given their paths. Its keys are other ones in every answer. */
+export const omitted = (...paths: string[]) => ({ omitted: { detail: 'Some resources have been omitted.', links: { help: { href: 'https://www.drupal.org/docs' }, ...Object.fromEntries(paths.map((href, index) => [`item--${index}`, { href, meta: { rel: 'item' } }])) } } })
+
 const failure = (status: number, detail: string): Answer => ({ status, body: { errors: [{ status: String(status), detail }] } })
 
 /** Answers a type's collection, or one resource of it. */
-const typeAnswer = ({ types, config = [] }: Site, type: string, id: string, query: URLSearchParams, reader: { admin: boolean, langcode: string }): Answer => {
+const typeAnswer = ({ types, config = [], omits }: Site, type: string, id: string, query: URLSearchParams, reader: { admin: boolean, langcode: string }): Answer => {
   const rows = types[type]!.filter(({ onlyIn }) => !onlyIn || onlyIn === reader.langcode)
   const read = ({ resource, visitor }: Row): Resource[] => reader.admin || !visitor ? [resource] : visitor === 'none' ? [] : [visitor]
   if (id) {
@@ -46,7 +51,9 @@ const typeAnswer = ({ types, config = [] }: Site, type: string, id: string, quer
   const uid = query.get('filter[drupal_internal__uid]')
   if (uid && uid !== 'x') return reader.admin ? { body: { data: rows.flatMap(read).filter(({ attributes }) => String(attributes!.drupal_internal__uid) === uid) } } : failure(403, 'Not authorized.')
   if (query.has('filter[id.decoupled_drupal_mock]') && !config.includes(type)) return failure(400, 'Invalid.')
-  return { body: { data: [...query.keys()].some((key) => /^filter\[[^\]]+\]$/.test(key)) ? [] : rows.flatMap(read) } }
+  if ([...query.keys()].some((key) => /^filter\[[^\]]+\]$/.test(key))) return { body: { data: [] } }
+  const named = omits?.[type]?.map((id) => `/jsonapi/${type.replace('--', '/')}/${id}`)
+  return { body: { data: rows.flatMap(read), ...(named ? { meta: omitted(...named) } : {}) } }
 }
 
 /** Every string of every file below a folder, those inside gzipped ones too. */

@@ -3,7 +3,10 @@
  * how a recording without drush knows that the site has it on. It sends nothing of its own.
  */
 
+import type { ResourceIdentifier } from 'decoupled-drupal-mock'
+import type { Collections } from '../sanitize/requests.ts'
 import type { SiteClient } from '../site/client.ts'
+import type { RecordContext } from './context.ts'
 
 /** The first fixed release of each minor that had one, by major version, and the last minor with a release that is not. */
 const FIXED: Record<number, { first: Record<number, number>, after: number }> = { 10: { first: { 6: 24 }, after: 6 }, 11: { first: { 4: 15, 5: 1 }, after: 5 }, 12: { first: { 0: 1 }, after: 0 } }
@@ -21,6 +24,28 @@ export const namesOnlyInDebug = (core: string): boolean => {
   if (!line) return major > 12
   const first = line.first[minor]
   return minor > line.after || (first !== undefined && patch >= first)
+}
+
+/** The collection of each type in each language: its path, and the language's prefix with its slash. */
+export const collectionsOf = ({ languages, pathOf }: Pick<RecordContext, 'languages' | 'pathOf'>): Collections[] => Object.values(languages).map(({ lang, links }) => ({
+  lang,
+  paths: Object.fromEntries(Object.entries(links).flatMap(([type, link]) => type !== 'self' && link?.href ? [[type, pathOf(link.href).split('?')[0]!]] : [])),
+}))
+
+/**
+ * Makes what tells which resource a link leads to.
+ *
+ * @param context - The recording, once every index is read.
+ * @returns The resource, or nothing for a link that is below no collection of the site.
+ */
+export const resourceAt = (context: Pick<RecordContext, 'languages' | 'pathOf'>): (href: string) => ResourceIdentifier | undefined => {
+  // The default language answers without its prefix too.
+  const types = new Map(collectionsOf(context).flatMap(({ lang, paths }) => Object.entries(paths).flatMap(([type, path]) => [path, ...(path.startsWith(`${lang}/`) ? [path.slice(lang.length)] : [])].map((start) => [start, type] as const))))
+  return (href) => {
+    const [, start, id] = /^(.*)\/([^/]+)$/.exec(context.pathOf(href).split('?')[0]!) ?? []
+    const type = types.get(start ?? '')
+    return type && id ? { type, id } : undefined
+  }
 }
 
 /** The links to what an answer omits, by the key Drupal gives each. The key is another one in every answer. */

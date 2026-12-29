@@ -23,6 +23,8 @@ export interface TypeCounts {
   /** How many are left out of a type that stays as they are published and hidden, and as they are unpublished. */
   hidden: number
   drafts: number
+  /** How many are left out that Drupal named as omitted and that nobody read. */
+  unread: number
 }
 
 export interface Drops {
@@ -57,6 +59,13 @@ const standingsOf = (type: string, languages: LanguageRead[]): Map<string, Stand
 }
 
 /**
+ * The resources that Drupal named in the lists of a type and gave to no reader, in any language. All that is known of one
+ * is its type and its id, so it can be a draft, or published and hidden.
+ */
+const unreadOf = (type: string, languages: LanguageRead[], standings: ReadonlyMap<string, Standing>): Set<string> =>
+  new Set(languages.flatMap(({ access }) => [...access[type]?.phantom ?? [], ...access[type]?.omitted ?? []]).filter((id) => !standings.has(id)))
+
+/**
  * Decides what is left out.
  *
  * @param policy - The rules.
@@ -70,7 +79,8 @@ export const findDrops = (policy: Policy, languages: LanguageRead[], isConfig: (
   const counts: Drops['counts'] = new Map()
   for (const type of types) {
     const config = isConfig(type)
-    const standings = [...standingsOf(type, languages)]
+    const known = standingsOf(type, languages)
+    const standings = [...known]
     const unpublished = ({ unpublished: said }: Standing): boolean => said && !config
     const count: TypeCounts = {
       read: standings.length,
@@ -78,6 +88,7 @@ export const findDrops = (policy: Policy, languages: LanguageRead[], isConfig: (
       unpublished: standings.filter(([, standing]) => unpublished(standing) && !standing.visible).length,
       hidden: 0,
       drafts: 0,
+      unread: 0,
     }
     counts.set(type, count)
     const decision = decideType(policy, type, {
@@ -91,6 +102,11 @@ export const findDrops = (policy: Policy, languages: LanguageRead[], isConfig: (
       if (standing.visible || (decision.action === 'permitted' && unpublished(standing))) continue
       hidden.add(idOf({ type, id }))
       count[unpublished(standing) ? 'drafts' : 'hidden']++
+    }
+    // Nothing tells whether one of these may stay, so its type decides, and only `keep` keeps what no visitor reads.
+    for (const id of unreadOf(type, languages, known)) {
+      hidden.add(idOf({ type, id }))
+      count.unread++
     }
   }
   return { decisions, hidden, counts }

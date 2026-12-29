@@ -143,7 +143,7 @@ A field or a property that a rule of the config keeps is not searched.
 
 The requests file is evidence of what Drupal answered, and a sanitized snapshot cannot give every one of those answers. So `record` leaves a request out of the recordings for any of these reasons:
 
-- Its answer had a resource that is left out, or is a page that counts such resources or links to them.
+- Its answer had a resource that is left out or named one among what it omits, or is a page that counts such resources or links to them.
 - It is a page with others before it, and its type lost a resource. The resources after that one move up a place.
 - Its query goes through a relationship that was emptied.
 - Its query filters or sorts by a field with a replaced value. Drupal answered in the order of the real ones.
@@ -210,7 +210,11 @@ A rule in the config comes first and this table is next. A type that is in neith
 
 An unpublished resource is kept so that a frontend can be built for the people who edit it. For now the mock shows one to any account that signs in, and the files hold it for whoever opens them. A resource that is published and hidden from visitors is left out.
 
-What is dropped is in no collection and no recorded answer, and a relationship to it is emptied. References to an entity that nobody could read are left as Drupal wrote them.
+What is dropped is in no collection and no recorded answer, and a relationship to it is emptied. References to an entity that nobody could read are left as Drupal wrote them, unless Drupal named it.
+
+#### Resources that Drupal names and nobody could read
+
+A site with `jsonapi.debug` on names each resource that it omits from a list, by its UUID. When nobody could read it, nothing tells a draft from a hidden page or a block. So its type decides, and the UUID stays only when the type's action is `keep`. To have the drafts of a type named too, set the type to `keep`.
 
 A site can rename its types, so the table also names fields. They are used for a type whose name is not in the table. A row marked unverified comes from reading source code, and no live site has confirmed it.
 
