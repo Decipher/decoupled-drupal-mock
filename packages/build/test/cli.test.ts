@@ -431,7 +431,7 @@ describe('the record command', () => {
       const first = await record(config('right'))
       expect(first.code, first.err.join()).toBe(0)
       const before = sums(dir)
-      expect(Object.keys(before)).toEqual(expect.arrayContaining(['dump/manifest.json', 'dump/files/a.png', 'dump.oracle/reads.json.gz']))
+      expect(Object.keys(before)).toEqual(expect.arrayContaining(['dump/manifest.json', expect.stringMatching(/^dump\/files\/\w+\.png$/) as string, 'dump.oracle/reads.json.gz']))
       second = true
       const result = await record(config(secret))
       expect(sums(dir)).toEqual(before)

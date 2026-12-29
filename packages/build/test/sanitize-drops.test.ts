@@ -94,7 +94,7 @@ describe('a sanitized administrator recording', () => {
   })
 
   it('asks for nothing on account of what is dropped', async () => {
-    const { lines, files } = await recordSiteOf(site, { routes })
+    const { lines, files } = await recordSiteOf(site, { routes, sanitize: { files: { hashNames: false } } })
     const asked = lines().join('\n')
     expect(asked).not.toMatch(/easy_email|consumer|\/a\/owner|private\.png/)
     expect(asked).not.toContain('path=%2Fhidden')

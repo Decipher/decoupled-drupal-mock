@@ -44,6 +44,21 @@ describe('a site with planted values', () => {
     expect(files.map(([file]) => file)).toEqual(expect.arrayContaining(['dump/access/en.json.gz', 'dump/recorded/routes.json.gz', 'dump/resources/es/node--page.json.gz', 'oracle/reads.json.gz']))
   })
 
+  it('has a file named for a person under one other name in each place, and in the path of its bytes', async () => {
+    const own = await record({ unsanitized: true })
+    expect(own.files.map(([file]) => file)).toContain('dump/files/2026-10/planted-author.jpg')
+    for (const visitor of [false, true]) {
+      const { files, everything } = await record({ visitor })
+      const [path] = files.find(([file]) => file.startsWith('dump/files/2026-10/'))!
+      const name = path.split('/').at(-1)!
+      expect(name).toMatch(/^[0-9a-f]{16}\.jpg$/)
+      const page = files.find(([file]) => file === 'dump/resources/en/node--page.json.gz')![1]
+      for (const link of [`/sites/default/files/2026-10/${name}`, `/sites/default/files/styles/large/public/2026-10/${name}?itok=a1B2c3D4`, '/sites/default/files/not-recorded.pdf']) expect(page).toContain(link)
+      expect(files.find(([file]) => file === 'dump/resources/en/file--file.json.gz')![1]).toContain(`public://2026-10/${name}`)
+      expect(everything).not.toMatch(/planted-(author|stranger)\.(jpg|pdf)/)
+    }
+  })
+
   it.each([['an administrator', false], ['a visitor', true]])('has the draft that Drupal only names in each place that names it, when it is left as %s read it', async (_, visitor) => {
     const { files } = await record({ unsanitized: true, visitor })
     const id = LEFT_OUT['the id of a draft that Drupal only names']

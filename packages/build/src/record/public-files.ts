@@ -95,6 +95,20 @@ const placeOf = (entity: Resource, { options, publicPath }: Pick<RecordContext, 
   return { url: `${full.pathname}${full.search}`, path: decoded(full.pathname.slice(publicPath.length)) }
 }
 
+/**
+ * Where a public file is below the others, decoded: by its URI and by its URL, which only differ on an odd site. It has
+ * none when it is no public file.
+ *
+ * @param entity - The entity of the file.
+ * @param site - The site, and the path of its public files.
+ */
+export const pathsOf = (entity: Resource, site: Pick<RecordContext, 'options' | 'publicPath'>): string[] => {
+  const { value } = uriOf(entity) ?? {}
+  if (value !== undefined && !value.startsWith(PUBLIC_SCHEME)) return []
+  const place = placeOf(entity, site)
+  return [...new Set([...(value === undefined ? [] : [value.slice(PUBLIC_SCHEME.length)]), ...(typeof place === 'string' ? [] : [place.path])])]
+}
+
 /** The width and the height of each image that a field gives them for, by the id of the file. */
 const dimensionsOf = (resources: Iterable<Resource>): Map<string, { width: number, height: number }> => {
   const found = new Map<string, { width: number, height: number }>()
@@ -168,6 +182,9 @@ const limitOver = ({ maxFileBytes = Infinity, maxTotalBytes = Infinity }: FilesC
   return kept + size > maxTotalBytes ? `past \`files.maxTotalBytes\`, which is ${maxTotalBytes}` : undefined
 }
 
+/** What the sanitizing decided of the files. */
+export interface CleanedFiles { unusedFiles: ReadonlySet<string>, pathOf: (path: string) => string }
+
 /** What the run prints of the files. */
 const linesOf = ({ kept, placeholders, left }: FilesReport): string[] => [
   `${kept} public files kept`,
@@ -179,16 +196,18 @@ const linesOf = ({ kept, placeholders, left }: FilesReport): string[] => [
  * Keeps the public files that the snapshot names, as the config asks.
  *
  * @param context - The recording, once everything else is read.
- * @param unused - The ids of file entities whose files are left out.
+ * @param cleaned - What the sanitizing decided of them.
+ * @param cleaned.unusedFiles - The ids of file entities whose files are left out.
+ * @param cleaned.pathOf - Gives the path a file has in the snapshot.
  * @returns What became of them, in counts.
  */
-export const recordPublicFiles = async (context: RecordContext, unused: ReadonlySet<string> = new Set()): Promise<FilesReport> => {
+export const recordPublicFiles = async (context: RecordContext, { unusedFiles, pathOf }: CleanedFiles = { unusedFiles: new Set(), pathOf: (path) => path }): Promise<FilesReport> => {
   const { options: { files: config = {} }, snapshot, publicPath, sanitizer, log } = context
   const { mode = 'bundle' } = config
   const counter = createCounts(mode)
   const { counts, leaveOut, replace } = counter
   leaveOut('private', sanitizer?.decided().drops.counts.get('file--file')?.private ?? 0)
-  const wanted = wantedFiles(context, unused, counter)
+  const wanted = new Map([...wantedFiles(context, unusedFiles, counter)].map(([path, file]) => [pathOf(path), file]))
   const list: FilesList = { path: publicPath, placeholders: {} }
   const putPlaceholder = (path: string, { placeholder }: Wanted, reason: string, size?: number): void => {
     list.placeholders[path] = placeholder

@@ -83,6 +83,7 @@ export const planOf = async (options: RecordOptions, setup: ClientSetup, warning
         ]
       : ['Nothing is sanitized.']),
     filesLine(options),
+    ...(policy ? [policy.files.hashNames ? 'File names: a hash takes the place of each.' : 'File names: kept.'] : []),
     `Types: ${types.length}`,
     ...types.map((type) => policy ? typeLine(policy, skipTypes, type) : `  ${type}`),
     'Requests it would send:',

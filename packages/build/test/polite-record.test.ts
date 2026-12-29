@@ -43,6 +43,8 @@ afterEach(() => {
   waiting.clear()
 })
 
+/** The names of the files as the site has them, for a test that is about something else. */
+const realNames = { sanitize: { files: { hashNames: false } } }
 const never = (): never => { throw new Error('called') }
 const read = (dir: string, file: string): unknown => JSON.parse((file.endsWith('.gz') ? gunzipSync(readFileSync(join(dir, file))) : readFileSync(join(dir, file))).toString('utf8'))
 
@@ -171,7 +173,7 @@ describe('a redirect to another host', () => {
     const { base } = await site({ '/jsonapi/node/page': away(), '/sites/default/files/a.png': away(), '/old': away() })
     const requests = join(mkdtempSync(join(tmpdir(), 'polite-')), 'requests.txt')
     writeFileSync(requests, '/old\n')
-    const { code, out, dir, dump } = await record({ baseUrl: base, routes: ['/old'], requests })
+    const { code, out, dir, dump } = await record({ baseUrl: base, routes: ['/old'], requests, ...realNames })
     expect(code).toBe(0)
     expect(out).toContain('  node--page: 302, left out')
     expect(out).toEqual(expect.arrayContaining(['0 public files kept', '  1 left out: 302, a redirect to another host', '  1 left out: 404']))
@@ -239,7 +241,7 @@ describe('a type the config skips', () => {
 
   it('is asked for by no route that leads to it, and is in no file, while what points at it stays', async () => {
     const { base, seen } = await site(more)
-    const { code, dir, dump } = await record({ baseUrl: base, languages, skipTypes, routes })
+    const { code, dir, dump } = await record({ baseUrl: base, languages, skipTypes, routes, ...realNames })
     expect(code).toBe(0)
     expect(lines(seen).filter((line) => /\/jsonapi\/user\/|\/[^/]+\/uid$/.test(line) && !line.includes('relationships'))).toEqual([])
     expect(lines(seen)).toEqual(expect.arrayContaining(['GET /jsonapi/node/page/a/tags', 'GET /jsonapi/node/page/a/parent']))

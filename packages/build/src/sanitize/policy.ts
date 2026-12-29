@@ -29,6 +29,10 @@ export interface SanitizeRules {
     /** Whether the accounts lose their names and addresses. True by default. */
     anonymise?: boolean
   }
+  files?: {
+    /** Whether each public file gets a hash for its name. True by default. */
+    hashNames?: boolean
+  }
 }
 
 /** Kinds of resource that have field rules of their own. */
@@ -89,6 +93,7 @@ export interface Policy {
   types: Array<[string, Action]>
   fields: FieldRule[]
   users: { keep: UsersKept, named: number[], anonymise: boolean }
+  files: { hashNames: boolean }
   defaults: readonly DefaultRule[]
 }
 
@@ -132,7 +137,7 @@ export const createPolicy = (rules: SanitizeRules, defaults: readonly DefaultRul
     return parsed ?? []
   })
   if (problems.length) throw new ConfigError(problems.join('\n'))
-  return { types, fields, users: { keep: 'referenced', named: [], anonymise: true, ...rules.users }, defaults }
+  return { types, fields, users: { keep: 'referenced', named: [], anonymise: true, ...rules.users }, files: { hashNames: true, ...rules.files }, defaults }
 }
 
 /**

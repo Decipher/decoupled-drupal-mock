@@ -30,7 +30,9 @@ import { withoutTheme } from '../sanitize/themed.ts'
 import { unusedRules } from '../sanitize/unused.ts'
 import type { RecordContext } from './context.ts'
 import { HIDDEN_FIELDS } from './hidden-fields.ts'
+import { countNotRecorded, nameFiles } from './name-files.ts'
 import { collectionsOf } from './omissions.ts'
+import type { CleanedFiles } from './public-files.ts'
 
 /** The internal id of the account Drupal has for whoever is not signed in. */
 const ANONYMOUS = '0'
@@ -249,11 +251,12 @@ const countKept = (kept: Resource[]): Pick<Findings, 'kept' | 'outside'> => {
  *
  * @param recording - The recording, once all but its files is read.
  * @param rules - What is dropped, and what the values are replaced by.
- * @returns What it did, and the ids of the files that nothing refers to any more, as an account's picture. They are not
- *   fetched.
+ * @returns What it did, the paths the files have now, and the ids of the ones that nothing refers to any more, as an
+ *   account's picture. Those are not fetched.
  */
-export const cleanSnapshot = (recording: Recording, rules: CleanRules): { findings: Findings, unusedFiles: Set<string> } => {
+export const cleanSnapshot = (recording: Recording, rules: CleanRules): CleanedFiles & { findings: Findings } => {
   const { policy, decisions, isConfig, isDropped } = rules
+  const names = policy.files.hashNames ? nameFiles(recording, readAll(recording.snapshot)) : undefined
   const resources = readAll(recording.snapshot)
   decideRest(rules, resources)
   const kindOf: Replacements['kindOf'] = (type) => decisions.get(type)?.kind
@@ -267,7 +270,8 @@ export const cleanSnapshot = (recording: Recording, rules: CleanRules): { findin
   const sweeping: SweepRules = { sweeper, isConfig, keeps: (type, field, property) => configFieldRule(policy, type, field, property)?.action === 'keep' }
   // A visitor does not get these fields of an account, and an answer that goes by one still tells of it.
   const ofAccounts = policy.users.anonymise ? [...decisions.keys()].filter((type) => kindOf(type) === 'user').flatMap((type) => ['name', 'mail', 'init'].map((field) => `${type}.${field}`)) : []
-  const { kept, routed } = sweepAll(recording, rules, sweeping, () => requestJudge(recording, resources, isDropped, [...ofAccounts, ...done.replaced.keys(), ...Object.keys(sweeper.counts().hits.replaced)], sweeper))
+  const ofFiles = names ? ['file--file.filename', 'file--file.uri'] : []
+  const { kept, routed } = sweepAll(recording, rules, sweeping, () => requestJudge(recording, resources, isDropped, [...ofAccounts, ...ofFiles, ...done.replaced.keys(), ...Object.keys(sweeper.counts().hits.replaced)], sweeper))
   const findings: Findings = {
     ...done,
     ...countKept(kept),
@@ -279,7 +283,8 @@ export const cleanSnapshot = (recording: Recording, rules: CleanRules): { findin
     personal: personalFields(kept, isConfig, (field) => done.replaced.has(field)),
     keptByRule: keptByRule(kept, sweeping.keeps),
     accounts: accountsByRole(kept, replacements),
+    ...(names ? { fileNames: { files: names.count, unknown: countNotRecorded(recording.snapshot) } } : {}),
     mask: sweeper.mask,
   }
-  return { findings, unusedFiles: unusedFiles(emptied, [...kept, ...routed]) }
+  return { findings, unusedFiles: unusedFiles(emptied, [...kept, ...routed]), pathOf: names?.pathOf ?? ((path) => path) }
 }

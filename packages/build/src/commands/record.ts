@@ -46,10 +46,11 @@ const UNSANITIZED = 'Nothing is sanitized: the snapshot is a full copy of what t
 /** Printed when the config turns the probe of hidden fields off. */
 const HIDDEN_FIELDS_OFF = 'With `hiddenFields` off, no filter or sort is tried by a field that a reader cannot see. The mock will say such a field does not exist, where Drupal may refuse it or answer an empty list.'
 
-/** What the config keeps of the accounts that it would not by default. */
-const accountWarnings = ({ keep, anonymise }: NonNullable<SanitizeRules['users']>): string[] => [
+/** What the config keeps of the accounts and the files that it would not by default. */
+const keptWarnings = ({ users: { keep, anonymise } = {}, files }: SanitizeRules): string[] => [
   ...(anonymise === false ? ['With `sanitize.users.anonymise` off, the snapshot has the real names and addresses of the accounts it keeps. Use it for a site of test accounts alone.'] : []),
   ...(keep === 'all' ? ['With `sanitize.users.keep` at `all`, the snapshot has every account of the site. By default it has the ones its content refers to.'] : []),
+  ...(files?.hashNames === false ? ['With `sanitize.files.hashNames` off, the public files keep their names, which can be the names of people.'] : []),
 ]
 
 /** Refuses a config with a key of the `author` command, before its references are read, as a reader may not have them. */
@@ -88,7 +89,7 @@ const refuseFindings = ({ findings }: RecordContext): void => {
   const { sweep: { hits }, unusedRules } = findings
   const found = [
     ...unusedRules.map((rule) => `\`${rule}\` matched nothing on the site.`),
-    ...([['configuration', 'in configuration'], ['file', 'in the path or the name of a file'], ['joined', 'inside a longer word']] as const)
+    ...([['configuration', 'in configuration'], ['file', 'in the folder or the name of a file'], ['joined', 'inside a longer word']] as const)
       .map(([outcome, where]) => [totalOf(hits[outcome]), where] as const).filter(([count]) => count).map(([count, where]) => `${count} replaced values are left ${where}.`),
   ]
   if (found.length) throw new StrictError([...found, 'No snapshot was written, as `--strict` was given.'].join('\n'))
@@ -113,9 +114,9 @@ export const recordCommand = async (path: string, env: Environment, io: CommandI
   }), io)
   const { sanitize = {}, ...given } = optionsOf(config, io.stdout)
   const options = { hiddenFields: true, ...given, ...(off ? {} : { sanitize }) }
-  const ofAccounts = accountWarnings(sanitize.users ?? {})
-  const warnings = [...(mayBeProduction(config.baseUrl) ? ['The site may be production. Record a copy of it where there is one.'] : []), ...(off ? [UNSANITIZED] : ofAccounts)]
-  for (const warning of ofAccounts) io.stderr(warning)
+  const kept = keptWarnings(sanitize)
+  const warnings = [...(mayBeProduction(config.baseUrl) ? ['The site may be production. Record a copy of it where there is one.'] : []), ...(off ? [UNSANITIZED] : kept)]
+  for (const warning of kept) io.stderr(warning)
   if (!options.hiddenFields) io.stdout(HIDDEN_FIELDS_OFF)
   refuseAccounts(options.oracle)
   if (flags.has('--plan')) {

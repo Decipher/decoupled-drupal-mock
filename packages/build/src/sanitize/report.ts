@@ -1,6 +1,6 @@
 // The contents report of a snapshot: what it holds and how it is written as Markdown. It has names and counts, and no
 // value of the site. It does not find anything out itself, which is the work of record/report.ts.
-import { hitsOf, OUTCOME_WORDS, reasonsOf, soughtLine, totalOf } from './findings.ts'
+import { hitsOf, nameLines, OUTCOME_WORDS, reasonsOf, soughtLine, totalOf } from './findings.ts'
 import type { RequestsLeft } from './findings.ts'
 import { LOOKS } from './personal.ts'
 import type { PersonalField } from './personal.ts'
@@ -41,6 +41,8 @@ export interface FilesReport {
   placeholders: Record<string, { count: number, bytes: number }>
   /** How many are left out, by the reason. */
   left: Record<string, number>
+  /** How many got another name, and how many links lead to one that nothing describes. None where they keep their names. */
+  renamed?: { files: number, unknown: number }
 }
 
 /** A field, and a number that belongs to it. */
@@ -122,7 +124,8 @@ const sweepSection = ({ sweep, accountsSearched }: Report): string[] => ['## The
   '', `### ${OUTCOME_WORDS[outcome]}: ${totalOf(sweep.hits[outcome])}`, '', ...table(['Place', 'Hits'], places.map(([place, count]) => [place.includes('.') ? code(place) : place, count]), 'None.'),
 ])]
 
-const fileLines = ({ placeholders, left }: FilesReport): string[] => [
+const fileLines = ({ placeholders, left, renamed }: FilesReport): string[] => [
+  ...(renamed ? nameLines(renamed) : []),
   ...Object.entries(placeholders).map(([reason, { count, bytes }]) => `With a placeholder in place of its bytes: ${count}, ${kilobytes(bytes)} in all, ${reason}`),
   ...Object.entries(left).map(([reason, count]) => `Left out: ${count}, ${reason}`),
 ]
@@ -135,7 +138,7 @@ const recordingSections = ({ recordings: { routesRewritten, routesLeft, referenc
     `- HTML pages replaced by a fixed one: ${pagesReplaced}`,
     `- Recorded requests left out: ${totalOf(requestsLeft)}`,
     ...reasonsOf(requestsLeft).map(([reason, count]) => `  - ${count}: ${reason}`)],
-  ['## Files', `Bundled: ${files.kept}, ${kilobytes(files.bytes)} in all. The tool cannot see what is in a picture.`, ...list(fileLines(files), 'None was left out.')],
+  ['## Files', `Bundled: ${files.kept}, ${kilobytes(files.bytes)} in all. The tool cannot see what is in a picture.`, ...list(fileLines(files), 'None was left out, and each has its own name.')],
   ['## Rules that matched nothing', ...list(unusedRules.map(code), 'None.')],
   ['## References to what is not in the snapshot', 'A snapshot has the UUIDs and the internal ids of drafts that published content points at, and of anything else the reader could not read. These fields have such references. The ones to configuration are not listed.',
     ...table(['Field', 'References'], outside.map(({ field, count }) => [code(field), count]), 'None.')],

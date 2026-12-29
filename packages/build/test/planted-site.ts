@@ -60,6 +60,8 @@ export const LEFT_OUT = {
   'an account that nothing refers to': 'Planted Stranger',
   'the picture of an account': 'planted picture bytes',
   'the URL of a request': 'Planted%20Author',
+  'the name of a public file': 'planted-author.jpg',
+  'the name of a file that the site does not describe': 'planted-stranger.pdf',
   'the id of a draft that Drupal only names': 'planted-draft-id',
 } as const
 
@@ -69,7 +71,7 @@ export const KEPT = {
   'a number in a text': '+44 20 7946 0958',
   'a first name in a field of its own': 'Kimberly',
   'a name in configuration': 'Friends of Kim Remains',
-  'a name in the path of a file': 'kim-remains.png',
+  'a name in the folder of a file': 'kim-remains/',
   'a name in a longer word': 'preKim Remains',
   'a name that is too short to look for': 'told by Kit',
 } as const
@@ -96,12 +98,16 @@ const author = account('author', 7, {
 const mentioned = PLACES.map((place) => account(place, uidOf(place), { name: `Planted ${place}`, mail: `planted.${place}@site.test` }))
 const people = [to('user--user', 'kim', 90), to('user--user', 'kit', 91), ...PLACES.map((place) => to('user--user', place, uidOf(place)))]
 
+/** A picture named for a person, in each way that a text has a link to it. */
+const PORTRAIT = `2026-10/${LEFT_OUT['the name of a public file']}`
+const pictures = `<a href="/sites/default/files/${PORTRAIT}"><img src="/sites/default/files/styles/large/public/${PORTRAIT}?itok=a1B2c3D4"></a> <a href="/sites/default/files/${LEFT_OUT['the name of a file that the site does not describe']}">Read</a>`
+
 const page = row('node--page', 'a', {
   drupal_internal__nid: 1, title: mention('title'), status: true, body: text(mention('body')), field_link: { uri: `mailto:planted.link@site.test`, title: mention('link') },
   field_contact_email: REPLACED['a field with an address'], field_line: REPLACED['a field stored as a telephone number'], field_desk: REPLACED['a field stored as an address'],
   field_place: { address_line1: REPLACED['a street'], country_code: 'GB' }, revision_log: REPLACED['the note of a revision'],
   field_notes: `Ask ${KEPT['an address in a text, of nobody with an account']} or ${KEPT['a number in a text']}, ${KEPT['a name that is too short to look for']}`,
-  field_first_name: KEPT['a first name in a field of its own'], field_joined: KEPT['a name in a longer word'], field_office_email: BY_RULE.value,
+  field_pictures: text(pictures), field_first_name: KEPT['a first name in a field of its own'], field_joined: KEPT['a name in a longer word'], field_office_email: BY_RULE.value,
 }, { uid: { data: to('user--user', 'author', 7) }, field_people: { data: people }, field_image: { data: { ...to('file--file', 'image', 3), meta: { alt: mention('alt') } } } })
 const inSpanish = (given: Row): Row => ({ resource: { ...given.resource, attributes: { ...given.resource.attributes, title: mention('spanish') } }, onlyIn: 'es' })
 
@@ -128,7 +134,7 @@ export const planted: Site = {
     'view--view': [view],
     'menu--menu': [row('menu--menu', 'm', { drupal_internal__id: 'main', dependencies: {} })],
     'user_role--user_role': [row('user_role--user_role', 'r', { drupal_internal__id: 'friends', label: KEPT['a name in configuration'], dependencies: {} })],
-    'file--file': [file('image', KEPT['a name in the path of a file']), file('picture', 'picture.png')],
+    'file--file': [file('image', `${KEPT['a name in the folder of a file']}image.png`), file('picture', 'picture.png'), file('portrait', PORTRAIT)],
     'acme_ledger--entry': [hidden(row('acme_ledger--entry', '1', { note: LEFT_OUT['a type that visitors do not read'] }))],
     'contact_message--feedback': [row('contact_message--feedback', '1', { message: LEFT_OUT['a contact message'] })],
     'easy_email--default': [row('easy_email--default', '1', { body_html: LEFT_OUT['sent mail'] })],
@@ -136,7 +142,8 @@ export const planted: Site = {
   omits: { 'node--page': [LEFT_OUT['the id of a draft that Drupal only names']] },
   config: ['view--view', 'menu--menu', 'user_role--user_role', 'field_storage_config--field_storage_config'],
   more: {
-    '/sites/default/files/kim-remains.png': { headers: { 'content-type': 'image/png' }, body: 'image' },
+    [`/sites/default/files/${PORTRAIT}`]: { headers: { 'content-type': 'image/jpeg' }, body: 'portrait' },
+    '/sites/default/files/kim-remains/image.png': { headers: { 'content-type': 'image/png' }, body: 'image' },
     '/sites/default/files/picture.png': { headers: { 'content-type': 'image/png' }, body: LEFT_OUT['the picture of an account'] },
     '/jsonapi/node/page/draft': { status: 403, body: { errors: [{ status: '403', detail: `The current user is not allowed to GET the selected resource. ${mention('refusal')}` }] } },
     '/router/translate-path?path=%2Fnode%2F1': { body: { label: mention('router'), entity: { type: 'node', uuid: 'a' }, jsonapi: { resourceName: 'node--page' } } },

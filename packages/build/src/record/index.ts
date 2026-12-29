@@ -92,5 +92,5 @@ export const recordSite = async (context: RecordContext, hooks: RecordHooks = {}
   context.findings = cleaned?.findings
   if (!context.readOnly) return recordFiles(context)
   if (!context.sanitizer) context.publicPath = publicPathOf(filesOf(context), options)
-  context.files = await recordPublicFiles(context, cleaned?.unusedFiles)
+  context.files = await recordPublicFiles(context, cleaned)
 }

@@ -163,6 +163,7 @@ A failure exits with the code of its class, and `exit.ts` is the one place that 
 | `record/sanitize.ts`          | Deciding what is dropped, before a route is asked for                                |
 | `record/users.ts`             | Reading the accounts that are kept, each by its id                                   |
 | `record/clean.ts`             | Applying `sanitize/` to everything the snapshot holds                                |
+| `record/name-files.ts`        | Giving the public files their other names in all of it                               |
 | `record/report.ts`            | Gathering the report of a sanitized snapshot                                         |
 | `record/plan.ts`              | What `--plan` prints                                                                 |
 | `record/cache.ts`             | The cache headers kept with an answer                                                |
@@ -263,7 +264,7 @@ The rules were held against the recorded filters of the seven presets, which hav
 
 `record/clean.ts` applies the rules to the whole recording, once everything but the files is read. `revise` of `write/snapshot.ts` hands it each JSON body the snapshot holds, the oracle's too. So a new kind of route needs nothing of its own, and a resource gets the same values wherever it is. `author` never sanitizes, and refuses a config with rules under `sanitize`. It takes the setting that turns sanitizing off, which changes nothing there. `config/profile.ts` reads that setting for both commands.
 
-It takes three passes. The first finds each resource, as a stable key and a field's storage type can come from any copy. The second takes out what is dropped and replaces the values. The third is the sweep, which looks for the replaced values in what is left.
+It takes four passes. The first gives the public files their other names, so the later ones only see those. The second finds each resource, as a stable key and a field's storage type can come from any copy. The third takes out what is dropped and replaces the values. The last is the sweep, which looks for the replaced values in what is left.
 
 A replacement is made from the resource's type, its stable key and the field, and never from the original. `replaceValues` returns the originals with their replacements, so its result must not be printed or written. `sanitize/originals.ts` keeps them for the sweep and decides which are looked for. Nothing leaves it or the sweeper but a text with the replacements in it, and counts by place. A place is a type and a field, or a family of routes, as a path can have a name in it.
 
@@ -288,6 +289,8 @@ No value of configuration is replaced for being the same as somebody's name. `ad
 | `sanitize/config-values.ts`  | The secrets and addresses in a value of configuration                                 |
 | `sanitize/replace.ts`        | The values of one resource, and the list of what was replaced                         |
 | `sanitize/originals.ts`      | The values that were replaced, and which of them are looked for                       |
+| `sanitize/file-names.ts`     | The name each public file gets, and finding the old one however it is written         |
+| `sanitize/forms.ts`          | The ways a value is written in a text: as it is, in HTML and in a URL                 |
 | `sanitize/sweep.ts`          | Finding them in a text, and the counts of what became of each hit                     |
 | `sanitize/sweep-body.ts`     | Which strings of a body are searched, and the place a hit is counted under            |
 | `sanitize/requests.ts`       | Which recorded requests the snapshot can no longer answer as the site did             |

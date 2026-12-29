@@ -1,6 +1,7 @@
 // Looks for the originals in the text of a snapshot and puts their replacements in their place. It counts what it finds
 // by place. It holds the originals, so nothing of it but the counts may be written, printed or put in an error.
 import { PUBLIC_PATH } from '../public-path.ts'
+import { escaped, FORMS } from './forms.ts'
 import type { Sorted, Sought } from './originals.ts'
 
 /** What became of a hit. */
@@ -13,7 +14,7 @@ export interface SweepCounts {
   values: { sought: number, short: number, common: number }
   /**
    * `replaced` is what the sweep replaced. The rest it left: a name that is too short or too common, a name in
-   * configuration, one in the path of a file, and one inside a longer word.
+   * configuration, one in the path of a file, which is a folder where files get other names, and one inside a longer word.
    */
   hits: Record<Outcome, Record<string, number>>
 }
@@ -32,13 +33,6 @@ export interface Sweeper {
   counts: () => SweepCounts
 }
 
-/** A way to write a value: as it is, in HTML, or in a URL. */
-type Form = (text: string) => string
-
-const ENTITIES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }
-const inUrl: Form = (text) => encodeURIComponent(text).replace(/[!'()*]/g, (sign) => `%${sign.charCodeAt(0).toString(16)}`)
-const FORMS: Form[] = [(text) => text, (text) => text.replace(/[&<>"']/g, (sign) => ENTITIES[sign]!), inUrl, (text) => inUrl(text).replaceAll('%20', '+')]
-
 /** A text with its encoded signs in capitals, as `%c3` and `%C3` are the same one. */
 const sameSigns = (text: string): string => text.replace(/%[\da-f]{2}/gi, (sign) => sign.toUpperCase())
 
@@ -48,8 +42,6 @@ const END = '(?![\\p{L}\\p{N}_])'
 
 /** The longest value that goes into the pattern. A longer one is looked for by itself, as a pattern can only hold so much. */
 const LONG = 200
-
-const escaped = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 /** The path of a file the site serves. The mock finds the file by it, so a name in it stays. */
 const filePathBelow = (publicPath: string): RegExp => new RegExp(`(?:${escaped(publicPath)}|/sites/[^/\\s"'<>]+/files/|/system/files/|\\b(?:public|private|temporary)://)[^\\s"'<>]*`, 'g')

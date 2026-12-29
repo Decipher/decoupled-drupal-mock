@@ -182,7 +182,7 @@ export const reportOf = (context: RecordContext, { warnings, date }: ReportSetup
     sweep: findings.sweep,
     accountsSearched: findings.accountsSearched,
     recordings: { routesRewritten: findings.routes.rewritten, routesLeft: findings.routes.left, referencesEmptied: findings.taken.reference, pagesReplaced: findings.pages, requestsLeft: findings.requests },
-    files,
+    files: { ...files, ...(findings.fileNames ? { renamed: findings.fileNames } : {}) },
     unusedRules: findings.unusedRules,
     outside: fieldCounts(findings.outside),
     lacks: lacksOf(context, drops, types),

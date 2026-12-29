@@ -56,17 +56,21 @@ const numbered = (separator: string): ((text: string) => string) => {
   return (text) => count++ ? `${text}${separator}${count}` : text
 }
 
+/** The start of a hash of a place, in so many characters. It has nothing personal in it. */
+export const hashOf = ({ type, key, field }: Pick<Place, 'type' | 'key' | 'field'>, length: number): string => createHash('sha256').update(JSON.stringify([type, key, field])).digest('hex').slice(0, length)
+
 /** The longest name an address may have before its `@` is 64 characters. This leaves room for a number. */
 const LONGEST = 58
 
 /**
  * The part of an address before the `@`. A type and a field have no dot in them, so two places never share one. What an
- * address cannot hold as it is becomes a hash of the place, which has nothing personal in it.
+ * address cannot hold as it is becomes a hash of the place.
  */
-const mailbox = ({ type, key, field }: Place): string => {
+const mailbox = (place: Place): string => {
+  const { type, key, field } = place
   const plain = `${type}.${key}.${field}`
   if (plain.length <= LONGEST && /^[a-z0-9_-]+(\.[a-z0-9_-]+)*$/.test(plain)) return plain
-  return `redacted.${createHash('sha256').update(JSON.stringify([type, key, field])).digest('hex').slice(0, 24)}`
+  return `redacted.${hashOf(place, 24)}`
 }
 
 const addresses = (value: unknown, box: string): unknown => {

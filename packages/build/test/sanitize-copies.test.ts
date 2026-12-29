@@ -157,7 +157,7 @@ describe('the picture of an account', () => {
       types: { 'node--page': [page({})], 'user--user': [account('sam', 7, { name: 'Sam Planted' }, { user_picture: to('file--file', 'x') })], 'file--file': [row('file--file', 'x', { uri: { url } })] },
       more: { [url]: { body: 'image' }, '/shop': { body: { item: resource('order_item--gift', 'g', {}, { field_image: to('file--file', 'x') }) } }, '/empty': { body: {} } },
     }
-    expect((await record(site, { routes: ['/shop'] })).files()).toEqual(['x.png'])
+    expect((await record(site, { routes: ['/shop'] })).files()).toEqual([expect.stringMatching(/\.png$/)])
     expect((await record(site, { routes: ['/empty'] })).files()).toEqual([])
   })
 })

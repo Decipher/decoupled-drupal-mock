@@ -18,6 +18,7 @@ export const policyHash = (policy: Policy | undefined): string => {
     types: sorted(policy.types),
     fields: sorted(policy.fields.map(({ rule, action }) => [rule, action])),
     users: { keep: policy.users.keep, named: [...new Set(policy.users.named)].sort((a, b) => a - b), anonymise: policy.users.anonymise },
+    files: { hashNames: policy.files.hashNames },
     defaults: policy.defaults.map(({ types, action, kind, shapes }) => ({ types, action, kind, shapes })),
   } : { profile: 'off' }
   return createHash('sha256').update(JSON.stringify(rules)).digest('hex')

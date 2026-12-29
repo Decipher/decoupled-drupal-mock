@@ -55,7 +55,7 @@ A recording that takes the place of an earlier one takes the place of its report
 }
 ```
 
-`policy` is a hash of the rules, those of the config and the built-in ones together. Snapshots with the same hash were made by the same rules. `anonymise` is there as `false` when the accounts have their real names and addresses. A preset has no such block.
+`policy` is a hash of the rules, those of the config and the built-in ones together. Snapshots with the same hash were made by the same rules. `anonymise` is there as `false` when the accounts have their real names and addresses, and `hashNames` when the public files have their real names. A preset has no such block.
 
 `files` is the [mode](#public-files) the public files were kept in. When the config limits them, `limits` has the limits under `files`.
 
@@ -113,10 +113,21 @@ A file over one of the limits gets a placeholder. There is no limit unless the c
 A file is fetched last and without credentials, and only when a kept resource describes it. The report counts the files that were left out and why:
 
 - **Private files.** Their resources are left out too, unless a rule sets `file--file` to `keep`.
-- **Files on another host.** Their resources keep the URL.
+- **Files on another host.** Their resources keep the URL, apart from the name of the file.
 - **Files the site refused.** `record` doesn't ask again with its token.
 
 The files of themes and modules are not recorded. The mock only serves files below `/sites/default/files/` for now, so the files of a site that has them elsewhere answer 404.
+
+### The names of the files
+
+A file is often named for a person, as `jane-smith-cv.pdf` is. So in a sanitized snapshot each public file has a hash and its extension for a name, such as `c1bca20eaaf0b3a3.pdf`. The hash is made from the entity of the file. It is the same in every run and in each mode.
+
+The new name takes the place of the old one everywhere. That includes the URLs of its image styles, a link in a text and a recorded request. A link to a public file that nothing in the recording describes gets the name `not-recorded`.
+
+- **Folders keep their names.** The report counts the ones that hold a replaced value, and doesn't print them.
+- **A frontend with the path of a file in its own code gets a 404.** Take the path from JSON:API instead.
+
+`"sanitize": { "files": { "hashNames": false } }` keeps the real names.
 
 ## Accounts
 
@@ -164,7 +175,7 @@ The report says how many accounts were looked for that are not in the snapshot.
 The run counts how often the names among them still stand, by type and field. It also counts the names that were looked for and that stay:
 
 - **In configuration.** Only addresses and secrets are taken out there.
-- **In the path or the name of a file.** The mock finds the file by it, so changing it would lose the image. Rename the file on the site, or leave its type out.
+- **In the folder of a file.** The mock finds the file by it, so changing it would lose the image. Rename the folder on the site, or leave its type out. The name of a file counts here too when it is kept, as a private file's is.
 - **Inside a longer word**, or with its words joined as in `sam-planted.html`.
 
 A field or a property that a rule of the config keeps is not searched.
@@ -177,7 +188,7 @@ The requests file is evidence of what Drupal answered, and a sanitized snapshot 
 - It is a page with others before it, and its type lost a resource. The resources after that one move up a place.
 - Its query goes through a relationship that was emptied.
 - Its query filters or sorts by a field with a replaced value. Drupal answered in the order of the real ones.
-- Its URL has a value that was replaced.
+- Its URL has a value that was replaced. The name of a file is no reason, as the new one takes its place there.
 - It asks for a type that is left out, so it was not sent.
 
 A request whose answer only had values replaced stays, with the same replacements as the resources. The run counts the requests left out, by reason. A route is different: the mock has to answer a view or a menu, so a recorded route is rewritten and stays.
@@ -220,7 +231,7 @@ Each resource type gets one of four actions:
 
 A rule that matches nothing on the site is named at the end of the run, as it can be a misspelt one. A rule for a field of a type that has no resources is not, as nothing tells what fields it has. A type that is never read cannot be turned on. A rule to keep one stops the run before it sends a request.
 
-With `--strict` a rule that matched nothing stops the run too, with exit code 3 and before a file is written. So does a replaced value that is left in configuration, in the path of a file or inside a longer word.
+With `--strict` a rule that matched nothing stops the run too, with exit code 3 and before a file is written. So does a replaced value that is left in configuration, in the folder of a file or inside a longer word.
 
 ### Turning it off
 

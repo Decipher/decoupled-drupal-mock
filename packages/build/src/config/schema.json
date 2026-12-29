@@ -297,6 +297,17 @@
             }
           }
         },
+        "files": {
+          "description": "What to do with the names of the public files.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "hashNames": {
+              "description": "Whether each public file gets a hash for its name, wherever that is written. It does unless this is false, as a file is often named for a person.",
+              "type": "boolean"
+            }
+          }
+        },
         "types": {
           "description": "What to keep of each type or pattern, such as `node--*`. `keep` is all of it, `permitted` what a visitor reads and what is unpublished, `seen` only what a visitor reads and `drop` none of it.",
           "type": "object",

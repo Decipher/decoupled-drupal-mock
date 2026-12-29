@@ -1,4 +1,5 @@
 // What cleaning a snapshot did, in names and counts, and the lines a run prints of it. It holds no value of the site.
+import { NOT_RECORDED } from './file-names.ts'
 import { SHORTEST } from './originals.ts'
 import type { PersonalField } from './personal.ts'
 import type { FieldChoice } from './field-rules.ts'
@@ -46,6 +47,8 @@ export interface Findings {
   outside: Map<string, number>
   /** The names of the accounts as they are now, by role. */
   accounts: Map<string, string[]>
+  /** How many public files got another name, and how many paths lead to one that nothing describes. None where they keep their names. */
+  fileNames?: { files: number, unknown: number }
   /** Takes the originals out of a text, for what is written about the snapshot. */
   mask: (text: string) => string
 }
@@ -58,7 +61,7 @@ export const OUTCOME_WORDS: Record<Outcome, string> = {
   replaced: 'Replaced in the rest of the snapshot, where the sweep found them',
   common: 'Left, as names that are too short or too common to look for',
   configuration: 'Left in configuration, where a name can be the name of anything',
-  file: 'Left in the path or the name of a file, which the mock finds the file by',
+  file: 'Left in the folder or the name of a file, which the mock finds the file by',
   joined: 'Left inside a longer word',
 }
 
@@ -75,12 +78,18 @@ export const soughtLine = ({ values: { sought, short, common } }: SweepCounts): 
 /** The reasons that a recorded request was left out for, with their counts. */
 export const reasonsOf = (requests: RequestsLeft): Array<[string, number]> => (Object.keys(REASONS) as Reason[]).filter((reason) => requests[reason]).map((reason) => [REASONS[reason], requests[reason]])
 
+/** What became of the names of the public files. */
+export const nameLines = ({ files, unknown }: NonNullable<Findings['fileNames']>): string[] => [
+  `Names of public files replaced by a hash: ${files}. Their folders keep their names.`,
+  ...(unknown ? [`Links to a public file that the site did not describe, which is now \`${NOT_RECORDED}\`: ${unknown}`] : []),
+]
+
 /**
  * The lines a run prints of its cleaning.
  *
  * @param findings - What it did.
  */
-export const linesOf = ({ hasStorage, replaced, taken, pages, sweep, requests, unusedRules }: Findings): string[] => {
+export const linesOf = ({ hasStorage, replaced, taken, pages, sweep, requests, unusedRules, fileNames }: Findings): string[] => {
   const sum = (key: 'own' | 'repeated'): number => [...replaced.values()].reduce((total, field) => total + field[key], 0)
   const reasons = reasonsOf(requests)
   return [
@@ -89,6 +98,7 @@ export const linesOf = ({ hasStorage, replaced, taken, pages, sweep, requests, u
     `Values replaced: ${sum('own')} in resources, and ${sum('repeated')} where recorded answers repeat them`,
     ...[...replaced].sort(([a], [b]) => a < b ? -1 : 1).map(([name, { own, repeated }]) => `  ${name}: ${own} and ${repeated}`),
     ...(pages ? [`HTML pages of the site replaced by a fixed one: ${pages}`] : []),
+    ...(fileNames ? nameLines(fileNames) : []),
     soughtLine(sweep),
     ...hitsOf(sweep).flatMap(([outcome, places]) => [`${OUTCOME_WORDS[outcome]}: ${totalOf(sweep.hits[outcome])}`, ...places.map(([place, count]) => `  ${place}: ${count}`)]),
     ...(reasons.length ? [`Recorded requests left out, as the snapshot no longer answers them as the site did: ${totalOf(requests)}`, ...reasons.map(([reason, count]) => `  ${count}: ${reason}`)] : []),

@@ -7,6 +7,13 @@ export type Fields = Record<string, unknown>
 
 export const isFields = (value: unknown): value is Fields => typeof value === 'object' && value !== null && !Array.isArray(value)
 
+/** A key that an object does not have yet: the one that is asked for, or that with a number after it. */
+export const freeKey = (fields: Fields, key: string): string => {
+  let free = key
+  for (let number = 2; Object.hasOwn(fields, free); number++) free = `${key}.${number}`
+  return free
+}
+
 /** Whether a value names a resource, or is one. */
 export const isIdentifier = (value: unknown): value is ResourceIdentifier => isFields(value) && typeof value.type === 'string' && typeof value.id === 'string'
 
