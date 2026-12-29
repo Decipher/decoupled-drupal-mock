@@ -355,16 +355,16 @@ describe('what the snapshot holds', () => {
     const { code, config, text } = await init(base, {
       'Accounts to keep': 'all', 'Keep all': 'yes', 'Replace their names': 'no', 'Keep them as they are': 'yes',
       'Types to keep': ['node--page', 'contact_message--feedback'], 'entered in private': 'yes',
-      'Public files': 'placeholder', 'Types to leave out': ['node--nothing', 'node--log'],
+      'Public files': 'placeholder', 'Types to limit': ['node--nothing', 'node--log comment--*'], 'Newest of node--log': ['0', 'many', '20'],
       'File of requests': [folder, join(folder, 'as-account.txt'), join(folder, 'requests.txt')], 'Path to record': ['stores', '/api/stores?a=1,2'], 'Another path': '',
       'Name of the snapshot': ['a-${NAME}', 'mine'],
     })
     expect(code, text).toBe(0)
     expect(config).toMatchObject({
       name: 'mine', sanitize: { users: { keep: 'all', anonymise: false }, types: { 'contact_message--feedback': 'keep' } }, files: { mode: 'placeholder' },
-      skipTypes: ['node--log'], requests: join(folder, 'requests.txt'), routes: ['/api/stores?a=1,2'],
+      limits: { 'node--log': { newest: 20 }, 'comment--*': { newest: 500 } }, requests: join(folder, 'requests.txt'), routes: ['/api/stores?a=1,2'],
     })
-    for (const said of ['node--page is not one of contact_message--feedback.', 'The site has no type node--nothing.', 'that can be read.', 'asks as an account', 'A path starts with a slash', 'An answer cannot hold `${`']) expect(text).toContain(said)
+    for (const said of ['node--page is not one of contact_message--feedback.', 'The site has no type node--nothing.', 'A limit is a whole number from 1 on.', 'not known until the site is read', 'that can be read.', 'asks as an account', 'A path starts with a slash', 'An answer cannot hold `${`']) expect(text).toContain(said)
   })
 
   it('keeps to the rules when a warning is not answered with a yes', async () => {

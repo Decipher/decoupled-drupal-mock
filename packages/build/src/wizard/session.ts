@@ -2,6 +2,7 @@
 // Every request goes through the client that `record` uses, with the politeness it would use.
 import type { CommandIo, Environment } from '../commands/shared.ts'
 import { politenessOf } from '../commands/politeness.ts'
+import type { TypeLimit } from '../record/limits.ts'
 import type { FilesMode } from '../record/public-files.ts'
 import { openClient } from '../record/context.ts'
 import type { SanitizeRules } from '../sanitize/policy.ts'
@@ -29,7 +30,7 @@ export interface Draft {
   secretMissing?: boolean | undefined
   sanitize?: SanitizeRules | undefined
   files?: FilesMode | undefined
-  skipTypes?: string[] | undefined
+  limits?: Record<string, TypeLimit> | undefined
   requests?: string | undefined
   routes?: string[] | undefined
   name?: string | undefined

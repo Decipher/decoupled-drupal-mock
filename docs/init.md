@@ -22,6 +22,12 @@ No visitor can read the exact version of core or the list of modules. Name the f
 
 The modules that it finds by looking are only the ones that show from outside. Add any module that decides who reads a node, such as Group, as `record` then leaves out unpublished nodes.
 
+## Limiting a type
+
+`init` lists the types of content and asks which to limit. Name types, or patterns such as `comment--*`, and say how many of the newest to read of each. It doesn't know how many the site has, as only the read tells. [Limits on a type](sanitization.md#limits-on-a-type) says what a limit does to the mock.
+
+To leave out a type whole, add it to `skipTypes` in the config.
+
 ## Reading as an administrator
 
 This needs an OAuth client on the site, which [`setup`](recorder.md#the-client-setup-creates) can create. When you have none yet:

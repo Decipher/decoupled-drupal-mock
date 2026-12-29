@@ -5,7 +5,7 @@ import { NEVER_READ, DEFAULTS } from '../sanitize/defaults.ts'
 import { matches } from '../sanitize/names.ts'
 import { createPolicy, decideType } from '../sanitize/policy.ts'
 import type { Policy, SanitizeRules, UsersKept } from '../sanitize/policy.ts'
-import type { Session } from './session.ts'
+import type { Draft, Session } from './session.ts'
 
 const BRIEF = [
   'What the rules do without a word from you:',
@@ -78,13 +78,19 @@ const contentTypes = (types: string[]): string[] => types.filter((type) => {
   return bundle !== undefined && bundle !== entity && !NEVER_READ.some((pattern) => matches(pattern, type))
 })
 
-/** Step 8: the size. A type can be left out. Nothing limits how much is read of one yet. */
+/** How many of a type are read unless another number is given. */
+const MANY = 500
+
+/** Step 8: the size. Each type that is named gets a limit, and is read newest first. */
 export const sizeStep = async ({ io, questions, draft }: Session): Promise<void> => {
   const types = Object.keys(draft.detected!.links)
-  io.stdout('How large the snapshot gets is not known until the site is read. A type with a lot of content can be left out. A limit on how much of a type is read is not there yet.')
+  io.stdout('How large the snapshot gets is not known until the site is read. A type with a lot of content can be limited to its newest resources. The mock then has shorter lists of it than the site.')
   io.stdout(`Types of content: ${contentTypes(types).join(', ') || 'none'}.`)
   const wrong = (answer: string): string | undefined => wordsOf(answer).find((pattern) => !types.some((type) => matches(pattern, type)))
-  draft.skipTypes = wordsOf(await questions.text('Types to leave out, such as node--log', { initial: '', check: (answer) => wrong(answer) && `The site has no type ${wrong(answer)}.` }))
+  const named = wordsOf(await questions.text('Types to limit, such as node--log or comment--*', { initial: '', check: (answer) => wrong(answer) && `The site has no type ${wrong(answer)}.` }))
+  const limits: NonNullable<Draft['limits']> = {}
+  for (const type of named) limits[type] = { newest: Number(await questions.text(`Newest of ${type} to read`, { initial: String(MANY), check: (answer) => /^[1-9]\d{0,8}$/.test(answer) ? undefined : 'A limit is a whole number from 1 on.' })) }
+  draft.limits = limits
 }
 
 /** What a read gives, or nothing when it fails. */

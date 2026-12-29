@@ -2,7 +2,7 @@
 import type { Draft } from './session.ts'
 
 /** The config, with its keys in the order they are explained in. A default that nobody chose is left out, but for the files. */
-export const configOf = ({ name, baseUrl, out, languages, defaultLanguage, composerDir, drupal, access, allowProduction, sanitize, files, skipTypes, requests, routes }: Draft): Record<string, unknown> => ({
+export const configOf = ({ name, baseUrl, out, languages, defaultLanguage, composerDir, drupal, access, allowProduction, sanitize, files, limits, requests, routes }: Draft): Record<string, unknown> => ({
   name,
   site: baseUrl,
   out,
@@ -14,7 +14,7 @@ export const configOf = ({ name, baseUrl, out, languages, defaultLanguage, compo
   ...(allowProduction ? { allowProduction } : {}),
   ...(sanitize && Object.keys(sanitize).length ? { sanitize } : {}),
   files: { mode: files },
-  ...(skipTypes?.length ? { skipTypes } : {}),
+  ...(limits && Object.keys(limits).length ? { limits } : {}),
   ...(requests ? { requests } : {}),
   ...(routes?.length ? { routes } : {}),
 })
