@@ -5,11 +5,10 @@
  */
 
 import type { Access, Document, Resource } from 'decoupled-drupal-mock'
-import { parseQuery } from 'decoupled-drupal-mock'
+import { omitsQuietly, parseQuery } from 'decoupled-drupal-mock'
 import type { SiteAnswer, SiteClient } from '../site/client.ts'
 import type { LanguageReading, RecordContext } from './context.ts'
 import { isConfigType } from './hidden-fields.ts'
-import { namesOnlyInDebug } from './omissions.ts'
 import { getInTime } from './pages.ts'
 
 /** What a visitor may read of a type, with the gaps in its list. The engine's own type has no word for them yet. */
@@ -127,7 +126,7 @@ const gapsOn = async (page: ReadPage, ask: AskStart): Promise<Map<number, number
 const isSought = ({ options, omissions }: RecordContext, pages: ReadPage[]): boolean => {
   if (!omissions || omissions.named() || options.drupal.jsonapiDebug) return false
   // A release that always names them has none on a last page. Any that leaves out a place without a word has some.
-  return namesOnlyInDebug(options.drupal.core) || pages.some(({ offset, ids, next }) => next !== undefined && ids.length < next - offset)
+  return omitsQuietly(options.drupal.core) || pages.some(({ offset, ids, next }) => next !== undefined && ids.length < next - offset)
 }
 
 /** How many places nobody gets a resource for. */
