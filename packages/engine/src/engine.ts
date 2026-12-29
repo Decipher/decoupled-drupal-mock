@@ -65,6 +65,9 @@ const JSONAPI_DEFAULT = { version: '1.0', meta: { links: { self: { href: 'http:/
 /** Drupal's page size, and its cap. */
 const PAGE_LIMIT = 50
 
+/** A sort by an entity's number. */
+const BY_NUMBER = /^-?drupal_internal__(?!vid$|revision_id$)\w+$/
+
 /** The paths Drupal serves an entity at by its number, whatever alias it has, with the attribute that holds the number. */
 const ENTITY_PATHS = [
   { entity: 'node', key: 'drupal_internal__nid', route: '/node/{node}', pattern: /^\/node\/(\d+)$/ },
@@ -251,6 +254,33 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
   }
   /** JSON:API Node Preview replaces core's include resolver, which loads the default revision, with one that loads the revision named. */
   const includesRevisions = !!dump.manifest.drupal.modules.jsonapi_node_preview
+  /**
+   * A list with the places of the resources Drupal leaves out without a word, which hold nothing the build could read.
+   * The build found them by paging the list in its own order, and again by number, as an edit can move a resource in the
+   * one and never does in the other. No other order can place them.
+   */
+  const withGaps = (langcode: string, type: string, resources: Resource[], sort: string[]): Array<Resource | undefined> => {
+    const access = dump.access?.[langcode]?.[type] ?? dump.access?.[dump.manifest.defaultLanguage]?.[type]
+    const [by] = sort
+    const gaps = !by ? access?.gaps : BY_NUMBER.test(by) ? access?.gapsById : undefined
+    if (!gaps) return resources
+    const falling = !!by?.startsWith('-')
+    // The resources as the build listed them, in the order its gaps are told in.
+    const built = [...new Map([dump.manifest.defaultLanguage, langcode].flatMap((code) => dump.resources[code]?.[type] || []).map((resource) => [resource.id, resource])).values()]
+    const number = by?.replace(/^-/, '')
+    if (number) built.sort((a, b) => Number(a.attributes?.[number]) - Number(b.attributes?.[number]))
+    // A gap follows a recorded resource. Where that one has been deleted since, it follows the one before.
+    const present = new Set(resources.map((resource) => resource.id))
+    const after = new Map<string, number>([['', gaps[''] || 0]])
+    let last = ''
+    for (const { id } of built) {
+      if (present.has(id)) last = id
+      after.set(last, (after.get(last) || 0) + (gaps[id] || 0))
+    }
+    const empty = (id: string): undefined[] => new Array<undefined>(after.get(id) || 0).fill(undefined)
+    const places = [...empty(''), ...(falling ? [...resources].reverse() : resources).flatMap((resource) => [resource, ...empty(resource.id)])]
+    return falling ? places.reverse() : places
+  }
   /** What a signed-in user reads of their own account: everything but these. */
   const OWN_ACCOUNT_HIDDEN = ['status', 'access', 'login', 'init', 'roles']
   /**
@@ -872,11 +902,13 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
     // A type whose entity query refuses JSON:API's offset, as Drupal Canvas's config entity query does, fails any page
     // past the default when the query runs: after the filters and sorts are checked, before anything is read.
     const offsetRefused = (query.page as Record<string, unknown> | undefined)?.offset !== undefined ? recorded('GET', path, 'page%5Boffset%5D=0') : undefined
-    if (offsetRefused && offsetRefused.status >= 500) {
+    // A type whose list fails on the site itself fails whatever the query, and under every language.
+    const failed = [offsetRefused, recorded('GET', path, ''), recorded('GET', rest, '')].find((answer) => answer && answer.status >= 500)
+    if (failed) {
       // JSON:API writes every error with a via link, so each one is pointed at this request.
-      const body = relink(offsetRefused.body) as { errors: Array<{ links: { via: { href: string } } }> }
+      const body = relink(failed.body) as { errors: Array<{ links: { via: { href: string } } }> }
       for (const item of body.errors) item.links.via.href = via
-      return { status: offsetRefused.status, headers: offsetRefused.headers, body }
+      return { status: failed.status, headers: failed.headers, body }
     }
     const readAny = read(langcode)
     // Whether a path crosses into what the reader may not filter, or is not known to match, depends on the type and the path only, so it is
@@ -941,7 +973,8 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
     }
     // Otherwise Drupal pages before it checks access, so a resource the user may not read takes its place in the page.
     // An older release reports it as omitted rather than served.
-    const page_ = matched.slice(offset, offset + limit)
+    const places = Object.keys(filter.conditions).length ? matched : withGaps(langcode, type, matched, sort)
+    const page_ = places.slice(offset, offset + limit).filter((place): place is Resource => place !== undefined)
     const badInclude = includes.length ? refusedInclude(langcode, page_, includes, all) : undefined
     if (badInclude) return refuse(badInclude)
     const slice = page_.filter(readable)
@@ -951,7 +984,7 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
     if (omitted.length && namesOmissions) document.meta = { omitted: omission(prefix, omitted) }
     // Drupal keeps the request's parameters in their order, with page[offset] and page[limit] in page's place.
     const pageLink = (newOffset: number): { href: string } => ({ href: `${baseUrl}${prefix}${rest}?${pagedSearch(search, newOffset, limit)}` })
-    if (offset + limit < matched.length) document.links!.next = pageLink(offset + limit)
+    if (offset + limit < places.length) document.links!.next = pageLink(offset + limit)
     if (offset > 0) {
       document.links!.first = pageLink(0)
       document.links!.prev = pageLink(Math.max(0, offset - limit))
