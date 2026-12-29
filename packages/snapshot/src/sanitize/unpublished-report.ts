@@ -16,6 +16,8 @@ export interface UnpublishedType {
 /** What the report has of unpublished content. */
 export interface UnpublishedReport {
   setting: 'roles' | 'drop'
+  /** Whether the site was read as an administrator. The setting does nothing for a visitor. */
+  administrator: boolean
   /** The entity types that the config adds alternatives for. */
   added: string[]
   /** What showed that the site has Content Moderation. Nothing did when it is empty. */
@@ -39,9 +41,20 @@ export interface UnpublishedReport {
     /** How many unpublished nodes were left out for them. */
     left: number
   }
+  /** The permissions of the site's roles, held against the rules in the snapshot. There are none without such rules. */
+  permissions: {
+    /** Whether a role was read. */
+    checked: boolean
+    /** The ones that a role holds and the rules go by. */
+    understood: string[]
+    /** The ones that a role holds, that no rule uses and whose names may be about reading what is unpublished. */
+    unknown: Array<{ permission: string, roles: string[] }>
+  }
   /** Whether a rule is for the author of a resource and no account was kept that could be one. */
   noAuthor: boolean
 }
+
+const code = (text: string): string => `\`${text}\``
 
 /** Names in a sentence. */
 const listed = (names: string[]): string => names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`
@@ -69,33 +82,52 @@ const leftWholeLines = ({ leftWhole }: UnpublishedReport): string[] => leftWhole
  * @param report - What the report has of it.
  */
 export const unpublishedWarnings = (report: UnpublishedReport): string[] => {
-  const { setting, types, parts } = report
+  const { setting, types, parts, permissions: { unknown } } = report
   const count = types.reduce((sum, { resources }) => sum + resources, 0)
   const ruleless = types.filter(({ rules }) => !rules).map(({ type }) => type)
   const held = `Unpublished resources in the snapshot: ${count}.`
   return [
     ...(count ? [setting === 'drop'
-      ? `${held} \`sanitize.unpublished\` is \`drop\`, and they stay as they are published in another language or as the config keeps their type. Whoever has the files can read them. Set a type to \`drop\` to leave all of it out.`
+      ? `${held} \`sanitize.unpublished\` is \`drop\`, which is the default, and they stay as they are published in another language or as the config keeps their type. Whoever has the files can read them. Set a type to \`drop\` to leave all of it out.`
       : `${held} Whoever has the files can read them, whatever the rules say. Set \`sanitize.unpublished\` to \`drop\` to leave them out.`] : []),
     ...(ruleless.length ? [`No rule says who reads the unpublished resources of these types, which the config keeps: ${ruleless.join(', ')}. The mock shows them to any account that signs in.`] : []),
     ...(parts.length ? [`Parts of unpublished content in the snapshot: ${parts.reduce((sum, { count: some }) => sum + some, 0)}, of ${listed(parts.map(({ type }) => type))}. No rule says who reads them, so an account that the rules refuse the content can still get a part by its id.`] : []),
+    ...(unknown.length ? [`No rule in the snapshot uses these permissions, which roles of the site hold and whose names are like those for reading unpublished content: ${unknown.map(({ permission }) => code(permission)).join(', ')}. The rules can let an account read less than the site does, or more. Add one that lets an account read such content to \`sanitize.unpublished\`.`] : []),
     ...leftWholeLines(report),
     ...nodeAccessWarnings(report),
   ]
 }
 
-const code = (text: string): string => `\`${text}\``
+/** Whether it was kept, and what decided that. A visitor reads none, so there is nothing to say then. */
+const settingLines = ({ administrator, setting }: UnpublishedReport): string[] => {
+  if (!administrator) return []
+  return [setting === 'drop'
+    ? 'Unpublished content is left out by default. Set `sanitize.unpublished` to `roles` to keep it, with the rules for who reads it.'
+    : 'The config turned this on with `sanitize.unpublished`. Whoever gets the snapshot can read every draft in it.']
+}
+
+/** What the roles of the site hold, and what the rules make of it. */
+const permissionLines = ({ checked, understood, unknown }: UnpublishedReport['permissions'], table: (heads: string[], rows: string[][], none: string) => string[]): string[] => [
+  !checked
+    ? 'No role was read, so nothing tells which permissions the site gives.'
+    : understood.length ? `Roles of the site hold these permissions, which the rules go by: ${understood.map(code).join(', ')}.` : 'No role that was read lists a permission that the rules go by.',
+  ...(unknown.length ? [
+    'No rule uses these permissions, and their names are like those for reading unpublished content. The rules can let an account read less than the site does, or more.',
+    ...table(['Permission', 'Roles that hold it'], unknown.map(({ permission, roles }) => [code(permission), roles.map(code).join(', ')]), ''),
+  ] : []),
+]
 
 /** The part of the report on unpublished content, as lines of Markdown. */
 export const unpublishedLines = (report: UnpublishedReport, table: (heads: string[], rows: string[][], none: string) => string[]): string[] => {
-  const { added, moderation, core, probed, types, parts, uncovered, nodeAccess: { modules, checked }, noAuthor } = report
+  const { added, moderation, core, probed, types, parts, uncovered, nodeAccess: { modules, checked }, permissions, noAuthor } = report
   return [
-    '## Unpublished content', 'A copy counts for the language that it is written in. The rules say who reads one on the site.',
+    '## Unpublished content', ...settingLines(report), 'A copy counts for the language that it is written in. The rules say who reads one on the site.',
     ...table(['Type', 'Unpublished copies', 'Rules for who reads them'], types.map(({ type, copies, rules }) => [code(type), Object.entries(copies).map(([langcode, count]) => `${count} ${langcode}`).join(', '), rules ? 'in the snapshot' : 'none']), 'None is in the snapshot.'),
     ...(types.some(({ rules }) => rules) ? [
       `The rules are from the answers of Drupal ${probed}${core === probed ? '' : `, and the site has ${core}`}.`,
       moderation.length ? `The site has Content Moderation: ${listed(moderation)}.` : `Content Moderation was not found, so no rule is for the permission ${code(ANY_UNPUBLISHED)}.`,
       ...(added.length ? [`The config adds to the rules for: ${added.join(', ')}.`] : []),
+      ...permissionLines(permissions, table),
     ] : []),
     ...(parts.length ? [
       'These parts were kept with the unpublished content that they belong to. They are published, and a visitor does not read them. No rule says who reads a part. An account that the rules refuse the content can still get a part of it by its id.',

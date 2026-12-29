@@ -240,9 +240,10 @@ export const reportOf = (context: RecordContext, { warnings, date }: ReportSetup
 }
 
 /** The lines a run ends with. */
-export const summaryOf = ({ types, replaced, sweep, recordings, personal }: Report, folder: string): string[] => [
+export const summaryOf = ({ types, replaced, sweep, recordings, personal, unpublished: { permissions: { understood } } }: Report, folder: string): string[] => [
   `Kept: ${types.reduce((sum, { kept }) => sum + kept, 0)} resources of ${types.filter(({ kept }) => kept).length} types. Types left out: ${types.filter(({ action }) => action === 'drop').length}.`,
   `Values replaced: ${replaced.reduce((sum, { resources, answers }) => sum + resources + answers, 0)}, and ${totalOf(sweep.hits.replaced)} more in the rest of the snapshot. Recorded requests left out: ${totalOf(recordings.requestsLeft)}.`,
+  ...(understood.length ? [`Permissions that roles hold and the rules for unpublished content go by: ${understood.map((name) => `\`${name}\``).join(', ')}.`] : []),
   `Fields that were kept and look personal: ${personalCount(personal)}. Read the report before you share the snapshot: ${folder}/report.md`,
 ]
 

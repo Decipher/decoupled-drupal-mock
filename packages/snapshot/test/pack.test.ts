@@ -12,7 +12,7 @@ import { rangeFrom, READS_RULES_FROM } from '../src/pack/engine'
 import { engineRange } from '../src/version'
 import { finished, runOn } from './finished'
 import type { Files } from './finished'
-import { recordSiteOf, resource, row } from './sanitize-site'
+import { recordSiteOf, resource, row, withDrafts } from './sanitize-site'
 import type { Site } from './sanitize-site'
 import { closeServers } from './serve'
 
@@ -292,7 +292,7 @@ describe('the engine a package asks for', () => {
     const page = (id: string, nid: number, status: boolean) => resource('node--page', id, { drupal_internal__nid: nid, title: `Page ${nid}`, status })
     const site: Site = { types: { 'node--page': [row('node--page', 'a', { drupal_internal__nid: 1, title: 'Page 1', status: true }), { resource: page('b', 2, false), visitor: 'none' }] } }
     for (const [visitor, from] of [[false, READS_RULES_FROM], [true, toolVersion]] as const) {
-      const { code, folder } = await recordSiteOf(site, {}, { visitor })
+      const { code, folder } = await recordSiteOf(site, withDrafts(), { visitor })
       expect(code).toBe(0)
       expect((await runOn('pack', join(folder, 'dump'), NAME)).code).toBe(0)
       expect(manifestIn(join(folder, 'dump.package')).peerDependencies).toEqual({ 'decoupled-drupal-mock': `^${from}` })

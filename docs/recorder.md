@@ -279,7 +279,7 @@ This takes no request, as the visitor's read of each type has the links already.
 
 ## Who reads unpublished content
 
-`access/<langcode>.json.gz` has the rules under `unpublished` for each type that keeps an unpublished copy in any language:
+`record` leaves unpublished content out unless `sanitize.unpublished` keeps it. `access/<langcode>.json.gz` has the rules under `unpublished` for each type that keeps an unpublished copy in any language:
 
 ```json
 {
@@ -292,7 +292,7 @@ This takes no request, as the visitor's read of each type has the links already.
 }
 ```
 
-`sanitize/unpublished.ts` has the table they come from. `test/unpublished-probe` has the answers of Drupal that a test holds it against. Change the table only with a new probe.
+`sanitize/unpublished.ts` has the table they come from. `test/unpublished-probe` has the answers of Drupal that a test holds it against. Change the table only with a new probe. The report also names the permissions of the roles that no rule uses, by `soundsUnpublished` in the same module.
 
 A part of unpublished content, such as a paragraph of a draft, has no rule. Its type has the visitor's access as it was read, so a visitor is refused and an account that signs in is not.
 

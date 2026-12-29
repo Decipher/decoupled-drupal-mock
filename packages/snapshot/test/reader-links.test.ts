@@ -11,7 +11,7 @@ import { loadDump } from 'decoupled-drupal-mock/node'
 import { afterEach, describe, expect, it } from 'vitest'
 import { crawl } from '../src/crawl'
 import { withVisitorLinks } from '../src/record/reader-links'
-import { recordSiteOf, serveSite } from './sanitize-site'
+import { recordSiteOf, serveSite, withDrafts } from './sanitize-site'
 import type { Row, Site } from './sanitize-site'
 import { closeServers, lines } from './serve'
 
@@ -69,7 +69,8 @@ const hashOf = (dump: string, requests: string[]): string => {
   return createHash('sha256').update(JSON.stringify([rest, files.map((file) => [file, (file.endsWith('.gz') ? gunzipSync(readFileSync(join(dump, file))) : readFileSync(join(dump, file))).toString('utf8')]), requests])).digest('hex')
 }
 const linksIn = (resources: Resource[] | undefined): Record<string, unknown> => Object.fromEntries((resources ?? []).map(({ id, links, relationships }) => [id, { links, field: relationships!.field_near!.links }]))
-const config = { routes: ['/jsonapi/listing'] }
+// With the drafts, as they were kept by default when the hashes were taken.
+const config = withDrafts({ routes: ['/jsonapi/listing'] })
 
 describe('what a recording had before the recorder knew of a reader\'s links', () => {
   // Each hash was taken from the recorder as it was before that.
@@ -87,7 +88,7 @@ describe('what a recording had before the recorder knew of a reader\'s links', (
   })
 
   it('is what an administrator\'s has of a site with core\'s links alone, with what a visitor cannot read', async () => {
-    const run = await recordSiteOf(core, { sanitize: { types: { 'menu--menu': 'keep' } } })
+    const run = await recordSiteOf(core, withDrafts({ sanitize: { types: { 'menu--menu': 'keep' } } }))
     expect(run.code, run.out.join('\n')).toBe(0)
     expect(run.resources(PAGE)!.map(({ id, links }) => [id, links])).toEqual([['a', own('a')], ['c', own('c')]])
     expect(run.resources('menu--menu')).toHaveLength(1)
@@ -97,7 +98,7 @@ describe('what a recording had before the recorder knew of a reader\'s links', (
   it('is what a preset has, with the administrator\'s links', async () => {
     const { base, seen } = await serveSite(site)
     const out = join(mkdtempSync(join(tmpdir(), 'preset-')), 'dump')
-    await crawl({ baseUrl: base, out, preset: 'p', languages: { en: '' }, defaultLanguage: 'en', drupal: { core: '11.5.1', profile: 'minimal', modules: {} }, auth: { token: 'given' }, routes: config.routes, log: () => undefined })
+    await crawl({ baseUrl: base, out, preset: 'p', languages: { en: '' }, defaultLanguage: 'en', drupal: { core: '11.5.1', profile: 'minimal', modules: {} }, auth: { token: 'given' }, routes: ['/jsonapi/listing'], log: () => undefined })
     expect(hashOf(out, lines(seen))).toBe('93177a2946cb7ba19d23a65a4ee7a9ee0e21ca280e7e3523ac36db733dcb399b')
   })
 })

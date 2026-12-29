@@ -47,8 +47,12 @@ const UNSANITIZED = 'Nothing is sanitized: the snapshot is a full copy of what t
 /** Printed when the config turns the probe of hidden fields off. */
 const HIDDEN_FIELDS_OFF = 'With `hiddenFields` off, no filter or sort is tried by a field that a reader cannot see. The mock will say such a field does not exist, where Drupal may refuse it or answer an empty list.'
 
-/** What the config keeps of the accounts and the files that it would not by default. */
-const keptWarnings = ({ users: { keep, anonymise } = {}, files }: SanitizeRules): string[] => [
+/** Printed when the config keeps unpublished content. */
+const UNPUBLISHED_ON = 'With `sanitize.unpublished` on, whoever gets the snapshot can read every draft in it. Take the setting out of the config, or set it to `drop`, to leave drafts out.'
+
+/** What the config keeps of unpublished content, the accounts and the files that it would not by default. A visitor reads nothing unpublished to keep. */
+const keptWarnings = ({ unpublished = 'drop', users: { keep, anonymise } = {}, files }: SanitizeRules, asAdministrator: boolean): string[] => [
+  ...(asAdministrator && unpublished !== 'drop' ? [UNPUBLISHED_ON] : []),
   ...(anonymise === false ? ['With `sanitize.users.anonymise` off, the snapshot has the real names and addresses of the accounts it keeps. Use it for a site of test accounts alone.'] : []),
   ...(keep === 'all' ? ['With `sanitize.users.keep` at `all`, the snapshot has every account of the site. By default it has the ones its content refers to.'] : []),
   ...(files?.hashNames === false ? ['With `sanitize.files.hashNames` off, the public files keep their names, which can be the names of people.'] : []),
@@ -120,7 +124,7 @@ export const recordCommand = async (path: string, env: Environment, io: CommandI
   // `init` writes the modules that it found by looking at the site as `unknown`, and there can be others.
   const modulesUnknown = !config.composerDir && Object.values(given.drupal.modules).every((version) => version === UNKNOWN)
   const options = { hiddenFields: true, ...given, ...(modulesUnknown ? { modulesUnknown } : {}), ...(off ? {} : { sanitize }) }
-  const kept = keptWarnings(sanitize)
+  const kept = keptWarnings(sanitize, !!config.auth)
   const warnings = [...(mayBeProduction(config.baseUrl) ? ['The site may be production. Record a copy of it where there is one.'] : []), ...(off ? [UNSANITIZED] : kept)]
   for (const warning of kept) io.stderr(warning)
   if (config.oracleOut !== undefined && config.oracleFile === undefined) io.stderr(NO_REQUESTS)

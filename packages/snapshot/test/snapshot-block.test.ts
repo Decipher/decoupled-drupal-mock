@@ -38,7 +38,7 @@ describe('the snapshot block', () => {
       access: 'administrator',
       readOnly: true,
       sanitize: {
-        sanitized: true, profile: 'default', policy: HASH, unpublished: 'roles', unpublishedWithNodeAccess: 'drop', users: 'referenced',
+        sanitized: true, profile: 'default', policy: HASH, unpublished: 'drop', unpublishedWithNodeAccess: 'drop', users: 'referenced',
         types: { 'acme_ledger--entry': 'drop', 'consumer--consumer': 'drop', 'key--key': 'drop', 'node--page': 'permitted', 'user--user': 'keep' },
       },
       files: 'bundle',

@@ -20,7 +20,15 @@ Run `init` and `record` in the same folder. A path in the config is taken from t
 
 No visitor can read the exact version of core or the list of modules. Name the folder with the site's `composer.lock` and both are read from it. Without that folder, `init` asks for them and takes `unknown`.
 
-The modules that it finds by looking are only the ones that show from outside. Add any module that decides who reads a node, such as Group, as `record` then leaves out unpublished nodes.
+The modules that it finds by looking are only the ones that show from outside. Add any module that decides who reads a node, such as Group, as `record` then leaves out unpublished nodes even when you keep other unpublished content.
+
+## Unpublished content
+
+A snapshot that is read as an administrator can keep [unpublished content](sanitization.md#unpublished-content). `init` has a question for it. The content is left out unless you say yes, as whoever gets the snapshot can then read every draft in it. A yes writes this:
+
+```json
+{ "sanitize": { "unpublished": "roles" } }
+```
 
 ## Limiting a type
 

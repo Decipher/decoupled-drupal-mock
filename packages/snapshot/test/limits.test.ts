@@ -4,7 +4,7 @@ import type { Resource } from 'decoupled-drupal-mock'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { RecordContext } from '../src/record/context'
 import { requestLimits } from '../src/record/past-limits'
-import { recordSiteOf, row } from './sanitize-site'
+import { recordSiteOf, row, withDrafts } from './sanitize-site'
 import type { Row, Site } from './sanitize-site'
 import { closeServers } from './serve'
 import type { Answer } from './serve'
@@ -219,7 +219,7 @@ describe('what a limited type says of who reads it', () => {
   it('is of the pages it has alone', async () => {
     // The newest is a draft, the one before it is hidden, and so is one past the limit.
     const rows = pages(120, (given, nid) => nid === 120 ? hidden(page(nid, { status: false })) : nid === 118 || nid === 100 ? hidden(given) : given)
-    const made = await run(siteOf(rows), limits({ newest: 4 }))
+    const made = await run(siteOf(rows), withDrafts(limits({ newest: 4 })))
     expect(idsOf(made.resources(PAGE))).toEqual(['p117', 'p119', 'p120'])
     const entry = made.access()[PAGE] as Record<string, unknown>
     expect(entry.visible).toEqual(['p119', 'p117'])

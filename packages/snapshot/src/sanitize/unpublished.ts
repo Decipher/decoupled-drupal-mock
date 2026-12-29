@@ -63,6 +63,15 @@ export const RULE_TABLES: readonly RuleTable[] = [{
   },
 }]
 
+/**
+ * What the name of a permission has when it may be about reading what is unpublished. Core names its own for revisions so,
+ * and other modules name theirs as they like. A match is a guess, so it is only ever named to the operator.
+ */
+const ABOUT_DRAFTS = /unpublished|view latest version|\bview\b.*\b(?:revisions?|block content history)\b|\b(?:view|read|see|access|preview)\b.*\bdrafts?\b/i
+
+/** Whether a permission may be about reading what is unpublished, by its name. */
+export const soundsUnpublished = (permission: string): boolean => ABOUT_DRAFTS.test(permission)
+
 /** The entity types with reading rules. */
 export const GOVERNED: readonly string[] = Object.keys(RULE_TABLES[0]!.rows)
 
@@ -130,6 +139,9 @@ export const rulesFor = (entity: string, { core, moderated }: Moderation, added:
     listed: [...rows.filter(({ listed }) => listed).map(plain), ...added[entity]?.listed ?? []],
   }
 }
+
+/** The permissions that some rules go by. */
+export const permissionsIn = ({ read, listed }: ReadingRules): string[] => [...read, ...listed].flatMap(({ permissions }) => permissions)
 
 /** The projects of a module list that decide who reads a node. */
 export const nodeAccessIn = (modules: Record<string, string>): string[] => NODE_ACCESS_PROJECTS.filter((name) => Object.hasOwn(modules, name))

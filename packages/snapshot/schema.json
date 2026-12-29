@@ -342,7 +342,7 @@
           "enum": ["keep", "drop"]
         },
         "unpublished": {
-          "description": "What to do with unpublished content. `roles` is the default and keeps that of nodes, media, content blocks and terms with the rules for who reads it. `drop` leaves all of it out. An object adds to those rules for a module that has permissions of its own.",
+          "description": "What to do with unpublished content. `drop` is the default and leaves it out. `roles` keeps that of nodes, media, content blocks and terms, with the rules for who reads it. An object keeps it too, and adds to those rules for a module that has permissions of its own. Whoever gets a snapshot that keeps it can read every draft in it. Only an administrator reads unpublished content, so a visitor's snapshot has none.",
           "anyOf": [
             {
               "description": "`roles` or `drop`.",
@@ -408,7 +408,7 @@
           ]
         },
         "unpublishedWithNodeAccess": {
-          "description": "What to do with unpublished nodes on a site where a module such as Group decides who reads a node. `drop` is the default. `keep` keeps them under the built-in rules, which can differ from the site's.",
+          "description": "What to do with unpublished nodes on a site where a module such as Group decides who reads a node, when `unpublished` keeps them. `drop` is the default. `keep` keeps them under the built-in rules, which can differ from the site's.",
           "type": "string",
           "enum": ["drop", "keep"]
         },

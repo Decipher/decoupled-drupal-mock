@@ -2,7 +2,7 @@
 
 import { afterEach, describe, expect, it } from 'vitest'
 import { closeServers } from './serve'
-import { recordSiteOf, resource, row } from './sanitize-site'
+import { recordSiteOf, resource, row, withDrafts } from './sanitize-site'
 import type { Row, Site } from './sanitize-site'
 
 afterEach(closeServers)
@@ -45,7 +45,7 @@ const ids = (list: Array<{ id: string }> | undefined) => list?.map(({ id }) => i
 
 describe('a sanitized administrator recording', () => {
   it('leaves out a type a visitor reads nothing of, and keeps one of drafts alone and one the table names', async () => {
-    const { code, out, resources, access, filters } = await recordSiteOf(site)
+    const { code, out, resources, access, filters } = await recordSiteOf(site, withDrafts())
     expect(code, out.join('\n')).toBe(0)
     expect(resources('acme_ledger--entry')).toBeUndefined()
     // Its `status` says that it is turned off, which is no draft.
@@ -67,7 +67,7 @@ describe('a sanitized administrator recording', () => {
   })
 
   it('leaves out a resource that is published and hidden, keeps a draft, and empties what named the first', async () => {
-    const { resources, access } = await recordSiteOf(site)
+    const { resources, access } = await recordSiteOf(site, withDrafts())
     expect(ids(resources('node--page'))).toEqual(['a', 'draft'])
     const { relationships } = resources('node--page')![0]!
     expect(relationships).toEqual({
@@ -98,7 +98,7 @@ describe('a sanitized administrator recording', () => {
   })
 
   it('asks for nothing on account of what is dropped', async () => {
-    const { lines, files } = await recordSiteOf(site, { routes, sanitize: { files: { hashNames: false } } })
+    const { lines, files } = await recordSiteOf(site, withDrafts({ routes, sanitize: { files: { hashNames: false } } }))
     const asked = lines().join('\n')
     expect(asked).not.toMatch(/easy_email|consumer|\/a\/owner|private\.png/)
     expect(asked).not.toContain('path=%2Fhidden')
@@ -123,7 +123,7 @@ it('counts a private file with a status of false once, and no file as unpublishe
 })
 
 describe('the action of a type', () => {
-  const pages = async (action: string) => ids((await recordSiteOf(site, { sanitize: { types: { 'node--*': action } } })).resources('node--page'))
+  const pages = async (action: string) => ids((await recordSiteOf(site, withDrafts({ sanitize: { types: { 'node--*': action } } }))).resources('node--page'))
 
   it('keeps all of it, what is governed, what a visitor reads, or nothing', async () => {
     expect(await pages('keep')).toEqual(['a', 'hidden', 'draft'])

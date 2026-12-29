@@ -1,7 +1,9 @@
 /** Gathers what the report says of unpublished content, once a recording is sanitized. It gives names and counts. */
 
 import type { Drops } from '../sanitize/drops.ts'
-import { entityOf, isGoverned, nodeAccessIn, tableFor } from '../sanitize/unpublished.ts'
+import type { Policy } from '../sanitize/policy.ts'
+import { entityOf, GOVERNED, isGoverned, nodeAccessIn, permissionsIn, rulesFor, soundsUnpublished, tableFor } from '../sanitize/unpublished.ts'
+import type { ReadingRules } from '../sanitize/unpublished.ts'
 import type { UnpublishedReport } from '../sanitize/unpublished-report.ts'
 import type { RecordContext } from './context.ts'
 import { unpublishedCopies } from './unpublished.ts'
@@ -29,6 +31,30 @@ const leftWholeOf = ({ policy, drops: { counts, decisions } }: ReturnType<NonNul
   : [...counts].filter(([type, { unpublished }]) => unpublished && decisions.get(type)!.action === 'drop' && decisions.get(type)!.by === 'fallback')
       .map(([type, { read, unpublished }]) => ({ type, read, unpublished })).sort((a, b) => a.type < b.type ? -1 : 1)
 
+/** The roles that hold each permission, by all the roles that were read, and nothing when none was. */
+const heldPermissions = ({ languages }: RecordContext): Map<string, Set<string>> | undefined => {
+  const roles = Object.values(languages).flatMap(({ listed }) => Object.entries(listed)).filter(([type]) => entityOf(type) === 'user_role').flatMap(([, list]) => list)
+  if (!roles.length) return undefined
+  const held = new Map<string, Set<string>>()
+  for (const { id, attributes } of roles) for (const permission of [attributes?.permissions ?? []].flat().map(String)) held.set(permission, (held.get(permission) ?? new Set()).add(String(attributes!.drupal_internal__id ?? id)))
+  return held
+}
+
+/** Holds the permissions of the site's roles against the rules in the snapshot, and against every rule that there is. */
+const permissionsOf = (context: RecordContext, { unpublished }: Pick<Policy, 'unpublished'>, written: ReadingRules[]): UnpublishedReport['permissions'] => {
+  const held = heldPermissions(context)
+  if (!held || !written.length) return { checked: !!held, understood: [], unknown: [] }
+  const used = new Set(written.flatMap(permissionsIn))
+  const added = typeof unpublished === 'string' ? {} : unpublished
+  const known = new Set(GOVERNED.flatMap((entity) => permissionsIn(rulesFor(entity, { core: context.options.drupal.core, moderated: true }, added)!)))
+  const names = [...held.keys()].sort()
+  return {
+    checked: true,
+    understood: names.filter((name) => used.has(name)),
+    unknown: names.filter((name) => !known.has(name) && soundsUnpublished(name)).map((permission) => ({ permission, roles: [...held.get(permission)!].sort() })),
+  }
+}
+
 /** The parts that stay with unpublished content, by type. One can still have been left out as nothing refers to its revision. */
 const draftPartsOf = ({ draftParts, hidden }: Drops): UnpublishedReport['parts'] => {
   const types = [...draftParts].filter((key) => !hidden.has(key)).map((key) => key.slice(0, key.indexOf(':')))
@@ -45,7 +71,8 @@ const draftPartsOf = ({ draftParts, hidden }: Drops): UnpublishedReport['parts']
  */
 export const unpublishedReportOf = (context: RecordContext, decided: ReturnType<NonNullable<RecordContext['sanitizer']>['decided']>, accounts: ReadonlyMap<string, string[]>, settingOf: (type: string) => string): UnpublishedReport => {
   const { options: { drupal: { core, modules }, modulesUnknown }, languages } = context
-  const { policy: { unpublished, unpublishedWithNodeAccess }, drops, moderation } = decided
+  const { policy, drops, moderation } = decided
+  const { unpublished, unpublishedWithNodeAccess } = policy
   const rulesOf = (type: string): GovernedAccess['unpublished'] => Object.values(languages).map(({ access }) => (access[type] as GovernedAccess | undefined)?.unpublished).find(Boolean)
   const types = [...unpublishedCopies(context)].map(([type, copies]) => ({
     type,
@@ -55,6 +82,7 @@ export const unpublishedReportOf = (context: RecordContext, decided: ReturnType<
   }))
   return {
     setting: unpublished === 'drop' ? 'drop' : 'roles',
+    administrator: context.hasToken,
     added: typeof unpublished === 'string' ? [] : Object.keys(unpublished).sort(),
     moderation,
     core,
@@ -64,6 +92,7 @@ export const unpublishedReportOf = (context: RecordContext, decided: ReturnType<
     uncovered: uncoveredOf(decided, settingOf),
     leftWhole: leftWholeOf(decided),
     nodeAccess: { modules: nodeAccessIn(modules), checked: !modulesUnknown, setting: unpublishedWithNodeAccess, left: [...drops.counts.values()].reduce((sum, { nodeAccess }) => sum + nodeAccess, 0) },
+    permissions: permissionsOf(context, policy, types.flatMap(({ type }) => rulesOf(type) ?? [])),
     noAuthor: !accounts.size && types.some(({ type }) => rulesOf(type)?.read.some(({ own }) => own)),
   }
 }

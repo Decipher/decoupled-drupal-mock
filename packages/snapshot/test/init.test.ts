@@ -386,15 +386,18 @@ describe('an administrator\'s access', () => {
   it('asks about drafts, and keeps them only after a warning', async () => {
     const { base } = await site(oneLanguage(['node--page']))
     const left = await init(base, admin)
-    expect(left.config).toMatchObject({ sanitize: { unpublished: 'drop' } })
-    const kept = await init(base, { ...admin, 'read every draft': 'yes' })
+    expect(left.config).toHaveProperty('access')
+    expect(left.config).not.toHaveProperty('sanitize')
+    expect(left.text).toContain('Unpublished content is left out.')
+    expect(left.asked.filter((question) => /unpublished|draft/i.test(question))).toHaveLength(1)
+    const kept = await init(base, { ...admin, 'Keep unpublished content': 'yes' })
     expect(kept.text).toContain('Unpublished content is kept.')
     // The engine does not apply the rules yet, so the wizard says what the page on sanitizing says.
-    expect(kept.text).toContain(`Unpublished content can be kept. The files of the snapshot hold it for anyone who opens them. ${SHOWN_FOR_NOW}`)
+    expect(kept.text).toContain(`Unpublished content, such as drafts, is left out unless you keep it. Whoever gets the snapshot can then read all of it. ${SHOWN_FOR_NOW}`)
     expect(kept.text).not.toContain('permissions allow')
     const page = readFileSync(join(import.meta.dirname, '../../../docs/sanitization.md'), 'utf8')
     expect(page.split('\n').find((line) => line.startsWith('- **The files hold [unpublished content]'))).toMatch(new RegExp(`${SHOWN_FOR_NOW}$`))
-    expect(kept.config).not.toHaveProperty('sanitize')
+    expect(kept.config).toMatchObject({ sanitize: { unpublished: 'roles' } })
   })
 })
 

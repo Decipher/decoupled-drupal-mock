@@ -78,6 +78,8 @@ Filters that the site failed to answer, which it can have logged as errors: 12. 
 | `visitor`, the default | What the public reads                                                   | Nothing                           |
 | `administrator`        | The same, and also configuration, hidden fields and unpublished content | A Simple OAuth client, or a token |
 
+The snapshot leaves out [unpublished content](sanitization.md#unpublished-content) unless the config keeps it.
+
 **There is nothing between the two.** You can't yet record what a signed-in member sees, or any other role. A type that a visitor can't read is left out by default. The action [`keep`](sanitization.md#rules) keeps it, but the snapshot doesn't say who reads it. That goes for a type that a module of your own guards with an access hook too. The mock refuses it to a visitor and shows all of it to any account that signs in.
 
 Start as a visitor, and look at what your frontend misses. A frontend that reads its display settings from JSON:API often needs the administrator level, as a visitor may not read those.
