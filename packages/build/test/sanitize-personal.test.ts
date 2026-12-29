@@ -37,9 +37,16 @@ describe('a replacement that does not fit its field', () => {
     ['field_site', undefined, { uri: 'internal:/node/1', title: 'x' }, { uri: 'redacted', title: 'redacted' }, true],
     ['field_day', undefined, '2024-01-02', 'redacted', true],
     ['field_choice', 'list_string', 'one', 'redacted', true],
-    ['metatag', undefined, [{ tag: 'meta' }], [{ tag: 'redacted' }], true],
+    ['metatag', undefined, [{ tag: 'meta', attributes: {} }], [{ tag: 'redacted', attributes: {} }], true],
+    ['field_level', 'list_integer', 3, 0, true],
+    ['field_age', undefined, 44, 'redacted', true],
     ['field_note', 'string', 'one', 'redacted', false],
     ['field_site', undefined, 'https://planted.test', null, false],
     ['mail', 'email', 'sam@planted.test', 'user-1@example.com', false],
-  ])('%s of the storage type %s: %j', (field, storage, original, replacement, expected) => { expect(losesForm(field, storage, original, replacement)).toBe(expected) })
+  ])('%s of the storage type %s: %j', (field, storage, original, replacement, expected) => { expect(losesForm({ field, replacer: 'redact', original, replacement }, storage)).toBe(expected) })
+
+  it('is not a name that was an address, or a secret of configuration', () => {
+    expect(losesForm({ field: 'name', replacer: 'name', original: 'sam@planted.test', replacement: 'user-1' }, undefined)).toBe(false)
+    expect(losesForm({ field: 'settings', by: 'configuration', replacer: 'redact', original: { secret: { url: 'https://planted.test' } }, replacement: { secret: { url: '<redacted>' } } }, undefined)).toBe(false)
+  })
 })

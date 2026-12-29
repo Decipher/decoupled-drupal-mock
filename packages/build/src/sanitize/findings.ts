@@ -1,8 +1,10 @@
 // What cleaning a snapshot did, in names and counts, and the lines a run prints of it. It holds no value of the site.
+import type { Resource } from 'decoupled-drupal-mock'
 import { NOT_RECORDED } from './file-names.ts'
 import { SHORTEST } from './originals.ts'
 import type { PersonalField } from './personal.ts'
 import type { FieldChoice } from './field-rules.ts'
+import type { Change, Choice } from './replace.ts'
 import { REASONS } from './requests.ts'
 import type { Reason } from './requests.ts'
 import type { Outcome, SweepCounts } from './sweep.ts'
@@ -16,7 +18,7 @@ export interface ReplacedField extends FieldChoice {
   own: number
   /** How many were where a recorded answer repeats them. */
   repeated: number
-  /** Set where a replacement is not valid for the field, such as `redacted` for a link. */
+  /** Set where a replacement is not valid for the field, which is a mistake in the rules. */
   invalid?: true
 }
 
@@ -24,6 +26,8 @@ export interface ReplacedField extends FieldChoice {
 export interface Findings {
   /** The fields with replaced values, by type and field. */
   replaced: Map<string, ReplacedField>
+  /** The fields that a rule was for and that keep a choice from a list or a code, with the resources that have each. */
+  choices: Map<string, Pick<FieldChoice, 'by' | 'rule'> & { ids: Set<string> }>
   /** What was taken out: copies of resources, and references to one that is left out. */
   taken: { resource: number, reference: number }
   /** How many recorded routes lost something, and how many were about something dropped alone and went. */
@@ -51,6 +55,24 @@ export interface Findings {
   fileNames?: { files: number, unknown: number }
   /** Takes the originals out of a text, for what is written about the snapshot. */
   mask: (text: string) => string
+}
+
+/** Counts one change of a resource, or each value that was replaced in one of configuration. */
+export const countChange = (counts: Findings['replaced'], { type }: Resource, { by, rule, replacer, field, property, paths }: Change, { own, invalid }: { own: boolean, invalid: boolean }): void => {
+  for (const path of paths ?? [property ? `${field}.${property}` : field]) {
+    const count: ReplacedField = counts.get(`${type}.${path}`) ?? { by, rule, replacer, own: 0, repeated: 0 }
+    count[own ? 'own' : 'repeated']++
+    if (invalid) count.invalid = true
+    counts.set(`${type}.${path}`, count)
+  }
+}
+
+/** Counts the fields of one resource that a rule was for and that keep their choice. */
+export const countChoices = (counts: Findings['choices'], { type, id }: Resource, choices: Choice[]): void => {
+  for (const { field, property, by, rule } of choices) {
+    const name = `${type}.${property ? `${field}.${property}` : field}`
+    counts.set(name, { by, rule, ids: (counts.get(name)?.ids ?? new Set<string>()).add(id) })
+  }
 }
 
 /** The sum of some counts. */

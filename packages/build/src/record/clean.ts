@@ -10,7 +10,8 @@ import { cleanBody, eachResource, isAboutDropped } from '../sanitize/document.ts
 import { pruneAccess } from '../sanitize/drops.ts'
 import type { Drops } from '../sanitize/drops.ts'
 import { storageTypes } from '../sanitize/field-rules.ts'
-import type { Findings, ReplacedField, RequestsLeft } from '../sanitize/findings.ts'
+import { countChange, countChoices } from '../sanitize/findings.ts'
+import type { Findings, RequestsLeft } from '../sanitize/findings.ts'
 import { keptByRule } from '../sanitize/kept-by-rule.ts'
 import { idOf, stableKeys } from '../sanitize/keys.ts'
 import { omissionsOf, withoutOmissions } from '../sanitize/omissions.ts'
@@ -19,7 +20,7 @@ import { losesForm, personalFields } from '../sanitize/personal.ts'
 import { configFieldRule, decideType, fieldsOf } from '../sanitize/policy.ts'
 import type { Policy } from '../sanitize/policy.ts'
 import { replaceValues } from '../sanitize/replace.ts'
-import type { Change, Replacements } from '../sanitize/replace.ts'
+import type { Replacements } from '../sanitize/replace.ts'
 import { askedTypes, heldDropped, judgeQuery, relationsOf } from '../sanitize/requests.ts'
 import type { Reason, Relations } from '../sanitize/requests.ts'
 import { createSweeper } from '../sanitize/sweep.ts'
@@ -143,27 +144,20 @@ const applyRules = (snapshot: Recording['snapshot'], rules: CleanRules, replacem
   /** The files that a reference to was emptied, such as the picture of an account. */
   const emptied = new Set<string>()
   const replaced: Findings['replaced'] = new Map()
+  const choices: Findings['choices'] = new Map()
   const taken: Findings['taken'] = { resource: 0, reference: 0 }
   const routes: Findings['routes'] = { rewritten: 0, left: 0 }
   let pages = 0
 
-  const count = ({ type }: Resource, { by, rule, replacer, field, property, paths, original, replacement }: Change, own: boolean): void => {
-    const invalid = losesForm(field, storageOf?.(type, field), original, replacement)
-    for (const path of paths ?? [property ? `${field}.${property}` : field]) {
-      const counts: ReplacedField = replaced.get(`${type}.${path}`) ?? { by, rule, replacer, own: 0, repeated: 0 }
-      counts[own ? 'own' : 'repeated']++
-      if (invalid) counts.invalid = true
-      replaced.set(`${type}.${path}`, counts)
-    }
-  }
   const clean = (body: unknown, own = false): unknown => cleanBody(withoutOmissions(body, isNameDropped), { isDropped, dropped: (what) => { taken[what]++ }, change: (given) => {
-    const { resource, changes } = replaceValues(given, replacements)
+    const { resource, changes, choices: stay } = replaceValues(given, replacements)
     // The changes hold the originals, which only the sweep may have. The names of their fields are counted.
     originals.add(given, changes, kindOf(given.type) === 'user')
     for (const change of changes) {
-      count(given, change, own)
+      countChange(replaced, given, change, { own, invalid: losesForm(change, storageOf?.(given.type, change.field)) })
       for (const { type, id } of [given.relationships?.[change.field]?.data ?? []].flat()) if (type === 'file--file') emptied.add(id)
     }
+    countChoices(choices, given, stay)
     return resource
   } })
   const page = (): void => { pages++ }
@@ -191,7 +185,7 @@ const applyRules = (snapshot: Recording['snapshot'], rules: CleanRules, replacem
     const cleaned = clean(body, file.startsWith('resources/'))
     return Array.isArray(cleaned) && !cleaned.length ? undefined : cleaned
   })
-  return { originals, emptied, done: { replaced, taken, routes, pages } }
+  return { originals, emptied, done: { replaced, choices, taken, routes, pages } }
 }
 
 /** Puts the replacements in the place of the originals wherever they still are. It gives the resources as they are written, and the ones in the recorded routes. */

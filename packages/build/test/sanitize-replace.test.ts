@@ -55,13 +55,13 @@ describe('an account', () => {
     }
     expect(attributesOf([account(12, added)])).toMatchObject({
       field_biography: { value: 'Redacted.', format: 'basic_html', processed: '<p>Redacted.</p>' },
-      field_phone: 'redacted',
+      field_phone: '202-555-0100',
       field_age: 0,
       field_newsletter: true,
-      metatag: [{ tag: 'redacted', attributes: { name: 'redacted', content: 'redacted' } }],
+      metatag: [{ tag: 'meta', attributes: { name: 'title', content: 'redacted' } }],
       path: { alias: null, pid: 3, langcode: 'en' },
     })
-    expect(attributesOf([account(12, { path: '/people/marlow-quibble' })]).path).toBe('redacted')
+    expect(attributesOf([account(12, { path: '/people/marlow-quibble' })]).path).toBe('/user-12')
   })
 
   it('gets the same name in a copy a visitor read, which has no id', () => {
@@ -90,7 +90,7 @@ describe('an account', () => {
 
   it('keeps everything when it is not to be anonymised, bar what a rule names', () => {
     const before = account(12, { field_phone: '01632 960123' }, { user_picture: { data: { type: 'file--file', id: 'f' } } })
-    expect(sanitize([before], { users: { anonymise: false } })[0]).toEqual({ resource: before, changes: [] })
+    expect(sanitize([before], { users: { anonymise: false } })[0]).toEqual({ resource: before, changes: [], choices: [] })
     expect(attributesOf([before], { users: { anonymise: false }, fields: { 'user--user.mail': 'fake' } })).toMatchObject({ name: 'marlow-q', mail: 'user-12@example.com' })
   })
 
@@ -149,10 +149,10 @@ describe('the rules by name', () => {
 describe('the rules by storage type', () => {
   it('replace a telephone number whatever its field is called', () => {
     const line = storage('node', 'field_direct_line', 'telephone')
-    expect(field('field_direct_line', '01632 960123', {}, line)).toBe('555-0100')
-    expect(field('fieldDirectLine', '01632 960123', {}, line)).toBe('555-0100')
-    expect(field('field_direct_line', { value: '01632 960123', e164: '+441632960123', note: 'Odette' }, {}, line)).toEqual({ value: '555-0100', e164: '+12025550100', note: 'redacted' })
-    expect(field('field_direct_line', { value: '01632 960123', e164: null }, {}, line)).toEqual({ value: '555-0100', e164: null })
+    expect(field('field_direct_line', '01632 960123', {}, line)).toBe('202-555-0100')
+    expect(field('fieldDirectLine', '01632 960123', {}, line)).toBe('202-555-0100')
+    expect(field('field_direct_line', { value: '01632 960123', e164: '+441632960123', note: 'Odette' }, {}, line)).toEqual({ value: '202-555-0100', e164: '+12025550100', note: 'redacted' })
+    expect(field('field_direct_line', { value: '01632 960123', e164: null }, {}, line)).toEqual({ value: '202-555-0100', e164: null })
     expect(field('field_direct_line', '01632 960123')).toBe('01632 960123')
   })
 
@@ -176,7 +176,7 @@ describe('the rules by storage type', () => {
     const stores = [storage('node', 'field_line', 'string'), storage('media', 'field_line', 'telephone'), storage('media', 'field_note', 'string')]
     expect(field('field_line', 'A1', {}, ...stores)).toBe('A1')
     const renamed = resource('branch', { field_line: '01632 960123', field_note: 'Shut', title: 'North' })
-    expect(attributesOf([renamed, ...stores])).toEqual({ field_line: '555-0100', field_note: 'Shut', title: 'North' })
+    expect(attributesOf([renamed, ...stores])).toEqual({ field_line: '202-555-0100', field_note: 'Shut', title: 'North' })
   })
 
   it('are not there when no field storage was read', () => {
@@ -192,8 +192,8 @@ describe('the rules of a config', () => {
   })
 
   it.each([
-    ['field_phone', '01632 960123', '555-0100'],
-    ['homePhoneNumber', '01632 960123', '555-0100'],
+    ['field_phone', '01632 960123', '202-555-0100'],
+    ['homePhoneNumber', '01632 960123', '202-555-0100'],
     ['field_email', 'odette@quibble.example', 'node--office.5.field_email@example.com'],
     ['title', ['Odette', 'Marlow'], ['node-5', 'node-5-2']],
     ['field_born', '1980-02-03', '1970-01-01'],
@@ -239,7 +239,7 @@ describe('what was replaced', () => {
     const copy = structuredClone(before)
     const after = sanitize(before)
     expect(before).toEqual(copy)
-    expect(after[1]).toEqual({ resource: before[1], changes: [] })
+    expect(after[1]).toEqual({ resource: before[1], changes: [], choices: [] })
   })
 
   it('leaves ids, links and every reference, with those to what is missing or virtual', () => {

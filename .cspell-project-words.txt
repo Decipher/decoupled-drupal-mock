@@ -57,6 +57,7 @@ frontpage
 gitleaks
 Gnomovision
 goalgorilla
+googlebot
 graphql
 gunzip
 gunzipped
@@ -65,6 +66,7 @@ hreflang
 hrefs
 Inicio
 ironman
+itemprop
 itok
 jannamiesner
 jsdom

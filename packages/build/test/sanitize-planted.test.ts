@@ -77,6 +77,15 @@ describe('a site with planted values', () => {
     expect(lacks(PLACES.map(replaced))).toEqual([])
   })
 
+  it('has a valid value in each field of an account that lost its own', async () => {
+    const { files } = await record({})
+    const accounts = JSON.parse(files.find(([file]) => file === 'dump/resources/en/user--user.json.gz')![1]) as Array<{ id: string, attributes: Record<string, unknown> }>
+    expect(accounts.find(({ id }) => id === 'author')!.attributes).toMatchObject({
+      field_site: { uri: 'https://example.com/user-7', title: 'redacted' }, field_settings: '{"note":"redacted"}', field_diet: KEPT['a choice from a list, of an account'],
+      metatag: [{ tag: 'meta', attributes: { name: 'title', content: 'redacted' } }, { tag: 'link', attributes: { rel: 'canonical', href: 'https://example.com/user-7' } }],
+    })
+  })
+
   it('has none but the addresses in its texts when a visitor reads it, who is not told whose they are', async () => {
     const { everything, lacks } = await record({ visitor: true })
     expect(everything.match(/planted(?!\.[a-z]+(@|%40)site\.test)/gi)).toBeNull()
@@ -89,6 +98,8 @@ describe('a site with planted values', () => {
     expect(lacks([...Object.values(KEPT), BY_RULE.value])).toEqual([])
     const { json, markdown } = report()!
     expect(json.keptByRule).toEqual([{ field: BY_RULE.field, count: 1 }])
+    expect(json.choices).toEqual([{ field: 'user--user.field_diet', rule: 'user.*', count: 1 }])
+    expect(json.invalid).toEqual([])
     expect(json.personal).toEqual(expect.arrayContaining([
       { field: 'node--page.field_notes', look: 'address', count: 1 }, { field: 'node--page.field_notes', look: 'telephone', count: 1 },
       { field: 'node--page.field_first_name', look: 'name', count: 1 }, { field: BY_RULE.field, look: 'address', count: 1 },

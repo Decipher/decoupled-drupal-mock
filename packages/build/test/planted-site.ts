@@ -33,6 +33,9 @@ export const REPLACED = {
   'a telephone field of an account': 'planted 0100',
   'a field of an account that another module adds': 'planted hobby',
   'the path of an account': '/people/planted-author',
+  'a link of an account': 'https://planted.test/author',
+  'the metatag of an account': 'planted metatag',
+  'a text with JSON in it, of an account': 'planted preferences',
   'the name on a comment': 'Planted Commenter',
   'the address on a comment': 'planted.commenter@site.test',
   'the home page on a comment': 'https://planted.test/home',
@@ -74,6 +77,7 @@ export const KEPT = {
   'a name in the folder of a file': 'kim-remains/',
   'a name in a longer word': 'preKim Remains',
   'a name that is too short to look for': 'told by Kit',
+  'a choice from a list, of an account': 'oat-milk',
 } as const
 
 /** The field that a rule of the config can keep, and its value. The defaults replace it. */
@@ -86,13 +90,15 @@ const account = (id: string, uid: number, attributes: Record<string, unknown>, r
 }
 const to = (type: string, id: string, target?: number | string) => ({ type, id, ...(target === undefined ? {} : { meta: { drupal_internal__target_id: target } }) })
 const hidden = (given: Row): Row => ({ ...given, visitor: 'none' })
-const stored = (name: string, type: string): Row => row('field_storage_config--field_storage_config', name, { entity_type: 'node', field_name: name, field_storage_config_type: type, dependencies: {} })
+const stored = (name: string, type: string, entity = 'node'): Row => row('field_storage_config--field_storage_config', name, { entity_type: entity, field_name: name, field_storage_config_type: type, dependencies: {} })
 const file = (id: string, name: string): Row => row('file--file', id, { filename: name, uri: { value: `public://${name}`, url: `/sites/default/files/${name}` } })
 const html = (body: string): Answer => ({ status: 404, headers: { 'content-type': 'text/html' }, body: `<!DOCTYPE html><html><body>${body}</body></html>` })
 
 const author = account('author', 7, {
   name: REPLACED['the name of an account'], display_name: REPLACED['the displayed name of an account'], mail: REPLACED['the address of an account'], init: REPLACED['the first address of an account'],
   field_about: text(REPLACED['a text field of an account']), field_phone: REPLACED['a telephone field of an account'], field_hobby: [REPLACED['a field of an account that another module adds']],
+  field_site: { uri: REPLACED['a link of an account'], title: 'Site' }, field_diet: KEPT['a choice from a list, of an account'], field_settings: JSON.stringify({ note: REPLACED['a text with JSON in it, of an account'] }),
+  metatag: [{ tag: 'meta', attributes: { name: 'title', content: REPLACED['the metatag of an account'] } }, { tag: 'link', attributes: { rel: 'canonical', href: REPLACED['a link of an account'] } }],
   path: { alias: REPLACED['the path of an account'], pid: 1, langcode: 'en' },
 }, { user_picture: { data: to('file--file', 'picture') } })
 const mentioned = PLACES.map((place) => account(place, uidOf(place), { name: `Planted ${place}`, mail: `planted.${place}@site.test` }))
@@ -130,7 +136,7 @@ export const planted: Site = {
     ],
     'comment--comment': [comment],
     'user--user': [author, ...mentioned, account('kim', 90, { name: 'Kim Remains' }), account('kit', 91, { name: 'Kit' }), account('stranger', 8, { name: LEFT_OUT['an account that nothing refers to'] })],
-    'field_storage_config--field_storage_config': [stored('field_line', 'telephone'), stored('field_desk', 'email'), stored('field_place', 'address')],
+    'field_storage_config--field_storage_config': [stored('field_line', 'telephone'), stored('field_desk', 'email'), stored('field_place', 'address'), stored('field_diet', 'list_string', 'user')],
     'view--view': [view],
     'menu--menu': [row('menu--menu', 'm', { drupal_internal__id: 'main', dependencies: {} })],
     'user_role--user_role': [row('user_role--user_role', 'r', { drupal_internal__id: 'friends', label: KEPT['a name in configuration'], dependencies: {} })],

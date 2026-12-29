@@ -110,7 +110,13 @@ export const recordSiteOf = async (site: Site, config: Record<string, unknown> =
     /** Everything that was written or printed. */
     everything: () => [textOf(dump), textOf(`${dump}.report`), textOf(join(dir, 'oracle')), ...out].join('\n'),
     /** The report, as JSON and as Markdown, or nothing where there is none. */
-    report: () => existsSync(`${dump}.report`) ? { json: JSON.parse(readFileSync(`${dump}.report/report.json`, 'utf8')) as Report, markdown: readFileSync(`${dump}.report/report.md`, 'utf8') } : undefined,
+    report: () => {
+      if (!existsSync(`${dump}.report`)) return undefined
+      const json = JSON.parse(readFileSync(`${dump}.report/report.json`, 'utf8')) as Report
+      // No rule may make a value that its field cannot hold, whatever a test is about.
+      if (json.invalid.length) throw new Error(`Replacements that are not valid: ${json.invalid.join(', ')}`)
+      return { json, markdown: readFileSync(`${dump}.report/report.md`, 'utf8') }
+    },
     /** What is beside the config once the command is done. */
     beside: () => readdirSync(dir).sort(),
     files: () => existsSync(join(dump, 'files')) ? readdirSync(join(dump, 'files')) : [],

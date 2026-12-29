@@ -6,6 +6,8 @@ import { isFields } from './document.ts'
 import { idOf } from './keys.ts'
 import { isMachineName, plainName } from './names.ts'
 import type { Change } from './replace.ts'
+import { parsedJson } from './value-forms.ts'
+import { standIn } from './values.ts'
 
 /** What a value is, as that decides how it is looked for. */
 type Source = 'address' | 'name' | 'secret' | 'other'
@@ -97,13 +99,20 @@ export const vocabularyOf = (resources: Iterable<Resource>, isConfig: (resource:
   return { words, values }
 }
 
-/** The strings and numbers of a value that were replaced, each as text with what took its place and the property it was in. They are originals. */
-export const leavesOf = (original: unknown, replacement: unknown, property?: string): Array<{ text: string, replacement: string, property: string | undefined }> => {
+/**
+ * The strings and numbers of a value that were replaced, each as text with what took its place and the property it was
+ * in. They are originals. One that is JSON is given with the strings and numbers in it.
+ */
+const leavesOf = (original: unknown, replacement: unknown, property?: string): Array<{ text: string, replacement: string, property: string | undefined }> => {
   if (typeof original === 'string') {
     const text = original.trim()
     if (!text || original === replacement) return []
-    // Where the field became null, a path stays a path.
-    return [{ text, replacement: typeof replacement === 'string' ? replacement : text.startsWith('/') ? '/redacted' : 'redacted', property }]
+    const inside = parsedJson(text)
+    return [
+      // Where the field became null, a path stays a path and a link a link.
+      { text, replacement: typeof replacement === 'string' ? replacement : standIn(text), property },
+      ...(inside ? leavesOf(inside, typeof replacement === 'string' ? parsedJson(replacement) : undefined, property) : []),
+    ]
   }
   // A zero says nothing, and it is what takes the place of any other number.
   if (typeof original === 'number') return original === 0 || original === replacement ? [] : [{ text: String(original), replacement: '0', property }]

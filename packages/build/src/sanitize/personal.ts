@@ -4,7 +4,8 @@ import type { Resource } from 'decoupled-drupal-mock'
 import { idOf } from './keys.ts'
 import { hasAddress, hasTelephone } from './looks.ts'
 import { plainName } from './names.ts'
-import { leavesOf } from './originals.ts'
+import type { Change } from './replace.ts'
+import { isUnfit } from './value-forms.ts'
 
 /** What makes a field look personal. */
 export const LOOKS = { name: 'its name', address: 'an email address in it', telephone: 'a telephone number in it' } as const
@@ -50,21 +51,12 @@ export const personalFields = (resources: Iterable<Resource>, isConfig: (resourc
   return [...found.values()].map(({ field, look, ids }) => ({ field, look, count: ids.size })).sort((a, b) => a.field < b.field ? -1 : a.field > b.field ? 1 : 0)
 }
 
-/** The storage types whose values have a form of their own, which `redacted` is not in. */
-const WITH_FORM = new Set(['list_string', 'link', 'uri', 'datetime', 'daterange', 'language', 'color_field_type'])
-
-/** Text with a form: a link, a path, or a date. */
-const FORM = /^[a-z][a-z0-9+.-]*:\S+$|^\/\S*$|^\d{4}-\d\d-\d\d/i
-
 /**
- * Whether a replacement is not valid for its field: the word `redacted` where a link, a date or a choice from a list was.
+ * Whether a replacement is not valid for its field. The rules make one that is, so this finds a mistake in them.
  *
- * @param field - The field's name.
- * @param storage - Its storage type, where that is known.
- * @param original - What it held.
- * @param replacement - What it holds now.
+ * @param change - What the field held and holds now, and the rule for it.
+ * @param storage - The storage type of the field, where that is known.
  */
-export const losesForm = (field: string, storage: string | undefined, original: unknown, replacement: unknown): boolean => {
-  const redacted = replacement === null ? [] : leavesOf(original, replacement).filter((leaf) => leaf.replacement === 'redacted')
-  return redacted.length > 0 && (WITH_FORM.has(storage ?? '') || plainName(field) === 'metatag' || redacted.some(({ text }) => FORM.test(text)))
-}
+export const losesForm = ({ field, by, replacer, original, replacement }: Pick<Change, 'field' | 'replacer' | 'original' | 'replacement'> & Partial<Change>, storage: string | undefined): boolean =>
+  // A secret in configuration becomes one fixed word, whatever it looked like. Nothing can use a made-up one.
+  by !== 'configuration' && isUnfit(original, replacement, { field, storage }, replacer === 'name')

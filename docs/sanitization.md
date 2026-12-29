@@ -18,15 +18,16 @@ node --experimental-strip-types packages/build/src/cli.ts record snapshot.json -
 
 Start with the fields that were kept and look personal. The tool goes by the name of a field, and by an email address or a telephone number in its text. It does not know what a text means, so a story about a person is not in the list.
 
-| Section of the report                     | What to do with it                                                           |
-| ----------------------------------------- | ---------------------------------------------------------------------------- |
-| Types left out by default                 | Copy the setting beside a type to keep it                                    |
-| Fields only an administrator reads        | Check that whoever gets the snapshot may read them                           |
-| Fields kept by a rule of the config       | Check that each is meant to be shared                                        |
-| Replacements that are not valid           | Expect `redacted` in a link, a date or metatags, or set a rule for the field |
-| Accounts by role                          | Pick an account that a test signs in as                                      |
-| The search for replaced values            | Look at what was left in configuration, file names and longer words          |
-| References to what is not in the snapshot | Know that the ids of drafts are in the files                                 |
+| Section of the report                     | What to do with it                                                  |
+| ----------------------------------------- | ------------------------------------------------------------------- |
+| Types left out by default                 | Copy the setting beside a type to keep it                           |
+| Fields only an administrator reads        | Check that whoever gets the snapshot may read them                  |
+| Fields kept by a rule of the config       | Check that each is meant to be shared                               |
+| Choices that were kept                    | Set a field to `null` if its choice says too much                   |
+| Replacements that are not valid           | Expect none. One that is listed is a mistake in the tool            |
+| Accounts by role                          | Pick an account that a test signs in as                             |
+| The search for replaced values            | Look at what was left in configuration, file names and longer words |
+| References to what is not in the snapshot | Know that the ids of drafts are in the files                        |
 
 A recording that takes the place of an earlier one takes the place of its report too.
 
@@ -146,6 +147,31 @@ A visitor may read an account without its internal id. Then the name is made fro
 A page can thank somebody whose account is not kept, such as the author of a draft. So `record` also reads the accounts that left out content refers to. Their names and addresses are [looked for](#the-search-for-replaced-values) and get the same made-up ones, and nothing else of them is used.
 
 An account that no content refers to is not read, so its name stays in a text. `"keep": "all"` reads every account. None is read when `skipTypes` or a `drop` rule names their type.
+
+## Made-up values
+
+A value that a rule replaces gets one that is valid for its field, so a frontend that parses it goes on working. The site's field configuration tells the form of a field where the snapshot has it. Otherwise the value and its key do.
+
+| What the field held                              | What takes its place                                                         |
+| ------------------------------------------------ | ---------------------------------------------------------------------------- |
+| An email address                                 | An address at `example.com`                                                  |
+| A link                                           | The same scheme and a made-up path, on `example.com` where it has a host     |
+| A path or a fragment                             | A made-up one                                                                |
+| A telephone number                               | `555-0100`, `202-555-0100` or `+12025550100`, whichever is closest in length |
+| A date, with or without a time                   | The first day of 1970, written in the same way                               |
+| A number, or a string that is one                | Zero, with as many decimals                                                  |
+| A formatted text                                 | `Redacted.`, in the same text format                                         |
+| A UUID, an IP address or a color                 | A made-up one                                                                |
+| Metatags, a postal address or any other object   | Each part by its own form. The keys and the kinds of the tags stay           |
+| JSON in a string                                 | JSON with the values in it replaced                                          |
+| Any other text                                   | `redacted`, or the made-up name of the resource under `fake`                 |
+| A choice from a list                             | It stays                                                                     |
+| A boolean, or a code for a language or a country | It stays                                                                     |
+| A link to an entity or a route of the site       | It stays                                                                     |
+
+Dates are fixed and not shifted, as whoever knows one real date could work out the others.
+
+No made-up value is valid for a choice from a list, and the choice names nobody by itself. The report counts the fields where a rule left one. Only `null` takes it out, even where the rule is one of the config. Without the field configuration, as in a visitor's snapshot, a choice looks like any other word and becomes `redacted`.
 
 ## Configuration
 

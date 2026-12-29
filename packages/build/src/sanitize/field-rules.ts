@@ -61,15 +61,15 @@ export const builtInRule = (field: string, kind?: Kind, storage?: string): Field
 export type StorageOf = (type: string, field: string) => string | undefined
 
 /**
- * Reads the storage type of each field from the site's field storage configuration.
+ * Reads the storage type of each field from the site's configuration: that of the storage, or of the field on one type.
  *
  * @param resources - Every resource of the snapshot.
- * @returns The lookup, or nothing when no field storage was read. Only the rules by name apply then.
+ * @returns The lookup, or nothing when neither was read. Only the rules by name apply then.
  */
 export const storageTypes = (resources: Iterable<Resource>): StorageOf | undefined => {
   const byEntity = new Map<string, Map<string, string>>()
   for (const { attributes } of resources) {
-    const { entity_type: entity, field_name: field, field_storage_config_type: storage } = attributes ?? {}
+    const { entity_type: entity, field_name: field, field_storage_config_type: stored, field_type: storage = stored } = attributes ?? {}
     if (typeof entity !== 'string' || typeof field !== 'string' || typeof storage !== 'string') continue
     byEntity.set(entity, (byEntity.get(entity) ?? new Map<string, string>()).set(plainName(field), storage))
   }

@@ -6,6 +6,7 @@
 
 import type { Access } from 'decoupled-drupal-mock'
 import type { Drops } from '../sanitize/drops.ts'
+import type { FieldChoice } from '../sanitize/field-rules.ts'
 import { totalOf } from '../sanitize/findings.ts'
 import type { Findings } from '../sanitize/findings.ts'
 import { idOf } from '../sanitize/keys.ts'
@@ -114,14 +115,19 @@ const masked = (value: unknown, mask: Findings['mask'], ofSite = false): unknown
     : [key, FIXED.has(key) ? item : masked(item, mask, NAMED_BY_SITE.has(key))]))
 }
 
-const warningsOf = (context: RecordContext, policy: Policy, drops: Drops, { personal, hasStorage }: Findings, types: TypeReport[]): string[] => {
+/** A rule as the report names it. */
+const ruleText = ({ by, rule }: Pick<FieldChoice, 'by' | 'rule'>): string => by === 'config' ? `the config's rule ${rule}` : rule
+
+const warningsOf = (context: RecordContext, policy: Policy, drops: Drops, { personal, hasStorage, choices }: Findings, types: TypeReport[]): string[] => {
   const drafts = types.reduce((sum, { unpublished = 0 }) => sum + unpublished, 0)
   const against = keptAgainstTable(policy, drops)
+  const refused = [...choices].filter(([, { by }]) => by === 'config').map(([field]) => field).sort()
   return [
     ...(context.hasToken ? ['The site was read as an administrator. The snapshot has configuration and fields that a visitor does not get.'] : []),
     ...(context.hasToken && !readMore(context) ? [NOTHING_ADDED] : []),
     ...(drafts ? [`Unpublished resources in the snapshot: ${drafts}. Whoever has the files can read them. Set a type to \`seen\` to leave its unpublished ones out.`] : []),
     ...(against.length ? [`The config keeps types that are left out by default, as they can hold private data: ${against.join(', ')}. Check that they may be shared.`] : []),
+    ...(refused.length ? [`The config has a rule to replace these fields, and they keep their values as no made-up one is valid there: ${refused.join(', ')}. Set them to \`null\` to take the values out.`] : []),
     ...(personal.length ? [`Kept fields that look personal: ${personalCount(personal)}. Read their list below before you share the snapshot.`] : []),
     ...(hasStorage ? [] : ['The field storage was not read, so rules by the type of a field were not used. A telephone number in a field with another name was kept.']),
   ]
@@ -173,7 +179,8 @@ export const reportOf = (context: RecordContext, { warnings, date }: ReportSetup
     requests: requestsOf(context),
     types,
     leftByDefault: types.filter(({ type, action }) => action === 'drop' && drops.decisions.get(type)?.by === 'fallback').map(({ type, read = 0 }) => ({ type, read, keepWith: settingOf(type) })),
-    replaced: [...findings.replaced].sort(([a], [b]) => a < b ? -1 : 1).map(([field, { by, rule, own, repeated }]) => ({ field, rule: by === 'config' ? `the config's rule ${rule}` : rule, resources: own, answers: repeated })),
+    replaced: [...findings.replaced].sort(([a], [b]) => a < b ? -1 : 1).map(([field, { by, rule, own, repeated }]) => ({ field, rule: ruleText({ by, rule }), resources: own, answers: repeated })),
+    choices: [...findings.choices].sort(([a], [b]) => a < b ? -1 : 1).map(([field, choice]) => ({ field, rule: ruleText(choice), count: choice.ids.size })),
     invalid: [...findings.replaced].filter(([, { invalid }]) => invalid).map(([field]) => field).sort(),
     personal: findings.personal,
     keptByRule: fieldCounts(findings.keptByRule),

@@ -62,7 +62,9 @@ export interface Report {
   /** The types that no rule names and a visitor reads nothing of, with what keeps each. */
   leftByDefault: Array<{ type: string, read: number, keepWith: string }>
   replaced: Array<{ field: string, rule: string, resources: number, answers: number }>
-  /** The fields whose replacement is not valid for them. */
+  /** The fields that a rule was for and that keep a choice from a list or a code. */
+  choices: Array<FieldCount & { rule: string }>
+  /** The fields whose replacement is not valid for them. None, unless the rules have a mistake. */
   invalid: string[]
   personal: PersonalField[]
   /** The fields that a rule of the config keeps. */
@@ -107,14 +109,16 @@ const typeSections = ({ types, leftByDefault, administratorOnly }: Report): stri
     ...table(['Type', 'Fields'], Object.entries(administratorOnly).map(([type, fields]) => [code(type), fields.map(code).join(', ')]), 'None.')],
 ]
 
-const fieldSections = ({ replaced, invalid, personal, keptByRule, accounts }: Report): string[][] => [
+const fieldSections = ({ replaced, choices, invalid, personal, keptByRule, accounts }: Report): string[][] => [
   ['## Read these: fields that were kept and look personal', 'The tool cannot tell what a text means. It counts the resources with a field that looks personal, by its name or by a value.',
     ...table(['Field', 'Why it looks personal', 'Resources'], personal.map(({ field, look, count }) => [code(field), LOOKS[look], count]), 'None.')],
   ['## Fields kept by a rule of the config', 'These have the values of the site.',
     ...table(['Field', 'Resources'], keptByRule.map(({ field, count }) => [code(field), count]), 'None.')],
   ['## Replaced values',
     ...table(['Field', 'Rule', 'In resources', 'In recorded answers'], replaced.map(({ field, rule, resources, answers }) => [code(field), rule, resources, answers]), 'None.')],
-  ['## Replacements that are not valid for their field', 'These fields had a link, a date or a choice from a list, and now have the word `redacted`. A frontend that reads one can fail on it.',
+  ['## Choices that were kept', 'A rule was to replace these fields. They hold a choice from a list, a code or a reference, and no made-up value is valid there. So they have the values of the site. A rule of the config that sets one to `null` takes it out.',
+    ...table(['Field', 'Rule', 'Resources'], choices.map(({ field, rule, count }) => [code(field), rule, count]), 'None.')],
+  ['## Replacements that are not valid for their field', 'A made-up value has the form of the one it stands for, so this list is empty. A frontend can fail on a field that is in it, and the tool has a mistake.',
     ...list(invalid.map(code), 'None.')],
   ['## Accounts by role', 'A test can sign in as one of these.',
     ...table(['Role', 'Accounts'], Object.entries(accounts).map(([role, names]) => [code(role), names.join(', ')]), 'No account to sign in as was kept.')],
