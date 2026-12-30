@@ -149,7 +149,7 @@ A picture is copied as it is, and nothing can tell who is in it. Use `placeholde
 }
 ```
 
-A file over one of the limits gets a placeholder. There is no limit unless the config sets one. The placeholders are listed in `files.json.gz`, by the path of each file. That file also names the path below which the site serves its files. A snapshot without it has `/sites/default/files/` and no placeholder.
+A file over one of the limits gets a placeholder. There is no limit unless the config sets one. The files that kept content uses count towards `maxTotalBytes` first, directly or through a media entity. The placeholders are listed in `files.json.gz`, by the path of each file. That file also names the path below which the site serves its files. A snapshot without it has `/sites/default/files/` and no placeholder.
 
 A file is fetched last and without credentials, and only when a kept resource describes it. The report counts the files that were left out and why:
 
@@ -182,6 +182,8 @@ The new name takes the place of the old one everywhere. That includes the URLs o
 
 - **`newest`** reads the resources that were created last. A type that the site doesn't sort by `created`, such as a taxonomy term, is read as with `first`. The log and the report say so.
 - **`first`** reads in the order that the site lists the type in.
+
+The number counts the resources that the reader gets. Some lists have none for a visitor, such as path aliases. The tool reads as many places of such a list, and one page in the order of the ids. If that has none either, the rest is not read.
 
 An exact name goes before a pattern, and a longer pattern before a shorter one. Drafts count towards the limit for an administrator, so fewer can be in the snapshot.
 
@@ -361,7 +363,7 @@ The keys are entity types and not resource types. `read` says who reads a resour
 
 The report lists the permissions that the rules go by and a role of the site holds. It also lists the ones that no rule uses and that seem to be about unpublished content, such as `view latest version`. The run warns of those, as the rules can then let an account read less than the site does, or more. The tool goes by their names, so check them on your site.
 
-Unpublished content of any other type is left out, as no rule says who reads it. The report names those types. That goes for a type that the site has renamed too. The action `keep` on a type keeps it without a rule.
+Unpublished content of any other type is left out, as no rule says who reads it. The report names those types. That goes for a type that the site has renamed too. The action `keep` on a type keeps it without a rule, even when `sanitize.unpublished` is `drop`. `record` and `record --plan` warn of that too.
 
 A type that a visitor reads nothing of is left out whole, with its unpublished content. The report names those that have any, with how many of their resources it is: `node--order (2 of 3)`. Set such a type to `permitted` to have it follow `sanitize.unpublished`:
 

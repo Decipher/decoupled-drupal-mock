@@ -2,27 +2,27 @@
 
 These are measurements of recordings of three generated sites, with 1,000, 10,000 and 100,000 nodes. Use them to choose [limits](#choosing-limits) and a [delay](#choosing-a-delay) for your own.
 
-**A site of 10,000 nodes records whole. One of 100,000 needs a limit.** Without one, the recording of the largest site [failed](#where-it-fails).
+**A site of 10,000 nodes records whole. One of 100,000 needs a limit.** Without one, the recording of the largest site [stopped](#where-it-fails).
 
 They were made on 29 and 30 December 2026. The sites and the tool ran on one machine, so there is no network in the times. Your site will answer slower.
 
 ## Time and requests
 
-Each site was read in English alone. A time with a mark (≈) is an estimate, and the others are measured. The estimate adds 250 ms for each request to the time without a delay. It came within 2% for the five runs that were measured both ways.
+Each site was read in English alone. A time with a mark (≈) is an estimate, and the others are measured. The estimate adds 250 ms for each request to the time without a delay. It came within 2% for five runs that were measured both ways.
 
 | Site    | Read as       | What was read                    | Requests | No delay | 250 ms delay |
 | ------- | ------------- | -------------------------------- | -------: | -------: | -----------: |
 | 1,000   | visitor       | everything                       |    3,351 |     44 s |       15 min |
-| 1,000   | administrator | everything                       |    5,223 |     61 s |       23 min |
+| 1,000   | administrator | everything                       |    3,850 |     48 s |     ≈ 17 min |
 | 10,000  | visitor       | everything                       |   21,659 |  4.5 min |        1.6 h |
-| 10,000  | administrator | everything                       |   36,522 |  7.3 min |      ≈ 2.7 h |
-| 100,000 | visitor       | newest 500 of every type         |    9,575 |  2.2 min |       43 min |
-| 100,000 | administrator | newest 500 of every type         |    8,684 |  2.3 min |       39 min |
-| 100,000 | visitor       | [these limits](#choosing-limits) |   11,425 |  2.8 min |     ≈ 50 min |
-| 100,000 | administrator | [these limits](#choosing-limits) |   13,104 |  4.1 min |        ≈ 1 h |
+| 10,000  | administrator | everything                       |   23,269 |  5.3 min |      ≈ 1.7 h |
+| 100,000 | visitor       | newest 500 of every type         |    6,938 |  2.1 min |     ≈ 31 min |
+| 100,000 | administrator | newest 500 of every type         |    8,644 |  2.2 min |     ≈ 38 min |
+| 100,000 | visitor       | [these limits](#choosing-limits) |   11,390 |  2.9 min |     ≈ 50 min |
+| 100,000 | administrator | [these limits](#choosing-limits) |   13,011 |  4.8 min |        ≈ 1 h |
 | 100,000 | visitor       | newest 45,000 articles, no files |  172,952 |   40 min |       ≈ 13 h |
-| 100,000 | administrator | newest 45,000 articles, no files |  309,784 |   85 min |       ≈ 23 h |
-| 100,000 | visitor       | everything, which failed         |  191,204 |   46 min |       ≈ 14 h |
+| 100,000 | administrator | newest 45,000 articles, no files |  177,729 |   65 min |       ≈ 13 h |
+| 100,000 | visitor       | everything, which stopped        |    1,976 |    6 min |     ≈ 14 min |
 
 The rows with 45,000 articles have all of the other types.
 
@@ -30,7 +30,7 @@ At its default a site that [may be production](snapshot-guide.md#requests-to-the
 
 **Most requests are router lookups.** The tool asks the router for each path, and a node has two: its alias and its system path. On the site of 10,000 nodes that was 18,369 of a visitor's 21,659 requests.
 
-**A second language more than doubles the run.** The site of 1,000 nodes took 5,223 requests in English and 12,640 in English and French. Drupal lists each node in each language, and a language with a prefix is asked for each path in more than one way.
+**A second language more than doubles the run.** The site of 1,000 nodes took 3,850 requests in English and 9,894 in English and French. Drupal lists each node in each language, and a language with a prefix is asked for each path in more than one way.
 
 ## Memory and size
 
@@ -43,9 +43,9 @@ At its default a site that [may be production](snapshot-guide.md#requests-to-the
 | 100,000 | visitor       | newest 500 of every type         |             739 MB |   192 MB |             389 MB |
 | 100,000 | administrator | newest 500 of every type         |             740 MB |   192 MB |             361 MB |
 | 100,000 | visitor       | [these limits](#choosing-limits) |             1.3 GB |   506 MB |             896 MB |
-| 100,000 | administrator | [these limits](#choosing-limits) |             1.4 GB |   506 MB |             898 MB |
+| 100,000 | administrator | [these limits](#choosing-limits) |             1.5 GB |   506 MB |             898 MB |
 | 100,000 | visitor       | newest 45,000 articles, no files |             4.4 GB |   102 MB |             2.3 GB |
-| 100,000 | administrator | newest 45,000 articles, no files |             4.5 GB |    97 MB |             2.2 GB |
+| 100,000 | administrator | newest 45,000 articles, no files |             4.8 GB |    97 MB |             2.2 GB |
 
 The memory is the most that the process had at any time. `verify` and the mock need about the same, as both load the whole snapshot. The text of the generated sites repeats a few words, so it compresses better than yours will.
 
@@ -70,13 +70,14 @@ All were read as a visitor. The last has no files.
 
 ## Where it fails
 
-**A type with too much text.** The recording of all 100,000 nodes as a visitor read the site for 46 minutes, in 191,204 requests. It then stopped with exit code 70 and wrote nothing:
+**A type with too much text.** The recording of all 100,000 nodes as a visitor stopped after 6 minutes and 1,976 requests, with exit code 1. It wrote nothing:
 
 ```text
-RangeError: Invalid string length
+node--article has too much text for a snapshot. The first 49237 resources that were read have more than 500 million characters, which is the most that a snapshot can hold of a type in one language. Nothing was written.
+Limit the type in the config, and record again: `"limits": { "node--article": { "newest": 500 } }`.
 ```
 
-The tool makes one text of all resources of a type, and Node allows a text of 536,870,888 characters. The site has 53,876 published articles of about 10,200 characters each, which is more. The mock has the same limit when it loads a file.
+The tool makes one text of all resources of a type, and Node allows a text of 536,870,888 characters. The tool stops at 500,000,000, as the text can grow before it is written. The site has 53,876 published articles of about 10,200 characters each, which is more. The mock has the same limit when it loads a file. `record --plan` can't warn of it, as JSON:API doesn't say how many resources a type has.
 
 To find how many of your resources fit, divide 500,000,000 by the size of one. A page of 50 tells the size:
 
@@ -100,9 +101,9 @@ Limit a content type that has more than you test with. This config read the larg
 }
 ```
 
-- **Limit nodes before media and files.** A limit doesn't follow references. With the newest 500 of every type, the media of 105 of the 2,000 kept nodes were there. The generated nodes refer to a random picture, so a real site can do better.
-- **Drop path aliases.** A visitor can't read them on most sites, so a snapshot has none by default, but the tool reads them first. As an administrator it asks for each one. Dropping them took the site of 10,000 nodes from 36,522 requests to 22,752, for the same snapshot.
-- **Limit the files.** Set `files.maxTotalBytes` to what a developer's machine can spare, as the mock holds that much in memory. The files are taken in the order of the list, so it can leave out one that a kept node shows. In the run above 288 of the 2,000 pictures were kept. A file past the limit answers 404 for now, as [Public files](sanitization.md#public-files) says.
+- **Limit nodes and not media or files.** A limit doesn't follow references, so a kept node can lose its media entity when the media type has a limit too. With the newest 500 of every type, the media of 105 of the 2,000 kept nodes were there. With the config above it was all of them. The generated nodes refer to a random picture, so a real site can do better.
+- **Drop path aliases.** A visitor can't read them on most sites, so a snapshot has none by default, but the tool reads their list first. Dropping them saves 557 requests as an administrator on the site of 10,000 nodes, for the same snapshot.
+- **Limit the files.** Set `files.maxTotalBytes` to what a developer's machine can spare, as the mock holds that much in memory. The files that kept content uses are taken first, and then the others in the order of the list. In the run above 1,713 of the 2,000 kept nodes have their picture, and the limit was full then. A file past the limit answers 404 for now, as [Public files](sanitization.md#public-files) says.
 - **Name the languages that you need** in `languages`.
 
 ## Choosing a delay
@@ -133,7 +134,7 @@ Everything in them is made up, from a fixed seed. The same number of nodes gives
 
 **Software:** the sites ran Drupal 11.5.1 on PHP 8.4.24 with an opcode cache, PHP's own server and MariaDB 10.11. The modules are Decoupled Router 2.1.0, JSON:API Menu Items 1.2.9, JSON:API Views 1.2.0 and Simple OAuth 6.1.5. The tool ran on Node 24.18.0, with its default heap limit of 4.5 GB.
 
-**Machine:** a Linux container on an Apple ARM processor, with 18 cores. The container may use 16 GB of memory, and other work used about half of it. That work also shared the processor, so a time can be a few percent off.
+**Machine:** a Linux container on an Apple ARM processor, with 18 cores. The container may use 16 GB of memory, and other work used about half of it. That work also shared the processor, so a time can be off. The run with [these limits](#choosing-limits) as a visitor took 2.9 minutes, and 4 minutes when it was repeated.
 
 ## Measuring it yourself
 
