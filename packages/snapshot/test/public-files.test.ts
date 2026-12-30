@@ -82,6 +82,26 @@ describe('the public files of a snapshot', () => {
     expect(markdown).toContain('- With a placeholder in place of its bytes: 1, 0.0 kB in all, past `files.maxTotalBytes`, which is 45')
   })
 
+  it('go by the total with the ones that kept content uses first', async () => {
+    const uuid = (at: number): string => `0000000${at}-0000-4000-8000-000000000000`
+    const media = (at: number, to: string): Row => row('media--image', uuid(at), { name: 'x', status: true }, { field_file: { data: { type: 'file--file', id: to } } })
+    const names = ['alone', 'unused', 'direct', 'shown', 'embedded', 'linked']
+    const site: Site = {
+      types: {
+        'file--file': names.map((name) => file(name === 'linked' ? uuid(9) : name, `${name}.pdf`, { filesize: 10 })),
+        // Nothing refers to the first one.
+        'media--image': [media(1, 'unused'), media(2, 'shown'), media(3, 'embedded')],
+        'node--page': [row('node--page', 'a', { status: true, body: { value: `<drupal-media data-entity-uuid="${uuid(3)}"></drupal-media><a data-entity-uuid="${uuid(9)}">` } }, { field_media: { data: [{ type: 'media--image', id: uuid(2) }] }, field_file: { data: { type: 'file--file', id: 'direct' } } })],
+      },
+      more: Object.fromEntries(names.map((name) => [`${PATH}${name}.pdf`, bytes(10)])),
+    }
+    const fetched = async (config: Record<string, unknown>) => (await record(site, config, { unsanitized: true })).fetched.map(({ url }) => url.slice(PATH.length, -4))
+    expect(await fetched({ maxTotalBytes: 40 })).toEqual(['direct', 'shown', 'embedded', 'linked'])
+    expect(await fetched({ maxTotalBytes: 50 })).toEqual(['direct', 'shown', 'embedded', 'linked', 'alone'])
+    // The order is the list's where no file is left out for another.
+    expect(await fetched({})).toEqual(names)
+  })
+
   it('are measured once they are here where the site does not say how large they are', async () => {
     const { held, list, fetched } = await record(siteOf([file('hero', 'hero.jpg'), file('paper', 'paper.pdf', { filesize: 1 })], { [`${PATH}hero.jpg`]: bytes(30), [`${PATH}paper.pdf`]: bytes(30) }), { maxFileBytes: 20 })
     expect(held).toEqual([])

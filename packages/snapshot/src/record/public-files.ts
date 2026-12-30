@@ -7,6 +7,8 @@
 import type { Resource } from 'decoupled-drupal-mock'
 import { PUBLIC_PATH } from '../public-path.ts'
 import type { FilesReport } from '../sanitize/report.ts'
+import { entityOf } from '../sanitize/unpublished.ts'
+import { targetsOf, UUID } from '../sanitize/unreferenced.ts'
 import { SiteError, StopError } from '../site/errors.ts'
 import type { RecordContext } from './context.ts'
 import { refusalOf } from './files.ts'
@@ -20,7 +22,7 @@ export interface FilesConfig {
   mode?: FilesMode
   /** The most bytes of one file. A larger one gets a placeholder. */
   maxFileBytes?: number
-  /** The most bytes of all files together. One that would pass it gets a placeholder. */
+  /** The most bytes of all files together. One that would pass it gets a placeholder. The files that content uses go first. */
   maxTotalBytes?: number
 }
 
@@ -128,13 +130,35 @@ const dimensionsOf = (resources: Iterable<Resource>): Map<string, { width: numbe
 }
 
 /** A public file that something in the snapshot names. */
-interface Wanted { url: string, placeholder: Placeholder, size: number | undefined }
+interface Wanted { url: string, placeholder: Placeholder, size: number | undefined, used: boolean }
 
 /** Every resource that is kept, in each language. */
 const resourcesOf = ({ languages }: Pick<RecordContext, 'languages'>): Resource[] => Object.values(languages).flatMap(({ resources }) => Object.values(resources).flat())
 
 /** Every file entity that is still in what was read, in each language. */
 export const filesOf = ({ languages }: Pick<RecordContext, 'languages'>): Resource[] => Object.values(languages).flatMap(({ resources }) => resources['file--file'] ?? [])
+
+/**
+ * The ids of the files that the kept content uses: the ones that a resource refers to, or a media entity that one refers
+ * to. A media entity that nothing refers to uses none. A text can have either in it, by its UUID.
+ */
+const filesInUse = (context: Pick<RecordContext, 'languages'>): Set<string> => {
+  const kept = resourcesOf(context)
+  /** The copies of each media entity, by its id. */
+  const media = new Map<string, Resource[]>()
+  for (const resource of kept) if (entityOf(resource.type) === 'media') media.set(resource.id, [...media.get(resource.id) ?? [], resource])
+  const files = new Set(filesOf(context).map(({ id }) => id))
+  const used = new Set<string>()
+  const next = kept.filter(({ id }) => !media.has(id) && !files.has(id))
+  for (let resource = next.pop(); resource; resource = next.pop()) {
+    for (const id of [...targetsOf(resource).map((target) => target.id), ...JSON.stringify(resource.attributes ?? {}).match(UUID) ?? []]) {
+      if (used.has(id) || !(media.has(id) || files.has(id))) continue
+      used.add(id)
+      next.push(...media.get(id) ?? [])
+    }
+  }
+  return used
+}
 
 /** Counts what becomes of the files. */
 const createCounts = (mode: FilesMode) => {
@@ -150,10 +174,12 @@ const createCounts = (mode: FilesMode) => {
 }
 type Counter = ReturnType<typeof createCounts>
 
-/** Finds the files to keep, by their path, and counts the entities whose files are not among them. */
+/** Finds the files to keep, by their path, with the ones that content uses first, and counts the entities whose files are not among them. */
 const wantedFiles = (context: Pick<RecordContext, 'languages' | 'options' | 'publicPath'>, unused: ReadonlySet<string>, { leaveOut }: Counter): Map<string, Wanted> => {
   const wanted = new Map<string, Wanted>()
   const dimensions = dimensionsOf(resourcesOf(context))
+  // Only a limit on all of them leaves out one for another.
+  const inUse = context.options.files?.maxTotalBytes === undefined ? new Set<string>() : filesInUse(context)
   const left = new Map<string, string>()
   for (const entity of filesOf(context)) {
     const place = unused.has(entity.id) ? 'nothing but an account refers to it' : placeOf(entity, context)
@@ -162,10 +188,10 @@ const wantedFiles = (context: Pick<RecordContext, 'languages' | 'options' | 'pub
     const known = wanted.get(place.path)
     // Two entities can be of one file, of which an image field may only name the second.
     const placeholder = { ...known?.placeholder, ...dimensions.get(entity.id), mime: filemime ?? known?.placeholder.mime ?? 'application/octet-stream' }
-    wanted.set(place.path, { url: place.url, placeholder, size: filesize ?? known?.size })
+    wanted.set(place.path, { url: place.url, placeholder, size: filesize ?? known?.size, used: inUse.has(entity.id) || !!known?.used })
   }
   for (const reason of left.values()) leaveOut(reason)
-  return wanted
+  return new Map([...wanted].sort(([, a], [, b]) => Number(b.used) - Number(a.used)))
 }
 
 /** Fetches a file without credentials. It gives the reason where there is none. */
