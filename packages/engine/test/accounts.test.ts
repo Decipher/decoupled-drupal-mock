@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { gzipSync } from 'node:zlib'
 import { createDrupal, createMock } from '../src'
 import { loadDump } from '../src/load'
-import type { Access, Document, Dump, Resource } from '../src'
+import type { Access, Document, Drupal, Dump, Resource } from '../src'
 import { dump, fieldConfigs, ORIGIN } from './dump'
 
 /** A community in small: `umami` is a member whose reading the build recorded, and `admin` an account it did not. */
@@ -277,6 +277,99 @@ describe('what no recording knows of', () => {
     }
   })
 
+  /** A site whose roles hold these permissions, with the second page's author able to write pages of their own. */
+  const permitting = (permissions: Record<string, string[]>, access: Record<string, Access> = {}, more: Partial<Dump> = {}) => {
+    const roles = dump.resources.en!['user_role--user_role']!.map((role) => {
+      const held = permissions[String(role.attributes!.drupal_internal__id)]
+      return held ? { ...role, attributes: { ...role.attributes, permissions: held } } : role
+    })
+    const reader: Resource = { type: 'user--user', id: 'u-2', attributes: { name: 'reader', drupal_internal__uid: 3 }, relationships: { roles: { data: [] } } }
+    return on(site(access, { ...more, resources: { ...dump.resources, en: { ...dump.resources.en!, 'user_role--user_role': roles, 'user--user': [...dump.resources.en!['user--user']!, reader] } } }))
+  }
+  const draft = (drupal: Drupal, account = 'umami') => ask(drupal, '/jsonapi/node/page', account, 'POST', { data: { type: 'node--page', attributes: { title: 'Draft', status: false } } }).body.data as Resource
+  const WRITES = ['create page content', 'administer nodes']
+
+  it('is refused while it is an unpublished node, but to who may read one', () => {
+    const drupal = permitting({ editor: WRITES })
+    const { id } = draft(drupal)
+    const path = `/jsonapi/node/page/${id}`
+    // The one who wrote it holds no permission to read it, and the reader's account opens the whole dump.
+    for (const account of [undefined, 'reader', 'umami']) {
+      const read = ask(drupal, path, account)
+      expect([account, read.status, detail(read.body)]).toEqual([account, 403, 'The current user is not allowed to GET the selected resource.'])
+      expect(ask(drupal, `${path}/uid`, account).status).toBe(403)
+      expect(ids(ask(drupal, '/jsonapi/node/page', account).body)).not.toContain(id)
+      expect(ids(ask(drupal, `/jsonapi/node/page?filter[id]=${id}`, account).body)).toEqual([])
+      expect(ids(ask(drupal, '/jsonapi/node/page?sort=-title', account).body)).not.toContain(id)
+    }
+    expect(ask(drupal, path, 'admin').status).toBe(200)
+    expect(ids(ask(drupal, `/jsonapi/node/page?filter[id]=${id}`, 'admin').body)).toEqual([id])
+    expect(ask(drupal, path, undefined, 'PATCH', { data: { type: 'node--page', id, attributes: { title: 'Mine' } } }).status).toBe(404)
+  })
+
+  it('is read as a draft by its author with the permission for their own, in every list', () => {
+    const drupal = permitting({ authenticated: ['access content', 'view own unpublished content'], editor: WRITES })
+    const { id } = draft(drupal)
+    expect(ask(drupal, `/jsonapi/node/page/${id}`, 'umami').status).toBe(200)
+    for (const query of ['', `?filter[id]=${id}`, '?sort=-title']) expect(ids(ask(drupal, `/jsonapi/node/page${query}`, 'umami').body)).toContain(id)
+    expect(ask(drupal, `/jsonapi/node/page/${id}`, 'reader').status).toBe(403)
+  })
+
+  it('is read as a draft with the permission for any, but not found by a filter or a sort', () => {
+    const drupal = permitting({ authenticated: ['access content', 'view any unpublished content'], editor: WRITES }, {}, { manifest: { ...dump.manifest, drupal: { ...dump.manifest.drupal, core: '11.5.1' } } })
+    const { id } = draft(drupal)
+    expect(ask(drupal, `/jsonapi/node/page/${id}`, 'reader').status).toBe(200)
+    expect(ids(ask(drupal, '/jsonapi/node/page', 'reader').body)).toContain(id)
+    expect(ids(ask(drupal, '/jsonapi/node/page?sort=-drupal_internal__nid', 'reader').body)).toContain(id)
+    expect(ids(ask(drupal, `/jsonapi/node/page?filter[id]=${id}`, 'reader').body)).toEqual([])
+    expect(ids(ask(drupal, '/jsonapi/node/page?sort=-title', 'reader').body)).not.toContain(id)
+  })
+
+  it('is refused as a draft to who may not read content at all', () => {
+    const drupal = permitting({ authenticated: ['view own unpublished content', 'view any unpublished content'], editor: WRITES })
+    const read = ask(drupal, `/jsonapi/node/page/${draft(drupal).id}`, 'umami')
+    expect([read.status, detail(read.body)]).toEqual([403, "The current user is not allowed to GET the selected resource. The 'access content' permission is required."])
+  })
+
+  it('takes the numbers Drupal takes for a boolean, so none of them opens a draft', () => {
+    const drupal = permitting({ editor: WRITES })
+    const write = (method: string, path: string, attributes: object, id?: string) => ask(drupal, path, 'admin', method, { data: { type: 'node--page', ...(id ? { id } : {}), attributes } }).body.data as Resource
+    for (const [given, stored] of [[0, false], ['0', false], [1, true], ['1', true]] as const) {
+      const made = write('POST', '/jsonapi/node/page', { title: 'Numbered', status: given })
+      const path = `/jsonapi/node/page/${made.id}`
+      expect([given, made.attributes!.status, ask(drupal, path).status]).toEqual([given, stored, stored ? 200 : 403])
+      const edited = write('PATCH', path, { status: stored ? '0' : 1 }, made.id)
+      expect([given, edited.attributes!.status, ask(drupal, path).status]).toEqual([given, !stored, stored ? 403 : 200])
+    }
+  })
+
+  it('takes them for the copy a contact message asks for, which no field configuration names', () => {
+    const drupal = on({ ...dump, resources: { ...dump.resources, en: { ...dump.resources.en!, 'contact_message--feedback': [] } } })
+    const copy = (attributes: object) => {
+      const sent = ask(drupal, '/jsonapi/contact_message/feedback', 'admin', 'POST', { data: { type: 'contact_message--feedback', attributes: { subject: 'Hello', message: 'There', ...attributes } } })
+      return [sent.status, (sent.body.data as Resource | undefined)?.attributes!.copy]
+    }
+    expect([1, '1', 0, '0', true].map((given) => copy({ copy: given }))).toEqual([[201, true], [201, true], [201, false], [201, false], [201, true]])
+    expect(copy({})).toEqual([201, null])
+  })
+
+  it('leaves no gap in a filtered list, even for who administers nodes', () => {
+    for (const core of ['11.2.3', '11.5.1']) {
+      const drupal = permitting({ editor: WRITES }, {}, { manifest: { ...dump.manifest, drupal: { ...dump.manifest.drupal, core } } })
+      draft(drupal)
+      draft(drupal)
+      const { body } = ask(drupal, '/jsonapi/node/page?filter[title]=Draft&page[limit]=1', 'umami')
+      expect([core, ids(body), 'next' in body.links!]).toEqual([core, [], false])
+    }
+  })
+
+  it('is read by everyone once it is published', () => {
+    const drupal = permitting({ editor: WRITES })
+    const { id } = draft(drupal)
+    expect(ask(drupal, `/jsonapi/node/page/${id}`, 'admin', 'PATCH', { data: { type: 'node--page', id, attributes: { status: true } } }).status).toBe(200)
+    expect(ask(drupal, `/jsonapi/node/page/${id}`).status).toBe(200)
+  })
+
   it('is answered with the fields asked for, of those the account may read', () => {
     const drupal = on(site({ 'node--page': { visible: ['p-1'], hidden: ['status'] } }))
     const page = { data: { type: 'node--page', attributes: { title: 'Mine' } } }
@@ -370,6 +463,12 @@ describe('an entity\'s own path, asked of the router', () => {
     expect(lookup(drupal, '/user/1')).toEqual(refusal)
     expect(lookup(drupal, '/node/4')).toEqual(refusal)
     expect(lookup(drupal, '/node/5', 'admin')).toEqual(refusal)
+  })
+
+  it('is a 500 there on a site with the Druxt module, which loses the refusal', () => {
+    const drupal = on(site({}, { manifest: { ...dump.manifest, drupal: { ...dump.manifest.drupal, modules: { decoupled_router: '2.1.0', druxt: '1.3.1' } } }, access: { en: { 'node--recipe': { visible: ['r-1'] } } } }))
+    expect(lookup(drupal, '/node/4')).toEqual({ status: 500, body: { message: 'Unable to build route URL.', details: 'Some mandatory parameters are missing ("node") to generate a URL for route "entity.node.canonical".' } })
+    expect(lookup(drupal, '/node/999').status).toBe(404)
   })
 
   it('says that it cannot resolve the path where the dump cannot tell: an entity the reader may view, a kind with no numbers, or a longer path', () => {

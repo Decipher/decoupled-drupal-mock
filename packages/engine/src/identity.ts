@@ -36,11 +36,13 @@ export interface Session {
   roles: string[]
   /** The scopes a token carried, which limit its roles. */
   scopes?: string[]
+  /** The roles a user's token is limited between: those the user holds, and those its scopes name. */
+  limits?: { held: string[], scoped: string[] }
   /** A Canvas Headless preview token's session, which reads drafts. */
   preview?: true
 }
 
-export interface Token { access: string, refresh?: string, name: string, roles: string[], scopes?: string[], clientId: string, issued: number, expires: number, preview?: true }
+export interface Token { access: string, refresh?: string, name: string, roles: string[], scopes?: string[], clientId: string, issued: number, expires: number, preview?: true, client?: true }
 
 export const ANONYMOUS: Session = { uid: 0, roles: ['anonymous'] }
 
@@ -72,12 +74,18 @@ export class Identity {
     this.cookies.clear()
   }
 
-  private sessionFor(user: Resource, scopes?: string[], clientId?: string): Session {
+  /**
+   * The session of a user, or of a token for them. A user's token has the roles both the user and its scopes name. A
+   * client's own token, from the client credentials grant, has its scopes' roles, but for an administrator's that the
+   * consumer's user does not hold.
+   */
+  private sessionFor(user: Resource, scopes?: string[], clientId?: string, forClient?: boolean): Session {
     const roleIds = ((user.relationships?.roles?.data as Array<{ id: string }> | undefined) || []).map((identifier) => identifier.id)
     const byUuid = this.roleIds()
     const roles = roleIds.map((id) => (byUuid.get(id)?.attributes as { drupal_internal__id?: string } | undefined)?.drupal_internal__id).filter((role): role is string => !!role)
     const scoped = scopes?.length ? scopes.map((scope) => this.scopeRole(scope, clientId)).filter((role): role is string => !!role) : undefined
-    return { user, uid: Number((user.attributes as { drupal_internal__uid?: number }).drupal_internal__uid), roles: ['authenticated', ...(scoped || roles)], ...(scopes ? { scopes } : {}) }
+    const both = scoped?.filter((role) => roles.includes(role) || (forClient && !this.isAdminRole(role)))
+    return { user, uid: Number((user.attributes as { drupal_internal__uid?: number }).drupal_internal__uid), roles: ['authenticated', ...(both || roles)], ...(scopes ? { scopes } : {}), ...(scoped && !forClient ? { limits: { held: ['authenticated', ...roles], scoped: ['authenticated', ...scoped] } } : {}) }
   }
 
   /** The role a scope gives, by the consumer holding the token; `tokenFor`'s tokens belong to no consumer, so any says. */
@@ -100,7 +108,7 @@ export class Identity {
       const user = this.userNamed(token.name)
       if (!user) return ANONYMOUS
       // A preview token holds its editor's own roles, with the preview's scope.
-      return token.preview ? { ...this.sessionFor(user), ...(token.scopes ? { scopes: token.scopes } : {}), preview: true } : this.sessionFor(user, token.scopes, token.clientId)
+      return token.preview ? { ...this.sessionFor(user), ...(token.scopes ? { scopes: token.scopes } : {}), preview: true } : this.sessionFor(user, token.scopes, token.clientId, token.client)
     }
     return this.cookieSession(headers)
   }
@@ -127,10 +135,10 @@ export class Identity {
     return this.issue({ clientId: 'mock', name, scopes, refresh: true })
   }
 
-  private issue({ clientId, name, scopes, refresh }: { clientId: string, name: string, scopes?: string[] | undefined, refresh: boolean }): Token {
+  private issue({ clientId, name, scopes, refresh, client }: { clientId: string, name: string, scopes?: string[] | undefined, refresh: boolean, client?: true }): Token {
     const user = this.userNamed(name)!
-    const roles = this.sessionFor(user, scopes, clientId).roles
-    const token: Token = { access: mint(), ...(refresh ? { refresh: mint() } : {}), name, roles, ...(scopes ? { scopes } : {}), clientId, issued: this.now(), expires: this.now() + 300_000 }
+    const roles = this.sessionFor(user, scopes, clientId, client).roles
+    const token: Token = { access: mint(), ...(refresh ? { refresh: mint() } : {}), name, roles, ...(scopes ? { scopes } : {}), ...(client ? { client } : {}), clientId, issued: this.now(), expires: this.now() + 300_000 }
     this.tokens.set(token.access, token)
     if (token.refresh) this.refreshes.set(token.refresh, token)
     return token
@@ -156,7 +164,7 @@ export class Identity {
         // A consumer bound to no user has nobody to act as.
         const name = consumer.user
         if (!name || !this.userNamed(name)) return fail(401, 'invalid_client', 'Client authentication failed')
-        return answer(this.issue({ clientId, name, scopes: scopes.length ? scopes : undefined, refresh: false }))
+        return answer(this.issue({ clientId, name, scopes: scopes.length ? scopes : undefined, refresh: false, client: true }))
       }
       case 'password': {
         if (this.identities.passwordGrant === false) return fail(400, 'invalid_grant', 'The provided authorization grant (e.g., authorization code, resource owner credentials) or refresh token is invalid, expired, revoked, does not match the redirection URI used in the authorization request, or was issued to another client.', 'Grant type is not installed.')
@@ -275,10 +283,27 @@ export class Identity {
 
   /** The permissions a session holds, from its roles as the dump holds them; an administrator role holds every one. */
   permissions(session: Session): { admin: boolean, has: (permission: string) => boolean } {
-    const roles = [...this.roleIds().values()].filter((role) => session.roles.includes(String((role.attributes as { drupal_internal__id?: string }).drupal_internal__id)))
-    const admin = roles.some((role) => (role.attributes as { is_admin?: boolean }).is_admin)
-    const granted = new Set(roles.flatMap((role) => ((role.attributes as { permissions?: string[] }).permissions || [])))
-    return { admin, has: (permission) => admin || granted.has(permission) }
+    const own = this.permissionsOf(session.roles)
+    if (!session.limits) return own
+    // Simple OAuth limits a user's token to what both the user and its scopes are allowed, and never the first user's.
+    const admin = own.admin || session.uid === 1
+    const held = this.permissionsOf(session.limits.held)
+    const scoped = this.permissionsOf(session.limits.scoped)
+    return { admin, has: (permission) => admin || (scoped.granted.has(permission) && held.has(permission)) }
+  }
+
+  private roleNamed(name: string): Resource | undefined {
+    return [...this.roleIds().values()].find((role) => (role.attributes as { drupal_internal__id?: string }).drupal_internal__id === name)
+  }
+
+  private isAdminRole(name: string): boolean {
+    return !!(this.roleNamed(name)?.attributes as { is_admin?: boolean } | undefined)?.is_admin
+  }
+
+  private permissionsOf(names: string[]): { admin: boolean, granted: Set<string>, has: (permission: string) => boolean } {
+    const admin = names.some((name) => this.isAdminRole(name))
+    const granted = new Set(names.flatMap((name) => (this.roleNamed(name)?.attributes as { permissions?: string[] } | undefined)?.permissions || []))
+    return { admin, granted, has: (permission) => admin || granted.has(permission) }
   }
 
   /** A new uuid, for a created resource. */

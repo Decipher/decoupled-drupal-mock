@@ -144,7 +144,7 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
    * Who the request being answered is, as far as reading goes: `access` is what the build recorded of the account, when
    * it recorded one. `handle` runs synchronously, so one is held.
    */
-  let viewer: { id?: string | undefined, admin: boolean, administersUsers: boolean, administersComments: boolean, access?: NonNullable<Dump['access']> | undefined } = { admin: false, administersUsers: false, administersComments: false }
+  let viewer: { id?: string | undefined, admin: boolean, administersUsers: boolean, administersComments: boolean, has: (permission: string) => boolean, access?: NonNullable<Dump['access']> | undefined } = { admin: false, administersUsers: false, administersComments: false, has: () => false }
   /** What the request's account may read of a type, or a visitor. */
   const accessOf = (langcode: string, type: string): Access | undefined => {
     const { defaultLanguage } = dump.manifest
@@ -235,13 +235,23 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
   const isSince = (langcode: string, type: string, id: string): boolean => !!viewer.access && (store.isNew(id) || isFixture(langcode, type, id))
   /** Whether a comment waits for approval, which only someone who administers comments reads, and not its author. */
   const isPending = (resource: Resource): boolean => resource.type.startsWith('comment--') && resource.attributes?.status === false && !viewer.administersComments
+  /** Whether a node was created here and is unpublished: no recording says who may read it, so the permissions do. */
+  const isDraft = (resource: Resource): boolean => resource.type.startsWith('node--') && resource.attributes?.status === false && store.isNew(resource.id)
+  const isOwnDraft = (resource: Resource): boolean => !!viewer.id && (resource.relationships?.uid?.data as ResourceIdentifier | null | undefined)?.id === viewer.id && viewer.has('view own unpublished content')
+  /** Whether a draft is refused, as Drupal's node access and Content Moderation refuse one. */
+  const isRefusedDraft = (resource: Resource): boolean => isDraft(resource) && !viewer.has('bypass node access') && !(viewer.has('access content') && (viewer.has('view any unpublished content') || isOwnDraft(resource)))
+  /**
+   * Whether a filter or a sort passes over a draft, which it does for a reader whom only `view any unpublished content`
+   * lets read it: JSON:API's own check on a list doesn't know of that permission.
+   */
+  const isUnlisted = (resource: Resource): boolean => isDraft(resource) && !viewer.has('bypass node access') && !isOwnDraft(resource)
   const visible = (langcode: string, resource: Resource): boolean => {
-    if (isPending(resource)) return false
+    if (isPending(resource) || isRefusedDraft(resource)) return false
     const access = accessOf(langcode, resource.type)
     return !access?.visible || idSet(access.visible).has(resource.id) || isSince(langcode, resource.type, resource.id)
   }
   /** Whether a resource another one names is served with it: its type is not refused, and it is visible. */
-  const reachable = (langcode: string, resource: Resource): boolean => !isPending(resource) && (isSince(langcode, resource.type, resource.id) || (visible(langcode, resource) && !forbidden(langcode, resource.type)))
+  const reachable = (langcode: string, resource: Resource): boolean => !isPending(resource) && !isRefusedDraft(resource) && (isSince(langcode, resource.type, resource.id) || (visible(langcode, resource) && !forbidden(langcode, resource.type)))
   /**
    * Whether a reference names a revision that is no longer its target's default one, as an `entity_reference_revisions`
    * field does until its parent is saved again. Drupal loads the revision named, which only an administrator may read.
@@ -314,12 +324,15 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
   /** What Drupal says when it refuses this reader a resource, as the build was told, or its answer with no reason in it. */
   const refusalOf = (langcode: string, resource: Resource): string => isPending(resource)
     ? `${REFUSED} The 'access comments' permission is required and the comment must be published.`
+    : isRefusedDraft(resource) ? viewer.has('access content') ? REFUSED : `${REFUSED} The 'access content' permission is required.`
     : Object.entries(accessOf(langcode, resource.type)?.refusals || {}).find(([, ids]) => !ids.length || idSet(ids).has(resource.id))?.[0] ?? REFUSED
   /** A resource no user reads: in the dump with its data so it filters and sorts as Drupal's, never served. */
   const isPhantom = (langcode: string, resource: Resource): boolean => {
     const phantom = (dump.access?.[langcode]?.[resource.type] ?? dump.access?.[dump.manifest.defaultLanguage]?.[resource.type])?.phantom
     return !!phantom && idSet(phantom).has(resource.id)
   }
+  /** What this reader is never served, though it be an account that opens the whole dump. */
+  const isWithheld = (langcode: string, resource: Resource): boolean => isPhantom(langcode, resource) || isRefusedDraft(resource)
   const individualHref = (prefix: string, resource: Resource): string => `${baseUrl}${prefix}${basePath}/${routes.pathOf(resource.type)}/${resource.id}`
   const omission = (prefix: string, resources: Resource[]) => ({
     detail: 'Some resources have been omitted because of insufficient authorization.',
@@ -452,7 +465,7 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
           for (const identifier of identifiers) {
             const target = find(langcode, identifier)
             if (!target) continue
-            if (isPhantom(langcode, target) || (!all && (!reachable(langcode, target) || (includesRevisions && isStale(identifier, target))))) {
+            if (isWithheld(langcode, target) || (!all && (!reachable(langcode, target) || (includesRevisions && isStale(identifier, target))))) {
               if (!omitted.includes(target)) omitted.push(target)
               continue
             }
@@ -634,7 +647,10 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
     if (!numbered.length) return undefined
     const entity = numbered.find((resource) => String(resource.attributes![own.key]) === id)
     if (!entity) return { status: 404, headers, body: { message: `The "${own.entity}" parameter was not converted for the path "${own.route}" (route name: "entity.${own.entity}.canonical")` } }
-    if (isPhantom(langcode, entity) || (!all && !reachable(langcode, entity))) return { status: 403, headers, body: { message: 'Access denied for entity.', details: 'This user does not have access to view the resolved entity. Please authenticate and try again.' } }
+    // Druxt's module builds the route's URL again without the entity, and its error takes the refusal's place.
+    const refused = isWithheld(langcode, entity) || (!all && !reachable(langcode, entity))
+    if (refused && dump.manifest.drupal.modules.druxt) return { status: 500, headers, body: { message: 'Unable to build route URL.', details: `Some mandatory parameters are missing ("${own.entity}") to generate a URL for route "entity.${own.entity}.canonical".` } }
+    if (refused) return { status: 403, headers, body: { message: 'Access denied for entity.', details: 'This user does not have access to view the resolved entity. Please authenticate and try again.' } }
     return undefined
   }
 
@@ -658,7 +674,7 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
     if ('invalid' in resolved) return { status: 401, headers: { 'content-type': 'text/html; charset=UTF-8', 'www-authenticate': `Bearer realm="OAuth", error="access_denied", error_description="${resolved.invalid}"` }, body: '<!DOCTYPE html><html><body><h1>Unauthorized</h1></body></html>' }
     const session: Session = resolved
     const held = identity.permissions(session)
-    viewer = { id: session.user?.id, admin: held.admin, administersUsers: held.admin || held.has('administer users'), administersComments: held.admin || held.has('administer comments'), access: session.user && dump.accounts?.[session.user.id] }
+    viewer = { id: session.user?.id, admin: held.admin, administersUsers: held.admin || held.has('administer users'), administersComments: held.admin || held.has('administer comments'), has: held.has, access: session.user && dump.accounts?.[session.user.id] }
     // An account the build didn't record reads the whole dump, as the administrator's crawl read it.
     const all = !!session.user && !viewer.access
     const { langcode: lang0, prefix: prefix0 } = language(path)
@@ -813,8 +829,8 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
       // it wants, is its answer with any.
       const refused = !all && !related ? answered('GET', path, '') : undefined
       if (refused?.status === 403) return { status: 403, headers: refused.headers, body: relink(refused.body) }
-      if (isPhantom(langcode, resource) || (!all && !visible(langcode, resource))) {
-        const detail = all ? REFUSED : refusalOf(langcode, resource)
+      if (isWithheld(langcode, resource) || (!all && !visible(langcode, resource))) {
+        const detail = all && !isRefusedDraft(resource) ? REFUSED : refusalOf(langcode, resource)
         // Of its relationships, Drupal gives the same reason in other words. Of the resource, it names the plain path.
         if (related) return { status: 403, headers, body: error(JSONAPI, 403, 'Forbidden', detail.replace(REFUSED, UNRELATED), via) }
         return { status: 403, headers, body: error(JSONAPI, 403, 'Forbidden', detail, via.split('?')[0]!, { pointer: '/data' }) }
@@ -850,7 +866,7 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
           if (!target) continue
           found.push(target)
           // Each reference is asked on its own: another one may name the target's current revision.
-          if (isPhantom(langcode, target) || (!all && (isStale(identifier, target) || !reachable(langcode, target)))) omitted.push(target)
+          if (isWithheld(langcode, target) || (!all && (isStale(identifier, target) || !reachable(langcode, target)))) omitted.push(target)
           else targets.push(target)
         }
         const bad = badInclude(found)
@@ -947,13 +963,14 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
     const page = (query.page || {}) as Record<string, unknown>
     const offset = Math.max(0, Number(page.offset) || 0)
     const limit = Math.min(PAGE_LIMIT, Math.max(1, Number(page.limit) || PAGE_LIMIT))
-    const readable = (resource: Resource): boolean => !isPhantom(langcode, resource) && (all || visible(langcode, resource))
+    const readable = (resource: Resource): boolean => !isWithheld(langcode, resource) && (all || visible(langcode, resource))
     // A release with the fix for SA-CORE-2026-020 leaves out what the user may not view before it pages, for a list
     // that is filtered, or sorted by anything but its ID or UUID. A sort of a type it lets the reader filter none of is
     // paged first.
     const filtered = Object.keys(filter.conditions).length > 0
     const byIdOnly = sort.every((item) => /^-?(id|drupal_internal__(?!vid$|revision_id$)\w+)$/.test(item))
     const checkedFirst = quiet && !isConfig(type) && (filtered || (!byIdOnly && (all || !accessOf(langcode, type)?.unfilterable)))
+    if (filtered || (quiet && !byIdOnly)) matched = matched.filter((resource) => !isUnlisted(resource))
     if (quiet && isConfig(type)) {
       // For configuration it asks each entity's access first, and keeps what passes that and is refused only once read.
       // The administrator's permission lets every one through.
@@ -1112,7 +1129,7 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
       if (!may.allowed) return forbidden(may.detail)
       // Both kinds of field are refused by one line of Drupal's: the error names the resource, not the request.
       const refusedBody = (refused: WriteError) => ({ status: 403, headers, body: error(JSONAPI, 403, 'Forbidden', refused.detail, own, refused.pointer ? { pointer: refused.pointer } : undefined) })
-      const attributes = data?.attributes || {}
+      const attributes = writes.stored(entityType, bundle, resource.attributes || {}, data?.attributes || {})
       const relationships = data?.relationships || {}
       for (const name of Object.keys(attributes)) {
         if (!hasOwn(resource.attributes || {}, name)) return { status: 422, headers, body: { jsonapi: JSONAPI, errors: [{ title: 'Unprocessable Content', status: '422', detail: `The attribute ${name} does not exist on the ${type} resource type.`, links: { via: { href: via } } }] } }
