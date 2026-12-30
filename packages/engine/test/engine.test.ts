@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { createDrupal, createMock, parseQuery } from '../src'
-import type { Document, Resource } from '../src'
+import { checkInclude } from '../src/paths'
+import type { Document, HiddenField, Resource } from '../src'
 import { admin, dump, fieldConfigs, nodeTypes, ORIGIN, recipes, user } from './dump'
 
 const drupal = createDrupal(dump, { baseUrl: 'https://drupal.test' })
@@ -237,6 +238,25 @@ describe('recorded routes', () => {
     // A path that is not there is named as it was asked, and a bare percent sign is no escape.
     expect(await lookup('%2Fes%2Fnad%25C3%25B3')).toMatchObject({ status: 404, body: { message: 'Unable to resolve path /es/nad%C3%B3.' } })
     expect(await lookup('%2Fes%2F100%25')).toMatchObject({ status: 404, body: { message: 'Unable to resolve path /es/100%.' } })
+  })
+
+  it('resolves a path whatever else the router is sent, and answers in JSON alone', async () => {
+    const about = await get('/router/translate-path?path=%2Fabout-umami')
+    for (const query of ['path=/about-umami&_format=json', 'path=/about-umami&foo=bar', 'foo=bar&path=/about-umami']) {
+      expect(await get(`/router/translate-path?${query}`), query).toMatchObject({ status: 200, body: about.body })
+    }
+    expect((await drupal.fetch('https://drupal.test/router/translate-path?path=/about-umami&_format=xml')).status).toBe(406)
+    expect((await get('/router/translate-path?path=/nope&foo=bar')).status).toBe(404)
+  })
+
+  it('prefers a recording of the whole query to one of the path alone, under a language prefix too', async () => {
+    const answer = (label: string) => ({ status: 200, headers: {}, body: { label, entity: { langcode: 'es' } } })
+    const query = '_format=json&path=%2Fes%2Fonly-here'
+    const resolved = async (from: ReturnType<typeof createDrupal>) => (await from.fetch(`https://drupal.test/router/translate-path?${query}`)).json()
+    const own = createDrupal({ ...dump, recorded: { ...dump.recorded, [`GET /es/router/translate-path?${query}`]: answer('own') } }, { baseUrl: 'https://drupal.test' })
+    expect(await resolved(own)).toMatchObject({ label: 'own' })
+    const dropped = createDrupal({ ...dump, recorded: { ...dump.recorded, 'GET /router/translate-path?_format=json&path=%2Fonly-here': answer('dropped') } }, { baseUrl: 'https://drupal.test' })
+    expect(await resolved(dropped)).toMatchObject({ label: 'dropped' })
   })
 
   it('finds a path sent with its own query or fragment, as Drupal leaves both out', async () => {
@@ -566,6 +586,93 @@ describe('what the first review found', () => {
     expect(body.included).toBeUndefined()
   })
 
+  it('refuses an include that Drupal cannot walk, in its words, on each kind of document', async () => {
+    const refusal = async (path: string) => {
+      const { status, body } = await get(path)
+      return [status, body.errors?.[0]?.detail]
+    }
+    const names = 'Possible values: field_media_image, uid.'
+    expect(await refusal('/jsonapi/media/image/m-1?include=nope')).toEqual([400, `\`nope\` is not a valid relationship field name. ${names}`])
+    // An attribute is no relationship, and one bad path of several is enough.
+    expect(await refusal('/jsonapi/media/image?include=uid, name')).toEqual([400, `\`name\` is not a valid relationship field name. ${names}`])
+    expect(await refusal('/jsonapi/node/recipe/r-1/field_media_image?include=nope')).toEqual([400, `\`nope\` is not a valid relationship field name. ${names}`])
+    expect(await refusal('/jsonapi/media/image/m-1/relationships/uid?include=nope')).toEqual([400, `\`nope\` is not a valid relationship field name. ${names}`])
+    expect(await refusal('/jsonapi/media/image/m-1?include=field_media_image.nope')).toEqual([400, '`field_media_image.nope` is not a valid include path. `nope` is not a valid relationship field name. Possible values: uid.'])
+    expect(await refusal('/jsonapi/block/block?include=nope')).toEqual([400, '`nope` is not a valid relationship field name.'])
+    expect(await refusal('/jsonapi/media/image/m-1?include=uid,')).toEqual([400, 'Empty include path.'])
+    expect(await refusal('/jsonapi/media/image/m-1?include=uid.')).toEqual([400, '`uid.` is not a valid include path. Empty include path.'])
+    // Drupal checks the paths on what the document holds, so an empty list takes any.
+    expect((await refusal('/jsonapi/media/image?filter[name]=zzz&include=nope'))[0]).toBe(200)
+    expect((await refusal('/jsonapi/media/image/m-1?include='))[0]).toBe(200)
+    // PHP takes the string `0` for empty, as a whole include and as a step of one.
+    expect((await refusal('/jsonapi/media/image/m-1?include=0'))[0]).toBe(200)
+    expect(await refusal('/jsonapi/media/image/m-1?include=uid.0')).toEqual([400, '`uid.0` is not a valid include path. Empty include path.'])
+  })
+
+  it('follows an include to the types a field may name, not only the ones it names', async () => {
+    const page = { ...dump.resources.en!['node--page']![0]!, relationships: { field_parent: { data: null } } }
+    const asked = async (bundles?: Record<string, string> | null) => {
+      const config: Record<string, Resource[]> = bundles === undefined ? {} : {
+        'field_config--field_config': [{ type: 'field_config--field_config', id: 'fc-related', attributes: { field_name: 'field_related', entity_type: 'node', bundle: 'recipe', field_type: 'entity_reference', settings: { handler: 'default:node', handler_settings: { target_bundles: bundles } } } }],
+        'field_storage_config--field_storage_config': [{ type: 'field_storage_config--field_storage_config', id: 'fs-related', attributes: { field_name: 'field_related', entity_type: 'node', settings: { target_type: 'node' } } }],
+      }
+      const built = createDrupal({ ...dump, resources: { ...dump.resources, en: { ...dump.resources.en, 'node--page': [page], ...config } } }, { baseUrl: 'https://drupal.test' })
+      const statuses = []
+      for (const field of ['field_parent', 'field_tags', 'nope']) statuses.push((await read(built, `/jsonapi/node/recipe/r-2?include=field_related.${field}`)).status)
+      return statuses
+    }
+    // Every recorded reference is to a recipe, and only a page has the parent.
+    expect(await asked({ page: 'page', recipe: 'recipe' })).toEqual([200, 200, 400])
+    expect(await asked({ recipe: 'recipe' })).toEqual([400, 200, 400])
+    expect(await asked({ page: 'page' })).toEqual([200, 400, 400])
+    // With no bundles chosen Drupal allows them all, and with no settings recorded nothing narrows them.
+    expect(await asked(null)).toEqual([200, 200, 400])
+    expect(await asked()).toEqual([200, 200, 400])
+    // A bundle the recording has nothing of may have any field.
+    expect(await asked({ recipe: 'recipe', article: 'article' })).toEqual([200, 200, 200])
+  })
+
+  it('takes an include that the recording knows of and shows on no resource', async () => {
+    const recorded = createDrupal({ ...dump, hiddenFields: { 'media--image': { visitor: { field_private: { state: 'refused' } } } } }, { baseUrl: 'https://drupal.test' })
+    expect((await read(recorded, '/jsonapi/media/image/m-1?include=field_private')).status).toBe(200)
+    expect((await read(recorded, '/jsonapi/media/image/m-1?include=field_other')).status).toBe(400)
+  })
+
+  it('refuses an include of a field that the recording knows for an attribute', async () => {
+    const visitor: Record<string, HiddenField> = {
+      name: { state: 'refused' },
+      field_text: { state: 'empty' },
+      field_link: { state: 'incomplete', specifiers: ['uri', 'title'] },
+      field_tags: { state: 'incomplete', specifiers: ['id', 'meta.drupal_internal__target_id'] },
+    }
+    const recorded = createDrupal({ ...dump, hiddenFields: { 'media--image': { visitor } } }, { baseUrl: 'https://drupal.test' })
+    for (const [field, status] of [['name', 400], ['field_text', 400], ['field_link', 400], ['field_tags', 200]] as const) {
+      expect((await read(recorded, `/jsonapi/media/image/m-1?include=${field}`)).status, field).toBe(status)
+    }
+  })
+
+  it('checks a long include once for each type it reaches, whether it is taken or refused', () => {
+    const relations = { relationships: vi.fn(() => ['field_a']), unseen: () => false, targets: (type: string) => new Set(type === 'node--a' ? ['node--a', 'node--b'] : ['node--b', 'node--a']) }
+    const path = Array.from({ length: 40 }, () => 'field_a').join('.')
+    expect(checkInclude(relations, ['node--a'], [path])).toBeUndefined()
+    const names = (type: string) => ['field_a', `field_${type.slice(-1)}_more`]
+    const refused = checkInclude({ ...relations, relationships: names }, ['node--a'], [`${path}.nope`])
+    expect(refused).toMatchObject({ status: 400, detail: expect.stringContaining('`nope` is not a valid relationship field name.') })
+    expect(refused!.detail.length).toBeLessThan(12_000)
+    expect(relations.relationships.mock.calls.length).toBeLessThan(5)
+  })
+
+  it('takes an include of any length', async () => {
+    // Two pages that lead to each other, so the path never ends, and one that leads nowhere.
+    const page = (id: string, to: string | null): Resource => ({ type: 'node--page', id, attributes: {}, relationships: { a: { data: to ? { type: 'node--page', id: to } : null } } })
+    const looped = createDrupal({ ...dump, resources: { ...dump.resources, en: { ...dump.resources.en, 'node--page': [page('p-1', 'p-2'), page('p-2', 'p-1'), page('p-3', null)] } } }, { baseUrl: 'https://drupal.test' })
+    const path = Array<string>(20_000).fill('a').join('.')
+    const ask = (id: string, include: string) => looped.handle('GET', `https://drupal.test/jsonapi/node/page/${id}?include=${include}`)
+    expect(ask('p-3', path).status).toBe(200)
+    expect((ask('p-1', path).body as Document).included!.map((resource) => resource.id)).toEqual(['p-2'])
+    expect(ask('p-1', `${path}.nope`).status).toBe(400)
+  })
+
   it('walks no hidden relationship, omits a forbidden target, and refuses the hidden relationship\'s route', async () => {
     const included = await read(hidden, '/jsonapi/node/page/p-1?include=field_secret')
     expect(included.status).toBe(200)
@@ -623,7 +730,7 @@ describe('what the second review found', () => {
   it('reads no inherited member as a relationship or a field', async () => {
     for (const name of ['__proto__', 'constructor', 'toString']) {
       expect((await get(`/jsonapi/node/page/p-1/${name}`)).status, name).toBe(404)
-      expect((await get(`/jsonapi/node/page/p-1?include=${name}`)).status, name).toBe(200)
+      expect((await get(`/jsonapi/node/page/p-1?include=${name}`)).status, name).toBe(400)
     }
     // `constructor` never reaches the filter, as the parser drops it; an inherited name it keeps is refused.
     expect((await get('/jsonapi/node/page?filter[toString]=1')).status).toBe(400)

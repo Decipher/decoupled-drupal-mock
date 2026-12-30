@@ -13,7 +13,7 @@ import { clone } from './clone.js'
 import { withoutTrailingSlashes } from './slashes.js'
 import { relinker } from './origins.js'
 import { CANVAS_BAD_REQUEST, CANVAS_NOT_FOUND } from './format.js'
-import { checkPath } from './paths.js'
+import { checkInclude, checkPath } from './paths.js'
 import { interfaceLanguage } from './language.js'
 import { withCache } from './cache.js'
 import type { PathError, Schema } from './paths.js'
@@ -391,33 +391,34 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
     // A compound document lists each resource once: what `data` carries is never included again.
     const seen = new Set<string>(roots.map((resource) => `${resource.type}:${resource.id}`))
     const included: Resource[] = []
-    const walk = (resources: Resource[], path: string[]): void => {
-      const [head, ...rest] = path
-      if (head === undefined) return
-      const next: Resource[] = []
-      for (const resource of resources) {
-        // A relationship the user may not read is walked as if it were not there, and a target of a forbidden type is omitted.
-        const relationship = member(readable(langcode, resource, all).relationships, head)
-        if (!relationship) continue
-        const identifiers = Array.isArray(relationship.data) ? relationship.data : relationship.data ? [relationship.data] : []
-        for (const identifier of identifiers) {
-          const target = find(langcode, identifier)
-          if (!target) continue
-          if (isPhantom(langcode, target) || (!all && !reachable(langcode, target))) {
-            if (!omitted.includes(target)) omitted.push(target)
-            continue
+    for (const path of paths) {
+      let resources = roots
+      for (const head of path.split('.')) {
+        const next: Resource[] = []
+        for (const resource of resources) {
+          // A relationship the user may not read is walked as if it were not there, and a target of a forbidden type is omitted.
+          const relationship = member(readable(langcode, resource, all).relationships, head)
+          if (!relationship) continue
+          const identifiers = Array.isArray(relationship.data) ? relationship.data : relationship.data ? [relationship.data] : []
+          for (const identifier of identifiers) {
+            const target = find(langcode, identifier)
+            if (!target) continue
+            if (isPhantom(langcode, target) || (!all && !reachable(langcode, target))) {
+              if (!omitted.includes(target)) omitted.push(target)
+              continue
+            }
+            // Walked again along another path, listed once.
+            next.push(target)
+            const key = `${target.type}:${target.id}`
+            if (seen.has(key)) continue
+            seen.add(key)
+            included.push(sparse(target, fields, langcode, all))
           }
-          // Walked again along another path, listed once.
-          next.push(target)
-          const key = `${target.type}:${target.id}`
-          if (seen.has(key)) continue
-          seen.add(key)
-          included.push(sparse(target, fields, langcode, all))
         }
+        if (!next.length) break
+        resources = next
       }
-      walk(next, rest)
     }
-    for (const path of paths) walk(roots, path.split('.'))
     return included
   }
 
@@ -453,6 +454,42 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
       return fields && hasOwn(fields, field) ? fields[field] : undefined
     },
   })
+
+  /**
+   * The types a relationship may name: the bundles its field's settings choose, or every bundle where they choose none.
+   * A base field, and one whose settings the build didn't read, may name every bundle of what its data names.
+   */
+  const permitted = (type: string, field: string, named = new Set<string>()): Set<string> => {
+    const [entityType, bundle] = type.split('--')
+    const read = (config: string) => (store.get(dump.manifest.defaultLanguage, config) || []).map((resource) => resource.attributes || {})
+      .filter((attributes) => attributes.entity_type === entityType && attributes.field_name === field)
+    const settings = <T>(attributes: Record<string, unknown> | undefined) => attributes?.settings as T | undefined
+    const target = settings<{ target_type?: string }>(read('field_storage_config--field_storage_config')[0])?.target_type
+    const bundles = settings<{ handler_settings?: { target_bundles?: Record<string, string> | null } }>(read('field_config--field_config').find((attributes) => attributes.bundle === bundle))?.handler_settings?.target_bundles
+    const chosen = Object.values(bundles || {})
+    if (target && chosen.length) return new Set(chosen.map((name) => `${target}--${name}`))
+    const kinds = target ? [target] : [...named].map((name) => name.split('--')[0]!)
+    const types = [...listed, ...Object.keys(dump.resources[dump.manifest.defaultLanguage] || {})]
+    return new Set([...types.filter((name) => kinds.includes(name.split('--')[0]!)), ...named])
+  }
+
+  /** Drupal's refusal of an include on the resources a document holds, or nothing when it can walk each path. */
+  const refusedInclude = (langcode: string, resources: Resource[], paths: string[], all: boolean): PathError | undefined => {
+    const { targets } = pathSchema(langcode, all)
+    return checkInclude({
+      targets: (type, field) => permitted(type, field, targets(type, field)),
+      relationships: (type) => {
+        const held = resourcesOf(langcode, type)
+        return held?.length ? [...new Set(held.flatMap((resource) => Object.keys(resource.relationships || {})))] : undefined
+      },
+      // A filter by a relationship needs its `id`, so a field that took one without it is an attribute, as is one a
+      // resource shows. A refusal says nothing of which it is.
+      unseen: (type, field) => {
+        const known = Object.values(dump.hiddenFields?.[type] || {}).flatMap((fields) => (hasOwn(fields, field) && fields[field]!.state !== 'missing' ? [fields[field]!] : []))
+        return known.length > 0 && !fieldsOf(langcode, type).has(field) && known.every((entry) => (entry.state === 'incomplete' ? entry.specifiers.includes('id') : entry.state === 'refused' || entry.state === 'failed'))
+      },
+    }, resources.map((resource) => resource.type), paths)
+  }
 
   /** The field names a type has, from its resources: a filter on another is Drupal's 400. */
   const fieldsOf = (langcode: string, type: string): Set<string> => {
@@ -629,12 +666,19 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
     // Decoupled Router answers for the paths the build recorded, and as itself for the rest, under any language's prefix.
     if (language(path).rest === '/router/translate-path') {
       const asked = String((query.path as string | undefined) ?? '')
+      // The route answers JSON alone, and reads no parameter but the path.
+      if (query._format !== undefined && query._format !== 'json') return { status: 406, headers: { 'content-type': 'text/xml; charset=UTF-8' }, body: '<?xml version="1.0"?>\n<response><message>No route found for the specified format. Supported formats: json.</message></response>\n' }
+      const pathOnly = new URLSearchParams({ path: asked }).toString()
+      const plain = sortedSearch(search) === sortedSearch(pathOnly) ? undefined : answered(lookup, path, pathOnly)
+      if (plain) return { status: plain.status, headers: plain.headers, body: relink(plain.body) }
       // A path under another language's prefix resolves as its own router answers it when that answer names its
       // language: an entity from Decoupled Router 2.1.0, or a view where Druxt adds one. The answer is in the router's
       // language.
       const other = language(asked)
       if (other.prefix) {
-        const own = answered(lookup, `${other.prefix}/router/translate-path`, search)
+        const route = `${other.prefix}/router/translate-path`
+        // A recording of the whole query comes before one of the path alone, here and below.
+        const own = answered(lookup, route, search) ?? answered(lookup, route, pathOnly)
         const found = own?.body as { entity?: { langcode?: string }, view?: { langcode?: string } } | null | undefined
         if (own && own.status === 200 && found && typeof found === 'object' && (found.entity?.langcode || found.view?.langcode)) {
           const routerLanguage = language(path).langcode
@@ -649,7 +693,7 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
       if (other.prefix) {
         const params = new URLSearchParams(search)
         params.set('path', other.rest)
-        const answer = answered(lookup, path, params.toString())
+        const answer = answered(lookup, path, params.toString()) ?? answered(lookup, path, new URLSearchParams({ path: other.rest }).toString())
         if (answer && answer.status !== 404) return { status: answer.status, headers: answer.headers, body: relink(answer.body) }
       }
       return { status: 404, headers: { 'content-type': 'application/json' }, body: { message: unresolved(), details: 'None of the available methods were able to find a match for this path.' } }
@@ -688,7 +732,7 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
     if (!collection) return html404(path)
     if (!all && forbidden(langcode, type) && !(id && isSince(langcode, type, id))) return { status: 403, headers, body: error(JSONAPI, 403, 'Forbidden', 'The current user is not allowed to GET the selected resource.', via) }
     const fields = query.fields as Record<string, unknown> | undefined
-    const includes = typeof query.include === 'string' ? query.include.split(',').map((item) => item.trim()).filter(Boolean) : []
+    const includes = typeof query.include === 'string' && query.include !== '' && query.include !== '0' ? query.include.split(',').map((item) => item.trim()) : []
 
     // One resource, or its related resources.
     if (id) {
@@ -705,11 +749,17 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
         return { status: 403, headers, body: error(JSONAPI, 403, 'Forbidden', detail, via.split('?')[0]!, { pointer: '/data' }) }
       }
       const omitted: Resource[] = []
+      const badInclude = (resources: Resource[]) => {
+        const problem = includes.length ? refusedInclude(langcode, resources, includes, all) : undefined
+        return problem && { status: problem.status, headers, body: error(JSONAPI, problem.status, STATUS_TEXT[problem.status]!, problem.detail, self) }
+      }
       // A relationship's identifiers, with the related and self links Drupal writes.
       if (related === 'relationships' && relationName) {
         const relationship = member(resource.relationships, relationName)
         if (!relationship) return html404(path)
         if (hiddenFrom(langcode, resource, all)?.includes(relationName)) return { status: 403, headers, body: error(JSONAPI, 403, 'Forbidden', resource.type === 'user--user' && resource.id !== viewer.id ? `${UNRELATED} The 'access user profiles' permission is required.` : UNRELATED, via) }
+        const bad = badInclude([resource])
+        if (bad) return bad
         const revision = (resource.attributes as Record<string, unknown> | undefined)?.drupal_internal__vid ?? (resource.attributes as Record<string, unknown> | undefined)?.drupal_internal__revision_id
         // The request's language, and the default's when it named none, as Drupal writes it.
         const own = `${baseUrl}${prefix || defaultPrefix}${basePath}/${typePath(type)}/${id}`
@@ -723,6 +773,8 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
         if (hiddenFrom(langcode, resource, all)?.includes(related)) return { status: 403, headers, body: error(JSONAPI, 403, 'Forbidden', resource.type === 'user--user' && resource.id !== viewer.id ? `${UNRELATED} The 'access user profiles' permission is required.` : UNRELATED, via) }
         const identifiers = Array.isArray(relationship.data) ? relationship.data : relationship.data ? [relationship.data] : []
         const found = identifiers.map((identifier) => find(langcode, identifier)).filter((target): target is Resource => !!target)
+        const bad = badInclude(found)
+        if (bad) return bad
         const targets = found.filter((target) => !isPhantom(langcode, target) && (all || reachable(langcode, target)))
         omitted.push(...found.filter((target) => !targets.includes(target)))
         const data = Array.isArray(relationship.data) ? targets.map((target) => sparse(target, fields, langcode, all)) : targets[0] ? sparse(targets[0], fields, langcode, all) : null
@@ -731,6 +783,8 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
         if (omitted.length && namesOmissions) document.meta = { omitted: omission(prefix, omitted) }
         return { status: 200, headers, body: relink(document) }
       }
+      const bad = badInclude([resource])
+      if (bad) return bad
       const document: Document = { jsonapi: JSONAPI, data: sparse(resource, fields, langcode, all), links: { self: { href: self } } }
       if (includes.length) withIncluded(document, include(langcode, [resource], includes, fields, all, omitted))
       if (omitted.length && namesOmissions) document.meta = { omitted: omission(prefix, omitted) }
@@ -840,6 +894,8 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
     // Otherwise Drupal pages before it checks access, so a resource the user may not read takes its place in the page.
     // An older release reports it as omitted rather than served.
     const page_ = matched.slice(offset, offset + limit)
+    const badInclude = includes.length ? refusedInclude(langcode, page_, includes, all) : undefined
+    if (badInclude) return refuse(badInclude)
     const slice = page_.filter(readable)
     const omitted = page_.filter((resource) => !slice.includes(resource))
     const document: Document = { jsonapi: JSONAPI, data: slice.map((resource) => sparse(resource, fields, langcode, all)), links: { self: { href: self } } }
