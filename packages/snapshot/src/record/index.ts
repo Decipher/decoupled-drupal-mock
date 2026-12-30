@@ -7,7 +7,7 @@
 import type { SiteAnswer } from '../site/client.ts'
 import { openCanvas, recordCanvas } from './canvas.ts'
 import type { CanvasPreview, CanvasSite } from './canvas.ts'
-import { recordCollections, writeLearned } from './collections.ts'
+import { askWaiting, recordCollections, writeLearned } from './collections.ts'
 import type { LanguageReading, RecordContext } from './context.ts'
 import { recordFiles } from './files.ts'
 import { linksOf, notAType, readIndexes } from './indexes.ts'
@@ -81,6 +81,7 @@ export const recordSite = async (context: RecordContext, hooks: RecordHooks = {}
     // By every file that was read, as one that is dropped can still be named by a text.
     context.publicPath = publicPathOf(filesOf(context), options)
     await context.sanitizer.judge(context)
+    await askWaiting(context)
     for (const reading of readings) writeLearned(context, reading)
     for (const reading of readings) await readRoutes(reading)
     await recordRefusals(context)

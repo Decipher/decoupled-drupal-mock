@@ -10,7 +10,7 @@ import { SKIPPED } from '../site/client.ts'
 import type { SiteAnswer, SiteClient } from '../site/client.ts'
 import { TokenRefusedError } from '../site/errors.ts'
 import { accessTo, unfilterable } from './access.ts'
-import type { VisitorRead } from './access.ts'
+import type { AskLater, VisitorRead } from './access.ts'
 import { apart, CACHED } from './cache.ts'
 import { NO_ANSWER } from './context.ts'
 import type { LanguageReading, RecordContext } from './context.ts'
@@ -78,11 +78,15 @@ const readVisitor = async (context: RecordContext, reading: LanguageReading, typ
   }
   // What a visitor may read of it.
   let seen: Resource[] = []
+  // Nothing needs the refusals of a type that turns out to be dropped.
+  const later: AskLater = (ask) => {
+    context.waiting.push({ type, ask: async () => { if (!Object.keys(await ask()).length) delete access[type]!.refusals } })
+  }
   const entry = await accessTo(context, reading.langcode, href, full, {}, async (omitted) => {
     const answer = await (read ? read(omitted) : collect(context, reading.langcode, href, {}, omitted))
     if (typeof answer !== 'number') seen = answer
     return answer
-  })
+  }, context.sanitizer?.isUndecided(type) ? later : undefined)
   if (entry) access[type] = entry
   if (context.readOnly) shareLinks(reading, type, full, seen)
   if (!reading.phantom[href]!.size) return seen
@@ -233,6 +237,11 @@ export const recordCollections = async (context: RecordContext, reading: Languag
   }
   for (const path of routes) await record(context, path)
   for (const [type, path] of failing) await recordFailing(context, type, path)
+}
+
+/** Sends the requests that waited for what is dropped, but for those of the types that are. */
+export const askWaiting = async ({ waiting, sanitizer }: RecordContext): Promise<void> => {
+  for (const { type, ask } of waiting) if (!sanitizer?.leavesOut(type)) await ask()
 }
 
 /**

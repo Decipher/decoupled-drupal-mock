@@ -3,7 +3,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { SANITIZED } from '../src/args'
 import { closeServers } from './serve'
-import { recordSiteOf, resource, row } from './sanitize-site'
+import { recordSiteOf, resource, row, withDrafts } from './sanitize-site'
 import type { Row, Site } from './sanitize-site'
 
 afterEach(closeServers)
@@ -98,5 +98,48 @@ describe('rules that cannot be used', () => {
     expect(code).toBe(1)
     expect(out).toContain(message)
     expect(seen).toEqual([])
+  })
+})
+
+describe('why Drupal refuses a visitor each resource', () => {
+  const ALIAS = 'path_alias--path_alias'
+  const PAGE = 'node--page'
+  const hidden = (type: string, id: string, attributes: Record<string, unknown> = {}): Row => ({ ...row(type, id, attributes), visitor: 'none' })
+  const aliases = [1, 2, 3].map((at) => hidden(ALIAS, `a${at}`, { alias: `/alias-${at}`, path: `/node/${at}` }))
+  /** The resources that a visitor asked for by their ids. */
+  const asked = ({ lines }: Awaited<ReturnType<typeof recordSiteOf>>, type: string): string[] => lines().filter((line) => new RegExp(`/jsonapi/${type.replace('--', '/')}/[a-z]`).test(line)).map((line) => line.split('/').at(-1)!)
+  const ONE = { languages: { en: '' } }
+
+  it('is not asked for a type that is dropped as a visitor reads none of it', async () => {
+    const run = await recordSiteOf({ types: { [ALIAS]: aliases, [PAGE]: [row(PAGE, 'p1', { status: true })] } }, ONE)
+    expect(run.code, run.out.join('\n')).toBe(0)
+    expect(run.resources(ALIAS)).toBeUndefined()
+    expect(asked(run, ALIAS)).toEqual([])
+    expect(run.out).toContain('  path_alias--path_alias: a visitor reads none of it, and 3 were read. A rule in `sanitize.types` can keep it')
+    expect(run.access()).not.toHaveProperty([ALIAS])
+  })
+
+  it('is asked where a rule keeps the type, and where nothing is sanitized', async () => {
+    const site: Site = { types: { [ALIAS]: aliases } }
+    for (const run of [await recordSiteOf(site, { ...ONE, sanitize: { types: { [ALIAS]: 'keep' } } }), await recordSiteOf(site, ONE, { unsanitized: true })]) {
+      expect(asked(run, ALIAS)).toEqual(['a1', 'a2', 'a3'])
+      expect(run.access()[ALIAS]).toEqual({ visible: [], refusals: { 'The current user is not allowed to GET the selected resource. It is hidden.': [] } })
+    }
+  })
+
+  it('is asked once every type is read where a type of drafts alone stays', async () => {
+    const drafts = [1, 2].map((at) => hidden(PAGE, `p${at}`, { status: false, drupal_internal__nid: at }))
+    const run = await recordSiteOf({ types: { [PAGE]: drafts, 'view--view': [] } }, withDrafts(ONE))
+    expect(run.resources(PAGE)).toHaveLength(2)
+    expect(asked(run, PAGE).slice(0, 2)).toEqual(['p1', 'p2'])
+    expect(run.lines().findIndex((line) => line.endsWith('/jsonapi/node/page/p1'))).toBeGreaterThan(run.lines().findLastIndex((line) => line.includes('/jsonapi/view/view')))
+    expect(Object.keys(run.access()[PAGE]!)).toEqual(['visible', 'refusals', 'unpublished'])
+  })
+
+  it('leaves nothing in the access of a type that stays where Drupal gives the usual reason', async () => {
+    const drafts = [hidden(PAGE, 'p1', { status: false })]
+    const bare = { status: 403, body: { errors: [{ detail: 'The current user is not allowed to GET the selected resource.' }] } }
+    const run = await recordSiteOf({ types: { [PAGE]: drafts }, more: { '/jsonapi/node/page/p1': bare } }, withDrafts(ONE))
+    expect(run.access()[PAGE]).not.toHaveProperty('refusals')
   })
 })

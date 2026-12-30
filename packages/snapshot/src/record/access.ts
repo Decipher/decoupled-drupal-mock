@@ -26,6 +26,9 @@ export const unfilterable = async ({ client, pathOf }: Pick<RecordContext, 'clie
 /** Reads a type as a visitor or an account in another way than page by page. It gives what `collect` does. */
 export type VisitorRead = (omitted: Set<string>) => Promise<Resource[] | number>
 
+/** Takes the requests for why Drupal refuses each resource of a type, to send them once it is known that the type stays. */
+export type AskLater = (ask: () => Promise<Record<string, string[]>>) => void
+
 /** Why Drupal refuses each resource, where it says: each reason with the ids it is given for. */
 const refusalsOf = async ({ client, pathOf }: RecordContext, href: string, unseen: Resource[], headers: Record<string, string>): Promise<Record<string, string[]>> => {
   const refusals: Record<string, string[]> = {}
@@ -50,8 +53,10 @@ const refusalsOf = async ({ client, pathOf }: RecordContext, href: string, unsee
  * @param full - What the administrator read.
  * @param headers - The reader's credentials, or none for a visitor.
  * @param read - Reads the type as that reader. The whole collection by default.
+ * @param later - Takes the requests for the refusals where the reader gets none of the type, as such a type can be dropped.
+ *   They are one for each resource, and are sent at once by default.
  */
-export const accessTo = async (context: RecordContext, langcode: string, href: string, full: Resource[], headers: Record<string, string>, read: VisitorRead = (omitted) => collect(context, langcode, href, headers, omitted)): Promise<Access | undefined> => {
+export const accessTo = async (context: RecordContext, langcode: string, href: string, full: Resource[], headers: Record<string, string>, read: VisitorRead = (omitted) => collect(context, langcode, href, headers, omitted), later?: AskLater): Promise<Access | undefined> => {
   const omitted = new Set<string>()
   const answer = await read(omitted)
   // A session that ended says nothing of what its account may read.
@@ -80,7 +85,14 @@ export const accessTo = async (context: RecordContext, langcode: string, href: s
   if (omitted.size) entry.omitted = [...omitted]
   // Why Drupal refuses each one, where it says. It refuses configuration of a type for one reason, so one is asked.
   const config = full.some((resource) => 'dependencies' in (resource.attributes || {}))
-  const refusals = await refusalsOf(context, href, config ? unseen.slice(0, 1) : unseen, headers)
+  const ask = (): Promise<Record<string, string[]>> => refusalsOf(context, href, config ? unseen.slice(0, 1) : unseen, headers)
+  if (later && unseen.length && !seen.length) {
+    // It keeps its place in the entry.
+    const refusals = entry.refusals = {}
+    later(async () => Object.assign(refusals, await ask()))
+    return entry
+  }
+  const refusals = await ask()
   if (Object.keys(refusals).length) entry.refusals = refusals
   return Object.keys(entry).length ? entry : undefined
 }
