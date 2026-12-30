@@ -62,7 +62,8 @@ describe('Simple OAuth', () => {
     expect((await d.fetch(authorize, { redirect: 'manual' })).status).toBe(403)
     const login = await d.fetch(`${BASE}/user/login?_format=json`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'umami', pass: 'secret' }) })
     expect(login.status).toBe(200)
-    expect(await login.json()).toMatchObject({ current_user: { uid: '2', name: 'umami' }, csrf_token: expect.any(String) })
+    const signedIn = await login.json() as { logout_token: string }
+    expect(signedIn).toMatchObject({ current_user: { uid: '2', name: 'umami' }, csrf_token: expect.any(String) })
     const cookie = login.headers.get('set-cookie')!.split(';')[0]!
     const redirect = await d.fetch(authorize, { headers: { cookie }, redirect: 'manual' })
     expect(redirect.status).toBe(302)
@@ -76,8 +77,33 @@ describe('Simple OAuth', () => {
     expect(granted.body.refresh_token).toBeDefined()
     // The session token and a logout.
     expect((await (await d.fetch(`${BASE}/session/token`, { headers: { cookie } })).text()).length).toBeGreaterThan(20)
-    expect((await d.fetch(`${BASE}/user/logout?_format=json`, { method: 'POST', headers: { cookie } })).status).toBe(204)
+    const logout = (token: string) => d.fetch(`${BASE}/user/logout?_format=json${token}`, { method: 'POST', headers: { cookie } })
+    const missing = await logout('')
+    expect([missing.status, await missing.json()]).toEqual([403, { message: "'token' URL query argument is missing." }])
+    const invalid = await logout('&token=another')
+    expect([invalid.status, await invalid.json()]).toEqual([403, { message: "'token' URL query argument is invalid." }])
+    expect((await d.fetch(authorize, { headers: { cookie }, redirect: 'manual' })).status).toBe(302)
+    const ended = await logout(`&token=${signedIn.logout_token}`)
+    expect(ended.status).toBe(204)
+    expect(ended.headers.get('set-cookie')).toMatch(new RegExp(`^${cookie.split('=')[0]}=deleted;.*Max-Age=0`))
     expect((await d.fetch(authorize, { headers: { cookie }, redirect: 'manual' })).status).toBe(403)
+    expect((await logout(`&token=${signedIn.logout_token}`)).status).toBe(403)
+  })
+
+  it('keeps one session cookie for the site, and reads the open session beside one that has ended', async () => {
+    const d = drupal()
+    const signIn = async (name: string, pass: string) => {
+      const answer = await d.fetch(`${BASE}/user/login?_format=json`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name, pass }) })
+      expect(answer.status).toBe(200)
+      return { cookie: answer.headers.get('set-cookie')!.split(';')[0]!, token: (await answer.json() as { logout_token: string }).logout_token }
+    }
+    const first = await signIn('umami', 'secret')
+    expect((await d.fetch(`${BASE}/user/logout?_format=json&token=${first.token}`, { method: 'POST', headers: { cookie: first.cookie } })).status).toBe(204)
+    const second = await signIn('admin', 'admin')
+    expect(second.cookie.split('=')[0]).toBe(first.cookie.split('=')[0])
+    const authorize = `${BASE}/oauth/authorize?response_type=code&client_id=public&redirect_uri=${encodeURIComponent('https://site.test/callback')}&code_challenge=x&code_challenge_method=S256`
+    // A browser that kept the first one, from a mock with another name for it.
+    expect((await d.fetch(authorize, { headers: { cookie: `SESS0a=${first.cookie.split('=')[1]}; ${second.cookie}` }, redirect: 'manual' })).status).toBe(302)
   })
 })
 
