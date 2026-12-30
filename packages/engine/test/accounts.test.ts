@@ -378,6 +378,22 @@ describe('an entity\'s own path, asked of the router', () => {
       expect(lookup(drupal, path), path).toMatchObject({ status: 404, body: { message: `Unable to resolve path ${path}.` } })
     }
   })
+
+  it('finds an entity made since of a type the dump lists and holds none of', () => {
+    const from = site({})
+    const drupal = on({ ...from, index: { ...dump.index, en: { ...dump.index.en!, links: { ...dump.index.en!.links, 'node--article': { href: `${ORIGIN}/jsonapi/node/article` } } } } })
+    const made = ask(drupal, '/jsonapi/node/article', 'admin', 'POST', { data: { type: 'node--article', attributes: { title: 'New' } } })
+    expect(made.status).toBe(201)
+    const path = `/node/${String((made.body.data as Resource).attributes!.drupal_internal__nid)}`
+    expect(lookup(drupal, path, 'admin')).toMatchObject({ status: 404, body: { message: `Unable to resolve path ${path}.` } })
+  })
+
+  it('is not refused by a router the site has not installed', () => {
+    const from = site({}, { access: { en: { 'user--user': { visible: [] } } } })
+    const drupal = on({ ...from, manifest: { ...from.manifest, drupal: { ...from.manifest.drupal, modules: {} } } })
+    expect(lookup(drupal, '/user/1')).toMatchObject({ status: 404, body: { message: 'Unable to resolve path /user/1.' } })
+    expect(lookup(drupal, '/node/999')).toMatchObject({ status: 404, body: { message: 'Unable to resolve path /node/999.' } })
+  })
 })
 
 describe('a reference to a revision that is no longer the default one', () => {
@@ -388,8 +404,8 @@ describe('a reference to a revision that is no longer the default one', () => {
     'paragraph--text': [paragraph('g-1', 11), paragraph('g-2', 22)],
     'node--page': [{ ...dump.resources.en!['node--page']![0]!, relationships: { field_parts: { data: [named('g-1', 11), named('g-2', 21)] }, field_part: { data: named('g-2', 21) } } }],
   } }
-  const built = (modules: Record<string, string> = {}): Asked => {
-    const from = site({}, { resources, access: { en: {} } })
+  const built = (modules: Record<string, string> = {}, more: Partial<Dump> = {}): Asked => {
+    const from = site({}, { resources, access: { en: {} }, ...more })
     return on({ ...from, manifest: { ...from.manifest, drupal: { ...from.manifest.drupal, modules: { ...from.manifest.drupal.modules, ...modules } } } })
   }
   const included = (document: Document) => (document.included || []).map((resource) => resource.id)
@@ -411,5 +427,19 @@ describe('a reference to a revision that is no longer the default one', () => {
     const previewed = built({ jsonapi_node_preview: '1.0.0-beta5' })
     expect(included(ask(previewed, path).body)).toEqual(['g-1'])
     expect(included(ask(previewed, path, 'admin').body)).toEqual(['g-1', 'g-2'])
+  })
+
+  it('is read by an administrator whose reading the build recorded', () => {
+    const drupal = built({ jsonapi_node_preview: '1.0.0-beta5' }, { accounts: { 'u-admin': { en: {} } } })
+    expect(ids(ask(drupal, '/jsonapi/node/page/p-1/field_parts', 'admin').body)).toEqual(['g-1', 'g-2'])
+    expect(included(ask(drupal, '/jsonapi/node/page/p-1?include=field_parts', 'admin').body)).toEqual(['g-1', 'g-2'])
+  })
+
+  it('does not hide its target where another reference names the current one', () => {
+    const page = resources.en['node--page'][0]!
+    const twice = { ...resources, en: { ...resources.en, 'node--page': [{ ...page, relationships: { field_parts: { data: [named('g-2', 21), named('g-2', 22)] } } }] } }
+    const related = ask(built({}, { resources: twice }), '/jsonapi/node/page/p-1/field_parts').body
+    expect(ids(related)).toEqual(['g-2'])
+    expect(omittedLinks(related)).toHaveLength(1)
   })
 })

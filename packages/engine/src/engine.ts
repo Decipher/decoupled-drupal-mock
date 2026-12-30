@@ -141,7 +141,7 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
    * Who the request being answered is, as far as reading goes: `access` is what the build recorded of the account, when
    * it recorded one. `handle` runs synchronously, so one is held.
    */
-  let viewer: { id?: string | undefined, administersUsers: boolean, administersComments: boolean, access?: NonNullable<Dump['access']> | undefined } = { administersUsers: false, administersComments: false }
+  let viewer: { id?: string | undefined, admin: boolean, administersUsers: boolean, administersComments: boolean, access?: NonNullable<Dump['access']> | undefined } = { admin: false, administersUsers: false, administersComments: false }
   /** What the request's account may read of a type, or a visitor. */
   const accessOf = (langcode: string, type: string): Access | undefined => {
     const { defaultLanguage } = dump.manifest
@@ -242,11 +242,12 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
   /**
    * Whether a reference names a revision that is no longer its target's default one, as an `entity_reference_revisions`
    * field does until its parent is saved again. Drupal loads the revision named, which only an administrator may read.
+   * An account the build didn't record reads the whole dump, so it is asked only of the others.
    */
   const isStale = (identifier: ResourceIdentifier, target: Resource): boolean => {
     const named = (identifier.meta as { target_revision_id?: unknown } | undefined)?.target_revision_id
     const current = target.attributes?.drupal_internal__revision_id
-    return named != null && current != null && String(named) !== String(current)
+    return !viewer.admin && named != null && current != null && String(named) !== String(current)
   }
   /** JSON:API Node Preview replaces core's include resolver, which loads the default revision, with one that loads the revision named. */
   const includesRevisions = !!dump.manifest.drupal.modules.jsonapi_node_preview
@@ -592,11 +593,12 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
    * that names the parameter when the site has no such entity, and a 403 when the reader may not view it.
    */
   const refusedEntity = (langcode: string, path: string, all: boolean) => {
-    const own = ENTITY_PATHS.find(({ pattern }) => pattern.test(path))
+    const own = dump.manifest.drupal.modules.decoupled_router ? ENTITY_PATHS.find(({ pattern }) => pattern.test(path)) : undefined
     if (!own) return undefined
     const id = own.pattern.exec(path)![1]!
     const headers = { 'content-type': 'application/json' }
-    const types = Object.keys(dump.resources[dump.manifest.defaultLanguage] || {}).filter((type) => type.startsWith(`${own.entity}--`))
+    // A type the dump lists and holds none of may have had one made since.
+    const types = [...new Set([...listed, ...Object.keys(dump.resources[dump.manifest.defaultLanguage] || {})])].filter((type) => type.startsWith(`${own.entity}--`))
     const numbered = types.flatMap((type) => resourcesOf(langcode, type) || []).filter((resource) => resource.attributes?.[own.key] != null)
     // With no numbered entity of the kind in the dump, nothing says which there are.
     if (!numbered.length) return undefined
@@ -626,7 +628,7 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
     if ('invalid' in resolved) return { status: 401, headers: { 'content-type': 'text/html; charset=UTF-8', 'www-authenticate': `Bearer realm="OAuth", error="access_denied", error_description="${resolved.invalid}"` }, body: '<!DOCTYPE html><html><body><h1>Unauthorized</h1></body></html>' }
     const session: Session = resolved
     const held = identity.permissions(session)
-    viewer = { id: session.user?.id, administersUsers: held.admin || held.has('administer users'), administersComments: held.admin || held.has('administer comments'), access: session.user && dump.accounts?.[session.user.id] }
+    viewer = { id: session.user?.id, admin: held.admin, administersUsers: held.admin || held.has('administer users'), administersComments: held.admin || held.has('administer comments'), access: session.user && dump.accounts?.[session.user.id] }
     // An account the build didn't record reads the whole dump, as the administrator's crawl read it.
     const all = !!session.user && !viewer.access
     const { langcode: lang0, prefix: prefix0 } = language(path)
@@ -812,17 +814,17 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
         if (hiddenFrom(langcode, resource, all)?.includes(related)) return { status: 403, headers, body: error(JSONAPI, 403, 'Forbidden', resource.type === 'user--user' && resource.id !== viewer.id ? `${UNRELATED} The 'access user profiles' permission is required.` : UNRELATED, via) }
         const identifiers = Array.isArray(relationship.data) ? relationship.data : relationship.data ? [relationship.data] : []
         const found: Resource[] = []
-        const stale = new Set<Resource>()
+        const targets: Resource[] = []
         for (const identifier of identifiers) {
           const target = find(langcode, identifier)
           if (!target) continue
           found.push(target)
-          if (!all && isStale(identifier, target)) stale.add(target)
+          // Each reference is asked on its own: another one may name the target's current revision.
+          if (isPhantom(langcode, target) || (!all && (isStale(identifier, target) || !reachable(langcode, target)))) omitted.push(target)
+          else targets.push(target)
         }
         const bad = badInclude(found)
         if (bad) return bad
-        const targets = found.filter((target) => !isPhantom(langcode, target) && !stale.has(target) && (all || reachable(langcode, target)))
-        omitted.push(...found.filter((target) => !targets.includes(target)))
         const data = Array.isArray(relationship.data) ? targets.map((target) => sparse(target, fields, langcode, all)) : targets[0] ? sparse(targets[0], fields, langcode, all) : null
         const document: Document = { jsonapi: JSONAPI, data, links: { self: { href: self } } }
         if (includes.length) withIncluded(document, include(langcode, targets, includes, fields, all, omitted))
