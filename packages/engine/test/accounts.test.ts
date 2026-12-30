@@ -343,6 +343,16 @@ describe('what no recording knows of', () => {
     }
   })
 
+  it('takes them for the copy a contact message asks for, which no field configuration names', () => {
+    const drupal = on({ ...dump, resources: { ...dump.resources, en: { ...dump.resources.en!, 'contact_message--feedback': [] } } })
+    const copy = (attributes: object) => {
+      const sent = ask(drupal, '/jsonapi/contact_message/feedback', 'admin', 'POST', { data: { type: 'contact_message--feedback', attributes: { subject: 'Hello', message: 'There', ...attributes } } })
+      return [sent.status, (sent.body.data as Resource | undefined)?.attributes!.copy]
+    }
+    expect([1, '1', 0, '0', true].map((given) => copy({ copy: given }))).toEqual([[201, true], [201, true], [201, false], [201, false], [201, true]])
+    expect(copy({})).toEqual([201, null])
+  })
+
   it('leaves no gap in a filtered list, even for who administers nodes', () => {
     for (const core of ['11.2.3', '11.5.1']) {
       const drupal = permitting({ editor: WRITES }, {}, { manifest: { ...dump.manifest, drupal: { ...dump.manifest.drupal, core } } })

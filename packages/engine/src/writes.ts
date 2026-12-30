@@ -332,6 +332,8 @@ export class Writes {
   /** The attributes sent, as Drupal stores them: a boolean may come as a number or its digit, and is kept as a boolean. */
   stored(entityType: string, bundle: string, current: Record<string, unknown>, attributes: Record<string, unknown>): Record<string, unknown> {
     const booleans = new Set(this.fields(entityType, bundle).filter((field) => field.type === 'boolean').map((field) => field.name))
+    // A base field, so no field configuration names it, and empty until it is asked for.
+    if (entityType === 'contact_message') booleans.add('copy')
     return Object.fromEntries(Object.entries(attributes).map(([name, value]) => {
       const digit = [0, '0', 1, '1'].includes(value as string | number)
       return [name, digit && (typeof current[name] === 'boolean' || booleans.has(name)) ? Number(value) === 1 : value]
