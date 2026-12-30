@@ -59,8 +59,30 @@ interface Part { resources: Resource[], omitted: Set<string>, more: boolean, end
 /** What is read, and as whom. */
 interface Asked { langcode: string, href: string, headers: Record<string, string>, order: Order }
 
+/**
+ * Tells when to stop reading a list that the reader gets none of. A limit counts what the reader gets, so it is never met
+ * there. The start of a list can also be hidden while the rest is not, as with old content that is unpublished. So once
+ * as many places are read as the limit has, a page in the order of the ids is asked for, which are random. The list is
+ * read on where that has a resource, or is refused.
+ *
+ * @param client - The client that is asked. It must not be one that watches the pages of the list.
+ * @param path - The type's collection, as a path.
+ * @param headers - The reader's credentials.
+ * @param most - How many the limit has.
+ */
+const watchForNone = (client: SiteClient, path: string, headers: Record<string, string>, most: number): (resources: Resource[], end: number) => Promise<boolean> => {
+  let asked = false
+  return async (resources, end) => {
+    if (asked || resources.length || end < most) return false
+    asked = true
+    const { status, body } = await client.get(`${path}?sort=id&page%5Blimit%5D=${PAGE}`, headers)
+    const { data } = Object(body) as Document
+    return status === 200 && Array.isArray(data) && !data.length
+  }
+}
+
 /** Reads a list until there is enough of it. */
-const readUntil = async (context: RecordContext, { langcode, href, headers, order }: Asked, isEnough: (resources: Resource[], end: number) => boolean): Promise<Part | number> => {
+const readUntil = async (context: RecordContext, { langcode, href, headers, order }: Asked, isEnough: (resources: Resource[], end: number) => boolean | Promise<boolean>): Promise<Part | number> => {
   const omitted = new Set<string>()
   let [more, end] = [false, 0]
   // A list that cannot be sorted is not a broken one.
@@ -129,22 +151,27 @@ export const putInSiteOrder = (resources: Resource[], start: SiteAnswer): void =
 export const readLimited = async (context: RecordContext, client: SiteClient, langcode: string, href: string, limit: TypeLimit, omitted: Set<string>): Promise<TypeRead> => {
   const most = mostOf(limit)
   const visitor = { ...context, client: remembering(context.client) }
-  const readIn = async (order: Order): Promise<TypeRead> => {
-    const fallBack = order === 'newest' ? () => readIn('first') : undefined
-    const part = await readUntil({ ...context, client }, { langcode, href, headers: context.authorized(), order }, (resources) => resources.length >= most)
+  const own = { langcode, href, headers: context.authorized() }
+  const hasNone = watchForNone(context.client, context.pathOf(href), own.headers, most)
+  const readIn = async (asked: Order): Promise<TypeRead> => {
+    const fallBack = asked === 'newest' ? () => readIn('first') : undefined
+    let order = asked
+    let part = await readUntil({ ...context, client }, { ...own, order }, async (resources, end) => resources.length >= most || await hasNone(resources, end))
     if (typeof part === 'number') return fallBack?.() ?? { collected: part }
     /** The list that tells how many there are. */
     let latest: Part = part
     if (part.resources.length <= most && !part.more) {
       // The list of the site is in its own order, and has places that a sorted one leaves out.
-      const whole = fallBack ? await readUntil({ ...context, client }, { langcode, href, headers: context.authorized(), order: 'first' }, (resources) => resources.length > most) : part
+      const whole = fallBack ? await readUntil({ ...context, client }, { ...own, order: 'first' }, async (resources, end) => resources.length > most || await hasNone(resources, end)) : part
       if (typeof whole === 'number') return { collected: whole }
-      if (whole.resources.length <= most) {
+      if (whole.resources.length <= most && !whole.more) {
         for (const id of [...part.omitted, ...whole.omitted]) omitted.add(id)
         return { collected: whole.resources }
       }
-      // The site has more by now than it had in the sorted list. What that list had is kept, as the newest then.
       latest = whole
+      // Where the site has more by now than it had in the sorted list, what that list had is kept, as the newest then.
+      // Where the reader gets none of it, the list was left in the order of the site.
+      if (whole.resources.length <= most) [part, order] = [whole, 'first']
     }
     const kept = part.resources.slice(0, most)
     const ids = new Set(kept.map(({ id }) => id))
@@ -164,8 +191,8 @@ export const readLimited = async (context: RecordContext, client: SiteClient, la
 }
 
 /** The line that says how far a type was read. */
-export const limitLine = (type: string, { limit, order, total }: LimitedType): string => {
-  const read = `the ${order} ${mostOf(limit)}${total === undefined ? '' : ` of ${total}`} were read, and the rest were not`
+export const limitLine = (type: string, { limit, order, total, ids }: LimitedType): string => {
+  const read = `the ${order} ${mostOf(limit)}${total === undefined ? '' : ` of ${total}`} were read, and the rest were not${ids.size ? '' : '. This reader gets none of them'}`
   return `  ${type}: ${order === orderOf(limit) ? '' : 'the site does not sort it by its creation time, so '}${read}`
 }
 

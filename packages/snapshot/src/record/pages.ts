@@ -106,7 +106,7 @@ export interface Reach {
   /** The sort, as the start of a query. The site's own order by default. */
   sort: string
   /** Whether there is enough after a page, given all that was read, the path of the page and whether another follows. */
-  enough: (resources: Resource[], path: string, more: boolean) => boolean
+  enough: (resources: Resource[], path: string, more: boolean) => boolean | Promise<boolean>
 }
 
 /**
@@ -187,7 +187,7 @@ export const collect = async (context: Pick<RecordContext, 'client' | 'log' | 'p
     add(document.data as Resource[])
     for (const id of omittedOn(document)) omitted.add(id)
     const link = document.links?.next
-    const done = reach.enough(resources, next, !!link)
+    const done = await reach.enough(resources, next, !!link)
     // The link can be in another language: Drupal caches a page of files for every language, with the links it had first.
     next = link && !done ? pathOf(link.href).replace(/^[^?]*/, collection) : undefined
     if (byId && !done) next = pageAfter(startById, (document.data as Resource[]).at(-1)?.id)

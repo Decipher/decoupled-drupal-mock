@@ -146,6 +146,49 @@ describe('a type limited to its first', () => {
     expect(made.access()[PAGE]).toBeUndefined()
     expect(idsOf(made.resources(PAGE))).toEqual(['p001', 'p002'])
   })
+
+  describe('that the reader gets none of', () => {
+    const LAST = 'sort=id&page%5Blimit%5D=50'
+    /** The pages of the list without the probe of a hidden field, as `asked` gives them, by the reader and the offset. */
+    const starts = (made: Run): string[] => asked(made).map((line) => line.replace(/page%5Blimit%5D=50$/, '').replace(/page%5Boffset%5D=/, '').replace(/&$/, ''))
+
+    it.each([['newest', NEWEST.slice(0, -1)], ['first', '']])('is read as far as the places of its %s, and is a limited type', async (rule, sort) => {
+      const made = await run(siteOf(pages(1000, hidden)), limits({ [rule]: 120 }), { visitor: true })
+      const at = (offset: string): string => `visitor ${[sort, offset].filter(Boolean).join('&')}`
+      expect(starts(made)).toEqual([at(''), at('50'), at('100'), 'visitor sort=id'])
+      expect(asked(made).at(-1)).toBe(`visitor ${LAST}`)
+      expect(made.resources(PAGE)).toBeUndefined()
+      expect(limitsIn(made)).toEqual({ [PAGE]: { [rule]: 120, kept: 0 } })
+      expect(made.out).toContain(`  ${PAGE}: the ${rule} 120 were read, and the rest were not. This reader gets none of them`)
+      expect(made.access()[PAGE]).toBeUndefined()
+    })
+
+    it('is read on where only the start of the list is hidden, and keeps as many as before', async () => {
+      // An id says nothing of the age of its resource.
+      const scattered = pages(1000, (given, nid) => ({ resource: { ...given.resource, id: `p${two(nid * 7 % 1000)}` }, ...(nid <= 300 ? { visitor: 'none' } : {}) }))
+      const made = await run(siteOf(scattered), limits({ first: 10 }), { visitor: true })
+      expect(made.resources(PAGE)!.map(({ attributes }) => attributes!.drupal_internal__nid)).toEqual([301, 302, 303, 304, 305, 306, 307, 308, 309, 310])
+      expect(asked(made).filter((line) => line.endsWith(LAST))).toHaveLength(1)
+    })
+
+    it('is read to its end where the site refuses the order of the ids', async () => {
+      const made = await run(siteOf(pages(300, hidden), { more: { [`${LIST}?${LAST}`]: { status: 400, body: { errors: [{ status: '400' }] } } } }), limits({ first: 10 }), { visitor: true })
+      expect(asked(made)).toHaveLength(7)
+      expect(limitsIn(made)).toEqual({})
+    })
+
+    // Drupal leaves out of a sorted list all that the reader may not see, where no module says what they may filter.
+    it.each([['a visitor', true], ['an administrator', false]])('is not read whole in the order of the site where %s gets an empty list by creation time', async (_, visitor) => {
+      const nobody = pages(1000, hidden)
+      const empty = { body: { data: [], links: {} } }
+      const next = (offset: number) => ({ body: { data: [], links: offset < 950 ? { next: { href: `${LIST}?page%5Boffset%5D=${offset + 50}&page%5Blimit%5D=50` } } : {} } })
+      const more = { [`${LIST}?${NEWEST}page%5Blimit%5D=50`]: empty, [`${LIST}?${LAST}`]: empty, [`${LIST}?page%5Blimit%5D=50`]: next(0), ...Object.fromEntries(Array.from({ length: 19 }, (_unused, index) => [`${LIST}?page%5Boffset%5D=${(index + 1) * 50}&page%5Blimit%5D=50`, next((index + 1) * 50)])) }
+      const made = await run(siteOf(nobody, { more }), limits({ newest: 100 }), { visitor })
+      expect(asked(made).filter((line) => !line.startsWith('visitor') || visitor)).toHaveLength(4)
+      expect(asked(made).filter((line) => line.startsWith('visitor'))).toHaveLength(visitor ? 4 : 1)
+      expect(limitsIn(made)).toEqual({ [PAGE]: { newest: 100, order: 'first', kept: 0 } })
+    })
+  })
 })
 
 describe('a type that a visitor gets in another order', () => {
