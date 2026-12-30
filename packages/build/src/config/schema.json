@@ -113,7 +113,8 @@
     },
     "composerDir": {
       "description": "The directory with the composer.json and composer.lock of the site.",
-      "type": "string"
+      "type": "string",
+      "minLength": 1
     },
     "patched": {
       "description": "Whether to name the patches composer applies. Needs `composerDir`.",

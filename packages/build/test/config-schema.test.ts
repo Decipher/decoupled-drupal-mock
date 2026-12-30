@@ -172,6 +172,11 @@ describe('what a problem says', () => {
     expect(validate({ ...base, drupal, composerDir: '/site' }, schema)).toEqual([])
   })
 
+  it('refuses an empty composer directory, which has no versions to read', () => {
+    expect(validate({ ...base, drupal: { profile: 'minimal' }, composerDir: '' }, schema)).toEqual(['`composerDir` must not be empty.'])
+    expect(validate({ ...base, composerDir: '' }, schema)).toEqual(['`composerDir` must not be empty.'])
+  })
+
   it('never prints a value, as it may be a secret', () => {
     const access = { level: 'hush', tokenUrl: 't', clientId: 'c', clientSecret: ['hush'] }
     expect(validate({ ...base, access }, schema).join()).not.toContain('hush')
