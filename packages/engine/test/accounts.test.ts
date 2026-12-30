@@ -353,3 +353,93 @@ describe('what no recording knows of', () => {
     expect(ids(ask(mock, '/jsonapi/node/recipe', 'umami').body)).toEqual(['r-3'])
   })
 })
+
+describe('an entity\'s own path, asked of the router', () => {
+  const lookup = (drupal: Asked, path: string, as?: string) => ask(drupal, `/router/translate-path?path=${path}`, as)
+
+  it('is a 404 that names the parameter when there is no such entity', () => {
+    const drupal = on(site({}))
+    expect(lookup(drupal, '/node/999')).toEqual({ status: 404, body: { message: 'The "node" parameter was not converted for the path "/node/{node}" (route name: "entity.node.canonical")' } })
+    expect(lookup(drupal, '/user/999')).toEqual({ status: 404, body: { message: 'The "user" parameter was not converted for the path "/user/{user}" (route name: "entity.user.canonical")' } })
+    expect(lookup(drupal, '/es/node/999').body).toEqual(lookup(drupal, '/node/999').body)
+  })
+
+  it('is a 403 to a reader who may not view it', () => {
+    const refusal = { status: 403, body: { message: 'Access denied for entity.', details: 'This user does not have access to view the resolved entity. Please authenticate and try again.' } }
+    const drupal = on(site({}, { access: { en: { 'user--user': { visible: [] }, 'node--recipe': { visible: ['r-1'], phantom: ['r-3'] } } } }))
+    expect(lookup(drupal, '/user/1')).toEqual(refusal)
+    expect(lookup(drupal, '/node/4')).toEqual(refusal)
+    expect(lookup(drupal, '/node/5', 'admin')).toEqual(refusal)
+  })
+
+  it('says that it cannot resolve the path where the dump cannot tell: an entity the reader may view, a kind with no numbers, or a longer path', () => {
+    const drupal = on(site({}))
+    for (const path of ['/node/3', '/taxonomy/term/9', '/node/999/edit', '/node/add']) {
+      expect(lookup(drupal, path), path).toMatchObject({ status: 404, body: { message: `Unable to resolve path ${path}.` } })
+    }
+  })
+
+  it('finds an entity made since of a type the dump lists and holds none of', () => {
+    const from = site({})
+    const drupal = on({ ...from, index: { ...dump.index, en: { ...dump.index.en!, links: { ...dump.index.en!.links, 'node--article': { href: `${ORIGIN}/jsonapi/node/article` } } } } })
+    const made = ask(drupal, '/jsonapi/node/article', 'admin', 'POST', { data: { type: 'node--article', attributes: { title: 'New' } } })
+    expect(made.status).toBe(201)
+    const path = `/node/${String((made.body.data as Resource).attributes!.drupal_internal__nid)}`
+    expect(lookup(drupal, path, 'admin')).toMatchObject({ status: 404, body: { message: `Unable to resolve path ${path}.` } })
+  })
+
+  it('is not refused by a router the site has not installed', () => {
+    const from = site({}, { access: { en: { 'user--user': { visible: [] } } } })
+    const drupal = on({ ...from, manifest: { ...from.manifest, drupal: { ...from.manifest.drupal, modules: {} } } })
+    expect(lookup(drupal, '/user/1')).toMatchObject({ status: 404, body: { message: 'Unable to resolve path /user/1.' } })
+    expect(lookup(drupal, '/node/999')).toMatchObject({ status: 404, body: { message: 'Unable to resolve path /node/999.' } })
+  })
+})
+
+describe('a reference to a revision that is no longer the default one', () => {
+  const paragraph = (id: string, revision: number): Resource => ({ type: 'paragraph--text', id, attributes: { drupal_internal__revision_id: revision }, relationships: {} })
+  const named = (id: string, revision: number) => ({ type: 'paragraph--text', id, meta: { target_revision_id: revision } })
+  const resources = { ...dump.resources, en: {
+    ...dump.resources.en,
+    'paragraph--text': [paragraph('g-1', 11), paragraph('g-2', 22)],
+    'node--page': [{ ...dump.resources.en!['node--page']![0]!, relationships: { field_parts: { data: [named('g-1', 11), named('g-2', 21)] }, field_part: { data: named('g-2', 21) } } }],
+  } }
+  const built = (modules: Record<string, string> = {}, more: Partial<Dump> = {}): Asked => {
+    const from = site({}, { resources, access: { en: {} }, ...more })
+    return on({ ...from, manifest: { ...from.manifest, drupal: { ...from.manifest.drupal, modules: { ...from.manifest.drupal.modules, ...modules } } } })
+  }
+  const included = (document: Document) => (document.included || []).map((resource) => resource.id)
+  const omittedLinks = (document: Document) => Object.keys((document.meta?.omitted as { links: object } | undefined)?.links || {}).filter((key) => key !== 'help')
+
+  it('is left out of a related route for all but an administrator, as Drupal loads the revision named', () => {
+    const drupal = built()
+    const visitor = ask(drupal, '/jsonapi/node/page/p-1/field_parts').body
+    expect(ids(visitor)).toEqual(['g-1'])
+    expect(omittedLinks(visitor)).toHaveLength(1)
+    expect(ask(drupal, '/jsonapi/node/page/p-1/field_part').body.data).toBeNull()
+    expect(ids(ask(drupal, '/jsonapi/node/page/p-1/field_parts', 'umami').body)).toEqual(['g-1'])
+    expect(ids(ask(drupal, '/jsonapi/node/page/p-1/field_parts', 'admin').body)).toEqual(['g-1', 'g-2'])
+  })
+
+  it('is still included, as core includes the default revision, unless JSON:API Node Preview is installed', () => {
+    const path = '/jsonapi/node/page/p-1?include=field_parts'
+    expect(included(ask(built(), path).body)).toEqual(['g-1', 'g-2'])
+    const previewed = built({ jsonapi_node_preview: '1.0.0-beta5' })
+    expect(included(ask(previewed, path).body)).toEqual(['g-1'])
+    expect(included(ask(previewed, path, 'admin').body)).toEqual(['g-1', 'g-2'])
+  })
+
+  it('is read by an administrator whose reading the build recorded', () => {
+    const drupal = built({ jsonapi_node_preview: '1.0.0-beta5' }, { accounts: { 'u-admin': { en: {} } } })
+    expect(ids(ask(drupal, '/jsonapi/node/page/p-1/field_parts', 'admin').body)).toEqual(['g-1', 'g-2'])
+    expect(included(ask(drupal, '/jsonapi/node/page/p-1?include=field_parts', 'admin').body)).toEqual(['g-1', 'g-2'])
+  })
+
+  it('does not hide its target where another reference names the current one', () => {
+    const page = resources.en['node--page'][0]!
+    const twice = { ...resources, en: { ...resources.en, 'node--page': [{ ...page, relationships: { field_parts: { data: [named('g-2', 21), named('g-2', 22)] } } }] } }
+    const related = ask(built({}, { resources: twice }), '/jsonapi/node/page/p-1/field_parts').body
+    expect(ids(related)).toEqual(['g-2'])
+    expect(omittedLinks(related)).toHaveLength(1)
+  })
+})
