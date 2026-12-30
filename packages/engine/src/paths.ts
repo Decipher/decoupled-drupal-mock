@@ -134,7 +134,9 @@ export const checkPath = (schema: Schema, type: string, path: string, { sorts = 
 }
 
 /** What the include check reads of the dump. */
-export interface Relations extends Pick<Schema, 'targets'> {
+export interface Relations {
+  /** The types a relationship may reach, whether or not its data names them, or none when nothing says. */
+  targets: (type: string, field: string) => Set<string> | undefined
   /** A type's relationship names, or nothing when the dump holds no resource of it to read them from. */
   relationships: (type: string) => string[] | undefined
   /** Whether the dump knows of a field on a type that no resource shows this reader. */
@@ -163,11 +165,12 @@ const refusesInclude = (relations: Relations, types: Set<string>, path: string[]
     const refusals = new Map<string, string | undefined>()
     for (const type of steps[step]!) {
       const names = relations.relationships(type)
-      if (!field) refusals.set(type, 'Empty include path.')
+      // PHP takes `0` for empty.
+      if (!field || field === '0') refusals.set(type, 'Empty include path.')
       else if (!names || relations.unseen(type, field)) refusals.set(type, undefined)
       else if (!names.includes(field)) refusals.set(type, `${tick(field)} is not a valid relationship field name.${names.length ? ` Possible values: ${names.join(', ')}.` : ''}`)
       else {
-        // A relationship with no data reaches types nothing can be known of. Drupal refuses a path that every type refuses.
+        // Nothing can be known of the types of a relationship with neither settings nor data. Drupal refuses a path that every type refuses.
         const said = step < path.length - 1 ? [...relations.targets(type, field) || []].map((target) => below.get(target)) : []
         if (!said.length || said.includes(undefined)) {
           refusals.set(type, undefined)

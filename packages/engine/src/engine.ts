@@ -455,11 +455,29 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
     },
   })
 
+  /**
+   * The types a relationship may name: the bundles its field's settings choose, or every bundle where they choose none.
+   * A base field, and one whose settings the build didn't read, may name every bundle of what its data names.
+   */
+  const permitted = (type: string, field: string, named = new Set<string>()): Set<string> => {
+    const [entityType, bundle] = type.split('--')
+    const read = (config: string) => (store.get(dump.manifest.defaultLanguage, config) || []).map((resource) => resource.attributes || {})
+      .filter((attributes) => attributes.entity_type === entityType && attributes.field_name === field)
+    const settings = <T>(attributes: Record<string, unknown> | undefined) => attributes?.settings as T | undefined
+    const target = settings<{ target_type?: string }>(read('field_storage_config--field_storage_config')[0])?.target_type
+    const bundles = settings<{ handler_settings?: { target_bundles?: Record<string, string> | null } }>(read('field_config--field_config').find((attributes) => attributes.bundle === bundle))?.handler_settings?.target_bundles
+    const chosen = Object.values(bundles || {})
+    if (target && chosen.length) return new Set(chosen.map((name) => `${target}--${name}`))
+    const kinds = target ? [target] : [...named].map((name) => name.split('--')[0]!)
+    const types = [...listed, ...Object.keys(dump.resources[dump.manifest.defaultLanguage] || {})]
+    return new Set([...types.filter((name) => kinds.includes(name.split('--')[0]!)), ...named])
+  }
+
   /** Drupal's refusal of an include on the resources a document holds, or nothing when it can walk each path. */
   const refusedInclude = (langcode: string, resources: Resource[], paths: string[], all: boolean): PathError | undefined => {
-    const schema = pathSchema(langcode, all)
+    const { targets } = pathSchema(langcode, all)
     return checkInclude({
-      targets: schema.targets,
+      targets: (type, field) => permitted(type, field, targets(type, field)),
       relationships: (type) => {
         const held = resourcesOf(langcode, type)
         return held?.length ? [...new Set(held.flatMap((resource) => Object.keys(resource.relationships || {})))] : undefined
@@ -714,7 +732,7 @@ export const createDrupal = (dump: Dump, options: DrupalOptions = {}): Drupal =>
     if (!collection) return html404(path)
     if (!all && forbidden(langcode, type) && !(id && isSince(langcode, type, id))) return { status: 403, headers, body: error(JSONAPI, 403, 'Forbidden', 'The current user is not allowed to GET the selected resource.', via) }
     const fields = query.fields as Record<string, unknown> | undefined
-    const includes = typeof query.include === 'string' && query.include !== '' ? query.include.split(',').map((item) => item.trim()) : []
+    const includes = typeof query.include === 'string' && query.include !== '' && query.include !== '0' ? query.include.split(',').map((item) => item.trim()) : []
 
     // One resource, or its related resources.
     if (id) {

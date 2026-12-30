@@ -604,6 +604,32 @@ describe('what the first review found', () => {
     // Drupal checks the paths on what the document holds, so an empty list takes any.
     expect((await refusal('/jsonapi/media/image?filter[name]=zzz&include=nope'))[0]).toBe(200)
     expect((await refusal('/jsonapi/media/image/m-1?include='))[0]).toBe(200)
+    // PHP takes the string `0` for empty, as a whole include and as a step of one.
+    expect((await refusal('/jsonapi/media/image/m-1?include=0'))[0]).toBe(200)
+    expect(await refusal('/jsonapi/media/image/m-1?include=uid.0')).toEqual([400, '`uid.0` is not a valid include path. Empty include path.'])
+  })
+
+  it('follows an include to the types a field may name, not only the ones it names', async () => {
+    const page = { ...dump.resources.en!['node--page']![0]!, relationships: { field_parent: { data: null } } }
+    const asked = async (bundles?: Record<string, string> | null) => {
+      const config: Record<string, Resource[]> = bundles === undefined ? {} : {
+        'field_config--field_config': [{ type: 'field_config--field_config', id: 'fc-related', attributes: { field_name: 'field_related', entity_type: 'node', bundle: 'recipe', field_type: 'entity_reference', settings: { handler: 'default:node', handler_settings: { target_bundles: bundles } } } }],
+        'field_storage_config--field_storage_config': [{ type: 'field_storage_config--field_storage_config', id: 'fs-related', attributes: { field_name: 'field_related', entity_type: 'node', settings: { target_type: 'node' } } }],
+      }
+      const built = createDrupal({ ...dump, resources: { ...dump.resources, en: { ...dump.resources.en, 'node--page': [page], ...config } } }, { baseUrl: 'https://drupal.test' })
+      const statuses = []
+      for (const field of ['field_parent', 'field_tags', 'nope']) statuses.push((await read(built, `/jsonapi/node/recipe/r-2?include=field_related.${field}`)).status)
+      return statuses
+    }
+    // Every recorded reference is to a recipe, and only a page has the parent.
+    expect(await asked({ page: 'page', recipe: 'recipe' })).toEqual([200, 200, 400])
+    expect(await asked({ recipe: 'recipe' })).toEqual([400, 200, 400])
+    expect(await asked({ page: 'page' })).toEqual([200, 400, 400])
+    // With no bundles chosen Drupal allows them all, and with no settings recorded nothing narrows them.
+    expect(await asked(null)).toEqual([200, 200, 400])
+    expect(await asked()).toEqual([200, 200, 400])
+    // A bundle the recording has nothing of may have any field.
+    expect(await asked({ recipe: 'recipe', article: 'article' })).toEqual([200, 200, 200])
   })
 
   it('takes an include that the recording knows of and shows on no resource', async () => {
