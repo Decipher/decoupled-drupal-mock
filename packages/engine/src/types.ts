@@ -115,6 +115,13 @@ export interface Access {
    */
   omitted?: string[]
   /**
+   * How many places of the type's list hold nothing the build could read, by the id of the resource they come after, or
+   * `''` for the start of the list. Learned by paging a site that doesn't name its omissions, and never of configuration.
+   */
+  gaps?: Record<string, number>
+  /** The same for the list sorted by number, rising. A list sorted the other way is this one read backwards. */
+  gapsById?: Record<string, number>
+  /**
    * A type no module lets this reader filter, so JSON:API answers any filtered collection of it with nothing. A content
    * entity type is filterable only where a module implements `hook_jsonapi_ENTITY_TYPE_filter_access()`.
    */

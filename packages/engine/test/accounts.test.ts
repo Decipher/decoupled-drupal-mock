@@ -443,3 +443,113 @@ describe('a reference to a revision that is no longer the default one', () => {
     expect(omittedLinks(related)).toHaveLength(1)
   })
 })
+
+describe('a list from a site that doesn\'t name what it leaves out', () => {
+  const quiet = (gaps: Record<string, number>, gapsById?: Record<string, number>, more: Partial<Dump> = {}): Asked => {
+    const from = site({}, { access: { en: { 'node--recipe': { gaps, ...(gapsById ? { gapsById } : {}) } } }, ...more })
+    return createDrupal({ ...from, manifest: { ...from.manifest, drupal: { ...dump.manifest.drupal, core: '11.5.1' } } }, { baseUrl: 'https://drupal.test' })
+  }
+  /** Every page of a list, as the ids on each. */
+  const paged = (drupal: Asked, query: string, as?: string): string[][] => {
+    const pages: string[][] = []
+    for (let next: string | undefined = `/jsonapi/node/recipe?${query}`; next; ) {
+      const { body } = ask(drupal, next, as)
+      pages.push(ids(body))
+      next = body.links?.next?.href.replace('https://drupal.test', '')
+    }
+    return pages
+  }
+
+  it('keeps the places of what is left out, for a visitor and for an administrator', () => {
+    const drupal = quiet({ '': 1, 'r-1': 2, 'r-3': 1 })
+    for (const as of [undefined, 'admin']) expect(paged(drupal, 'page[limit]=2', as), as).toEqual([['r-1'], [], ['r-2', 'r-3'], []])
+    expect(ask(drupal, '/jsonapi/node/recipe?page[limit]=2').body.meta).toBeUndefined()
+    expect(paged(drupal, '')).toEqual([['r-1', 'r-2', 'r-3']])
+    expect(paged(drupal, 'page[limit]=2&include=field_tags')).toEqual([['r-1'], [], ['r-2', 'r-3'], []])
+  })
+
+  it('keeps them in a sort by number, either way, where the build found them in that order', () => {
+    const drupal = quiet({ 'r-3': 3 }, { '': 1, 'r-1': 2 })
+    expect(paged(drupal, 'page[limit]=2')).toEqual([['r-1', 'r-2'], ['r-3'], []])
+    expect(paged(drupal, 'sort=drupal_internal__nid&page[limit]=2')).toEqual([['r-1'], [], ['r-2', 'r-3']])
+    expect(paged(drupal, 'sort=-drupal_internal__nid&page[limit]=2')).toEqual([['r-3', 'r-2'], [], ['r-1']])
+    expect(paged(quiet({ 'r-1': 2 }), 'sort=drupal_internal__nid&page[limit]=2')).toEqual([['r-1', 'r-2'], ['r-3']])
+  })
+
+  it('reads them by number where the site lists its resources in another order', () => {
+    const [first, second, third] = dump.resources.en!['node--recipe']!
+    const resources = { ...dump.resources, en: { ...dump.resources.en, 'node--recipe': [third!, second!, first!] } }
+    const drupal = quiet({ 'r-3': 1 }, { 'r-1': 1 }, { resources })
+    expect(paged(drupal, 'page[limit]=2')).toEqual([['r-3'], ['r-2', 'r-1']])
+    expect(paged(drupal, 'sort=drupal_internal__nid&page[limit]=2')).toEqual([['r-1'], ['r-2', 'r-3']])
+  })
+
+  it('has none in a filtered list, or in another order', () => {
+    const drupal = quiet({ '': 1, 'r-1': 2 }, { '': 1, 'r-1': 2 })
+    expect(paged(drupal, 'filter[status]=1&page[limit]=2')).toEqual([['r-1', 'r-2'], ['r-3']])
+    expect(paged(drupal, 'sort=title&page[limit]=2')).toEqual([['r-2', 'r-1'], ['r-3']])
+    expect(paged(drupal, 'sort=id&page[limit]=2')).toEqual([['r-1', 'r-2'], ['r-3']])
+  })
+
+  it('has none where any part of the sort makes Drupal check access before it pages', () => {
+    const drupal = quiet({}, { '': 1, 'r-1': 2 })
+    for (const sort of ['drupal_internal__nid,title', '-drupal_internal__nid,title', 'title,drupal_internal__nid']) {
+      const pages = paged(drupal, `sort=${sort}&page[limit]=2`)
+      expect(pages.map((page) => page.length), sort).toEqual([2, 1])
+    }
+    // By number and UUID alone it pages first.
+    expect(paged(drupal, 'sort=drupal_internal__nid,id&page[limit]=2')).toEqual([['r-1'], [], ['r-2', 'r-3']])
+  })
+
+  it('moves the places after a deleted resource to the one before it', () => {
+    const drupal = quiet({ 'r-1': 1, 'r-2': 1 })
+    expect(paged(drupal, 'page[limit]=2')).toEqual([['r-1'], ['r-2'], ['r-3']])
+    const admin = { authorization: `Bearer ${drupal.tokenFor('admin').access}` }
+    expect(drupal.handle('DELETE', 'https://drupal.test/jsonapi/node/recipe/r-2', admin).status).toBe(204)
+    expect(paged(drupal, 'page[limit]=2')).toEqual([['r-1'], ['r-3']])
+  })
+})
+
+describe('a list that failed on the site', () => {
+  const failure = { status: 500, headers: { 'content-type': 'application/vnd.api+json' }, body: { errors: [{ title: 'Internal Server Error', status: '500', detail: 'A plugin was not found.', links: { via: { href: `${ORIGIN}/jsonapi/node/recipe` } } }] } }
+  const drupal = on(site({}, { access: { en: {} }, recorded: { ...dump.recorded, 'GET /jsonapi/node/recipe': failure } }))
+
+  it('fails for any query and any reader, and names the request it answers', () => {
+    for (const path of ['/jsonapi/node/recipe', '/jsonapi/node/recipe?page[limit]=1', '/jsonapi/node/recipe?filter[status]=1', '/jsonapi/node/recipe?sort=title', '/es/jsonapi/node/recipe']) {
+      for (const as of [undefined, 'umami', 'admin']) {
+        const { status, body } = ask(drupal, path, as)
+        expect(status, path).toBe(500)
+        const via = new URL((body.errors as unknown as Array<{ links: { via: { href: string } } }>)[0]!.links.via.href)
+        expect(via.pathname, path).toBe(path.split('?')[0])
+      }
+    }
+    const { body } = ask(drupal, '/jsonapi/node/recipe?sort=title')
+    expect(body.errors![0]).toMatchObject({ detail: 'A plugin was not found.', links: { via: { href: 'https://drupal.test/jsonapi/node/recipe?sort=title' } } })
+  })
+
+  it('is listed for an account, or in a language, that the site did answer', () => {
+    const answered = { status: 200, headers: failure.headers, body: { data: [] } }
+    const asked = (more: Dump['recorded']) => on(site({}, { access: { en: {} }, recorded: { ...dump.recorded, 'GET /jsonapi/node/recipe': failure, ...more } }))
+    const account = asked({ 'GET /jsonapi/node/recipe#u-1': answered })
+    expect(ask(account, '/jsonapi/node/recipe?sort=title', 'umami').status).toBe(200)
+    expect(ask(account, '/es/jsonapi/node/recipe?sort=title', 'umami').status).toBe(200)
+    expect(ask(account, '/jsonapi/node/recipe?sort=title').status).toBe(500)
+    const spanish = asked({ 'GET /es/jsonapi/node/recipe': answered })
+    expect(ask(spanish, '/es/jsonapi/node/recipe?sort=title').status).toBe(200)
+    expect(ask(spanish, '/jsonapi/node/recipe?sort=title').status).toBe(500)
+  })
+
+  it('keeps a failure that is no JSON:API document as it is', () => {
+    const html = '<html><body>Service unavailable</body></html>'
+    const bodies = [html, null, { errors: [{ title: 'Service Unavailable', status: '503' }] }]
+    for (const body of bodies) {
+      const down = on(site({}, { access: { en: {} }, recorded: { ...dump.recorded, 'GET /jsonapi/node/recipe': { status: 503, headers: { 'content-type': 'text/html' }, body } } }))
+      expect(ask(down, '/jsonapi/node/recipe?sort=title')).toEqual({ status: 503, body })
+    }
+  })
+
+  it('still refuses a filter that Drupal refuses before it reads the list, and answers one resource', () => {
+    expect(ask(drupal, '/jsonapi/node/recipe?filter[nope]=1').status).toBe(400)
+    expect(ask(drupal, '/jsonapi/node/recipe/r-1').status).toBe(200)
+  })
+})
