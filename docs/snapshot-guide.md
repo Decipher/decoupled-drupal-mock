@@ -53,7 +53,7 @@ An editor completes and checks the keys with [the schema](../packages/snapshot/s
 
 Reading still leaves traces. Drupal fills its caches as for any visitor. As an administrator, Simple OAuth also stores the token that it gives, and Drupal updates the last access time of the account.
 
-A run sends thousands of requests, even for a small site. When the host name doesn't look like a copy, the tool takes the site for production. It then waits 250 milliseconds between requests and stops when the site struggles. `politeness` in the config sets the wait and a cap on requests:
+A run sends thousands of requests, even for a small site. [How large a site](scale.md) has figures. When the host name doesn't look like a copy, the tool takes the site for production. It then waits 250 milliseconds between requests and stops when the site struggles. `politeness` in the config sets the wait and a cap on requests:
 
 ```json
 { "politeness": { "delayMs": 500, "maxRequests": 20000 } }
@@ -166,5 +166,6 @@ A type whose list the site answers with a 5xx is left out and named at the end. 
 
 ## Next
 
+- [How large a site](scale.md) can be recorded, and which limits to set
 - [Handing on a snapshot](handing-on.md) to another team, or recording it on a schedule
 - [Checking a Drupal update](drupal-updates.md) for changes to your API

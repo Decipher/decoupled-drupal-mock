@@ -195,7 +195,7 @@ The mock then has fewer resources than the site:
 
 A limit doesn't hold for accounts, which are read by their ids, unless `sanitize.users.keep` is `all`.
 
-How large a site the tool can record has not been measured.
+[How large a site](scale.md) has what recordings of up to 100,000 nodes took, and how to choose a limit.
 
 ## Accounts
 
