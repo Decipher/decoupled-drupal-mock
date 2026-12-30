@@ -181,10 +181,13 @@ describe('what the command reads from composer', () => {
     expect(crawled[0]!.drupal.patches).toEqual({ token: ['A fix'] })
   })
 
-  it('stops with 1 when the config is patched and names no composer directory', async () => {
-    const { code, err, crawled } = await run({ ...base, patched: true })
+  it('stops with 1 when the config is patched and names no composer directory, and asks nothing of the site', async () => {
+    // With drush and identities, as those would change the site before the crawl is called.
+    const { code, err, scripts, sites, crawled } = await run({ ...base, patched: true, drush: site, identities: { accounts: [ann], consumers: [app] } })
     expect(code).toBe(1)
     expect(err).toEqual(['`patched` reads the patches from composer: set `composerDir` too.'])
+    expect(scripts).toEqual([])
+    expect(sites).toEqual([])
     expect(crawled).toEqual([])
   })
 

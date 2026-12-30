@@ -27,7 +27,8 @@ export interface Io {
 
 /**
  * Runs `cli.ts <config.json>`. `config/schema.json` lists the keys of the config, and each `${NAME}` in it is read from
- * the environment. A config with a problem stops the command before it asks the site anything.
+ * the environment. A config with a problem stops the command before it asks the site anything. What
+ * the files it names hold, and whether each account it reads as has a password, may be found out later.
  *
  * @param argv - The arguments after the script's name.
  * @param env - The environment the config's references are read from.
@@ -43,6 +44,11 @@ export const main = async (argv: string[], env: Record<string, string | undefine
   }
   const { config, notices } = read
   for (const notice of notices) io.stdout(notice)
+  // Checked before drush is made, as the accounts below are created on the site.
+  if (config.patched && !config.composerDir) {
+    io.stderr('`patched` reads the patches from composer: set `composerDir` too.')
+    return 1
+  }
   const scripts = config.writesFile ? JSON.parse(readFileSync(config.writesFile, 'utf8')) as CrawlOptions['writes'] : undefined
   const drush = config.drush ? io.drush(config.drush) : undefined
 
@@ -61,10 +67,6 @@ export const main = async (argv: string[], env: Record<string, string | undefine
     : undefined
 
   // What the site really runs, from its own lock file, so a preset cannot misstate it. Patches are applied by composer.
-  if (config.patched && !config.composerDir) {
-    io.stderr('`patched` reads the patches from composer: set `composerDir` too.')
-    return 1
-  }
   let drupal = config.drupal
   if (config.composerDir) {
     const { packages } = JSON.parse(readFileSync(`${config.composerDir}/composer.lock`, 'utf8')) as { packages: Array<{ name: string, version: string }> }
