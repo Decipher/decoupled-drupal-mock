@@ -37,7 +37,7 @@ const reportOf = async (config: Record<string, unknown> = {}, given: Site = site
   expect(run.code, run.out.join('\n')).toBe(0)
   const { json, markdown } = run.report()!
   const [, section = ''] = markdown.split('## Unpublished content\n')
-  return { ...run, json, markdown, said: json.unpublished, section: section.split('\n## ')[0]!, about: json.warnings.filter((line) => /unpublished|node access/i.test(line) && !line.startsWith('With `sanitize.unpublished` on')) }
+  return { ...run, json, markdown, said: json.unpublished, section: section.split('\n## ')[0]!, about: json.warnings.filter((line) => /unpublished|node access/i.test(line) && !/^With `(?:sanitize\.unpublished` on|keep` for)/.test(line)) }
 }
 const HELD = 'Unpublished resources in the snapshot: 3. Whoever has the files can read them, whatever the rules say. Set `sanitize.unpublished` to `drop` to leave them out.'
 

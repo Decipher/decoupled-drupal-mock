@@ -230,6 +230,26 @@ describe('sanitize.unpublished', () => {
     }
   })
 
+  it('warns before anything is read when a rule keeps a type with its drafts, and names the rules', async () => {
+    const types = { 'node--article': 'keep', 'media--*': 'keep', 'node--page': 'permitted', 'view--view': 'keep', 'user--user': 'keep', 'file--file': 'keep', 'user_role--*': 'keep' }
+    const line = 'With `keep` for `node--article`, `media--*` in `sanitize.types`, drafts are kept too, whatever `sanitize.unpublished` says. Whoever gets the snapshot can read every one of them. Set `permitted` in its place to go by `sanitize.unpublished`.'
+    for (const flags of [[], ['--plan']]) {
+      const { err, out } = await record({ sanitize: { types, unpublished: 'drop' } }, site, { flags })
+      expect(err[0]).toBe(line)
+      if (flags.length) expect(out).toContain(`  ${line}`)
+      expect((await record({ sanitize: { types } }, site, { flags })).err.slice(0, 2)).toEqual([ON, line])
+    }
+  })
+
+  it('does not warn of a rule that keeps no draft, or of any when a visitor reads the site', async () => {
+    const plan = { flags: ['--plan'] }
+    const quiet = [
+      await record({ sanitize: { types: { 'node--article': 'permitted', 'view--view': 'keep', 'user--user': 'keep' } } }, site, plan),
+      await record({ sanitize: { types: { 'node--article': 'keep' } } }, site, { ...plan, visitor: true }),
+    ]
+    for (const run of quiet) expect(run.out.join('\n')).not.toContain('drafts are kept too')
+  })
+
   it('does not warn of it when drafts are left out, or when a visitor reads the site', async () => {
     for (const flags of [[], ['--plan']]) {
       for (const run of [await recordSiteOf(site, {}, { flags }), await record({ sanitize: { unpublished: 'drop' } }, site, { flags }), await record({}, site, { flags, visitor: true })]) expect(run.out.join('\n')).not.toContain(ON)
