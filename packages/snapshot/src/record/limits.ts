@@ -190,9 +190,12 @@ export const readLimited = async (context: RecordContext, client: SiteClient, la
   return readIn(orderOf(limit))
 }
 
+/** What is said of a type with nothing that the reader gets in the places that were read, which are not all it has. */
+const NONE_FOUND = 'Nothing that this reader gets was found in the places that were read. Later ones can have some, so raise or remove the limit to look further'
+
 /** The line that says how far a type was read. */
 export const limitLine = (type: string, { limit, order, total, ids }: LimitedType): string => {
-  const read = `the ${order} ${mostOf(limit)}${total === undefined ? '' : ` of ${total}`} were read, and the rest were not${ids.size ? '' : '. This reader gets none of them'}`
+  const read = `the ${order} ${mostOf(limit)}${total === undefined ? '' : ` of ${total}`} were read, and the rest were not${ids.size ? '' : `. ${NONE_FOUND}`}`
   return `  ${type}: ${order === orderOf(limit) ? '' : 'the site does not sort it by its creation time, so '}${read}`
 }
 

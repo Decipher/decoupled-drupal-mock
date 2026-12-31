@@ -33,6 +33,9 @@ const run = async (...given: Parameters<typeof recordSiteOf>): Promise<Run> => {
   return made
 }
 
+/** What the run says of a type where it found nothing that the reader gets. */
+const NONE_FOUND = 'Nothing that this reader gets was found in the places that were read. Later ones can have some, so raise or remove the limit to look further'
+
 describe('a type limited to its newest', () => {
   it('is read newest first, and no page past the limit is asked for', async () => {
     const rows = pages(120)
@@ -159,7 +162,7 @@ describe('a type limited to its first', () => {
       expect(asked(made).at(-1)).toBe(`visitor ${LAST}`)
       expect(made.resources(PAGE)).toBeUndefined()
       expect(limitsIn(made)).toEqual({ [PAGE]: { [rule]: 120, kept: 0 } })
-      expect(made.out).toContain(`  ${PAGE}: the ${rule} 120 were read, and the rest were not. This reader gets none of them`)
+      expect(made.out).toContain(`  ${PAGE}: the ${rule} 120 were read, and the rest were not. ${NONE_FOUND}`)
       expect(made.access()[PAGE]).toBeUndefined()
     })
 
@@ -169,6 +172,14 @@ describe('a type limited to its first', () => {
       const made = await run(siteOf(scattered), limits({ first: 10 }), { visitor: true })
       expect(made.resources(PAGE)!.map(({ attributes }) => attributes!.drupal_internal__nid)).toEqual([301, 302, 303, 304, 305, 306, 307, 308, 309, 310])
       expect(asked(made).filter((line) => line.endsWith(LAST))).toHaveLength(1)
+    })
+
+    it('may have some that were not found, which the run says', async () => {
+      // The ids rise with the places, so the page in their order is hidden too.
+      const made = await run(siteOf(pages(400, (given, nid) => nid <= 300 ? hidden(given) : given)), limits({ first: 10 }), { visitor: true })
+      expect(asked(made)).toEqual(['visitor page%5Blimit%5D=50', `visitor ${LAST}`])
+      expect(limitsIn(made)).toEqual({ [PAGE]: { first: 10, kept: 0 } })
+      expect(made.out).toContain(`  ${PAGE}: the first 10 were read, and the rest were not. ${NONE_FOUND}`)
     })
 
     it('is read to its end where the site refuses the order of the ids', async () => {

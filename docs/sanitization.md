@@ -183,7 +183,7 @@ The new name takes the place of the old one everywhere. That includes the URLs o
 - **`newest`** reads the resources that were created last. A type that the site doesn't sort by `created`, such as a taxonomy term, is read as with `first`. The log and the report say so.
 - **`first`** reads in the order that the site lists the type in.
 
-The number counts the resources that the reader gets. Some lists have none for a visitor, such as path aliases. The tool reads as many places of such a list, and one page in the order of the ids. If that has none either, the rest is not read.
+The number counts the resources that the reader gets. Some lists have none for a visitor, such as path aliases. The tool reads as many places of such a list, and one page in the order of the ids. If that has none either, the rest is not read. Later ones can have some, so the run says to raise or remove the limit to look further.
 
 An exact name goes before a pattern, and a longer pattern before a shorter one. Drafts count towards the limit for an administrator, so fewer can be in the snapshot.
 
