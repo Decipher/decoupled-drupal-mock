@@ -50,7 +50,7 @@ const nodeAccessWarnings = ({ setting, types, nodeAccess: { modules, checked, se
   const start = `The module list names ${listed(modules)}. Such a module decides who reads a node, and`
   return [
     ...(modules.length && setting !== 'drop' && beside === 'drop' && (left || !keepsNodes) ? [`${start} a snapshot cannot hold its rules. Unpublished nodes left out: ${left}. Set \`sanitize.unpublishedWithNodeAccess\` to \`keep\` to keep them with the built-in rules.`] : []),
-    ...(modules.length && keepsNodes && (setting === 'drop' || beside === 'keep' || !left) ? [`${start} the snapshot has the built-in rules for the unpublished ones. The site can refuse a node that the mock shows, and the other way around.`] : []),
+    ...(modules.length && keepsNodes ? [`${start} the snapshot has the built-in rules for the unpublished ones that it holds. The site can refuse a node that the mock shows, and the other way around.`] : []),
     ...(!checked && keepsNodes ? ['The config names no module, so nothing tells whether the site has one that decides who reads a node, such as Group. The rules for unpublished nodes can then differ from the site\'s. Set `composerDir`, or list the modules in `drupal.modules`.'] : []),
   ]
 }

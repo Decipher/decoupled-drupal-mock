@@ -107,7 +107,7 @@ describe('the report on unpublished content', () => {
 
   it('goes to the terminal as well, and has no value of the site', async () => {
     const { out, everything, about, json, markdown } = await reportOf(GROUP)
-    expect(about.length).toBe(2)
+    expect(about.length).toBe(3)
     for (const line of about) expect(out).toContain(line)
     expect([JSON.stringify(json), markdown, ...out].join()).not.toMatch(/planted/i)
     expect(everything()).toContain(about[0])
@@ -142,9 +142,15 @@ describe('the report on node access modules', () => {
   })
 
   it('warns that the rules can differ from the site\'s where the nodes are kept', async () => {
-    const differ = 'The module list names domain and group. Such a module decides who reads a node, and the snapshot has the built-in rules for the unpublished ones. The site can refuse a node that the mock shows, and the other way around.'
+    const differ = 'The module list names domain and group. Such a module decides who reads a node, and the snapshot has the built-in rules for the unpublished ones that it holds. The site can refuse a node that the mock shows, and the other way around.'
     expect((await reportOf({ ...GROUP, sanitize: { unpublishedWithNodeAccess: 'keep' } })).about[1]).toBe(differ)
     expect((await reportOf({ ...GROUP, sanitize: { types: { 'node--*': 'keep' } } })).about[1]).toBe(differ)
+    // Those of another type are left out, which is said as well.
+    const some: Site = { types: { ...site.types, 'node--article': [node('bb', false)], 'node--page': [draftOf('node--page', 'p')] } }
+    const { said, about, section } = await reportOf({ ...GROUP, sanitize: { types: { 'node--article': 'keep' } } }, some)
+    expect(said.nodeAccess.left).toBe(1)
+    expect(about.slice(1)).toEqual([expect.stringContaining('Unpublished nodes left out: 1.'), differ])
+    expect(section).toContain(differ)
   })
 
   it('says nothing of it where the config leaves out what is unpublished', async () => {
