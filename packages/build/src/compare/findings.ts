@@ -27,8 +27,11 @@ export interface Shape {
     patches: string[]
   }
   languages: { added: string[], removed: string[], prefixes: Record<string, Change>, default?: Change }
-  /** The types of the index, by language. A language that one side lacks is under `languages` alone. */
-  types: Record<string, { added: string[], removed: string[], moved: string[] }>
+  /**
+   * The types of the index, by language. A language that one side lacks is under `languages` alone. `leftOut` has the ones
+   * among those added or removed that the snapshot has in its index alone.
+   */
+  types: Record<string, { added: string[], removed: string[], moved: string[], leftOut: string[] }>
   /** By type. */
   fields: Record<string, FieldChanges>
   /** The types a visitor reads by other rules, by language, and the ids of the accounts that do. */

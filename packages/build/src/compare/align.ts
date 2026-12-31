@@ -46,8 +46,8 @@ const resourcesOf = (dir: string): Array<[string, Resource]> => {
   return out
 }
 
-/** Each entity's UUID in a build, by what names it in any install: `type#id`, from its attributes or from a relationship to it. */
-const uuidsByKey = (dir: string): Map<string, string> => {
+/** Each entity's UUID in a build, by what names it in any install: `type#id`, from its attributes or from a relationship to it. `ambiguous` has the keys of several. */
+const uuidsByKey = (dir: string): { keys: Map<string, string>, ambiguous: Set<string> } => {
   const keys = new Map<string, string>()
   const ambiguous = new Set<string>()
   // A key two entities share names neither.
@@ -67,7 +67,15 @@ const uuidsByKey = (dir: string): Map<string, string> => {
     }
   }
   for (const key of ambiguous) keys.delete(key)
-  return keys
+  return { keys, ambiguous }
+}
+
+/** How a variant is read in the terms of its baseline. */
+export interface Alignment {
+  /** Turns a value read from the variant into the baseline's terms. */
+  align: (value: unknown) => unknown
+  /** Whether an internal id is on several entities of a type in either build, so that it names none. */
+  isShared: (type: string, id: unknown) => boolean
 }
 
 /**
@@ -77,22 +85,21 @@ const uuidsByKey = (dir: string): Map<string, string> => {
  *
  * @param base - The baseline's build directory.
  * @param variant - The variant's build directory.
- * @returns What turns a value read from the variant into the baseline's terms.
  */
-export const alignTo = (base: string, variant: string): (value: unknown) => unknown => {
-  const from = uuidsByKey(variant)
-  const to = uuidsByKey(base)
+export const alignmentOf = (base: string, variant: string): Alignment => {
+  const [{ keys: from, ambiguous: sharedFrom }, { keys: to, ambiguous: sharedTo }] = [uuidsByKey(variant), uuidsByKey(base)]
   const map = new Map<string, string>()
-  const taken = new Map<string, number>()
+  // An entity can be named by more than one key, as where resources of two types have one UUID.
+  const taken = new Map<string, Set<string>>()
   for (const [key, uuid] of from) {
     const target = to.get(key)
     if (target && target !== uuid) {
       map.set(uuid, target)
-      taken.set(target, (taken.get(target) || 0) + 1)
+      taken.set(target, (taken.get(target) ?? new Set()).add(uuid))
     }
   }
   // Two entities claiming one UUID would merge: neither is mapped.
-  for (const [uuid, target] of [...map]) if (taken.get(target)! > 1) map.delete(uuid)
+  for (const [uuid, target] of [...map]) if (taken.get(target)!.size > 1) map.delete(uuid)
   const times = new Map<string, Record<string, unknown>>()
   for (const [langcode, resource] of resourcesOf(base)) {
     const attributes = (resource.attributes || {}) as Record<string, unknown>
@@ -110,5 +117,11 @@ export const alignTo = (base: string, variant: string): (value: unknown) => unkn
     }
     return object
   }
-  return (value) => settle(pattern ? JSON.parse(JSON.stringify(value).replace(pattern, (uuid) => map.get(uuid)!)) : value)
+  return {
+    align: (value) => settle(pattern ? JSON.parse(JSON.stringify(value).replace(pattern, (uuid) => map.get(uuid)!)) : value),
+    isShared: (type, id) => [sharedFrom, sharedTo].some((shared) => shared.has(`${type}#${String(id)}`)),
+  }
 }
+
+/** What turns a value read from a variant into its baseline's terms, as `alignmentOf` has it. */
+export const alignTo = (base: string, variant: string): Alignment['align'] => alignmentOf(base, variant).align

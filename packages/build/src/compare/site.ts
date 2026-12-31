@@ -57,11 +57,14 @@ export const compareDetection = ({ before: { negotiation: from }, after: { negot
 /** The address of each type in an index. */
 const hrefsIn = (document: Document | undefined): Record<string, string | undefined> => Object.fromEntries(Object.entries(document?.links ?? {}).filter(([type]) => type !== 'self').map(([type, link]) => [type, link?.href]))
 
+/** Whether a snapshot says that it leaves a type of its index out. */
+const isLeftOut = ({ snapshot }: Sides['before'], type: string): boolean => snapshot?.sanitize?.types?.[type] === 'drop'
+
 export const compareIndex = ({ before, after, languages, pair }: Sides): Shape['types'] => Object.fromEntries(languages
   .filter((langcode) => langcode in (before.languages ?? {}) && langcode in (after.languages ?? {}))
   .map((langcode) => {
     const [a, b] = pair<Document>(`index/${langcode}.json`)
     const { added, removed, changed: moved } = compareNames(hrefsIn(a), hrefsIn(b))
-    return [langcode, { added, removed, moved }] as const
+    return [langcode, { added, removed, moved, leftOut: [...removed.filter((type) => isLeftOut(before, type)), ...added.filter((type) => isLeftOut(after, type))].sort() }] as const
   })
   .filter(([, { added, removed, moved }]) => added.length || removed.length || moved.length))

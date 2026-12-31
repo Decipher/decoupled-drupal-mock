@@ -31,7 +31,7 @@ Some of these need a closer look:
 - **Visitor access:** publishing an article gives a visitor one more resource, which is content. It is shape when a field is gone from every resource, when the type can't be listed any more, or when a resource can't be read that is published as before.
 - **Router and Canvas lookups:** each asks for one page, so its status can follow that page. It is content when a resource came or went, was published or got another path. When nothing of that happened it is shape, and so is a lookup that starts to fail with a 5xx. `record` also asks Canvas for a path that no site has, for one that it refuses and with a token that it doesn't know. Those ask for no page, so their status is always shape.
 
-UUIDs and install times are different in every install of a site. `diff` matches entities by their internal id or machine name, so those aren't changes. Where sanitizing gave several resources the same internal id, it goes by their UUIDs. An entity that kept its name under another id is one. The order of the keys in an object is no change either, and the order of a list is.
+UUIDs and install times are different in every install of a site. `diff` matches entities by their internal id or machine name, so those aren't changes. Where sanitizing gave several resources the same internal id, it goes by their UUIDs. A reference is the same when it leads to the same thing, by its internal id, its machine name or its UUID. The number of a revision isn't a change either, as each install counts its own. An entity that kept its name under another id is one. The order of the keys in an object is no change either, and the order of a list is.
 
 What only one of the snapshots has a record of isn't compared. The first lines say what that is. They name a type that both snapshots have when only one recorded how it can be filtered. `record` can't learn the order of language detection, so `diff` says nothing of it when both snapshots were made that way.
 
@@ -44,7 +44,14 @@ A difference can come from how a snapshot was made and not from the site. So `di
 - The limits.
 - The mode of the public files.
 
-That alone is no change of shape. But a type or a field that only one of them kept is, so give both the same config before you use `--exit-code`.
+A type that is new in the index can be one that the new snapshot leaves out. `diff` says so when the manifest does:
+
+```text
+- en: added `node--note`, `node--order`
+- en: in the index alone, as the snapshot leaves them out: `node--order`
+```
+
+A difference in how they were made is no change of shape. But a type or a field that only one of them kept is, so give both the same config before you use `--exit-code`.
 
 When a type is limited in either snapshot, the resources that came or went are counted and not named. They may still be on the site.
 
@@ -88,7 +95,7 @@ Every list is whole, where the Markdown cuts a long one of the content. `from` i
 | `shape.changed`               | Whether anything of the shape changed. `--exit-code` goes by it                                                                                                              |
 | `shape.drupal`                | `core` and `profile` as `{ from, to }` when they changed, `modules` and the modules in `patches`                                                                             |
 | `shape.languages`             | `added`, `removed`, `prefixes` and `default`                                                                                                                                 |
-| `shape.types`                 | By language, the types that were `added`, `removed` or `moved`                                                                                                               |
+| `shape.types`                 | By language, the types that were `added`, `removed` or `moved`. `leftOut` has the added or removed ones that a snapshot has in its index alone                               |
 | `shape.fields`                | By type, the fields that were `added` or `removed`, and `kinds` with the kinds of each side                                                                                  |
 | `shape.access`                | The types under `visitor`, by language, and the ids of `accounts`                                                                                                            |
 | `shape.filters`               | The `types` whose filters changed, and those under `hiddenFields` whose hidden fields did                                                                                    |

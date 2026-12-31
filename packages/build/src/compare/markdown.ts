@@ -31,9 +31,10 @@ const languageLines = ({ added, removed, prefixes, default: main }: Shape['langu
   ...Object.entries(prefixes).map(([langcode, { from, to }]) => `- The prefix of ${langcode}: \`/${from}\` to \`/${to}\``),
 ]
 
-const typeLines = (types: Shape['types']): string[] => Object.entries(types).flatMap(([langcode, { added, removed, moved }]) => [
+const typeLines = (types: Shape['types']): string[] => Object.entries(types).flatMap(([langcode, { added, removed, moved, leftOut }]) => [
   ...(added.length ? [`- ${langcode}: added ${list(added)}`] : []),
   ...(removed.length ? [`- ${langcode}: removed ${list(removed)}`] : []),
+  ...(leftOut.length ? [`- ${langcode}: in the index alone, as the snapshot leaves them out: ${list(leftOut)}`] : []),
   ...(moved.length ? [`- ${langcode}: another path for ${list(moved)}`] : []),
 ])
 

@@ -53,7 +53,7 @@ const compareResources = (sides: Sides, limited: string[]): Part<Pick<Shape, 'fi
       const pair = pairOf(type, langcode, ...sides.pair<Resource[]>(`resources/${langcode}/${type}.json.gz`))
       const phantoms = access.map((entries) => new Set(entries?.[type]?.phantom)) as [Set<string>, Set<string>]
       fields.add(pair, (side, id) => !phantoms[side].has(id))
-      const found = compareEntities(pair, limited.includes(type))
+      const found = compareEntities(pair, limited.includes(type), sides.isShared)
       if (found) resources.push(found)
       if (pair.from && pair.to) known.set(`${langcode} ${type}`, knownOf(pair))
     }

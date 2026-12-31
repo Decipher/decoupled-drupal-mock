@@ -3,7 +3,8 @@ import { readdirSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import type { Manifest } from 'decoupled-drupal-mock'
 import type { Made } from '../record/manifest.ts'
-import { alignTo, read } from './align.ts'
+import { alignmentOf, read } from './align.ts'
+import type { Alignment } from './align.ts'
 
 /** One snapshot of the two. */
 export interface Side {
@@ -27,6 +28,7 @@ export interface Sides {
   languages: string[]
   /** The types either side has resources of, sorted. */
   types: (langcode: string) => string[]
+  isShared: Alignment['isShared']
 }
 
 const listed = (...path: string[]): string[] => {
@@ -50,7 +52,7 @@ export const both = (a: Iterable<string>, b: Iterable<string>): string[] => [...
  * @param to - The new one.
  */
 export const openSides = (from: Side, to: Side): Sides => {
-  const align = alignTo(to.folder, from.folder)
+  const { align, isShared } = alignmentOf(to.folder, from.folder)
   const old = <T>(dir: string, file: string): T | undefined => {
     const value = read<T>(dir, file)
     return value === undefined ? undefined : align(value) as T
@@ -60,6 +62,7 @@ export const openSides = (from: Side, to: Side): Sides => {
   return {
     before,
     after,
+    isShared,
     first: !from.manifest,
     pair: <T>(file: string) => [old<T>(folders[0], file), read<T>(folders[1], file)],
     recording: <T>(file: string) => {
