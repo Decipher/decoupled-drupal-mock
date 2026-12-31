@@ -129,7 +129,7 @@ Name an endpoint of your own in `routes`, and it is recorded as a visitor gets i
 { "routes": ["/api/store-locator?region=all"] }
 ```
 
-Endpoints that take a POST aren't recorded. Write those as an [extension](extensions.md).
+Endpoints that take a POST aren't recorded. Write those as an [extension](extensions.md). The snapshot does not record who may edit which field, so the mock can accept a change to a field that Drupal would refuse.
 
 Some of what the site has is left out or replaced on purpose. The mock answers a type that was left out with an empty list. [Sanitizing a snapshot](sanitization.md) says what, and how to change it. It also covers [public files](sanitization.md#public-files), and [limits](sanitization.md#limits-on-a-type) for a type with a lot of content.
 
