@@ -54,7 +54,7 @@ export const both = (a: Iterable<string>, b: Iterable<string>): string[] => [...
  * @param to - The new one.
  */
 export const openSides = (from: Side, to: Side): Sides => {
-  const { align, isShared } = alignmentOf(to.folder, from.folder)
+  const { align, isShared } = alignmentOf(to.folder, from.folder, true)
   const old = <T>(dir: string, file: string): T | undefined => {
     const value = read<T>(dir, file)
     return value === undefined ? undefined : align(value) as T
