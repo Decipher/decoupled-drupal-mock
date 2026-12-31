@@ -178,6 +178,25 @@ describe('a recording of a site with parts that nothing points at', () => {
     expect(json.unreferenced).toEqual([{ type: 'paragraph--note', unreferenced: 2, revisions: 1 }])
   })
 
+  it.each(['node--page.field_parts', 'node--*.field_parts'])('leaves out the ones that only a field without a value would refer to, by %s', async (rule) => {
+    const { notes, json, everything } = await recordWith({ unreferenced: 'drop', fields: { [rule]: 'null' } })
+    // The account is only referred to by a part that goes, so it and its own part go too.
+    expect(notes).toEqual([])
+    for (const text of ['Beans today', LEFT, PENDING, BELOW]) expect(everything()).not.toContain(text)
+    expect(json.unreferenced).toEqual([])
+    const kept = await recordWith({ fields: { [rule]: 'null' } })
+    expect(kept.json.unreferenced).toEqual([{ type: 'paragraph--note', unreferenced: 5, revisions: 0 }])
+    expect((await recordWith({ unreferenced: 'drop', fields: { [rule]: 'keep' } })).notes).toEqual(['used', 'edited', 'below', 'of-account'])
+  })
+
+  it('leaves out one that only a text without a value would embed', async () => {
+    const id = '0a1b2c3d-0a1b-4a1b-8a1b-0a1b2c3d4e5f'
+    const embeds: Site = { types: { 'node--page': [row('node--page', 'a', { status: true, body: `<x-embed data-entity-uuid="${id}">` })], 'paragraph--note': [noteRow(id, 1)] } }
+    const kept = async (sanitize: Record<string, unknown>) => idsOf((await recordSiteOf(embeds, { sanitize: { unreferenced: 'drop', ...sanitize } })).resources('paragraph--note'))
+    expect(await kept({})).toEqual([id])
+    expect(await kept({ fields: { 'node--page.body': 'null' } })).toEqual([])
+  })
+
   it('says in a plan what is left out', async () => {
     const lines = async (sanitize: Record<string, unknown>) => (await recordSiteOf(site, { sanitize }, { flags: ['--plan'] })).out.filter((line) => line.startsWith('Parts of content'))
     expect(await lines({})).toEqual([])

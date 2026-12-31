@@ -100,11 +100,14 @@ type Relationships = NonNullable<Resource['relationships']>
 /** Whether a relationship is a picture or another file of an account. */
 const isAccountFile = (name: string, data: ResourceIdentifier[]): boolean => plainName(name) === 'user_picture' || data.some(({ type }) => type === 'file--file')
 
+/** Whether a rule of the config empties a relationship, as any that does not keep it does. */
+export const emptiesLink = (action: FieldAction | undefined): boolean => action !== undefined && action !== 'keep'
+
 const linkOf = ({ policy, kind, place }: Subject, field: string, { data }: Relationships[string]): Change | undefined => {
   const targets = [data ?? []].flat()
   if (!targets.length) return undefined
   const rule = configFieldRule(policy, place.type, field)
-  const emptied = rule ? rule.action !== 'keep' : kind === 'user' && policy.users.anonymise && isAccountFile(field, targets)
+  const emptied = rule ? emptiesLink(rule.action) : kind === 'user' && policy.users.anonymise && isAccountFile(field, targets)
   if (!emptied) return undefined
   const from: FieldChoice = rule ? { by: 'config', rule: rule.rule, replacer: 'null' } : { by: 'kind', rule: 'user.files', replacer: 'null' }
   return { field, ...from, original: data, replacement: Array.isArray(data) ? [] : null }

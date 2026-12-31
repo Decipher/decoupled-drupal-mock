@@ -5,7 +5,10 @@ import type { Resource, ResourceIdentifier } from 'decoupled-drupal-mock'
 import type { Drops } from './drops.ts'
 import { idOf } from './keys.ts'
 import { plainName } from './names.ts'
-import type { Policy } from './policy.ts'
+import { configFieldRule } from './policy.ts'
+import type { FieldAction, Policy } from './policy.ts'
+import { emptiesLink } from './replace.ts'
+import { mapLeaves } from './value-forms.ts'
 
 /** What is found, by the ids that `idOf` gives. No resource is in both. */
 export interface Unreferenced {
@@ -92,9 +95,32 @@ export const findUnreferenced = (resources: Iterable<Resource>, children: Readon
   return found
 }
 
+/**
+ * Makes what gives a resource with the references alone that it still has once the config's rules for whole fields are
+ * applied. It is only to be read for them. The resource itself stays as it is, as its values are looked for later.
+ */
+const referencesLeft = (policy: Policy): ((resource: Resource) => Resource) => {
+  const actions = new Map<string, FieldAction | undefined>()
+  const actionOf = (type: string, field: string): FieldAction | undefined => {
+    const name = `${type}.${field}`
+    if (!actions.has(name)) actions.set(name, configFieldRule(policy, type, field)?.action)
+    return actions.get(name)
+  }
+  /** What stays of a value that is replaced is what no made-up one fits, such as a link to an entity. */
+  const left = (field: string, value: unknown, action: FieldAction | undefined): unknown => action === undefined || action === 'keep' ? value : action === 'null' ? null : mapLeaves(value, { field }, (leaf) => leaf.form === 'fixed' ? leaf.value : null)
+  return (resource) => {
+    const { type, attributes, relationships } = resource
+    return {
+      ...resource,
+      attributes: Object.fromEntries(Object.entries(attributes ?? {}).map(([field, value]) => [field, left(field, value, actionOf(type, field))])),
+      relationships: Object.fromEntries(Object.entries(relationships ?? {}).filter(([field]) => !emptiesLink(actionOf(type, field)))),
+    }
+  }
+}
+
 /** What the parts are left out by. */
 export interface PartRules {
-  policy: Pick<Policy, 'unreferenced' | 'unreferencedRevisions'>
+  policy: Policy
   /** What is left out so far. The parts that go are added to it, and the ones that stay are named in it. */
   drops: Drops
   /** The types that are parts, from `childTypes`. */
@@ -117,6 +143,7 @@ export interface PartRules {
  */
 export const leaveOutParts = ({ policy, drops, children, kept, isWhole, settle, log }: PartRules): void => {
   const gone = { unreferenced: 0, revisions: 0 }
+  const pointing = (): Resource[] => policy.fields.length ? kept().map(referencesLeft(policy)) : kept()
   const leaveOut = (keys: Set<string>, reason: keyof typeof gone): void => {
     for (const key of keys) {
       const type = key.slice(0, key.indexOf(':'))
@@ -130,12 +157,12 @@ export const leaveOutParts = ({ policy, drops, children, kept, isWhole, settle, 
   }
   for (let before = -1; before < gone.unreferenced + gone.revisions;) {
     before = gone.unreferenced + gone.revisions
-    const { unreferenced, revisions } = findUnreferenced(kept(), children, isWhole)
+    const { unreferenced, revisions } = findUnreferenced(pointing(), children, isWhole)
     if (policy.unreferenced === 'drop') leaveOut(unreferenced, 'unreferenced')
     if (policy.unreferencedRevisions === 'drop') leaveOut(revisions, 'revisions')
     if (before < gone.unreferenced + gone.revisions) settle()
   }
-  drops.parts = findUnreferenced(kept(), children)
+  drops.parts = findUnreferenced(pointing(), children)
   const became = (reason: keyof typeof gone): string => `${gone[reason] ? `${gone[reason]} left out, ` : ''}${drops.parts[reason].size} kept`
   if (children.size) log(`Parts of content that nothing kept refers to: ${became('unreferenced')}. At another revision than the one that is referred to: ${became('revisions')}.`)
 }
