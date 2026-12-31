@@ -7,13 +7,40 @@ import { gunzipSync } from 'node:zlib'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { main } from '../src/cli'
 import { crawl } from '../src/crawl'
+import type * as deadline from '../src/site/deadline'
 import type { Recorded } from 'decoupled-drupal-mock'
-import { closeServers, lines, serve } from './serve'
+import { closeServers, lines, serve as listen } from './serve'
 import type { Answer, Seen } from './serve'
+
+/** The requests whose time has not begun, each as what begins it. */
+const waiting = vi.hoisted(() => new Set<() => void>())
+// A request's time begins when the server holds its answer back. From when it is sent, a busy machine could be too slow
+// with the other answers. `polite-client.test.ts` holds that it begins there.
+vi.mock('../src/site/deadline', async (original) => {
+  const real = await original<typeof deadline>()
+  const startDeadline: typeof real.startDeadline = (ms) => {
+    const over = new AbortController()
+    let begun: deadline.Deadline | undefined
+    const begin = (): void => {
+      waiting.delete(begin)
+      const { signal } = begun = real.startDeadline(ms)
+      signal.addEventListener('abort', () => { over.abort(signal.reason) })
+    }
+    waiting.add(begin)
+    return { signal: over.signal, met: () => { waiting.delete(begin); begun?.met() } }
+  }
+  return { ...real, startDeadline }
+})
+const serve: typeof listen = (answer) => listen((request) => {
+  const given = answer(request)
+  if (given?.hangs) for (const begin of waiting) begin()
+  return given
+})
 
 afterEach(() => {
   vi.restoreAllMocks()
   closeServers()
+  waiting.clear()
 })
 
 const never = (): never => { throw new Error('called') }
