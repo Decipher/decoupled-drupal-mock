@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { publicPathOf } from '../src/record/public-files'
 import type { FilesList } from '../src/record/public-files'
 import { closeServers } from './serve'
+import type { Answer } from './serve'
 import { recordSiteOf, resource, row } from './sanitize-site'
 import type { Row, Site } from './sanitize-site'
 
@@ -180,6 +181,31 @@ describe('the path of the public files', () => {
     const { code, out } = await recordSiteOf(siteOf([file('hero', 'jane-smith.jpg')], { [`${PATH}jane-smith.jpg`]: { status: 429, headers: { 'retry-after': '900' } } }))
     expect(code).toBe(2)
     expect(out.join('\n')).toContain(`GET ${PATH}{file}`)
+    expect(out.join('\n')).not.toContain('jane-smith')
+  })
+})
+
+describe('a public file that the site redirects', () => {
+  const to = (location: string) => ({ status: 302, headers: { location }, body: '' })
+  const hidden = '/people/jane-smith/jane-smith.jpg'
+  const redirected = (last: Answer, politeness = {}) => recordSiteOf(siteOf([file('hero', 'hero.jpg')], { [`${PATH}hero.jpg`]: to(`${hidden}?jane-smith=1`), [`${hidden}?jane-smith=1`]: last }), { politeness })
+
+  it('is counted and measured without the name of where it leads', async () => {
+    const { code, out, report } = await redirected(bytes(5_000_000))
+    expect(code, out.join('\n')).toBe(0)
+    expect(report()!.json.files).toMatchObject({ kept: 1 })
+    expect(out.join('\n')).toContain('largest 5.0 MB (GET /{file})')
+    expect(out.join('\n')).not.toContain('jane-smith')
+    expect(report()!.json.requests).toContainEqual({ method: 'GET', family: 'files', count: 2 })
+  })
+
+  it.each<[string, Answer, Record<string, unknown>]>([
+    ['the site is busy', { status: 429, headers: { 'retry-after': '900' }, body: '' }, {}],
+    ['half of it comes', { hangs: 'half way' }, { timeoutMs: 300 }],
+  ])('is not named by the error when %s', async (_, last, politeness) => {
+    const { code, out } = await redirected(last, politeness)
+    expect(code).toBe(2)
+    expect(out.join('\n')).toContain('GET /{file}')
     expect(out.join('\n')).not.toContain('jane-smith')
   })
 })

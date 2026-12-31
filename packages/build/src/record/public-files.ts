@@ -173,8 +173,6 @@ const fetchFile = async ({ client, pathOf, publicPath }: Pick<RecordContext, 'cl
   try {
     response = await client.request(pathOf(url), undefined, { forget: true, files: pathOf(publicPath) })
   } catch (error) {
-    // The client names the path it asked for.
-    if (error instanceof StopError) error.message = error.message.replaceAll(url.split('?')[0]!, `${publicPath}{file}`)
     if (error instanceof StopError || !(error instanceof SiteError)) throw error
     return 'no answer'
   }

@@ -12,7 +12,7 @@ import { startDeadline, TIMEOUT_MS } from './deadline.ts'
 import { nameOf, SiteError, StopError, TokenRefusedError } from './errors.ts'
 import { createGate, methodOf, READS } from './gate.ts'
 import type { GateOptions, Outgoing, SendOptions } from './gate.ts'
-import { createLedger, familyOf } from './ledger.ts'
+import { createLedger, familyOf, requestName } from './ledger.ts'
 import type { Ledger, LedgerEntry } from './ledger.ts'
 import { createMeter } from './meter.ts'
 import type { Meter } from './meter.ts'
@@ -120,6 +120,9 @@ const isVisitor = (init: RequestInit | undefined): boolean => {
   return !headers.has('authorization') && !headers.has('cookie')
 }
 
+const familyIn = (base: string, { method, url, options }: Outgoing): string => `${method} ${familyOf(base, url, options.files)}`
+const nameIn = (base: string, { method, url, options }: Outgoing): string => requestName(base, method, url, options.files)
+
 /**
  * Makes what sends a request in its turn. This is the one place a request leaves from.
  *
@@ -130,14 +133,13 @@ const isVisitor = (init: RequestInit | undefined): boolean => {
 const createDispatch = (base: string, { mode, delayMs, sleep, now = Date.now, timeoutMs = TIMEOUT_MS, userAgent, ...stops }: ClientOptions, { ledger, meter }: Books): GateOptions['dispatch'] => {
   const rules = createRules(stops)
   const pace = createPace({ delayMs, sleep, now }, { next: rules.next, waited: meter.waited })
-  const familyIn = ({ method, url, options }: Outgoing): string => `${method} ${familyOf(base, url, options.files)}`
   /** A visitor's GET that was answered, to check the site with. One no cache may keep is taken over one it may. */
   let proof: { request: Outgoing, uncached: boolean } | undefined
 
   /** Sends a request once and measures it. */
   const exchange = async (request: Outgoing, went: Rules['went'], held?: (answer: HeldAnswer) => void): Promise<Response> => {
     const { method, url, init } = request
-    const family = familyIn(request)
+    const family = familyIn(base, request)
     const headers = new Headers(init?.headers)
     if (userAgent) headers.set('user-agent', userAgent)
     ledger.count(method, url, request.options.files)
@@ -152,7 +154,7 @@ const createDispatch = (base: string, { mode, delayMs, sleep, now = Date.now, ti
       deadline.met()
       over(undefined, 0)
       // The token's own request says nothing of the route it was asked for.
-      throw Object.assign(new Failure(unanswered(nameOf(method, url), err).message), deadline.signal.aborted && !request.own ? { timedOut: true } : {})
+      throw Object.assign(new Failure(unanswered(nameIn(base, request), err).message), deadline.signal.aborted && !request.own ? { timedOut: true } : {})
     }
     const answer = await fetch(url, { ...init, headers, signal: deadline.signal }).catch(lost(SiteError))
     if (mode === 'authoring') {
@@ -168,7 +170,7 @@ const createDispatch = (base: string, { mode, delayMs, sleep, now = Date.now, ti
   }
 
   const inTurn = (request: Outgoing, send: () => Promise<Response>): Promise<Response> => pace({
-    name: nameOf(request.method, request.url), family: familyIn(request), repeatable: request.own || READS.has(request.method), keepUnavailable: request.options.keepUnavailable,
+    name: nameIn(base, request), family: familyIn(base, request), repeatable: request.own || READS.has(request.method), keepUnavailable: request.options.keepUnavailable,
   }, send)
 
   /** Asks the site again for what it answered before, to tell broken routes from a site in trouble. */
@@ -176,7 +178,7 @@ const createDispatch = (base: string, { mode, delayMs, sleep, now = Date.now, ti
     if (!proof) return rules.checked(undefined, undefined)
     const { request } = proof
     meter.checked()
-    const answer = await inTurn({ ...request, options: { keepUnavailable: true } }, () => exchange(request, rules.checked))
+    const answer = await inTurn({ ...request, options: { files: request.options.files, keepUnavailable: true } }, () => exchange(request, rules.checked))
     await answer.body?.cancel()
   }
 

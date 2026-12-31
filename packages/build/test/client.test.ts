@@ -323,6 +323,14 @@ describe('the ledger', () => {
     expect(familyOf('http://site.test/drupal', `http://site.test/drupal${path}`)).toBe(family)
   })
 
+  it('names nothing of a request for a file, wherever that leads', () => {
+    const folder = '/assets/public/'
+    for (const [path, family] of [['/assets/public/a.png?hush=1', '/assets/public/{file}'], ['/people/hush.png?hush=1', '/{file}'], ['/hush/assets/public/a.png', '/{file}']]) {
+      expect(familyOf('http://site.test/drupal', `http://site.test/drupal${path!}`, folder)).toBe(family)
+    }
+    expect(familyOf('http://site.test/drupal', 'http://site.test/hush.png', folder)).toBe('http://site.test/{file}')
+  })
+
   it('keeps the origin of a URL that is not below the site', () => {
     expect(familyOf('http://site.test/drupal', 'http://site.test/drupal')).toBe('/')
     expect(familyOf('http://site.test/drupal', 'http://site.test/drupals/1')).toBe('http://site.test/drupals/{id}')

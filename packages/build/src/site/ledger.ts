@@ -6,7 +6,8 @@
  * - A path is taken below the site's base URL. One elsewhere keeps its origin, such as a token URL on another host.
  * - A segment that is a uuid becomes `{uuid}`, and one of digits alone becomes `{id}`.
  * - A segment of 40 or more letters, digits, dashes and underscores becomes `{value}`, as it may be a token.
- * - Everything below the site's public files directory becomes `{file}`.
+ * - Everything below the site's public files directory becomes `{file}`. So does the path of a request for a public file
+ *   that the site redirects to another place, as the name of the file can be in it. Neither keeps its query then.
  * - The query keeps the names of its parameters, up to the first bracket, once each and sorted. It keeps no value.
  *   `?filter[title]=x&page[limit]=50` becomes `?filter&page`.
  *
@@ -14,6 +15,7 @@
  */
 
 import { PUBLIC_PATH } from '../public-path.ts'
+import { nameOf } from './errors.ts'
 
 /** One family of requests, and how many were sent. */
 export interface LedgerEntry {
@@ -23,7 +25,7 @@ export interface LedgerEntry {
 }
 
 export interface Ledger {
-  /** Counts a request that is about to leave. `files` is the folder the public files are in, where it is not Drupal's usual one. */
+  /** Counts a request that is about to leave. `files` is the folder the public files are in, for a request for one. */
   count: (method: string, url: string, files?: string) => void
   /** A copy of the counts, in the order each family was first sent. */
   entries: () => LedgerEntry[]
@@ -42,19 +44,31 @@ const generalised = (segment: string): string => {
  *
  * @param base - The site's URL, with no trailing slash.
  * @param url - The full URL of the request.
- * @param folder - The folder the public files are in, below which nothing is named.
+ * @param files - The folder the public files are in, for a request for one. Nothing of its path is named, wherever a
+ *   redirect leads.
  */
-export const familyOf = (base: string, url: string, folder = PUBLIC_PATH): string => {
+export const familyOf = (base: string, url: string, files?: string): string => {
   const site = new URL(base)
   const { origin, pathname, searchParams } = new URL(url)
   const root = site.pathname.replace(/\/+$/, '')
   const onSite = origin === site.origin && (!root || pathname === root || pathname.startsWith(`${root}/`))
   const path = onSite ? pathname.slice(root.length) || '/' : `${origin}${pathname}`
-  const files = path.indexOf(folder)
-  const family = files >= 0 ? `${path.slice(0, files)}${folder}{file}` : path.split('/').map(generalised).join('/')
+  if (files !== undefined) return onSite ? `${path.startsWith(files) ? files : '/'}{file}` : `${origin}/{file}`
+  const at = path.indexOf(PUBLIC_PATH)
+  const family = at >= 0 ? `${path.slice(0, at)}${PUBLIC_PATH}{file}` : path.split('/').map(generalised).join('/')
   const names = [...new Set([...searchParams.keys()].map((name) => name.split('[')[0]!))].sort()
   return names.length ? `${family}?${names.join('&')}` : family
 }
+
+/**
+ * A request as an error names it: its method and its path, or the family of one for a public file.
+ *
+ * @param base - The site's URL, with no trailing slash.
+ * @param method - The method.
+ * @param url - The full URL of the request.
+ * @param files - The folder the public files are in, for a request for one.
+ */
+export const requestName = (base: string, method: string, url: string, files?: string): string => files === undefined ? nameOf(method, url) : `${method} ${familyOf(base, url, files)}`
 
 /**
  * Starts an empty ledger.
