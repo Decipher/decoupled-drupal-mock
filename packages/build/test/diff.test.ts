@@ -375,6 +375,15 @@ describe('a change of the content', () => {
     expect((await found(from, to)).content!.resources).toMatchObject([{ added: { count: 0 }, removed: { count: 0 }, changed: { count: 1 }, fields: { drupal_internal__nid: 1 } }])
   })
 
+  it('goes by the UUID for entities whose internal ids were all replaced by one value', async () => {
+    const redacted = (...nids: number[]) => finished({ [ARTICLES]: nids.map((nid) => article(nid, { drupal_internal__nid: 0 })) })
+    expect((await found(redacted(1, 2), redacted(1, 2))).content!.resources).toEqual([])
+    // The value is no name either when it is on one resource of a side and on several of the other.
+    for (const [from, to, gone, come] of [[[1, 2], [1], ['0 (Article 2)'], []], [[2], [1, 2], [], ['0 (Article 1)']]] as const) {
+      expect((await found(redacted(...from), redacted(...to))).content!.resources).toMatchObject([{ removed: { labels: gone }, added: { labels: come }, changed: { count: 0 } }])
+    }
+  })
+
   it('does not have an answer that differs in when an account was last there', async () => {
     const [from, to] = ['2026-01-01', '2026-01-02'].map((access) => finished({ [ROUTES]: { 'GET /a': answer(200, { data: [{ type: 'user--user', id: 'u', attributes: { name: 'a', access } }], access: null }) } }))
     expect((await found(from!, to!)).content!.routes.bodies).toEqual([])

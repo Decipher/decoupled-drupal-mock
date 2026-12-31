@@ -31,7 +31,7 @@ Some of these need a closer look:
 - **Visitor access:** publishing an article gives a visitor one more resource, which is content. It is shape when a field is gone from every resource, when the type can't be listed any more, or when a resource can't be read that is published as before.
 - **Router and Canvas lookups:** each asks for one page, so its status can follow that page. It is content when a resource came or went, was published or got another path. When nothing of that happened it is shape, and so is a lookup that starts to fail with a 5xx. `record` also asks Canvas for a path that no site has, for one that it refuses and with a token that it doesn't know. Those ask for no page, so their status is always shape.
 
-UUIDs and install times are different in every install of a site. `diff` matches entities by their internal id or machine name, so those aren't changes. An entity that kept its name under another id is one.
+UUIDs and install times are different in every install of a site. `diff` matches entities by their internal id or machine name, so those aren't changes. Where sanitizing gave several resources the same internal id, it goes by their UUIDs. An entity that kept its name under another id is one.
 
 What only one of the snapshots has a record of isn't compared. The first lines say what that is. They name a type that both snapshots have when only one recorded how it can be filtered. `record` can't learn the order of language detection, so `diff` says nothing of it when both snapshots were made that way.
 

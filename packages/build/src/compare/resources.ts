@@ -36,10 +36,23 @@ const kindsOf = ({ attributes = {}, relationships = {} }: Resource): Map<string,
 /** One type in one language, as both snapshots have it. `common` has each entity that both have. */
 export interface TypePair { type: string, language: string, from: Resource[] | undefined, to: Resource[] | undefined, common: Array<[Resource, Resource]> }
 
-/** Matches the entities of a type by what names them, and by their UUID where one side was not given that name. */
+/** The entities by what names them. What several have names none of them, as when sanitizing gave each internal id the same value. */
+const byOwnKey = (resources: Resource[]): Map<string, Resource> => {
+  const found = new Map<string, Resource>()
+  const shared = new Set<string>()
+  for (const resource of resources) {
+    const key = keyOf(resource)
+    if (found.has(key)) shared.add(key)
+    found.set(key, resource)
+  }
+  for (const key of shared) found.delete(key)
+  return found
+}
+
+/** Matches the entities of a type by what names them, and by their UUID where that names no single one on both sides. */
 export const pairOf = (type: string, language: string, from: Resource[] | undefined, to: Resource[] | undefined): TypePair => {
-  const byKey = new Map((from ?? []).map((resource) => [keyOf(resource), resource]))
-  const matches = new Map((to ?? []).map((resource) => [resource, byKey.get(keyOf(resource))]))
+  const [before, after] = [byOwnKey(from ?? []), byOwnKey(to ?? [])]
+  const matches = new Map((to ?? []).map((resource) => [resource, after.has(keyOf(resource)) ? before.get(keyOf(resource)) : undefined]))
   const taken = new Set(matches.values())
   const byId = new Map((from ?? []).filter((resource) => !taken.has(resource)).map((resource) => [resource.id, resource]))
   return { type, language, from, to, common: [...matches].flatMap(([is, named]) => { const was = named ?? byId.get(is.id); return was ? [[was, is]] : [] }) }
