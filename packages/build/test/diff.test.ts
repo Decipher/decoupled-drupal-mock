@@ -1,6 +1,6 @@
 /** The `diff` command, over snapshots written by hand. */
 
-import { rmSync, writeFileSync } from 'node:fs'
+import { renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { CANVAS_BAD_REQUEST, CANVAS_NOT_FOUND } from 'decoupled-drupal-mock'
 import { describe, expect, it } from 'vitest'
@@ -40,6 +40,17 @@ describe('the diff command', () => {
     const half = finished({ [ARTICLES]: [article(1)] })
     rmSync(join(half, ARTICLES))
     expect(await runOn('diff', finished(), half)).toMatchObject({ code: 1, err: [`${half} lacks 1 of the files its manifest lists, so it is no whole snapshot. Get another copy.`] })
+  })
+
+  it('exits 1 for a listed file that is a link to nothing, and takes a link to the file', async () => {
+    const [from, to] = [finished({ [ARTICLES]: [article(1)] }), finished({ [ARTICLES]: [article(1)] })]
+    const elsewhere = `${to}.elsewhere`
+    renameSync(join(to, ARTICLES), elsewhere)
+    symlinkSync('/nowhere/at-all', join(to, ARTICLES))
+    expect(await runOn('diff', from, to, '--exit-code')).toMatchObject({ code: 1, out: [], err: [`${to} lacks 1 of the files its manifest lists, so it is no whole snapshot. Get another copy.`] })
+    rmSync(join(to, ARTICLES))
+    symlinkSync(elsewhere, join(to, ARTICLES))
+    expect(await runOn('diff', from, to, '--exit-code')).toMatchObject({ code: 0, err: [] })
   })
 
   it('exits 1 at a damaged file and quotes none of it', async () => {

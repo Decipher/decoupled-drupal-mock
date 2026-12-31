@@ -58,7 +58,8 @@ export const openSnapshot = (path: string, done: Done): Finished => {
   if (!existsSync(join(folder, 'manifest.json'))) throw new ConfigError(`${path} has no manifest.json, so it is no finished snapshot.`)
   const manifest = Object(readBody(join(folder, 'manifest.json'), 'manifest.json', done)) as Finished['manifest']
   const files = filesIn(folder, done)
-  const missing = Object.keys(manifest.files ?? {}).filter((file) => !files.includes(file)).length
+  // A link that leads nowhere is in the folder by its name, and `existsSync` follows it.
+  const missing = Object.keys(manifest.files ?? {}).filter((file) => !files.includes(file) || !existsSync(join(folder, file))).length
   if (missing) throw new ConfigError(`${path} lacks ${missing} of the files its manifest lists, so it is no whole snapshot. Get another copy.`)
   return { folder, manifest, files }
 }
