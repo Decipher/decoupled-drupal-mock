@@ -105,11 +105,12 @@ describe('the report', () => {
     expect(json.administratorOnly).toEqual({ 'node--page': ['field_log'] })
   })
 
-  it.each(['warnings', 'address', 'recordings', 'Canvas'])('is whole when an account has the name %s, which is a word of its own', async (name) => {
+  it.each(['warnings', 'address', 'recordings', 'Canvas', 'default'])('is whole when an account has the name %s, which is a word of its own', async (name) => {
     const { code, out, report } = await recordSiteOf({ ...site, types: { ...site.types, 'user--user': [{ ...sam, resource: resource('user--user', 'sam', { ...sam.resource.attributes, name }, editor) }] } }, config)
     expect(code, out.join('\n')).toBe(0)
     const { json, markdown } = report()!
     expect(json.warnings.length).toBeGreaterThan(0)
+    expect(json.profile).toBe('default')
     expect(json.recordings.routesRewritten).toBe(1)
     expect(markdown).toContain('| `node--page.body` | an email address in it | 1 |')
   })

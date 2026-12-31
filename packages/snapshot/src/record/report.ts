@@ -125,7 +125,7 @@ const personalCount = (personal: Report['personal']): number => new Set(personal
 const NAMED_BY_SITE = new Set<string>(['administratorOnly', 'accounts', ...OUTCOMES])
 
 /** The parts of the report with a word of its own, which can be the name of an account too. */
-const FIXED = new Set(['tool', 'date', 'access', 'action', 'look', 'method', 'family'])
+const FIXED = new Set(['tool', 'date', 'access', 'profile', 'action', 'order', 'setting', 'look', 'method', 'family', 'mode'])
 
 /** Takes the originals out of every name and text from the site, and leaves the counts alone. */
 const masked = (value: unknown, mask: Findings['mask'], ofSite = false): unknown => {
