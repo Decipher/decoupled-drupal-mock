@@ -250,9 +250,19 @@ describe('a list that the reader may see nothing of', () => {
 describe('a list that is not searched', () => {
   it('is one of configuration', async () => {
     const config = rowsOf('oxo').map(({ resource, ...rest }) => ({ ...rest, resource: { ...resource, attributes: { dependencies: {} } } }))
-    const { parts, access } = await run({ types: { [TYPE]: config }, pages: [TYPE] })
-    expect(parts()).toEqual([])
-    expect(access()).toEqual({})
+    const site = { types: { [TYPE]: config }, pages: [TYPE] }
+    const probe = '/jsonapi/node/page?filter%5Bid.decoupled_drupal_mock%5D=x'
+    for (const given of [{ ...site, config: [TYPE] }, { ...site, more: { [probe]: { status: 403, body: {} } } }]) {
+      const { parts, access } = await run(given)
+      expect(parts()).toEqual([])
+      expect(access()).toEqual({})
+    }
+  })
+
+  it('is none of content with a field called `dependencies`', async () => {
+    const content = rowsOf('oxo').map(({ resource, ...rest }) => ({ ...rest, resource: { ...resource, attributes: { dependencies: 'Soil' } } }))
+    const { gaps } = await run({ types: { [TYPE]: content }, pages: [TYPE] })
+    expect(gaps()).toEqual({ r0: 1 })
   })
 
   it('is one of a site that names what it omits', async () => {

@@ -44,9 +44,17 @@ export const HIDDEN_FIELDS = 'hiddenFields'
 /** What the probe learned, and how many requests it took of each reader. */
 export interface HiddenReading { types: HiddenFields, requests: Partial<Record<Reader, number>> }
 
-/** Whether a type is configuration: as its filters told in the default language, or by its dependencies until they are asked. */
-export const isConfigType = ({ languages, options }: RecordContext, type: string, resources: Resource[]): boolean =>
-  languages[options.defaultLanguage]?.filters[type]?.config ?? resources.some(({ attributes }) => Object.hasOwn(attributes ?? {}, 'dependencies'))
+/** Whether a type is configuration, as the probe of its filters told in the default language. Nothing for a type that was not asked about, or whose probe failed. */
+export const configOf = ({ languages, options }: Pick<RecordContext, 'languages' | 'options'>, type: string): boolean | undefined => {
+  const { filters = {}, unsure } = languages[options.defaultLanguage] ?? {}
+  return unsure?.has(type) || !filters[type] ? undefined : !!filters[type].config
+}
+
+/** Whether a resource looks like configuration. What configuration has and content seldom has is its dependencies. */
+export const looksConfig = ({ attributes }: Resource): boolean => Object.hasOwn(attributes ?? {}, 'dependencies')
+
+/** Whether a type is configuration: as its filters told, or by its dependencies where they told nothing. */
+export const isConfigType = (context: RecordContext, type: string, resources: Resource[]): boolean => configOf(context, type) ?? resources.some(looksConfig)
 
 /** Values no site is asked for by. A field whose type is unknown is judged by what the other reader saw in it. */
 const MADE_UP: Record<FieldKind, string> = { number: '0', text: 'decoupled_drupal_mock' }

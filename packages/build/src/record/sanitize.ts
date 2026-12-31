@@ -18,6 +18,7 @@ import { childTypes, leaveOutParts } from '../sanitize/unreferenced.ts'
 import { cleanSnapshot } from './clean.ts'
 import type { CleanRules } from './clean.ts'
 import type { LanguageReading, RecordContext } from './context.ts'
+import { configOf, looksConfig } from './hidden-fields.ts'
 import { resourceAt } from './omissions.ts'
 import { readUsers } from './users.ts'
 import type { AccountsKept } from './users.ts'
@@ -52,15 +53,6 @@ const reasonOf = ({ by, rule }: TypeDecision, read: number): string => {
   if (by === 'name') return `the built-in rule ${rule}`
   return `${by === 'fields' ? `its fields fit the built-in rule ${rule}` : 'a visitor reads none of it'}, and ${read} were read. A rule in \`sanitize.types\` can keep it`
 }
-
-/** Whether a type is configuration, as the probe of its filters told. Nothing for a type that was not asked about, or whose probe failed. */
-const configOf = ({ languages, options }: RecordContext, type: string): boolean | undefined => {
-  const { filters, unsure } = languages[options.defaultLanguage]!
-  return unsure?.has(type) || !filters[type] ? undefined : !!filters[type].config
-}
-
-/** Whether a resource looks like configuration. What configuration has and content has not is its dependencies. */
-const looksConfig = ({ attributes }: Resource): boolean => Object.hasOwn(attributes ?? {}, 'dependencies')
 
 /** The lines that name what is left out, with its counts. */
 const linesOf = ({ decisions, hidden }: Drops, readings: LanguageReading[]): string[] => {

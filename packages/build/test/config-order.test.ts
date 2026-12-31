@@ -93,6 +93,13 @@ describe('the order of configuration as an administrator reads it', () => {
 })
 
 describe('an order that is not looked at again', () => {
+  it('is that of content with a field called `dependencies`', async () => {
+    // Drupal refuses the filter that only configuration takes.
+    const recording = await recordSiteOf({ types: { [TYPE]: [...'abc'].map(menu) }, more: { [OFFSET]: listed('cab') } }, { languages: { en: '' }, drupal }, { visitor: true })
+    expect(recording.resources(TYPE)!.map(({ id }) => id).join('')).toBe('abc')
+    expect(recording.lines().filter((line) => line.includes('limit%5D=49'))).toEqual([])
+  })
+
   it('is that of content, of a list of one and of a list that refuses an offset', async () => {
     const content = await run({ '/jsonapi/node/page?page%5Boffset%5D=0': { body: { data: [] } } }, { types: { [TYPE]: [menu('a')], 'node--page': [row('node--page', 'a'), row('node--page', 'b')] } })
     expect(content.lists.filter((path) => path.includes('limit%5D=4'))).toEqual([])
