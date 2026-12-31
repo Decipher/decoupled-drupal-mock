@@ -97,7 +97,7 @@ export const vocabularyOf = (resources: Iterable<Resource>, isConfig: (resource:
   return { words, values }
 }
 
-/** The strings of a value that were replaced, each with what took its place and the property it was in. They are originals. */
+/** The strings and numbers of a value that were replaced, each as text with what took its place and the property it was in. They are originals. */
 export const leavesOf = (original: unknown, replacement: unknown, property?: string): Array<{ text: string, replacement: string, property: string | undefined }> => {
   if (typeof original === 'string') {
     const text = original.trim()
@@ -105,6 +105,8 @@ export const leavesOf = (original: unknown, replacement: unknown, property?: str
     // Where the field became null, a path stays a path.
     return [{ text, replacement: typeof replacement === 'string' ? replacement : text.startsWith('/') ? '/redacted' : 'redacted', property }]
   }
+  // A zero says nothing, and it is what takes the place of any other number.
+  if (typeof original === 'number') return original === 0 || original === replacement ? [] : [{ text: String(original), replacement: '0', property }]
   if (typeof original !== 'object' || original === null) return []
   return Object.entries(original).flatMap(([key, item]) => leavesOf(item, (Object(replacement) as Record<string, unknown>)[key], Array.isArray(original) ? property : key))
 }

@@ -48,6 +48,7 @@ const partOf = ({ type }: Resource, field: string, config: boolean): Part => con
 export const sweepBody = (body: unknown, place: string, { sweeper, isConfig, keeps }: SweepRules): unknown => {
   const sweep = (value: unknown, at: string, part: Part): unknown => {
     if (typeof value === 'string') return sweeper.text(value, at, part)
+    if (typeof value === 'number') return sweeper.text(String(value), at, part) === String(value) ? value : 0
     if (Array.isArray(value)) return value.map((item) => sweep(item, at, part))
     if (!isFields(value)) return value
     if (isResource(value)) return sweepResource(value)

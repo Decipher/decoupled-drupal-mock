@@ -67,3 +67,18 @@ describe('a value of more than 200 characters', () => {
     expect(resources('view--view')![0]!.attributes!.display).toEqual({ api_token: '<redacted>', note: 'Bearer <redacted>', link: '/a?k=%3Credacted%3E' })
   })
 })
+
+describe('a secret that is a number', () => {
+  it('is gone from a text and from another number', async () => {
+    const site: Site = {
+      types: { 'view--view': [view({ display: { api_token: 912345678, note: 'token=912345678', port: 912345679 } })] },
+      config: ['view--view'],
+      more: { '/status': { body: { message: 'token=912345678', given: 912345678, count: 3 } } },
+    }
+    const [before, after] = await both(site, { routes: ['/status'] })
+    expect(before).toContain('token=912345678')
+    expect(after).not.toContain('912345678')
+    expect(after).toContain('"message":"token=0","given":0,"count":3')
+    expect(after).toContain('"port":912345679')
+  })
+})
