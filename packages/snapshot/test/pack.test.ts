@@ -208,6 +208,17 @@ describe('what a package holds', () => {
     expect(existsSync(`${folder}.package`)).toBe(false)
   })
 
+  it('prints no name that has an address, for a file it cannot read or a recording that is a link', async () => {
+    const folder = finished({ ...BODIES, 'files/sam@planted.test.txt': 'x' }, { snapshot: SANITIZED })
+    rmSync(join(folder, 'files/sam@planted.test.txt'))
+    symlinkSync('/nowhere/at-all', join(folder, 'files/sam@planted.test.txt'))
+    expect(await runOn('pack', folder, NAME)).toMatchObject({ code: 1, out: [], err: ['files cannot be read, so the snapshot was not packed. Record it again, or get another copy.'] })
+    const recorded = snapshot({}, { 'sam@planted.test.json': [] })
+    renameSync(`${recorded}.oracle/sam@planted.test.json`, join(recorded, '..', 'away.json'))
+    symlinkSync(join(recorded, '..', 'away.json'), `${recorded}.oracle/sam@planted.test.json`)
+    expect(await runOn('pack', recorded, NAME, '--with-recordings')).toMatchObject({ code: 1, out: [], err: ['a file with an address in its name is a link, and `pack` follows none. Put the file itself there.'] })
+  })
+
   it('refuses a manifest that lists a file outside the snapshot', async () => {
     const folder = snapshot({ files: { '../secret.txt': 'x' } })
     writeFileSync(join(folder, '..', 'secret.txt'), 'hush')

@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, realpathSync } from 'node:fs'
 import { basename, dirname, join, relative, sep } from 'node:path'
 import { DUMP_FORMAT } from 'decoupled-drupal-mock'
-import { labelOf, recordingsOf, whyAbsent } from '../compare/folder.ts'
+import { labelOf, readable, recordingsOf, whyAbsent } from '../compare/folder.ts'
 import type { Finished } from '../compare/folder.ts'
 import { ConfigError } from '../exit.ts'
 
@@ -19,8 +19,9 @@ const NEVER_PACKED = /^(\.git|\.svn|\.hg|cvs|\.npmrc|\.npmignore|\.gitignore|\.d
 /** Reads a file below a folder. The path to it from there must have no link in it, as one can lead anywhere. */
 const readOwn = (root: string, file: string, label = labelOf(file)): Buffer => {
   const path = join(root, file)
-  if (realpathSync(path) !== join(realpathSync(root), file)) throw new ConfigError(`${label} is a link, and \`pack\` follows none. Put the file itself there.`)
-  return readFileSync(path)
+  const isLink = readable(label, 'packed', () => realpathSync(path) !== join(realpathSync(root), file))
+  if (isLink) throw new ConfigError(`${label} is a link, and \`pack\` follows none. Put the file itself there.`)
+  return readable(label, 'packed', () => readFileSync(path))
 }
 
 /** Reads a file that the manifest lists. The bytes that are checked are the bytes that are packed. */
@@ -59,7 +60,7 @@ export const recordingFiles = (path: string, { folder, manifest }: Finished): Co
   const absent = whyAbsent(folder, recordings)
   if (absent.length) throw new ConfigError(`The recorded requests of ${path} cannot be packed. ${absent.join(' ')}`)
   const parent = dirname(folder)
-  return new Map(recordings.map(({ file, path: found }) => [`oracle/${file}`, readListed(parent, relative(parent, found!), manifest.oracle?.[file], file)]))
+  return new Map(recordings.map(({ file, path: found }) => [`oracle/${file}`, readListed(parent, relative(parent, found!), manifest.oracle?.[file], labelOf(file))]))
 }
 
 /**
