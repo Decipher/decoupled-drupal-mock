@@ -133,6 +133,37 @@ describe('the report on the accounts', () => {
   })
 })
 
+describe('the report on types that are left out whole', () => {
+  const hiddenFrom = (type: string, id: string, status: boolean): Row => none(row(type, id, { status, langcode: 'en' }))
+  const closed: Site = { types: {
+    ...site.types,
+    'node--article': [node('a', true)],
+    'node--order': [hiddenFrom('node--order', 'o1', true), hiddenFrom('node--order', 'o2', false), hiddenFrom('node--order', 'o3', false)],
+    'node--letter': [hiddenFrom('node--letter', 'l1', true)],
+  } }
+  const WHOLE = 'Types left out whole, as a visitor reads nothing of them, that have unpublished content: node--order (2 of 3). `sanitize.unpublished` keeps none of it. Set a type to `permitted` in `sanitize.types` to have it follow that setting.'
+
+  it('names the ones with unpublished content, and does not pass them over in the count of nodes', async () => {
+    const { said, section, about } = await reportOf(GROUP, closed)
+    expect(said.leftWhole).toEqual([{ type: 'node--order', read: 3, unpublished: 2 }])
+    expect(about).toContain(WHOLE)
+    expect(section).toContain(WHOLE)
+    expect(about).toContainEqual(expect.stringContaining('Unpublished nodes left out: 0, beside the ones of types that are left out whole.'))
+  })
+
+  it('has none once the setting that it names is there', async () => {
+    const { said, about } = await reportOf({ sanitize: { types: { 'node--order': 'permitted' } } }, closed)
+    expect(said.leftWhole).toEqual([])
+    expect(said.types).toContainEqual({ type: 'node--order', resources: 2, copies: { en: 2 }, rules: true })
+    expect(about).toEqual([HELD])
+  })
+
+  it('has none where the config leaves out a type, or all that is unpublished', async () => {
+    expect((await reportOf({ sanitize: { types: { 'node--order': 'drop' } } }, closed)).said.leftWhole).toEqual([])
+    expect((await reportOf({ sanitize: { unpublished: 'drop' } }, closed)).said.leftWhole).toEqual([])
+  })
+})
+
 describe('the report on node access modules', () => {
   it('names the ones it found, and what was left out for them', async () => {
     const { said, about, section } = await reportOf(GROUP)

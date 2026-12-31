@@ -289,6 +289,12 @@ The keys are entity types and not resource types. `read` says who reads a resour
 
 Unpublished content of any other type is left out, as no rule says who reads it. The report names those types. That goes for a type that the site has renamed too. The action `keep` on a type keeps it without a rule.
 
+A type that a visitor reads nothing of is left out whole, with its unpublished content. The report names those that have any, with how many of their resources it is: `node--order (2 of 3)`. Set such a type to `permitted` to have it follow `sanitize.unpublished`:
+
+```json
+{ "sanitize": { "unpublished": "roles", "types": { "node--order": "permitted" } } }
+```
+
 For now the mock doesn't go by the rules. It shows an unpublished resource to any account that signs in.
 
 A resource can be published in one language and unpublished in another. Both copies stay then, with every setting. A type set to `drop` has neither.

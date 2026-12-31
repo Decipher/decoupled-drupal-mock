@@ -23,6 +23,12 @@ const uncoveredOf = ({ policy, drops: { counts, decisions } }: ReturnType<NonNul
   : [...counts].filter(([type]) => !isGoverned(type) && decisions.get(type)!.by !== 'config' && decisions.get(type)!.action !== 'drop')
       .map(([type, { uncovered, drafts }]) => ({ type, left: uncovered + drafts, keepWith: settingOf(type) })).filter(({ left }) => left).sort((a, b) => a.type < b.type ? -1 : 1)
 
+/** The types that were left out whole with what is unpublished in them, and not by a setting of the config. */
+const leftWholeOf = ({ policy, drops: { counts, decisions } }: ReturnType<NonNullable<RecordContext['sanitizer']>['decided']>): UnpublishedReport['leftWhole'] => policy.unpublished === 'drop'
+  ? []
+  : [...counts].filter(([type, { unpublished }]) => unpublished && decisions.get(type)!.action === 'drop' && decisions.get(type)!.by === 'fallback')
+      .map(([type, { read, unpublished }]) => ({ type, read, unpublished })).sort((a, b) => a.type < b.type ? -1 : 1)
+
 /** The parts that stay with unpublished content, by type. One can still have been left out as nothing refers to its revision. */
 const draftPartsOf = ({ draftParts, hidden }: Drops): UnpublishedReport['parts'] => {
   const types = [...draftParts].filter((key) => !hidden.has(key)).map((key) => key.slice(0, key.indexOf(':')))
@@ -56,6 +62,7 @@ export const unpublishedReportOf = (context: RecordContext, decided: ReturnType<
     types,
     parts: draftPartsOf(drops),
     uncovered: uncoveredOf(decided, settingOf),
+    leftWhole: leftWholeOf(decided),
     nodeAccess: { modules: nodeAccessIn(modules), checked: !modulesUnknown, setting: unpublishedWithNodeAccess, left: [...drops.counts.values()].reduce((sum, { nodeAccess }) => sum + nodeAccess, 0) },
     noAuthor: !accounts.size && types.some(({ type }) => rulesOf(type)?.read.some(({ own }) => own)),
   }
