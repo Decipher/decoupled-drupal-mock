@@ -153,4 +153,5 @@ vitest
 webform
 webonyx
 yamllint
+zgrep
 zoneinfo

@@ -49,6 +49,12 @@ With `--strict` it exits with 3 when it finds any, so a pipeline can stop before
 
 It does not know the rules the snapshot was made with. So it counts the values of a field that a rule keeps, and it cannot know a name that was missed. The recorded requests are checked too when they are in `<snapshot>.oracle` or in `oracle` beside the snapshot. Of a public file only the text is read, and only for addresses.
 
+Most files of a snapshot are gzipped and end in `.gz`, such as the resources, the recorded routes and the recorded requests. A plain `grep` finds nothing in them, whatever they hold. `check` unzips them, and to look for a name or a secret that you know, use `zgrep`:
+
+```sh
+find ./dump* -name '*.gz' -exec zgrep -il 'a name' {} +
+```
+
 ## Accounts
 
 An account is kept when a kept resource refers to it through a relationship. Its name becomes `user-<uid>` and its address `user-<uid>@example.com`. Its picture is not fetched, and the router is not asked for its path.
