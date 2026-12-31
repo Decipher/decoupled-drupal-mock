@@ -120,27 +120,36 @@ export const judgeQuery = (search: string, types: Iterable<string>, rules: Query
 }
 
 /** Where the collections of a language are: the path of each type, and the language's prefix with its slash. */
-export interface Collections { lang: string, paths: Record<string, string> }
+export interface Collections { lang: string, isDefault: boolean, paths: Record<string, string> }
 
 /** What a path below a collection is of: its type, and the resource and the relationship it names. */
 export interface Place { lang: string, type: string, id?: string | undefined, field?: string | undefined }
 
+/** Finds the collection of one language that a path is, or is below. A slash at its end says nothing, as in the mock. */
+const placeIn = (pathname: string, { lang, paths }: Collections, startOf: (path: string) => string): Place | undefined => {
+  for (const [type, path] of Object.entries(paths)) {
+    const start = startOf(path)
+    if (pathname !== start && !pathname.startsWith(`${start}/`)) continue
+    const [id, field] = pathname.slice(start.length).split('/').filter(Boolean)
+    return { lang, type, id, field }
+  }
+  return undefined
+}
+
 /**
- * Finds the collection that a path is, or is below. The default language answers without its prefix too.
+ * Finds the collection that a path is, or is below. The default language answers without its prefix too, where no
+ * language has the path as it is.
  *
  * @param pathname - The path of a request.
  * @param collections - The collections of each language.
  */
 export const placeOf = (pathname: string, collections: Collections[]): Place | undefined => {
-  for (const { lang, paths } of collections) {
-    for (const [type, path] of Object.entries(paths)) {
-      const start = [path, path.startsWith(`${lang}/`) ? path.slice(lang.length) : path].find((one) => pathname === one || pathname.startsWith(`${one}/`))
-      if (start === undefined) continue
-      const [, id, field] = pathname.slice(start.length).split('/')
-      return { lang, type, id, field }
-    }
+  for (const one of collections) {
+    const place = placeIn(pathname, one, (path) => path)
+    if (place) return place
   }
-  return undefined
+  const main = collections.find(({ isDefault }) => isDefault)
+  return main && placeIn(pathname, main, (path) => path.startsWith(`${main.lang}/`) ? path.slice(main.lang.length) : path)
 }
 
 /**

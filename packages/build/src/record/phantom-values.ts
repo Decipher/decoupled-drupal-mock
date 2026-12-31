@@ -78,7 +78,7 @@ const answersOf = ({ recorded, snapshot }: RecordContext): Array<Recorded & { re
 const listedAt = ({ languages, pathOf, options }: RecordContext): (pathname: string) => { type: string, reading: LanguageReading } | undefined => {
   const lists = new Map<string, { type: string, reading: LanguageReading }>()
   for (const reading of Object.values(languages)) {
-    for (const { lang, paths } of collectionsOf({ languages: { [reading.langcode]: reading }, pathOf })) {
+    for (const { lang, paths } of collectionsOf({ languages: { [reading.langcode]: reading }, options, pathOf })) {
       for (const [type, path] of Object.entries(paths)) {
         lists.set(path, { type, reading })
         if (lang && reading.langcode === options.defaultLanguage) lists.set(path.slice(lang.length), { type, reading })

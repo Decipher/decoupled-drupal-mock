@@ -9,8 +9,9 @@ import type { SiteClient } from '../site/client.ts'
 import type { RecordContext } from './context.ts'
 
 /** The collection of each type in each language: its path, and the language's prefix with its slash. */
-export const collectionsOf = ({ languages, pathOf }: Pick<RecordContext, 'languages' | 'pathOf'>): Collections[] => Object.values(languages).map(({ lang, links }) => ({
+export const collectionsOf = ({ languages, options, pathOf }: Pick<RecordContext, 'languages' | 'options' | 'pathOf'>): Collections[] => Object.values(languages).map(({ langcode, lang, links }) => ({
   lang,
+  isDefault: langcode === options.defaultLanguage,
   paths: Object.fromEntries(Object.entries(links).flatMap(([type, link]) => link?.href ? [[type, pathOf(link.href).split('?')[0]!]] : [])),
 }))
 
@@ -20,7 +21,7 @@ export const collectionsOf = ({ languages, pathOf }: Pick<RecordContext, 'langua
  * @param context - The recording, once every index is read.
  * @returns The resource, or nothing for a link that is below no collection of the site.
  */
-export const resourceAt = (context: Pick<RecordContext, 'languages' | 'pathOf'>): (href: string) => ResourceIdentifier | undefined => {
+export const resourceAt = (context: Pick<RecordContext, 'languages' | 'options' | 'pathOf'>): (href: string) => ResourceIdentifier | undefined => {
   // The default language answers without its prefix too.
   const types = new Map(collectionsOf(context).flatMap(({ lang, paths }) => Object.entries(paths).flatMap(([type, path]) => [path, ...(path.startsWith(`${lang}/`) ? [path.slice(lang.length)] : [])].map((start) => [start, type] as const))))
   return (href) => {
