@@ -39,4 +39,6 @@ This needs an OAuth client on the site, which [`setup`](recorder.md#the-client-s
 
 With a secret at hand, `init` tries it. It asks for one token and reads the index with it. Then it compares what the token and a visitor get of one account.
 
+A secret or token that you type is used for that site alone. Go back and change the address or the token URL, and `init` asks for it again. One from the environment is used for any address that you give.
+
 The config names the variable and never the value. `.env.example` lists the variables, and one that you have already keeps what it holds. The tool doesn't read a `.env` file by itself.

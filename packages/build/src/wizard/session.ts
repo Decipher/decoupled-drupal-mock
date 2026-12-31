@@ -37,14 +37,17 @@ export interface Draft {
   out?: string | undefined
 }
 
+/** A secret that was typed, and the addresses it was typed for. One that did not work there is empty. */
+export interface TypedSecret { value: string, place: string }
+
 export interface Session {
   questions: Questions
   io: CommandIo
   env: Environment
   /** The answers. Each step sets its own. */
   draft: Draft
-  /** The secrets that were typed, by the variable that the config names. They are never written. One that did not work is empty. */
-  secrets: Record<string, string>
+  /** The secrets that were typed, by the variable that the config names. They are never written. */
+  secrets: Record<string, TypedSecret>
   /** Every client that was used, for counting what was sent. */
   clients: SiteClient[]
 }

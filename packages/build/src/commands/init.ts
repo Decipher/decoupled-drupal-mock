@@ -46,7 +46,7 @@ const takeSteps = async (session: Session, steps: Step[]): Promise<void> => {
 }
 
 /** The environment, with the secrets that were typed. They are in it for this run alone. */
-const withSecrets = ({ env, secrets }: Session): Environment => ({ ...env, ...Object.fromEntries(Object.entries(secrets).filter(([, value]) => value)) })
+const withSecrets = ({ env, secrets }: Session): Environment => ({ ...env, ...Object.fromEntries(Object.entries(secrets).flatMap(([name, { value }]) => value ? [[name, value]] : [])) })
 
 /** Prints how many requests the questions took. `record` counts its own. */
 const printSent = ({ io, clients }: Session): void => {
@@ -59,7 +59,7 @@ const finalStep = (path: string, state: { replacing: boolean, reported: boolean 
   const { io, env, questions, draft, secrets } = session
   const text = `${JSON.stringify(configOf(draft), null, 2)}\n`
   const known = variablesOf(text).flatMap((name) => env[name] ?? [])
-  if (holdsSecret(text, [...Object.values(secrets), ...known])) {
+  if (holdsSecret(text, [...Object.values(secrets).map(({ value }) => value), ...known])) {
     throw new ConfigError('One of the answers has a secret in it, so nothing was written. Run `init` again and give that answer without it.')
   }
   writeConfig(path, text, state.replacing)
@@ -92,7 +92,7 @@ const finalStep = (path: string, state: { replacing: boolean, reported: boolean 
 export const initCommand = async (path: string, env: Environment, io: InitIo): Promise<void> => {
   if (!io.prompter) throw new ConfigError('`init` asks questions, and there is no terminal to ask them on. An unattended run uses `record <config>`.')
   const secrets: Session['secrets'] = {}
-  const questions = createQuestions(io.prompter, io.stdout, (answer) => holdsSecret(JSON.stringify(answer), Object.values(secrets)))
+  const questions = createQuestions(io.prompter, io.stdout, (answer) => holdsSecret(JSON.stringify(answer), Object.values(secrets).map(({ value }) => value)))
   const session: Session = { questions, io, env, draft: {}, secrets, clients: [] }
   const state = { replacing: existsSync(path), reported: false }
   try {

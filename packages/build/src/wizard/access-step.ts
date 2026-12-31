@@ -53,21 +53,25 @@ const isSure = async ({ io, questions, draft }: Session): Promise<boolean> => {
   return true
 }
 
-/** Gets a secret from the environment, or asks for it. It is kept for this run alone. */
-const secretOf = async ({ io, env, questions, secrets }: Session, variable: string, what: string): Promise<string | undefined> => {
-  const set = secrets[variable] ?? env[variable]
+/**
+ * Gets a secret from the environment, or asks for it. It is kept for this run alone. One that was typed for other
+ * addresses is asked for again, as whoever is at the new ones must not get it.
+ */
+const secretOf = async ({ io, env, questions, secrets }: Session, variable: string, what: string, place: string): Promise<string | undefined> => {
+  if (secrets[variable]?.place !== place) delete secrets[variable]
+  const set = secrets[variable]?.value ?? env[variable]
   if (set) {
     io.stdout(`The ${what} is taken from ${variable}.`)
     return set
   }
   io.stdout(`The config names the ${what} as \${${variable}}, and no file gets its value. Leave it empty to set it later.`)
   const typed = await questions.secret(`The ${what}, which is not shown`)
-  if (typed) secrets[variable] = typed
+  if (typed) secrets[variable] = { value: typed, place }
   return typed || undefined
 }
 
 /** What the config says of an access, and the same with its secret in place where that is known. */
-interface Asked { written: WrittenAccess, usable: BuildAccess | undefined, variable: string }
+interface Asked { written: WrittenAccess, usable: BuildAccess | undefined, variable: string, place: string }
 
 const askClient = async (session: Session): Promise<Asked> => {
   const { questions, draft } = session
@@ -84,14 +88,17 @@ const askClient = async (session: Session): Promise<Asked> => {
   })
   const clientId = await questions.text('Client id', { initial: CLIENT })
   const scope = await questions.text('Scope', { initial: CLIENT })
-  const secret = await secretOf(session, CLIENT_SECRET, 'secret of the client')
+  // The token that the secret gets is sent to the site.
+  const place = `${draft.baseUrl} ${tokenUrl}`
+  const secret = await secretOf(session, CLIENT_SECRET, 'secret of the client', place)
   const client = { tokenUrl, clientId, scope }
-  return { written: { level: 'administrator', ...client, clientSecret: `\${${CLIENT_SECRET}}` }, usable: secret ? { ...client, clientSecret: secret } : undefined, variable: CLIENT_SECRET }
+  return { written: { level: 'administrator', ...client, clientSecret: `\${${CLIENT_SECRET}}` }, usable: secret ? { ...client, clientSecret: secret } : undefined, variable: CLIENT_SECRET, place }
 }
 
 const askToken = async (session: Session): Promise<Asked> => {
-  const token = await secretOf(session, ACCESS_TOKEN, 'token')
-  return { written: { level: 'administrator', token: `\${${ACCESS_TOKEN}}` }, usable: token ? { token } : undefined, variable: ACCESS_TOKEN }
+  const place = session.draft.baseUrl!
+  const token = await secretOf(session, ACCESS_TOKEN, 'token', place)
+  return { written: { level: 'administrator', token: `\${${ACCESS_TOKEN}}` }, usable: token ? { token } : undefined, variable: ACCESS_TOKEN, place }
 }
 
 const askWay = async (session: Session): Promise<Asked> => {
@@ -129,7 +136,7 @@ export const accessStep = async (session: Session): Promise<void> => {
     return
   }
   for (;;) {
-    const { written, usable, variable } = await askWay(session)
+    const { written, usable, variable, place } = await askWay(session)
     if (!usable) io.stdout(`The access was not tried. Set ${variable} before you run \`record\`.`)
     const then = !usable || await isOfUse(session, usable) ? 'keep' : await questions.choose('What now', AGAIN, 'again')
     if (then === 'visitor') {
@@ -141,6 +148,6 @@ export const accessStep = async (session: Session): Promise<void> => {
       return
     }
     // A secret that did not work is asked for again.
-    secrets[variable] = ''
+    secrets[variable] = { value: '', place }
   }
 }

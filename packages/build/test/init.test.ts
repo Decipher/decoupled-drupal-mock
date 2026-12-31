@@ -271,7 +271,7 @@ describe('a site that may be production', () => {
 })
 
 describe('an administrator\'s access', () => {
-  const admin = { 'Access level': 'administrator', 'Read as an administrator': 'yes' }
+  const admin = { 'Access level': ['administrator', 'administrator'], 'Read as an administrator': ['yes', 'yes'] }
 
   it('needs a yes, and is a visitor\'s without one', async () => {
     const { base, seen } = await site(oneLanguage(['node--page']))
@@ -311,6 +311,35 @@ describe('an administrator\'s access', () => {
     const given = await init(base, { ...admin, 'secret of the client': SECRET, 'What now': 'visitor' })
     expect(given.config).not.toHaveProperty('access')
     expect(given.code).toBe(0)
+  })
+
+  it('asks for a typed secret again when the address or the token URL changes, and sends it nowhere else', async () => {
+    const [first, second] = [await site(oneLanguage(['user--user'])), await site(oneLanguage(['user--user']))]
+    const typed = [SECRET, 'typed-for-the-second']
+    // `back` at the accounts leads to the access, and once more to the languages and the address.
+    const moved = await init(first.base, { ...admin, 'Address of the site': [first.base, second.base], 'Accounts to keep': ['back', ''], 'Access level': ['administrator', 'back', 'administrator'], Languages: ['', 'back', ''], How: ['token', 'token'], 'The token': typed })
+    expect(moved.code, moved.text).toBe(0)
+    expect(moved.config).toMatchObject({ site: second.base })
+    expect(moved.asked.filter((question) => question.startsWith('The token'))).toHaveLength(2)
+    const sent = ({ seen }: typeof first): string => JSON.stringify(seen.map(({ headers, body }) => [headers.authorization, body]))
+    expect(sent(first)).toContain(SECRET)
+    expect(sent(second)).not.toContain(SECRET)
+    expect(sent(second)).toContain(typed[1])
+
+    const [own, other] = [await site(oneLanguage(['user--user'])), await site({})]
+    const again = await init(own.base, { ...admin, 'Accounts to keep': ['back', ''], 'Token URL': ['', `${other.base}/oauth/token`], 'secret of the client': typed })
+    expect(again.asked.filter((question) => question.startsWith('The secret'))).toHaveLength(2)
+    expect(sent(own)).toContain(SECRET)
+    expect(sent(other)).not.toContain(SECRET)
+    expect(sent(other)).toContain(typed[1])
+  })
+
+  it('keeps a typed secret where nothing changed that it is for', async () => {
+    const { base } = await site(oneLanguage(['user--user']))
+    const { code, asked, text } = await init(base, { ...admin, 'Accounts to keep': ['back', ''], 'secret of the client': [SECRET, 'another'] })
+    expect(code, text).toBe(0)
+    expect(asked.filter((question) => question.startsWith('The secret'))).toHaveLength(1)
+    expect(text).toContain('The secret of the client is taken from SNAPSHOT_CLIENT_SECRET.')
   })
 
   it('takes a token, refuses one that no header can hold, and sends no token request', async () => {
