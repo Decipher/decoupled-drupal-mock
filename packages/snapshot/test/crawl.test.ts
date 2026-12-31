@@ -1131,7 +1131,7 @@ describe('a language with a prefix', () => {
   })
 
   it('fails the build when Drupal answers the build\'s account in another language, rather than record one as the other', async () => {
-    await expect(build(preferring('en'), { languages: { en: '', es: 'es' } })).rejects.toThrow(/\/es\/jsonapi\/field_config\/field_config\?page%5Blimit%5D=50 answered in en, not es\. The likely cause is the preferred language of the account that the recording reads as\. Take it off with `vendor\/bin\/drush php:eval '.*load\(<uid>\)->set\("preferred_langcode", ""\)->save\(\);'` on the site, where `<uid>` is the id of the account, and record again\.$/)
+    await expect(build(preferring('en'), { languages: { en: '', es: 'es' } })).rejects.toThrow(/\/es\/jsonapi\/field_config\/field_config\?page%5Blimit%5D=50 answered in en, not es\. The likely cause is the preferred language of the account that the recording reads as\. Take it off with `vendor\/bin\/drush --uri='http:\/\/127\.0\.0\.1:\d+' php:eval '.*load\(<uid>\)->set\("preferred_langcode", ""\)->save\(\);'` on the site, where `<uid>` is the id of the account, and record again\.$/)
   })
 
   it('says what to change when Drupal answers a visitor\'s read in another language', async () => {

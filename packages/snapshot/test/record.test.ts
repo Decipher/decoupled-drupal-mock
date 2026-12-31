@@ -107,7 +107,7 @@ describe('a collection whose pages link in a circle', () => {
       const loops = second && asked.filter((one) => one === path).length <= times
       return answer({ data: [resource('node--page', second ? 'b' : 'a')], links: !second || loops ? { next: { href: '/jsonapi/node/page?page%5Boffset%5D=1' } } : {} })
     }
-    const context = { client: { get, asksOnce } as unknown as SiteClient, log: (line: string) => lines.push(line), pathOf: (href: string) => href, broken: undefined }
+    const context = { client: { get, asksOnce } as unknown as SiteClient, log: (line: string) => lines.push(line), pathOf: (href: string) => href, broken: undefined, options: { baseUrl: 'http://site.test' } }
     const found = await collect(context, 'en', '/jsonapi/node/page', {}, new Set()).catch((err: unknown) => (err as Error).message)
     return { found, lines, asked }
   }

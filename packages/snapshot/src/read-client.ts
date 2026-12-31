@@ -1,7 +1,7 @@
 // The PHP of the client a snapshot is read with, for `setup` and `teardown` to run through drush. It must not run it.
 // `setup --print` shows the script to an operator, so it is written to be read.
 import { createHash } from 'node:crypto'
-import { TAKE_OFF } from './preferred-language.ts'
+import { takeOff } from './preferred-language.ts'
 import { commandLine } from './version.ts'
 
 /** The client on the site: the consumer a token is asked for with, and the scope that token has. `baseUrl` is the site's address. */
@@ -98,10 +98,10 @@ const checkSite = (baseUrl: string): string => {
 }
 
 /** Refuses an account that a site would answer in the account's own language. A recording stops at the first such answer. */
-const REFUSE_LANGUAGE = `  // A site that detects a language by the account answers it in that one, whatever the path asks for.
+const refuseLanguage = (baseUrl: string): string => `  // A site that detects a language by the account answers it in that one, whatever the path asks for.
   $language = $account->getPreferredLangcode(FALSE);
   $by_account = array_filter(\\Drupal::config('language.types')->get('negotiation') ?: [], static fn (array $type): bool => isset($type['enabled']['language-user']));
-  if ($language && $by_account && \\Drupal::languageManager()->isMultilingual()) return $refuse('mistake', "The account $user_name prefers the language $language, and the site detects a language by the account. It can then answer in $language whatever a path asks for, and a recording stops at that. Nothing was changed. Take the preferred language off with " . str_replace('<uid>', (string) $account->id(), ${quoted(`\`${TAKE_OFF}\``)}) . ' on the site, then run setup again.');`
+  if ($language && $by_account && \\Drupal::languageManager()->isMultilingual()) return $refuse('mistake', "The account $user_name prefers the language $language, and the site detects a language by the account. It can then answer in $language whatever a path asks for, and a recording stops at that. Nothing was changed. Take the preferred language off with " . str_replace('<uid>', (string) $account->id(), ${quoted(`\`${takeOff(uriOf(baseUrl))}\``)}) . ' on the site, then run setup again.');`
 
 /** A script that prints what its body returns, as JSON on one line. It does nothing on another site than the client's. */
 const script = ({ baseUrl }: ReadClient, body: string): string => `print json_encode((static function (): array {${checkSite(baseUrl)}${body}
@@ -135,7 +135,7 @@ ${FIND}
   if ($consumer && (!$reads || $account->getAccountName() !== $user_name || $consumer->get('client_id')->value !== $client_id || !$consumer->get('confidential')->value || array_column($consumer->get('grant_types')->getValue(), 'value') !== ['client_credentials'] || array_column($consumer->get('scopes')->getValue(), 'scope_id') !== [$scope_id])) $changed[] = 'the consumer';
   if ($changed) return $refuse('mistake', 'Setup created ' . implode(' and ', $changed) . ' before, with other options or changed since. Nothing was changed now. Run \`${commandLine('teardown')}\`, then setup again.');
   if (!$reads) return $refuse('mistake', "The account $user_name is not there, is blocked or lacks the role $role. Name another with --user.");
-${REFUSE_LANGUAGE}
+${refuseLanguage(client.baseUrl)}
 
   $made = ['created' => [], 'account' => $account->getAccountName()];
   if ((int) $account->id() === 1) $made['warning'] = "The account $user_name is user 1, whom Drupal lets do anything by default. The client works, but another account with the role $role is safer. For one, run \`${commandLine('teardown')}\`, then setup with --user.";

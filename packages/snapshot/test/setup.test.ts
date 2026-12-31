@@ -142,6 +142,12 @@ describe('an account with a preferred language', () => {
     expect(refusal).toContain("str_replace('<uid>', (string) $account->id(), ")
   })
 
+  it('is told to run it on the site of the config, as drush takes the default one of a multisite', () => {
+    const refusalFor = (baseUrl: string): string => setupScript({ ...names, baseUrl }, { role: 'administrator', user: 'reader' })
+    expect(refusal).toContain(String.raw`vendor/bin/drush --uri=\'http://site.test\' php:eval `)
+    expect(refusalFor("https://b.site.test:8443/it's/")).toContain(String.raw`vendor/bin/drush --uri=\'https://b.site.test:8443/it%27s\' php:eval `)
+  })
+
   it('exits 1 with what the script says, and creates nothing', async () => {
     const message = 'The account reader prefers the language en.'
     expect(await run('setup', config, [DIR, USER], { refused: 'mistake', message })).toMatchObject({ code: 1, err: [message], out: [expect.stringMatching(/^`setup` writes/)] })
