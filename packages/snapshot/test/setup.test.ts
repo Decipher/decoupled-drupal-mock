@@ -62,7 +62,7 @@ describe('the setup command', () => {
   it('says that a site with the client was not changed, and how to get another secret', async () => {
     const { code, out } = await run('setup', config, [DIR, USER], { created: [], account: 'reader', keys: true })
     expect(code).toBe(0)
-    expect(out.slice(1)).toEqual(['The site has the client reader already, acting as the account reader. Nothing was changed.', `Its secret is not shown again. For a new one, run \`${commandLine('teardown')}\` and then \`${commandLine('setup')}\`, with the options you gave.`])
+    expect(out.slice(1)).toEqual(['The site has the client reader already, acting as the account reader. Nothing was changed.', `Its secret is not shown again. For a new one, run \`${commandLine('teardown')}\` and then \`${commandLine('setup')}\`. Give both the same config and --site-dir as now. --user and --role are for \`setup\` only.`])
   })
 
   it('names the command for a key pair when the site has none, and creates none', async () => {
