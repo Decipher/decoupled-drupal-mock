@@ -143,6 +143,23 @@ describe('the files of `init`', () => {
     expect(early.err.join()).toContain('One of the answers has a secret in it, so nothing was written.')
     expect(early.everything()).not.toContain(SECRET)
   })
+
+  it('are not written with a secret that was given up, typed or from the environment', async () => {
+    const refusing = ({ url, body }: Seen): Answer | undefined => url === '/oauth/token' && body.includes(SECRET) ? { status: 401, body: { error: 'invalid_client' } } : undefined
+    const { base } = await site(oneLanguage(['user--user']), refusing)
+    const admin = { 'Access level': 'administrator', 'Read as an administrator': 'yes' }
+    const typed = await init(base, { ...admin, 'secret of the client': [SECRET, 'the-right-one'], 'Client id': ['', SECRET, 'mine'] })
+    expect(typed.text).toContain('That has the secret in it, which no file may hold.')
+    expect(typed.config).toMatchObject({ access: { clientId: 'mine' } })
+    expect(typed.everything()).not.toContain(SECRET)
+    const early = await init(base, { ...admin, 'Install profile': SECRET, 'secret of the client': [SECRET, 'the-right-one'] })
+    expect([early.code, early.config]).toEqual([1, undefined])
+    // The site takes the token and shows no more with it, so the visitor's access is chosen after all.
+    const { base: closed } = await site({ ...oneLanguage(['user--user']), '/jsonapi/user/user?page%5Blimit%5D=1': { body: { data: [] } } })
+    const visitor = await init(closed, { ...admin, 'Install profile': SECRET, How: 'token', 'What now': 'visitor' }, { env: { SNAPSHOT_ACCESS_TOKEN: SECRET } })
+    expect([visitor.code, visitor.config]).toEqual([1, undefined])
+    expect(visitor.everything()).not.toContain(SECRET)
+  })
 })
 
 describe('the address of the site', () => {

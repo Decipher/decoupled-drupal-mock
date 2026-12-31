@@ -57,17 +57,20 @@ const isSure = async ({ io, questions, draft }: Session): Promise<boolean> => {
  * Gets a secret from the environment, or asks for it. It is kept for this run alone. One that was typed for other
  * addresses is asked for again, as whoever is at the new ones must not get it.
  */
-const secretOf = async ({ io, env, questions, secrets }: Session, variable: string, what: string, place: string): Promise<string | undefined> => {
+const secretOf = async ({ io, env, questions, secrets, known }: Session, variable: string, what: string, place: string): Promise<string | undefined> => {
   if (secrets[variable]?.place !== place) delete secrets[variable]
   const set = secrets[variable]?.value ?? env[variable]
   if (set) {
+    known.add(set)
     io.stdout(`The ${what} is taken from ${variable}.`)
     return set
   }
   io.stdout(`The config names the ${what} as \${${variable}}, and no file gets its value. Leave it empty to set it later.`)
   const typed = await questions.secret(`The ${what}, which is not shown`)
-  if (typed) secrets[variable] = { value: typed, place }
-  return typed || undefined
+  if (!typed) return undefined
+  known.add(typed)
+  secrets[variable] = { value: typed, place }
+  return typed
 }
 
 /** What the config says of an access, and the same with its secret in place where that is known. */

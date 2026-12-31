@@ -48,6 +48,8 @@ export interface Session {
   draft: Draft
   /** The secrets that were typed, by the variable that the config names. They are never written. */
   secrets: Record<string, TypedSecret>
+  /** Every secret that was typed or taken from the environment, whatever became of it. No answer and no file may hold one. */
+  known: Set<string>
   /** Every client that was used, for counting what was sent. */
   clients: SiteClient[]
 }

@@ -26,6 +26,6 @@ export const variablesOf = (text: string): string[] => [...new Set([...text.matc
  * Whether a text holds a secret as it is. One of a few letters is looked for as a whole value, as it can be part of a word.
  *
  * @param text - The text of the config.
- * @param secrets - The secrets that were typed.
+ * @param secrets - The secrets that were given.
  */
 export const holdsSecret = (text: string, secrets: string[]): boolean => secrets.filter(Boolean).map((secret) => JSON.stringify(secret)).some((quoted) => text.includes(quoted) || (quoted.length > 9 && text.includes(quoted.slice(1, -1))))
