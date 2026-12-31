@@ -65,6 +65,42 @@ describe('the languages of a site that the config does not name', () => {
     expect(recording.out).toContain('The site has a list of languages that this reader may not read, so only en is recorded. Name the others in `languages`, with it.')
   })
 
+  it('are the default one alone where a visitor is refused the list', async () => {
+    const recording = await run({ [LIST]: inLanguage('en', { status: 403, body: { errors: [{ status: '403' }] } }), '/jsonapi': index('en'), '/en/jsonapi': missing('en') })
+    expect(languagesOf(recording)).toEqual({ languages: { en: '' }, defaultLanguage: 'en' })
+    expect(recording.out.join()).toContain('that this reader may not read, so only en is recorded')
+  })
+
+  it('are read from every page of the list, as the one who may read it', async () => {
+    const second = `${LIST}?page%5Boffset%5D=50&page%5Blimit%5D=50`
+    const first = list(['es'], '/es')
+    const paged = { ...first, body: { ...first.body as object, links: { next: { href: `/es${second}` } } } }
+    const answers = [inLanguage('es', { body: { data: [] } })]
+    const site = { get [LIST]() { return answers.shift() ?? paged }, [`/es${second}`]: list(['fr']), '/es/jsonapi': index('es', '/es'), '/fr/jsonapi': index('fr', '/fr'), '/fr/jsonapi/node/page?page%5Blimit%5D=50': inLanguage('fr', { body: { data: [] } }) }
+    const recording = await run(site, {}, { visitor: false })
+    expect(recording.code, recording.out.join('\n')).toBe(0)
+    expect(languagesOf(recording).languages).toEqual({ es: 'es', fr: 'fr' })
+    expect(recording.seen.filter(({ url }) => url === `/es${second}`).map(({ headers }) => headers.authorization)).toEqual(['Bearer given'])
+  })
+
+  it.each<[string, Record<string, Answer>, string]>([
+    ['the list fails', { [LIST]: inLanguage('en', { status: 500, body: {} }) }, `GET ${LIST} answered 500`],
+    ['the list is none', { [LIST]: inLanguage('en', { body: { data: null } }) }, `GET ${LIST} answered 200 with no list`],
+    ['a later page is refused', { [LIST]: { ...list(['en']), body: { ...list(['en']).body as object, links: { next: { href: `${LIST}?page=2` } } } }, [`${LIST}?page=2`]: { status: 403, body: {} } }, `GET ${LIST}?page=2 answered 403`],
+    ['a page links back to one before it', { [LIST]: { ...list(['en']), body: { ...list(['en']).body as object, links: { next: { href: LIST } } } } }, `GET ${LIST} links back to a page that was read`],
+  ])('stop the run where %s', async (_, more, why) => {
+    const { code, out } = await run({ '/jsonapi': index('en'), '/en/jsonapi': missing('en'), ...more })
+    expect(code).toBe(2)
+    expect(out.join('\n')).toContain(`${why}, so the languages of the site are not known.`)
+  })
+
+  it('stop the run where the list fails for the token alone', async () => {
+    const answers = [inLanguage('es', { body: { data: [] } })]
+    const { code, out } = await run({ get [LIST]() { return answers.shift() ?? { status: 502, body: {} } }, '/jsonapi': index('es') }, {}, { visitor: false })
+    expect(code).toBe(2)
+    expect(out.join('\n')).toContain(`GET ${LIST} answered 502`)
+  })
+
   it('are printed by a plan too', async () => {
     const { out } = await run({ [LIST]: missing('de'), '/jsonapi': index('de') }, {}, { flags: ['--plan'] })
     expect(out).toContain('Languages: de')

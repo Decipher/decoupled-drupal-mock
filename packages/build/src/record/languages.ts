@@ -6,6 +6,7 @@
 import type { Document, Resource } from 'decoupled-drupal-mock'
 import { ConfigError } from '../exit.ts'
 import type { SiteAnswer, SiteClient } from '../site/client.ts'
+import { SiteError } from '../site/errors.ts'
 import type { GivenOptions, RecordContext, RecordOptions } from './context.ts'
 import { checkIndex, indexPath } from './indexes.ts'
 
@@ -29,10 +30,28 @@ type Asked = Pick<RecordContext, 'client' | 'pathOf' | 'log'>
 
 const attributesOf = ({ attributes }: Resource): { drupal_internal__id?: string, locked?: boolean } => attributes ?? {}
 
-/** The resources of a list, or none for an answer that is no list. */
-const rowsOf = ({ status, body }: SiteAnswer): Resource[] => {
-  const { data } = Object(body) as Document
-  return status === 200 && Array.isArray(data) ? data as Resource[] : []
+/**
+ * Reads the list to its last page, as one reader. One who is refused it gets none of it. Any other answer that is no
+ * list stops the run, as the site has languages that would be left out without a word.
+ */
+const readList = async ({ client, pathOf }: Pick<Asked, 'client' | 'pathOf'>, first: SiteAnswer, headers: Record<string, string>): Promise<Resource[]> => {
+  if (first.status === 401 || first.status === 403) return []
+  const rows: Resource[] = []
+  const seen = new Set<string>()
+  let answer = first
+  for (let path: string | undefined = LIST; path;) {
+    seen.add(path)
+    const { data, links } = Object(answer.body) as Document
+    const fail = (what: string): SiteError => new SiteError(`GET ${path} ${what}, so the languages of the site are not known. Record again, or name them in \`languages\`.`)
+    if (answer.status !== 200) throw fail(`answered ${answer.status}`)
+    if (!Array.isArray(data)) throw fail('answered 200 with no list')
+    rows.push(...data as Resource[])
+    const next: string | undefined = links?.next ? pathOf(links.next.href) : undefined
+    if (next && seen.has(next)) throw fail('links back to a page that was read')
+    if (next) answer = await client.get(next, headers)
+    path = next
+  }
+  return rows
 }
 
 /** Asks for the list, and reads the default language from the answer, whatever that is. */
@@ -42,8 +61,8 @@ const askList = async ({ client, pathOf, log }: Asked): Promise<Listed> => {
   const main = answer.headers[LANGUAGE]
   if (!main) throw new ConfigError(`${LIST} does not say which language it is in, so the languages of the site are not known. ${GIVE}`)
   if (answer.status === 404) return { main, langcodes: [main], prefix: undefined }
-  let rows = rowsOf(answer)
-  if (!rows.length && 'authorization' in client.authorized()) rows = rowsOf(await client.get(LIST, client.authorized()))
+  let rows = await readList({ client, pathOf }, answer, {})
+  if (!rows.length && 'authorization' in client.authorized()) rows = await readList({ client, pathOf }, await client.get(LIST, client.authorized()), client.authorized())
   const langcodes = rows.map(attributesOf).flatMap(({ drupal_internal__id: langcode, locked }) => langcode && !locked ? [langcode] : [])
   if (!langcodes.length) log(`The site has a list of languages that this reader may not read, so only ${main} is recorded. Name the others in \`languages\`, with it.`)
   const link = (rows[0]?.links as { self?: { href: string } } | undefined)?.self
