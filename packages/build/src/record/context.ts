@@ -13,6 +13,8 @@ import { createSnapshot } from '../write/snapshot.ts'
 import type { SnapshotWriter } from '../write/snapshot.ts'
 import { readCachePairs } from './cache.ts'
 import type { Exclusion } from './exclude.ts'
+import { createFailingProbes } from './failing-probes.ts'
+import type { FailingProbes } from './failing-probes.ts'
 import type { HiddenReading } from './hidden-fields.ts'
 import { indexOrder, indexPath } from './indexes.ts'
 import type { IndexLinks } from './indexes.ts'
@@ -121,6 +123,8 @@ export interface RecordContext {
   skips: TypeSkips
   /** The collections that are left out as they fail. Without a list, one that fails stops the build. */
   broken: BrokenCollection[] | undefined
+  /** What is known of the filters that the site fails at. None for a build of a preset, which asks them all. */
+  failing: FailingProbes | undefined
   /** Each recorded route's answer, by its key. */
   recorded: Record<string, Recorded>
   /** Every path recorded as a visitor gets it, which each account is asked for too. */
@@ -186,6 +190,7 @@ export const createContext = async (options: RecordOptions, { started, ...setup 
     exclusion: { exclude: options.exclude, ids: new Set() },
     skips,
     broken: readOnly ? [] : undefined,
+    failing: readOnly ? createFailingProbes(log) : undefined,
     recorded: {},
     asked: new Set(),
     languages,

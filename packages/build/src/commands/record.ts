@@ -90,6 +90,6 @@ export const recordCommand = async (path: string, env: Environment, io: CommandI
   }, (client) => {
     // The client refuses every other request that is not a read, so what is left is for the token.
     const { reads, others } = totalsOf(client.ledger())
-    return [...(context ? brokenTable(context) : []), ...skippedTable(client.skipped()), ...(context ? probeCount(context.languages, options.defaultLanguage) : []), ...client.summary(), `GET and HEAD requests: ${reads}. Token requests: ${others}.`]
+    return [...(context ? brokenTable(context) : []), ...skippedTable(client.skipped()), ...(context ? [...probeCount(context.languages, options.defaultLanguage), ...context.failing?.lines() ?? []] : []), ...client.summary(), `GET and HEAD requests: ${reads}. Token requests: ${others}.`]
   })
 }

@@ -6,10 +6,11 @@
 import type { Resource } from 'decoupled-drupal-mock'
 import { SKIPPED } from '../site/client.ts'
 import { TokenRefusedError } from '../site/errors.ts'
-import { accessTo, fieldNames, unfilterable } from './access.ts'
+import { accessTo, unfilterable } from './access.ts'
 import { apart, CACHED } from './cache.ts'
 import type { LanguageReading, RecordContext } from './context.ts'
 import { idOf, scrub } from './exclude.ts'
+import { ASK_ALL } from './failing-probes.ts'
 import { probeFilters } from './filters.ts'
 import type { Answer } from './filters.ts'
 import { filtersFile, matchingFields, probeHidden } from './hidden-fields.ts'
@@ -74,8 +75,10 @@ const recordType = async (context: RecordContext, reading: LanguageReading, type
   // A type a visitor may not list refuses every filter, which says nothing of its fields.
   if (reading.langcode === options.defaultLanguage) {
     const asked = new Map<string, Answer>()
-    if (full.length) reading.filters[type] = await probeFilters(context, href, fieldNames(full), !reading.access[type]?.forbidden, asked)
-    if (options.hiddenFields) await probeHidden(context, reading, type, href, full, asked)
+    // A type without resources has its hidden fields asked for alone.
+    let spared = context.failing?.of(type, full, false) ?? ASK_ALL
+    if (full.length) ({ entry: reading.filters[type], spared } = await probeFilters(context, type, href, full, !reading.access[type]?.forbidden, asked))
+    if (options.hiddenFields) await probeHidden(context, reading, type, href, full, asked, spared)
   }
   reading.listed[type] = full
   if (full.length) {

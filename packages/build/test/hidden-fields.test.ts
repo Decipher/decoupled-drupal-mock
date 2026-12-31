@@ -184,7 +184,7 @@ describe('the probe of hidden fields', () => {
   const strict = { stopOn503: true, stopAfterErrors: 3, askOnce: true }
 
   it('is not stopped by a healthy site that fails at every one of its filters', async () => {
-    const { hidden, seen } = await recordType('node--page', { visitor: [], rule: () => problem(500, 'Broken.') }, { politeness: strict })
+    const { hidden, seen } = await recordType('node--page', { visitor: [], rule: ({ path }) => problem(500, `Broken for ${path}.`) }, { politeness: strict })
     const states = Object.values(hidden!.visitor!).map(({ state }) => state)
     expect(new Set(states)).toEqual(new Set(['failed']))
     // More in a row than the client goes on past anywhere else, and each third one had it check the site.
@@ -193,8 +193,8 @@ describe('the probe of hidden fields', () => {
   })
 
   it('is not stopped where the fields a reader sees fail as well', async () => {
-    const attributes = Object.fromEntries(Array.from({ length: 14 }, (_, index) => [`field_${index}`, 1]))
-    const { file } = await recordType('node--page', { visitor: [{ type: 'node--page', id: 'a', attributes }], rule: () => problem(500, 'Broken.') }, { politeness: strict })
+    const attributes = Object.fromEntries([...'abcdefghijklmn'].map((letter) => [`field_${letter}`, 1]))
+    const { file } = await recordType('node--page', { visitor: [{ type: 'node--page', id: 'a', attributes }], rule: ({ path }) => problem(500, `Broken for ${path}.`) }, { politeness: strict })
     expect(Object.keys((file['node--page'] as { failures: object }).failures)).toHaveLength(14)
   })
 

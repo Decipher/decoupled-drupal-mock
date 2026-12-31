@@ -107,6 +107,7 @@ A failure exits with the code of its class, and `exit.ts` is the one place that 
 | `record/access.ts`            | What a visitor or an account may read of each type                                 |
 | `record/filters.ts`           | What Drupal answers a filter on each field                                         |
 | `record/hidden-fields.ts`     | What Drupal answers a filter or a sort by a field the reader cannot see            |
+| `record/failing-probes.ts`    | Which filters need not be tried, as the site failed at one like them               |
 | `record/base-fields.ts`       | The base fields core gives each content entity type                                |
 | `record/routes.ts`            | Router lookups, menus, views and the paths in `routes`                             |
 | `record/canvas.ts`            | Canvas Headless's routes                                                           |
@@ -178,6 +179,22 @@ The fields tried are the base fields in `record/base-fields.ts`, and those the o
 A type in `skipTypes` is not asked about, and has no entry. The summary of a run says how many of its requests were these.
 
 Set `"hiddenFields": false` in the config to leave these requests out. The mock then says that a hidden field does not exist.
+
+### Filters that Drupal fails at
+
+Drupal answers some filters with a 500, and logs each one as an error. Those are filters by a field that is worked out when it is read, such as `path.alias` or `body.processed`, and by a list in configuration. `record` tries one of a kind and `record/failing-probes.ts` spares the site the rest. `author` tries them all.
+
+| Like a filter that failed                                            | What the snapshot has                                 |
+| -------------------------------------------------------------------- | ----------------------------------------------------- |
+| The same field and path on another type                              | The words of the first one, under `failures`          |
+| A property that core works out, such as `processed`, of any field    | The same                                              |
+| Another list of the same type of configuration                       | The same                                              |
+| A list of another type of configuration, as some types don't fail    | Nothing                                               |
+| Any other of a type, once three filters of it failed in the same way | Nothing, but for what a path to a field must end with |
+
+The mock answers a 500 where it has the words. Where it has nothing, it filters by the values that the snapshot has, and answers a list. That is often an empty one.
+
+The rules were held against the recorded filters of the seven presets, which have 1,036 failures. A run by the rules would have caused 102 of them, from 8 to 25 on each site. Each failure that it records is one that the site had. In 29 the words were those of another failure, such as `'body' not found` for an invalid specifier.
 
 ## Recording another route
 

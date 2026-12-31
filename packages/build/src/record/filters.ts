@@ -3,8 +3,11 @@
  * answers. It writes nothing.
  */
 
-import type { Document, TypeFilters } from 'decoupled-drupal-mock'
+import type { Document, Resource, TypeFilters } from 'decoupled-drupal-mock'
+import { fieldNames } from './access.ts'
 import type { RecordContext } from './context.ts'
+import { ASK_ALL } from './failing-probes.ts'
+import type { FailingProbes, ProbePath, SparedType } from './failing-probes.ts'
 
 /** What Drupal answered a query: its status, the first error's words, and how many resources a list had. */
 export interface Answer { status: number, detail: string, count?: number }
@@ -24,13 +27,15 @@ export const specifiersIn = ({ status, detail }: Answer): string[] | undefined =
  * engine checks the rest of a path as Drupal's field resolver does.
  *
  * @param context - The recording.
- * @param href - The type's collection.
- * @param fields - The type's fields.
+ * @param type - The resource type.
+ * @param href - Its collection.
+ * @param full - What the build read of it, whose fields are asked for.
  * @param listable - Whether a visitor may list the type. One it may not list refuses every filter, which says nothing of its fields.
  * @param asked - Takes what a visitor was answered for each field.
+ * @returns What it learned, and what it knows of the filters of the type that fail.
  */
-export const probeFilters = async (context: Pick<RecordContext, 'client' | 'pathOf' | 'hasToken' | 'authorized'>, href: string, fields: Set<string>, listable: boolean, asked: Map<string, Answer>): Promise<TypeFilters> => {
-  const { client, pathOf, hasToken, authorized } = context
+export const probeFilters = async (context: Pick<RecordContext, 'client' | 'pathOf' | 'hasToken' | 'authorized'> & { failing: FailingProbes | undefined }, type: string, href: string, full: Resource[], listable: boolean, asked: Map<string, Answer>): Promise<{ entry: TypeFilters, spared: SparedType }> => {
+  const { client, pathOf, hasToken, authorized, failing } = context
   const entry: TypeFilters = {}
   const ask = async (path: string, headers: Record<string, string>): Promise<Answer> => {
     const answer = await client.get(`${pathOf(href)}?${filterBy(path, 'x')}`, headers, [], { probe: true })
@@ -38,21 +43,36 @@ export const probeFilters = async (context: Pick<RecordContext, 'client' | 'path
   }
   // Drupal reads `id` on a content entity as a single-property field. A configuration entity takes anything below it.
   if ((await ask('id.decoupled_drupal_mock', authorized())).status === 200) entry.config = true
-  for (const field of fields) {
+  const spared = failing?.of(type, full, !!entry.config) ?? ASK_ALL
+  const fail = (path: ProbePath, detail: string): void => { (entry.failures ??= {})[[path.field, path.specifier].filter(Boolean).join('.')] = detail }
+  /** Whether a filter need not be sent. What the site said to one like it is kept for it too. */
+  const isTold = (path: ProbePath): boolean => {
+    const told = spared.foretold(path)
+    if (told?.detail !== undefined) fail(path, told.detail)
+    return !!told
+  }
+  const failed = (path: ProbePath, detail: string): void => {
+    fail(path, detail)
+    spared.failed(path, detail)
+  }
+  for (const field of fieldNames(full)) {
+    if (isTold({ field })) continue
     let answer = await ask(field, {})
     asked.set(field, answer)
     if (answer.status === 403 && listable) (entry.refused ??= []).push(field)
     if (answer.status === 403 && hasToken) answer = await ask(field, authorized())
-    if (answer.status >= 500) (entry.failures ??= {})[field] = answer.detail
+    if (answer.status >= 500) failed({ field }, answer.detail)
     if (answer.status !== 400) continue
     if (answer.detail.endsWith('does not exist.')) (entry.missing ??= []).push(field)
     const specifiers = specifiersIn(answer)
     if (!specifiers) continue
     ;(entry.specifiers ??= {})[field] = specifiers
     for (const specifier of specifiers) {
+      const path = { field, specifier, specifiers }
+      if (isTold(path)) continue
       const specified = await ask(`${field}.${specifier}`, authorized())
-      if (specified.status >= 500) (entry.failures ??= {})[`${field}.${specifier}`] = specified.detail
+      if (specified.status >= 500) failed(path, specified.detail)
     }
   }
-  return entry
+  return { entry, spared }
 }

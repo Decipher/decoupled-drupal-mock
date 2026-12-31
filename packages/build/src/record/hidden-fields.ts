@@ -9,6 +9,7 @@ import { fieldNames, isNotNull } from './access.ts'
 import { baseFieldsOf } from './base-fields.ts'
 import type { FieldKind } from './base-fields.ts'
 import type { LanguageReading, RecordContext } from './context.ts'
+import type { SparedType } from './failing-probes.ts'
 import { filterBy, specifiersIn } from './filters.ts'
 import type { Answer } from './filters.ts'
 
@@ -69,12 +70,16 @@ const askWidely = async (ask: Ask, path: string, sortable: boolean): Promise<Fil
 }
 
 /** Asks for one field: a filter with a made-up value, then a wide one and a sort where the first did not settle it. */
-const probeField = async (ask: Ask, field: string, exact: Answer): Promise<FilterOutcome | IncompleteField | undefined> => {
+const probeField = async (ask: Ask, field: string, exact: Answer, spared: SparedType): Promise<FilterOutcome | IncompleteField | undefined> => {
   const specifiers = specifiersIn(exact)
   if (specifiers) {
     // A relationship may be asked for whether it has a value as it is. Another field needs one of its properties.
-    const path = specifiers.includes('id') ? field : `${field}.${specifiers[0]!}`
-    const below = await askWidely(ask, path, path !== field)
+    const specifier = specifiers.includes('id') ? undefined : specifiers[0]!
+    const path = specifier ? `${field}.${specifier}` : field
+    const given = { field, specifier, specifiers }
+    const told = spared.foretold(given)
+    const below = !told ? await askWidely(ask, path, path !== field) : told.detail === undefined ? undefined : { state: 'failed' as const, detail: told.detail }
+    if (!told && below?.state === 'failed') spared.failed(given, below.detail ?? '')
     return { state: 'incomplete', specifiers, ...(below ? { below: { path, ...below } } : {}) }
   }
   if (exact.status !== 200) return outcomeOf(exact)
@@ -99,8 +104,9 @@ const hiddenFromVisitor = ({ access }: LanguageReading, type: string, seen: Set<
  * @param href - Its collection.
  * @param full - What the build read of it.
  * @param asked - What a visitor was already answered a filter on each field, so that no URL is asked for twice.
+ * @param spared - What is known of the filters that the site fails at.
  */
-export const probeHidden = async (context: RecordContext, reading: LanguageReading, type: string, href: string, full: Resource[], asked: Map<string, Answer>): Promise<void> => {
+export const probeHidden = async (context: RecordContext, reading: LanguageReading, type: string, href: string, full: Resource[], asked: Map<string, Answer>, spared: SparedType): Promise<void> => {
   const { client, pathOf, hasToken, authorized, log } = context
   const seen = fieldNames(full)
   const base = baseFieldsOf(type)
@@ -120,7 +126,12 @@ export const probeHidden = async (context: RecordContext, reading: LanguageReadi
     }
     for (const field of fields) {
       const known = reader === 'visitor' ? asked.get(field) : undefined
-      const found = await probeField(ask, field, known ?? await ask(filterBy(field, MADE_UP[kinds.get(field) ?? 'text'])))
+      const told = known ? undefined : spared.foretold({ field })
+      // Nothing is known of what the site would say.
+      if (told && told.detail === undefined) continue
+      const exact = known ?? (told ? { status: 500, detail: told.detail! } : await ask(filterBy(field, MADE_UP[kinds.get(field) ?? 'text'])))
+      if (!known && !told && exact.status >= 500) spared.failed({ field }, exact.detail)
+      const found = await probeField(ask, field, exact, spared)
       if (found) ((types[type] ??= {})[reader] ??= {})[field] = found
       else log(`  ${type}: a filter by ${field} was answered to the ${reader} in a way the recording has no word for, so nothing is recorded`)
     }
