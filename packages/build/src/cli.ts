@@ -9,7 +9,7 @@ import type { AuthorIo } from './commands/author.ts'
 import { checkCommand } from './commands/check.ts'
 import { diffCommand } from './commands/diff.ts'
 import { initCommand } from './commands/init.ts'
-import { printer } from './commands/progress.ts'
+import { allowClosed, printer } from './commands/progress.ts'
 import type { InitIo } from './commands/init.ts'
 import { recordCommand } from './commands/record.ts'
 import { setupCommand } from './commands/setup.ts'
@@ -64,7 +64,8 @@ export const main = async (argv: string[], env: Environment, io: Io): Promise<nu
 /* c8 ignore start */
 // The package's bin is a link to this file, so the paths are compared with links resolved.
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const code = await main(process.argv.slice(2), process.env, { ...printer(process.stdout, process.stderr, process.env), drush: drushRunner, crawl, prompter: process.stdin.isTTY ? createPrompter(process.stdin, process.stdout) : undefined })
+  const [stdout, stderr] = [allowClosed(process.stdout), allowClosed(process.stderr)]
+  const code = await main(process.argv.slice(2), process.env, { ...printer(stdout, stderr, process.env), drush: drushRunner, crawl, prompter: process.stdin.isTTY ? createPrompter(process.stdin, stdout) : undefined })
   if (code) process.exit(code)
 }
 /* c8 ignore stop */

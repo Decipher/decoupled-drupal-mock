@@ -7,6 +7,19 @@ import type { CommandIo } from './shared.ts'
 /** The part of a stream that is used, so a test can replace it. */
 export interface Stream { write: (text: string) => unknown, isTTY?: boolean | undefined, columns?: number | undefined }
 
+/**
+ * Lets a stream be closed by whatever reads it, as `head -1` does after one line. The lines after that go nowhere, and
+ * the command goes on to its end. So a recording is still written, each session is still signed out, and the exit code
+ * is the command's own. Any other error of the stream is thrown.
+ *
+ * @param stream - Standard output or standard error.
+ * @returns The same stream.
+ */
+export const allowClosed = <T extends NodeJS.EventEmitter>(stream: T): T => {
+  stream.on('error', (err: NodeJS.ErrnoException) => { if (err.code !== 'EPIPE') throw err })
+  return stream
+}
+
 /** Goes to the start of the line and takes away what is on it. */
 const CLEAR = '\r\u001B[K'
 
