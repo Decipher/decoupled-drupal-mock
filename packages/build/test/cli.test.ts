@@ -522,6 +522,15 @@ describe('what the command reads from composer', () => {
     expect(crawled[0]!.drupal.patches).toEqual({ token: ['A fix'] })
   })
 
+  it('stops with 1 at a patches file that is not JSON, names it and leaves out its text', async () => {
+    const composerDir = files({ 'composer.lock': lock, 'composer.json': {}, 'patches.json': '{"patches": hush}' })
+    const { code, err, crawled } = await run({ ...base, patched: true, composerDir })
+    expect(code).toBe(1)
+    expect(err).toEqual([expect.stringMatching(/patches\.json is not valid JSON/)])
+    expect(err.join()).not.toContain('hush')
+    expect(crawled).toEqual([])
+  })
+
   it('stops with 1 when the config is patched and names no composer directory, and asks nothing of the site', async () => {
     // With drush and identities, as those would change the site before the crawl is called.
     const { code, err, scripts, sites, crawled } = await run({ ...base, patched: true, drush: site, identities: { accounts: [ann], consumers: [app] } })

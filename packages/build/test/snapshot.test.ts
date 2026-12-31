@@ -184,6 +184,14 @@ describe('an earlier build', () => {
     expect(contents(dirname(out))).toEqual(before)
   })
 
+  it('whose manifest is not JSON is refused by its name', () => {
+    const out = directory()
+    build(out, ['index/en.json'])
+    writeFileSync(join(out, 'manifest.json'), '{"files": ')
+    expect(() => createSnapshot({ out, relink })).toThrow(ConfigError)
+    expect(() => createSnapshot({ out, relink })).toThrow(/manifest\.json is not valid JSON/)
+  })
+
   it('may list a file whose name starts with two dots', () => {
     const out = directory()
     build(out, ['..a.json'])

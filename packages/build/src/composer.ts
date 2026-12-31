@@ -1,5 +1,6 @@
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync } from 'node:fs'
 import { join } from 'node:path'
+import { readJson } from './config/json.ts'
 
 export type PatchList = Record<string, string> | Array<string | { description?: string, url?: string }>
 export interface ComposerJson { extra?: { patches?: Record<string, PatchList>, 'patches-file'?: string } }
@@ -15,7 +16,7 @@ export interface ComposerJson { extra?: { patches?: Record<string, PatchList>, '
  */
 export const composerPatches = (dir: string, json: ComposerJson): Record<string, string[]> => {
   const file = join(dir, json.extra?.['patches-file'] || 'patches.json')
-  const fromFile = existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')) as { patches?: Record<string, PatchList> }).patches || {} : {}
+  const fromFile = existsSync(file) ? (readJson(file) as { patches?: Record<string, PatchList> }).patches || {} : {}
   const out: Record<string, string[]> = {}
   for (const declared of [json.extra?.patches || {}, fromFile]) {
     for (const [name, list] of Object.entries(declared)) {

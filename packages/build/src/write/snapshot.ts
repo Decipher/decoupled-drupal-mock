@@ -9,6 +9,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { gzipSync } from 'node:zlib'
 import type { Manifest } from 'decoupled-drupal-mock'
+import { readJson } from '../config/json.ts'
 import { ConfigError } from '../exit.ts'
 import { replaceFiles, UnrestoredError } from './replace.ts'
 import type { Folder } from './replace.ts'
@@ -64,7 +65,7 @@ const earlierFiles = (out: string): string[] => {
   const manifest = join(out, MANIFEST)
   const unfinished = join(out, UNFINISHED)
   const listed = [
-    ...(existsSync(manifest) ? Object.keys((JSON.parse(readFileSync(manifest, 'utf8')) as Manifest).files) : []),
+    ...(existsSync(manifest) ? Object.keys((readJson(manifest) as Manifest).files) : []),
     ...(existsSync(unfinished) ? readFileSync(unfinished, 'utf8').split('\n').filter(Boolean) : []),
   ]
   const outside = listed.find((file) => !isBelow(out, file))
