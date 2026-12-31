@@ -126,8 +126,9 @@ const passedFor = ({ text, source, owner, plain }: Original, { words, values }: 
   const lower = text.toLowerCase()
   if (source !== 'secret' && values.has(lower)) return 'common'
   if (source === 'name') return !/\s/.test(text) && (ROLES.has(lower) || words.has(lower)) ? 'common' : undefined
-  // Any other field can hold a country or a choice from a list. What several resources hold is no one person's.
-  return owner !== undefined && /[\s\d]|^https?:/.test(text) && !REFERENCE.test(text) ? undefined : 'common'
+  // Any other field can hold a country or a choice from a list. What several resources hold is no one person's, but a
+  // secret can be in the settings of several.
+  return (source === 'secret' || owner !== undefined) && /[\s\d]|^https?:/.test(text) && !REFERENCE.test(text) ? undefined : 'common'
 }
 
 export interface Originals {
@@ -152,12 +153,16 @@ export const createOriginals = (): Originals => {
       for (const { text, replacement: to, property } of leavesOf(original, replacement)) {
         made.add(to)
         const known = found.get(text)
+        const source = sourceOf(text, change)
         const plain = replacer === 'address' && property !== undefined && SHARED_PARTS.has(plainName(property))
         if (known) {
           if (known.owner !== owner) known.owner = undefined
+          const isSecret = known.source === 'secret' || source === 'secret'
           // The name of an account is one wherever else it was replaced.
-          if (ofAccount && !known.ofAccount) Object.assign(known, { replacement: to, source: sourceOf(text, change), ofAccount, plain })
-        } else found.set(text, { text, replacement: to, source: sourceOf(text, change), owner, ofAccount, plain })
+          if (ofAccount && !known.ofAccount) Object.assign(known, { replacement: to, source, ofAccount, plain })
+          // So is a secret of the configuration, but for one that is such a name.
+          if (isSecret && known.source === 'other') Object.assign(known, { source: 'secret', plain: false })
+        } else found.set(text, { text, replacement: to, source, owner, ofAccount, plain })
       }
     }
   }

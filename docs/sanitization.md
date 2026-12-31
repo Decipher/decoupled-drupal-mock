@@ -75,7 +75,7 @@ Each value a rule replaced is looked for in every body, in the recorded routes a
 
 - **An address** is replaced wherever it is.
 - **A name** is replaced when it is a whole word. In a link it is found in its encoded form, and in markup too. A name that is one word of letters is only found in the case it was written in.
-- **Any other value** needs a space, a digit or a web address in it, as one word can be a choice from a list. It is not looked for when several resources hold it.
+- **Any other value** needs a space, a digit or a web address in it, as one word can be a choice from a list. It is not looked for when several resources hold it, unless it is a secret of the configuration.
 - **A number** is replaced with a zero, in a text and where it stands alone.
 
 Some of the values are ordinary words. An account called `editor` would lose that word from every sentence. So these are not looked for:

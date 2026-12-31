@@ -69,6 +69,21 @@ describe('a value of more than 200 characters', () => {
   })
 })
 
+describe('a secret that is held more than once', () => {
+  const key = 'planted-key-1'
+  const holder = (id: string): Row => row('view--view', id, { drupal_internal__id: id, status: true, dependencies: {}, display: { api_token: key, note: `Bearer ${key}` } })
+
+  it.each([
+    ['by two views', { 'view--view': [holder('v'), holder('w')] }],
+    ['by a view and an account', { 'user--user': [account('sam', 7, { name: 'Sam Planted', field_key: key })], 'view--view': [holder('v')] }],
+    ['by an account and a view', { 'view--view': [holder('v')], 'user--user': [account('sam', 7, { name: 'Sam Planted', field_key: key })] }],
+  ])('is gone from content and from configuration when it is held %s', async (_, types) => {
+    const [before, after] = await both({ types: { 'node--page': [page({ body: `Use ${key}` })], ...types }, config: ['view--view'] })
+    expect(before).toContain(`Use ${key}`)
+    expect(after).not.toContain(key)
+  })
+})
+
 describe('a secret that is a number', () => {
   it('is gone from a text and from another number', async () => {
     const site: Site = {
