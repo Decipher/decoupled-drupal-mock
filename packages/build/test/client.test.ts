@@ -255,6 +255,13 @@ describe('the waits of a client', () => {
     expect(waits).toEqual([])
   })
 
+  it('are not begun either where a 503 that stays would be the answer, as the next request would not wait', async () => {
+    const { client, seen, waits } = await waiting([busy(503, '301')])
+    await expect(client.get('/x', {}, [], { keepUnavailable: true })).rejects.toBeInstanceOf(SiteBusyError)
+    expect(seen).toHaveLength(1)
+    expect(waits).toEqual([])
+  })
+
   it('end after three tries where a 503 that stays is the answer, and a 429 never is', async () => {
     const down = await waiting([busy(503)])
     expect((await getSteady(down.client, '/x', {}, [], { keepUnavailable: true })).status).toBe(503)

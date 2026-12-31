@@ -111,10 +111,10 @@ export const createPace = ({ delayMs = 0, sleep = pause, now = Date.now }: PaceO
       if (!asksAgain(status, repeatable)) return answer
       const kept = keepUnavailable && status === 503
       const asked = askedWait(answer.headers.get('retry-after'), now())
-      if (tries >= (kept ? TRIES_KEPT : TRIES) || asked > LONGEST_ASKED) {
-        if (kept) return answer
-        throw busy(name, status, tries, asked)
-      }
+      const isLast = tries >= (kept ? TRIES_KEPT : TRIES)
+      // A site that asks for a long pause is not sent the next request either, so no answer is kept then.
+      if (asked > LONGEST_ASKED || (isLast && !kept)) throw busy(name, status, tries, asked)
+      if (isLast) return answer
       await answer.body?.cancel()
       wait = Math.max(delayMs, waitAfter(tries, asked))
     }
