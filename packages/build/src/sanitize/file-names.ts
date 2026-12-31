@@ -172,7 +172,7 @@ export const createFileNames = (files: FileEntity[], publicPath: string): FileNa
   }
 }
 
-/** The fields of a file entity that name it. */
+/** The fields of a file entity with its own name in the ones that name it, given all of them with the new names in them. */
 const renamedFields = ({ filename, uri, ...rest }: Fields, name: string): Fields => {
   const { value, url } = Object(uri) as { value?: string, url?: string }
   return {
@@ -195,5 +195,5 @@ export const renameFiles = (body: unknown, names: FileNames): unknown => {
   const copy: Fields = {}
   for (const [key, item] of Object.entries(body)) copy[freeKey(copy, names.text(key))] = renameFiles(item, names)
   const name = isResource(body) && body.type === 'file--file' ? names.nameOf(body.id) : undefined
-  return name && isFields(body.attributes) ? { ...copy, attributes: { ...copy.attributes as Fields, ...renamedFields(body.attributes, name) } } : copy
+  return name && isFields(copy.attributes) ? { ...copy, attributes: renamedFields(copy.attributes, name) } : copy
 }

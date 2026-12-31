@@ -1,9 +1,10 @@
 /** The names that public files have in a sanitized snapshot, and every place where one is written. */
 
+import type { Resource } from 'decoupled-drupal-mock'
 import { afterEach, describe, expect, it } from 'vitest'
-import { createFileNames } from '../src/sanitize/file-names'
+import { createFileNames, renameFiles } from '../src/sanitize/file-names'
 import { closeServers } from './serve'
-import { recordSiteOf, row } from './sanitize-site'
+import { recordSiteOf, resource, row } from './sanitize-site'
 import type { Row, Site } from './sanitize-site'
 
 afterEach(closeServers)
@@ -64,6 +65,20 @@ describe('the name of a public file', () => {
   it('is looked for below the path the site has its files at', () => {
     const elsewhere = createFileNames([{ id: 'c', key: '11', paths: ['cv.pdf'] }], '/assets/public/')
     expect(elsewhere.text('/assets/public/cv.pdf /assets/public/sam.pdf')).toBe(`/assets/public/${cv} /assets/public/not-recorded.pdf`)
+  })
+})
+
+describe('the entity of a public file', () => {
+  it('has the new name in its other fields and in the query of its URL too', () => {
+    const names = createFileNames([{ id: 'one', key: '1', paths: ['2026-10/jane-smith.jpg'], filename: 'jane-smith.jpg' }], PATH)
+    const made = names.nameOf('one')!
+    const attributes = (name: string) => ({
+      filename: name, uri: { value: `public://2026-10/${name}`, url: `${PATH}2026-10/${name}?download=${name}` }, filemime: 'image/jpeg',
+      image_style_uri: [{ large: `${PATH}styles/large/public/2026-10/${name}?itok=x` }], note: `From ${name}`,
+    })
+    const given = resource('file--file', 'one', attributes('jane-smith.jpg'))
+    expect((renameFiles(given, names) as Resource).attributes).toEqual(attributes(made))
+    expect(given.attributes).toEqual(attributes('jane-smith.jpg'))
   })
 })
 
