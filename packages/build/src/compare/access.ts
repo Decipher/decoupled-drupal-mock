@@ -13,14 +13,21 @@ export interface Known {
   ids: [string[], string[]]
   /** The entities on both sides that are published as before, by the id on each. */
   settled: Array<[string, string]>
+  /** The ids on each side that the administrator is refused, which the visitor's access names for every reader. */
+  phantoms: [ReadonlySet<string>, ReadonlySet<string>]
 }
 
-export const knownOf = ({ from = [], to = [], common }: TypePair): Known => ({
+export const knownOf = ({ from = [], to = [], common }: TypePair, phantoms: Known['phantoms']): Known => ({
+  phantoms,
   ids: [from.map(({ id }) => id), to.map(({ id }) => id)],
   settled: common.filter(([was, is]) => same(was.attributes?.status, is.attributes?.status)).map(([was, is]) => [was.id, is.id]),
 })
 
-const mayRead = ({ forbidden, visible, phantom }: Entry, id: string): boolean => !forbidden && (!visible || visible.includes(id)) && !phantom?.includes(id)
+/**
+ * Whether a reader may read a resource, as the mock decides it. One that the administrator is refused is refused to every
+ * reader whose own access does not name it as visible.
+ */
+const mayRead = ({ forbidden, visible }: Entry, id: string, phantoms: ReadonlySet<string>): boolean => !forbidden && (visible ? visible.includes(id) : !phantoms.has(id))
 
 /** The rules that say something only when the reader gets a resource of the type. */
 const readerRules = ({ hidden = [], unsortable = [], unfilterable }: Entry): unknown => [[...hidden].sort(), [...unsortable].sort(), !!unfilterable]
@@ -37,8 +44,9 @@ export const rulesDiffer = (from: Entry = {}, to: Entry = {}, known: Known | und
   if (!!from.forbidden !== !!to.forbidden) return true
   if (from.unpublished && to.unpublished && !same(from.unpublished, to.unpublished)) return true
   if (!known) return false
-  const reads = [from, to].every((entry, side) => known.ids[side]!.some((id) => mayRead(entry, id)))
-  return (reads && !same(readerRules(from), readerRules(to))) || known.settled.some(([was, is]) => mayRead(from, was) !== mayRead(to, is))
+  const [before, after] = known.phantoms
+  const reads = known.ids[0].some((id) => mayRead(from, id, before)) && known.ids[1].some((id) => mayRead(to, id, after))
+  return (reads && !same(readerRules(from), readerRules(to))) || known.settled.some(([was, is]) => mayRead(from, was, before) !== mayRead(to, is, after))
 }
 
 type ByType = Record<string, Entry>

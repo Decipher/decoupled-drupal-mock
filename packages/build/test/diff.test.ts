@@ -151,6 +151,32 @@ describe('a change of the shape', () => {
     expect((await found(finished({ [ARTICLES]: [ghost], [ACCESS]: { 'node--article': { visible: [], phantom: ['p'] } } }), finished({ [ARTICLES]: [article(1)] }))).shape.changed).toBe(false)
   })
 
+  describe('of what the administrator is refused', () => {
+    const ACCOUNTS = 'accounts.json.gz'
+    const ids = [1, 2].map((nid) => article(nid).id)
+    const TYPE = 'node--article'
+    /** A snapshot of two articles, the second of which the administrator is refused. */
+    const refusing = (visitor: Files, account?: Files) => finished({ [ARTICLES]: [article(1), article(2)], [ACCESS]: { [TYPE]: { phantom: [ids[1]], ...visitor } }, ...(account ? { [ACCOUNTS]: { ann: { en: { [TYPE]: account } } } } : {}) })
+    const access = async (from: string, to: string) => (await found(from, to)).shape.access
+
+    it('has a visitor that no longer reads one, whose access named it', async () => {
+      expect(await access(refusing({ visible: ids }), refusing({ visible: [ids[0]] }))).toEqual({ visitor: { en: [TYPE] }, accounts: [] })
+    })
+
+    it('has nothing where the access names what a visitor reads already, as one that it does not name is refused', async () => {
+      expect(await access(refusing({}), refusing({ visible: [ids[0]] }))).toEqual({ visitor: {}, accounts: [] })
+      expect(await access(refusing({}), refusing({ visible: ids }))).toEqual({ visitor: { en: [TYPE] }, accounts: [] })
+    })
+
+    it('goes by an account\'s own access for what that account reads', async () => {
+      const none = { visible: [ids[0]] }
+      expect(await access(refusing(none, { visible: ids }), refusing(none, { visible: [ids[0]] }))).toEqual({ visitor: {}, accounts: ['ann'] })
+      // An account without a list of its own reads everything but that one.
+      expect(await access(refusing(none, { omitted: [ids[1]] }), refusing(none, { visible: [ids[0]] }))).toEqual({ visitor: {}, accounts: [] })
+      expect(await access(refusing(none, { omitted: [ids[1]] }), refusing(none, { visible: ids }))).toEqual({ visitor: {}, accounts: ['ann'] })
+    })
+  })
+
   it('has the types of the index by language, and the ones whose path changed', async () => {
     const from = finished({ 'index/en.json': index('node--article', 'menu--menu', 'node--page') })
     const to = finished({ 'index/en.json': { links: { ...index('node--article', 'view--view').links, 'node--page': { href: 'https://drupal.invalid/jsonapi/pages' } } } })

@@ -60,7 +60,7 @@ const compareResources = (sides: Sides, limited: string[], leftOut: ReferenceMet
       if (found) resources.push(found)
       const unnamed = withoutAttributes(pair)
       if (unnamed) bare.push(unnamed)
-      if (pair.from && pair.to) known.set(`${langcode} ${type}`, knownOf(pair))
+      if (pair.from && pair.to) known.set(`${langcode} ${type}`, knownOf(pair, phantoms))
     }
   }
   const access = compareAccess(sides, known)
