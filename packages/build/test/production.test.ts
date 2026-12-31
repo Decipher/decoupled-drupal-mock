@@ -13,7 +13,7 @@ describe('a site that is not production', () => {
     'site.test', 'drupal.local', 'app.localhost:3000', 'client.ddev.site', 'a.b.ddev.site:8443',
     // A label that names an environment.
     'dev.example.org', 'stage.example.org', 'staging.example.org', 'STAGING.example.org', 'test.example.org', 'uat.example.org', 'preview.example.org',
-    'www.staging.example.co.uk', 'client.dev.agency.example', 'staging:8080',
+    'www.staging.example.co.uk', 'staging.www.example.de', 'client.dev.agency.example', 'staging:8080',
   ])('%s', (host) => {
     expect(mayBeProduction(`https://${host}`)).toBe(false)
   })
@@ -28,6 +28,8 @@ describe('a site that may be production', () => {
     '10.example.org', '127.0.0.1.example.org', '192.168.example.org',
     // The registered domain says nothing of an environment.
     'test.com', 'www.example.dev', 'dev.to', 'www.preview.org',
+    // Under the domain of a country, it can have three labels, and the host does not say whether it does.
+    'www.preview.com.au', 'preview.com.au', 'test.co.uk', 'www.uat.tokyo.jp', 'staging.example.de', 'dev.example.xn--p1ai',
     // A label is matched whole.
     'latest.example.org', 'device.example.org', 'staging2.example.org', 'dev-client.example.org', 'global', 'ddev.site.example.org', 'attest',
     // The path and the query are not the host.

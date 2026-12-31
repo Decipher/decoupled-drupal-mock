@@ -31,13 +31,17 @@ const isPrivateV4 = (host: string): boolean => /^\d+\.\d+\.\d+\.\d+$/.test(host)
 /** Loopback, and the unique local addresses, `fc00::/7`. A URL has an IPv6 address in brackets, in its short form. */
 const isPrivateV6 = (host: string): boolean => host === '[::1]' || /^\[f[cd][\da-f]{2}:/.test(host)
 
+/** The top-level domain of a country: two letters, or one in the country's own script. */
+const COUNTRY = /^(?:[a-z]{2}|xn--.+)$/
+
 /**
- * The labels of a host that may name an environment. The last two are the domain somebody registered, so `test.com` and
- * `www.example.dev` say nothing of one. A host of one label is a name on the operator's own network.
+ * The labels of a host that may name an environment. The last ones are the domain somebody registered, so `test.com` and
+ * `www.example.dev` say nothing of one. That is two labels, or up to three under a country's domain, as in `com.au`. No
+ * list of those is kept here, so three are taken there. A host of one label is a name on the operator's own network.
  */
 const environmentLabels = (host: string): string[] => {
   const labels = host.split('.')
-  return labels.length === 1 ? labels : labels.slice(0, -2)
+  return labels.length === 1 ? labels : labels.slice(0, COUNTRY.test(labels.at(-1)!) ? -3 : -2)
 }
 
 /**
