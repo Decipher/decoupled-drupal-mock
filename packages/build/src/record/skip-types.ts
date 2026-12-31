@@ -4,6 +4,7 @@
  */
 
 import type { Recorded, Resource } from 'decoupled-drupal-mock'
+import { plain } from '../site/bounds.ts'
 import type { RecordContext, RecordOptions } from './context.ts'
 
 export interface TypeSkips {
@@ -33,8 +34,10 @@ const withoutComponents = (content: unknown, matches: (component: unknown) => bo
   return Object.fromEntries(Object.entries(content).filter(([, value]) => !matches(value)).map(([key, value]) => [key, withoutComponents(value, matches)]))
 }
 
-const targetsOf = (resource: Resource, field: string): Identifier[] => {
-  const data = resource.relationships?.[field]?.data
+/** What a relationship leads to. Its name is given without regard to case, as Drupal finds its route so. */
+const targetsOf = ({ relationships = {} }: Resource, field: string): Identifier[] => {
+  const name = Object.keys(relationships).find((key) => key.toLowerCase() === field)
+  const data = name && relationships[name]?.data
   return data ? [data].flat() : []
 }
 
@@ -52,11 +55,11 @@ export const typeSkips = (types: string[], { languages: prefixes, defaultLanguag
   const left = new Set(types)
   const isLeft = ({ type }: Identifier): boolean => left.has(type)
 
-  /** The paths a type's collection has in a language: the one its index links, and the one JSON:API gives by default. */
+  /** The paths a type's collection has in a language, as `plain` gives them: the one its index links, and the one JSON:API gives by default. */
   const collectionsOf = (langcode: string, type: string): string[] => {
-    const lang = prefixes[langcode] ? `/${prefixes[langcode]}` : ''
+    const lang = plain(`/${prefixes[langcode] ?? ''}`)
     const link = languages[langcode]?.links[type]
-    const paths = [`${lang}/jsonapi/${type.replace('--', '/')}`, ...(link ? [pathOf(link.href).split('?')[0]!] : [])]
+    const paths = [plain(`${lang}/jsonapi/${type.replace('--', '/')}`), ...(link ? [plain(pathOf(link.href).split('?')[0]!)] : [])]
     // The default language answers without its prefix too.
     return langcode === defaultLanguage && lang ? [...paths, ...paths.map((path) => path.slice(lang.length))] : paths
   }
@@ -66,12 +69,12 @@ export const typeSkips = (types: string[], { languages: prefixes, defaultLanguag
     const [id, field, ...rest] = pathname.startsWith(`${collection}/`) ? pathname.slice(collection.length + 1).split('/') : []
     if (!id || !field || rest.length) return false
     // One the recording does not have is judged by the others of its type.
-    const own = list.find((resource) => resource.id === id)
+    const own = list.find((resource) => resource.id.toLowerCase() === id)
     return (own ? [own] : list).some((resource) => targetsOf(resource, field).some(isLeft))
   })))
 
   const leads = (path: string): boolean => {
-    const pathname = path.split('?')[0]!.replace(/\/+$/, '')
+    const pathname = plain(path.split('?')[0]!)
     return Object.keys(prefixes).some((langcode) => types.some((type) => collectionsOf(langcode, type).some((collection) => pathname === collection || pathname.startsWith(`${collection}/`)))) || relates(pathname)
   }
 

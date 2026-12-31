@@ -226,6 +226,15 @@ describe('a type the config skips', () => {
     expect(existsSync(join(dir, 'oracle'))).toBe(false)
   })
 
+  it('is asked for by no other form of such a path that Drupal takes for the same', async () => {
+    const { base, seen } = await site(more)
+    const forms = ['/index.php/jsonapi/user/user', '/%6asonapi/user/user', '/JSONAPI//user/user/ann', '/index.php/es/jsonapi/user/user', '/jsonapi/node/page/A/%75id']
+    const { code, dump } = await record({ baseUrl: base, languages, skipTypes, routes: [...forms, '/index.php/jsonapi/node/page'] })
+    expect(code).toBe(0)
+    expect(lines(seen).filter((line) => forms.includes(line.slice(4)))).toEqual([])
+    expect(Object.keys(read(dump, 'recorded/routes.json.gz') as object)).toContain('GET /index.php/jsonapi/node/page')
+  })
+
   it('leaves an answer that is a list as it is', async () => {
     const lists: Record<string, Answer> = { '/list': { body: ['a', 'b'] }, '/none': { body: [] } }
     const { base } = await site(lists)

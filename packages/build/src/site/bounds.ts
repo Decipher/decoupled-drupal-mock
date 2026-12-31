@@ -38,7 +38,7 @@ const decoded = (path: string): string => {
 }
 
 /** A path as Drupal routes it: without regard to case, encoding, repeated slashes or the front controller's name. */
-const plain = (path: string): string => decoded(path).toLowerCase().replace(/\/{2,}/g, '/').replace(/^\/index\.php(?=\/)/, '').replace(/\/$/, '')
+export const plain = (path: string): string => decoded(path).toLowerCase().replace(/\/{2,}/g, '/').replace(/^\/index\.php(?=\/)/, '').replace(/\/$/, '')
 
 /** What is left of a path below a directory, as it was given. The whole path when it is not below it. */
 const below = (path: string, root: string): string => {
