@@ -238,6 +238,13 @@ describe('the paths a config skips', () => {
     expect(seen).toEqual([])
   })
 
+  it.each(['/%64rupal/user/login', '/Drupal//user/login', '/drupal/%75ser', '/drupal/index.php/user/1'])('are found below that directory where a redirect leads to %s', async (location) => {
+    const { base, seen } = await start(() => ({ status: 302, headers: { location }, body: '' }))
+    const client = createClient(`${base}/drupal`, { mode: 'read-only', skipPaths })
+    expect((await client.get('/a')).status).toBe(SKIPPED)
+    expect(lines(seen)).toEqual(['GET /drupal/a'])
+  })
+
   it('hold for where a redirect leads too', async () => {
     const { seen, client } = await start(() => ({ status: 302, headers: { location: '/user/login?destination=/a' }, body: '' }), { skipPaths })
     expect((await client.get('/a')).status).toBe(SKIPPED)

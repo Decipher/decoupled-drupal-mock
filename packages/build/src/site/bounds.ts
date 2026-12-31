@@ -40,6 +40,12 @@ const decoded = (path: string): string => {
 /** A path as Drupal routes it: without regard to case, encoding, repeated slashes or the front controller's name. */
 const plain = (path: string): string => decoded(path).toLowerCase().replace(/\/{2,}/g, '/').replace(/^\/index\.php(?=\/)/, '').replace(/\/$/, '')
 
+/** What is left of a path below a directory, as it was given. The whole path when it is not below it. */
+const below = (path: string, root: string): string => {
+  const end = [...path.matchAll(/\/|$/g)].map(({ index }) => index).find((at) => plain(path.slice(0, at)) === root)
+  return end === undefined ? path : path.slice(end)
+}
+
 const within = (path: string, top: string): boolean => path === top || path.startsWith(`${top}/`)
 
 /**
@@ -51,7 +57,7 @@ const within = (path: string, top: string): boolean => path === top || path.star
  */
 export const createBounds = (base: string, skipPaths: string[] = [], prefixes: string[] = []): Bounds => {
   const site = new URL(base)
-  const root = site.pathname.replace(/\/+$/, '')
+  const root = plain(site.pathname)
   const tops = skipPaths.map(plain)
   const languages = prefixes.filter(Boolean).map((prefix) => plain(`/${prefix}`))
   const tests: Array<(path: string) => boolean> = []
@@ -61,10 +67,10 @@ export const createBounds = (base: string, skipPaths: string[] = [], prefixes: s
     skips: (url) => {
       if (!onSite(url)) return false
       const { pathname, search } = new URL(url)
-      const below = root && within(pathname, root) ? pathname.slice(root.length) : pathname
-      const path = plain(below)
+      const own = below(pathname, root)
+      const path = plain(own)
       const paths = [path, ...languages.filter((prefix) => within(path, prefix)).map((prefix) => path.slice(prefix.length))]
-      return tops.some((top) => paths.some((candidate) => within(candidate, top))) || tests.some((test) => test(`${below}${search}`))
+      return tops.some((top) => paths.some((candidate) => within(candidate, top))) || tests.some((test) => test(`${own}${search}`))
     },
     leaveOut: (test) => { tests.push(test) },
   }
