@@ -102,6 +102,15 @@ describe('the public files of a snapshot', () => {
     expect(await fetched({})).toEqual(names)
   })
 
+  it('are found by the UUID that a text has of one, in capitals or not', async () => {
+    const id = 'abcdef01-0000-4000-8000-000000000000'
+    const site: Site = {
+      types: { 'file--file': [file('alone', 'alone.pdf', { filesize: 10 }), file(id, 'embedded.pdf', { filesize: 10 })], 'node--page': [row('node--page', 'a', { status: true, body: { value: `<a data-entity-uuid="${id.toUpperCase()}">` } })] },
+      more: { [`${PATH}alone.pdf`]: bytes(10), [`${PATH}embedded.pdf`]: bytes(10) },
+    }
+    expect((await record(site, { maxTotalBytes: 10 }, { unsanitized: true })).held).toEqual(['files/embedded.pdf'])
+  })
+
   it('are measured once they are here where the site does not say how large they are', async () => {
     const { held, list, fetched } = await record(siteOf([file('hero', 'hero.jpg'), file('paper', 'paper.pdf', { filesize: 1 })], { [`${PATH}hero.jpg`]: bytes(30), [`${PATH}paper.pdf`]: bytes(30) }), { maxFileBytes: 20 })
     expect(held).toEqual([])

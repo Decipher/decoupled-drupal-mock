@@ -140,18 +140,20 @@ export const filesOf = ({ languages }: Pick<RecordContext, 'languages'>): Resour
 
 /**
  * The ids of the files that the kept content uses: the ones that a resource refers to, or a media entity that one refers
- * to. A media entity that nothing refers to uses none. A text can have either in it, by its UUID.
+ * to. A media entity that nothing refers to uses none. A text can have either in it, by its UUID. That can be in capitals,
+ * so the ids are given in lower case.
  */
 const filesInUse = (context: Pick<RecordContext, 'languages'>): Set<string> => {
   const kept = resourcesOf(context)
   /** The copies of each media entity, by its id. */
   const media = new Map<string, Resource[]>()
-  for (const resource of kept) if (entityOf(resource.type) === 'media') media.set(resource.id, [...media.get(resource.id) ?? [], resource])
-  const files = new Set(filesOf(context).map(({ id }) => id))
+  for (const resource of kept) if (entityOf(resource.type) === 'media') media.set(resource.id.toLowerCase(), [...media.get(resource.id.toLowerCase()) ?? [], resource])
+  const files = new Set(filesOf(context).map(({ id }) => id.toLowerCase()))
   const used = new Set<string>()
-  const next = kept.filter(({ id }) => !media.has(id) && !files.has(id))
+  const next = kept.filter(({ id }) => !media.has(id.toLowerCase()) && !files.has(id.toLowerCase()))
   for (let resource = next.pop(); resource; resource = next.pop()) {
-    for (const id of [...targetsOf(resource).map((target) => target.id), ...JSON.stringify(resource.attributes ?? {}).match(UUID) ?? []]) {
+    for (const named of [...targetsOf(resource).map((target) => target.id), ...JSON.stringify(resource.attributes ?? {}).match(UUID) ?? []]) {
+      const id = named.toLowerCase()
       if (used.has(id) || !(media.has(id) || files.has(id))) continue
       used.add(id)
       next.push(...media.get(id) ?? [])
@@ -188,7 +190,7 @@ const wantedFiles = (context: Pick<RecordContext, 'languages' | 'options' | 'pub
     const known = wanted.get(place.path)
     // Two entities can be of one file, of which an image field may only name the second.
     const placeholder = { ...known?.placeholder, ...dimensions.get(entity.id), mime: filemime ?? known?.placeholder.mime ?? 'application/octet-stream' }
-    wanted.set(place.path, { url: place.url, placeholder, size: filesize ?? known?.size, used: inUse.has(entity.id) || !!known?.used })
+    wanted.set(place.path, { url: place.url, placeholder, size: filesize ?? known?.size, used: inUse.has(entity.id.toLowerCase()) || !!known?.used })
   }
   for (const reason of left.values()) leaveOut(reason)
   return new Map([...wanted].sort(([, a], [, b]) => Number(b.used) - Number(a.used)))
