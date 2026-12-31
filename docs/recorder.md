@@ -156,7 +156,7 @@ A failure exits with the code of its class, and `exit.ts` is the one place that 
 | `record/omissions.ts`         | What Drupal says it omits, which resource that is, and that `jsonapi.debug` is on    |
 | `record/phantom-values.ts`    | The values of what Drupal omits, from the filters that matched it                    |
 | `record/gaps.ts`              | Where a list has places that the reader gets nothing for, when Drupal names none     |
-| `record/order.ts`             | The order of a type of configuration, read again until two reads agree               |
+| `record/order.ts`             | The order of a type of configuration, as the site gives it to a visitor              |
 | `record/filters.ts`           | What Drupal answers a filter on each field                                           |
 | `record/hidden-fields.ts`     | What Drupal answers a filter or a sort by a field the reader cannot see              |
 | `record/failing-probes.ts`    | Which filters need not be tried, as the site failed at one like them                 |
@@ -265,9 +265,15 @@ A path in `routes` or in the `requests` file is sent as it is written. When it h
 
 Drupal can list the same configuration in two orders. A recording of the Umami site had its menus and formats in another order than the requests that came after it. `CachedStorage::readMultiple()` of Drupal 11.5.1 explains it: configuration found in the cache comes first, and what has to be loaded comes after. That is read from core's code and was not traced on the site.
 
-`record/order.ts` compares the first page of such a list with the answer to `page[offset]=0`, which `record` asks of every type anyway. Where a visitor cannot read the whole list, it reads the list again as the administrator instead. When the orders differ it reads on, up to two whole lists more, until two reads in a row agree. The snapshot has the last order. When no two agree, the log says so.
+A visitor and an administrator can also get different orders every time. An Open Social site gives an administrator the group roles in the order of their ids, and a visitor in the order of their weights. The snapshot has one order for every reader, and `record/order.ts` takes the visitor's. What a visitor does not get keeps the place it had in the administrator's list. The log names each type whose two orders differ.
 
-Each read has a page size of its own, so neither Drupal's page cache nor `askOnce` answers it from an earlier one. A type that the site always lists in the same order costs a visitor's recording nothing. `author` does none of this and keeps the order it read.
+For `record` it also compares the first page of such a list with the answer to `page[offset]=0`, which is asked of every type anyway. Where a visitor cannot read the whole list, it reads the list again as the administrator too. When the orders differ it reads on, up to two whole lists more, until two reads in a row agree. The snapshot has the last order. When no two agree, the log says so.
+
+Each read has a page size of its own, so neither Drupal's page cache nor `askOnce` answers it from an earlier one. A type that the site always lists in the same order costs a visitor's recording nothing. `author` doesn't read a list again, and goes by the first one of each reader.
+
+A type that refuses `page[offset]` is read in the order of its ids once it has more than one page. Its first page was read in the site's order and keeps it. The resources after it are put in the order of the names. An entity type can have another order than that, so the log says so.
+
+Content keeps the administrator's order, as its [gaps](#the-gaps-drupal-does-not-name) are counted in that. The log names a type of content that a visitor gets in another order.
 
 ## Views with a query
 

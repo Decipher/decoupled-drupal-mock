@@ -51,10 +51,16 @@ export const getInTime = async (client: SiteClient, path: string, headers: Recor
   throw err
 })
 
-/** Resources read by uuid, in the order Drupal lists a configuration type unsorted: by name, as config storage lists them. */
-const byName = (resources: Resource[]): Resource[] => {
+/**
+ * Resources read by uuid, in the order Drupal lists a configuration type unsorted, as far as that is known. The first page
+ * was read in the site's own order. What comes after it is put in the order of the names, as config storage lists them.
+ * That is a guess: an entity type can have an order of its own, such as by weight.
+ */
+const afterPage = (first: string[], resources: Resource[]): Resource[] => {
   const name = (resource: Resource): string => String((resource.attributes as { drupal_internal__id?: unknown } | undefined)?.drupal_internal__id ?? '')
-  return resources.sort((a, b) => (name(a) < name(b) ? -1 : name(a) > name(b) ? 1 : 0))
+  const places = new Map(first.map((id, index) => [id, index]))
+  const placeOf = ({ id }: Resource): number => places.get(id) ?? first.length
+  return resources.sort((a, b) => placeOf(a) - placeOf(b) || (name(a) < name(b) ? -1 : name(a) > name(b) ? 1 : 0))
 }
 
 /**
@@ -110,7 +116,7 @@ export const collect = async (context: Pick<RecordContext, 'client' | 'log' | 'p
   const seen = new Set<string>()
   let next: string | undefined = start
   let first = true
-  let byId = false
+  let byId: string[] | undefined
   let reads = 1
   while (next) {
     seen.add(next)
@@ -122,7 +128,7 @@ export const collect = async (context: Pick<RecordContext, 'client' | 'log' | 'p
     // page is read in order of its id. Nothing readable so far means nothing the crawl could read of the rest.
     if (page.status >= 500 && !first && !byId && /array_slice/.test(JSON.stringify(page.body))) {
       if (!resources.length) return UNREADABLE
-      byId = true
+      byId = resources.map(({ id }) => id)
       resources.length = 0
       next = startById
       continue
@@ -160,9 +166,9 @@ export const collect = async (context: Pick<RecordContext, 'client' | 'log' | 'p
       resources.length = 0
       seen.clear()
       first = true
-      byId = false
+      byId = undefined
       next = start
     }
   }
-  return byId ? byName(resources) : resources
+  return byId ? afterPage(byId, resources) : resources
 }

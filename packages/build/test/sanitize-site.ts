@@ -28,8 +28,8 @@ export interface Site {
    * does with content. The default order is the one of `types`. A list sorted by an internal id is in the order of its values.
    */
   pages?: string[]
-  /** Answers by path, before anything else. */
-  more?: Record<string, Answer>
+  /** Answers by path, before anything else. A function is given whether the administrator asks. */
+  more?: Record<string, Answer | ((admin: boolean) => Answer)>
   /** The answer to any path that nothing else here answers. It is a 404 by default. */
   rest?: Answer
 }
@@ -86,7 +86,7 @@ export const recordSiteOf = async (site: Site, config: Record<string, unknown> =
   const { base, seen } = await serve(({ url, headers }) => {
     const [, prefix = '', path = ''] = /^(\/es)?(\/.*)$/.exec(url)!
     const answer = site.more?.[url]
-    if (answer) return answer
+    if (answer) return typeof answer === 'function' ? answer(!!headers.authorization) : answer
     const { pathname, searchParams } = new URL(path, 'http://site.test')
     if (pathname === '/jsonapi') return { headers: { 'cache-control': 'max-age=60, public' }, body: { links: Object.fromEntries(Object.keys(site.types).map((type) => [type, { href: `${prefix}/jsonapi/${type.replace('--', '/')}` }])) } }
     const [, entity, bundle, id = ''] = /^\/jsonapi\/([^/]+)\/([^/]+)(?:\/([^/]+))?$/.exec(pathname) ?? []

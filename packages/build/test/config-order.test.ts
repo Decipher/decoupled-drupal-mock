@@ -86,8 +86,8 @@ describe('the order of configuration as an administrator reads it', () => {
   })
 
   it('is the later one where the next two reads agree on it', async () => {
-    const { ids, lists } = await run({ [read(49)]: listed('cba'), [read(48)]: listed('cba') }, { ...hidden, ...keep })
-    expect(ids).toBe('cba')
+    const { ids, lists } = await run({ [read(49)]: listed('cab'), [read(48)]: listed('cab') }, { ...hidden, ...keep })
+    expect(ids).toBe('cab')
     expect(lists).toEqual([MAIN, MAIN, OFFSET, read(49), read(48)])
   })
 })
@@ -115,5 +115,54 @@ describe('an order that is not looked at again', () => {
     const { ids, out } = await run({ [OFFSET]: listed('cab'), [read(49)]: answer }, { politeness: { timeoutMs: 300 } })
     expect(ids).toBe('abc')
     expect(out).toContain(`  ${TYPE}: Drupal gave it in another order, and it could not be read again, so the first one is kept`)
+  })
+})
+
+describe('a type that a visitor gets in another order than the administrator', () => {
+  const WEIGHED = `  ${TYPE}: a visitor gets it in another order than the administrator, and the visitor's is kept`
+  const role = (id: string, visitor?: 'none'): Row => ({ ...menu(id), ...(visitor ? { visitor } : {}) })
+  /** A site that lists a type for a visitor in another order than it has for the administrator. */
+  const weighed = (rows: Row[], order: string): Site => {
+    const answer: Answer | ((admin: boolean) => Answer) = (admin) => listed(admin ? rows.map(({ resource }) => resource.attributes!.drupal_internal__id as string) : order)
+    return { types: { [TYPE]: rows }, config: [TYPE], more: Object.fromEntries([MAIN, OFFSET, read(49), read(48)].map((path) => [path, answer])) }
+  }
+  const record = async (site: Site, config: Record<string, unknown> = {}) => {
+    const recording = await recordSiteOf(site, { languages: { en: '' }, drupal, sanitize: { types: { [TYPE]: 'keep' } }, ...config })
+    expect(recording.code, recording.out.join('\n')).toBe(0)
+    return { ...recording, ids: recording.resources(TYPE)!.map(({ id }) => id).join('') }
+  }
+
+  it('is kept as the visitor gets it, which is said', async () => {
+    const { ids, out, lines } = await record(weighed([...'abc'].map((id) => role(id)), 'cab'))
+    expect(ids).toBe('cab')
+    expect(out).toContain(WEIGHED)
+    // The visitor got the same twice, so nothing is asked again.
+    expect(lines().filter((line) => line.includes('limit%5D=4'))).toEqual([])
+  })
+
+  it('leaves what only the administrator gets where it was, and says how many', async () => {
+    const { ids, out } = await record(weighed([role('a'), role('b', 'none'), role('c')], 'ca'))
+    expect(ids).toBe('cba')
+    expect(out).toContain(`${WEIGHED}. The 1 that a visitor does not get keep the administrator's places`)
+  })
+
+  it('is read again as the visitor where the visitor gets two orders', async () => {
+    const site = weighed([...'abc'].map((id) => role(id)), 'cab')
+    const { ids, seen } = await record({ ...site, more: { ...site.more, [MAIN]: (admin: boolean) => listed(admin ? 'abc' : 'bca') } })
+    expect(ids).toBe('cab')
+    expect(seen.find(({ url }) => url === read(49))!.headers.authorization).toBeUndefined()
+  })
+
+  it('says nothing where both get the same', async () => {
+    const { ids, out } = await record(weighed([role('a'), role('b', 'none'), role('c')], 'ac'))
+    expect(ids).toBe('abc')
+    expect(out.filter((line) => line.includes('order'))).toEqual([])
+  })
+
+  it('is only said for content, whose places the administrator\'s order counts', async () => {
+    const site = weighed([...'abc'].map((id) => role(id)), 'cab')
+    const { ids, out } = await record({ ...site, config: [] })
+    expect(ids).toBe('abc')
+    expect(out).toContain(`  ${TYPE}: a visitor gets it in another order than the administrator, and the administrator's is kept`)
   })
 })

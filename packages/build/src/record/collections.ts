@@ -20,7 +20,7 @@ import { BELOW_ID, probeFilters } from './filters.ts'
 import type { Answer } from './filters.ts'
 import { accessWithGaps, findGaps, watchPages } from './gaps.ts'
 import { filtersFile, matchingFields, probeHidden } from './hidden-fields.ts'
-import { settleOrder } from './order.ts'
+import { keepOrder } from './order.ts'
 import { collect, getInTime, getSteady, SINGLE, TIMED_OUT, UNREADABLE } from './pages.ts'
 import { keyOf, record } from './routes.ts'
 import { cannotList } from './skip-types.ts'
@@ -64,17 +64,30 @@ const readAsVisitor = async (context: RecordContext, reading: LanguageReading, t
   await placePhantoms(context, type, phantom, full)
 }
 
-/** Learns what a visitor may read of a type, and places among its resources the ones no user reads. */
-const readVisitor = async (context: RecordContext, reading: LanguageReading, type: string, href: string, full: Resource[], read?: VisitorRead): Promise<void> => {
+/**
+ * Learns what a visitor may read of a type, and places among its resources the ones no user reads.
+ *
+ * @returns What a visitor got of it, in its order. None where the build's own read was a visitor's.
+ */
+const readVisitor = async (context: RecordContext, reading: LanguageReading, type: string, href: string, full: Resource[], read?: VisitorRead): Promise<Resource[]> => {
   const { access } = reading
-  if (!context.hasToken) return readAsVisitor(context, reading, type, href, full)
+  if (!context.hasToken) {
+    await readAsVisitor(context, reading, type, href, full)
+    return []
+  }
   // What a visitor may read of it.
-  const entry = await accessTo(context, reading.langcode, href, full, {}, read)
+  let seen: Resource[] = []
+  const entry = await accessTo(context, reading.langcode, href, full, {}, async (omitted) => {
+    const answer = await (read ? read(omitted) : collect(context, reading.langcode, href, {}, omitted))
+    if (typeof answer !== 'number') seen = answer
+    return answer
+  })
   if (entry) access[type] = entry
   const ids = [...reading.phantom[href]!]
-  if (!ids.length) return
+  if (!ids.length) return seen
   access[type] = { ...access[type], phantom: ids }
   await placePhantoms(context, type, ids, full)
+  return seen
 }
 
 /**
@@ -109,13 +122,14 @@ const recordOffset = async (context: RecordContext, type: string, href: string):
  * @param href - Its collection.
  * @param collected - What the build read of it.
  * @param visitorRead - Reads it as a visitor. The whole collection by default.
+ * @param byId - Whether it was read in the order of its ids, as the site refused an offset.
  */
-export const recordType = async (context: RecordContext, reading: LanguageReading, type: string, href: string, collected: Resource[], visitorRead?: VisitorRead): Promise<void> => {
+export const recordType = async (context: RecordContext, reading: LanguageReading, type: string, href: string, collected: Resource[], visitorRead?: VisitorRead, byId = false): Promise<void> => {
   const { options, exclusion, snapshot } = context
   const ids = collected.map(({ id }) => id)
   const full = options.exclude ? collected.filter((resource) => !options.exclude!(resource)) : collected
   for (const resource of collected) if (!full.includes(resource)) exclusion.ids.add(idOf(resource))
-  await readVisitor(context, reading, type, href, full, visitorRead)
+  const seen = await readVisitor(context, reading, type, href, full, visitorRead)
   // A type a visitor may not list refuses every filter, which says nothing of its fields.
   if (reading.langcode === options.defaultLanguage) {
     const asked = new Map<string, Answer>()
@@ -127,8 +141,8 @@ export const recordType = async (context: RecordContext, reading: LanguageReadin
     if (options.hiddenFields) await probeHidden(context, reading, type, href, full, asked, spared)
   }
   const second = await recordOffset(context, type, href)
-  // A preset keeps the order it was read in.
-  if (context.readOnly) await settleOrder(context, reading, type, href, ids, full, second)
+  if (byId) context.log(`  ${type}: the site refuses an offset, so all after its first page is in the order of the names and not in the site's`)
+  await keepOrder(context, { type, href, build: ids, visitor: seen.map(({ id }) => id), second }, full)
   reading.listed[type] = full
   if (!full.length) return
   reading.resources[type] = full
@@ -185,7 +199,8 @@ export const recordCollections = async (context: RecordContext, reading: Languag
     }
     const last = tail()
     if (last) reading.tails[type] = last
-    await recordType(context, reading, type, link.href, collected)
+    // The pages of a list that was read by id are none of the site's own order.
+    await recordType(context, reading, type, link.href, collected, undefined, collected.length > 0 && !pages().length)
     if (!reading.phantom[link.href]!.size) await findGaps(context, reading, type, link.href, pages())
   }
   for (const path of singles) await record(context, path)

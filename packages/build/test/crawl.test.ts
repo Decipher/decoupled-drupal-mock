@@ -159,6 +159,42 @@ describe('the crawl', () => {
     expect(read(out, 'resources/en/store-type.json.gz')).toContainEqual({ type: 'store-type', id: 's-2', attributes: { label: 'Closed' } })
   })
 
+  /** A build of one type of configuration, whose lists are given by their path and by who reads them. */
+  const roles = (ids: string): unknown[] => [...ids].map((id) => ({ type: 'role--role', id, attributes: { drupal_internal__id: id, dependencies: {} } }))
+  const ROLES = '/jsonapi/role/role'
+  const buildRoles = async (lists: (path: string, admin: boolean) => Answer | undefined, options: Parameters<typeof build>[1] = {}) => {
+    const said: string[] = []
+    const { out } = await build((path, admin) => {
+      if (path === '/jsonapi') return { body: { links: { 'role--role': { href: ROLES } } } }
+      return path.startsWith(`${ROLES}?filter`) ? { body: { data: [] } } : lists(path, admin)
+    }, { log: (line) => said.push(line), ...options })
+    return { said, out, ids: (read(out, 'resources/en/role--role.json.gz') as Array<{ id: string }>).map(({ id }) => id) }
+  }
+
+  it('keeps a type of configuration in the order a visitor gets, which can be another than the administrator\'s', async () => {
+    const { ids, said } = await buildRoles((_, admin) => ({ body: { data: roles(admin ? 'abc' : 'cab') } }))
+    expect(ids).toEqual([...'cab'])
+    expect(said).toContain('  role--role: a visitor gets it in another order than the administrator, and the visitor\'s is kept')
+    // The administrator's own order is all there is where a visitor gets none.
+    expect((await buildRoles((_, admin) => ({ body: { data: roles(admin ? 'bac' : '') } }))).ids).toEqual([...'bac'])
+  })
+
+  it('keeps the order of the first page of a type that refuses an offset, and says that the rest is by name', async () => {
+    const names = [...'zyx', ...Array.from({ length: 47 }, (_, index) => `n${String(index).padStart(2, '0')}`)]
+    const all = [...names, 'b', 'a'].map((id) => roles('x').map((role) => ({ ...role as object, id, attributes: { drupal_internal__id: id, dependencies: {} } }))[0]!)
+    const sorted = [...all].sort((a, b) => (a.id < b.id ? -1 : 1))
+    const { ids, said } = await buildRoles((path) => {
+      if (path.includes('offset')) return { status: 500, body: { errors: [{ detail: 'array_slice(): Argument #2' }] } }
+      if (path.includes('sort=id')) {
+        const after = new URLSearchParams(path.split('?')[1]).get('filter[after][condition][value]') ?? ''
+        return { body: { data: sorted.filter(({ id }) => id > after).slice(0, 50) } }
+      }
+      return { body: { data: all.slice(0, 50), links: { next: { href: `${ROLES}?page%5Boffset%5D=50&page%5Blimit%5D=50` } } } }
+    })
+    expect(ids).toEqual([...names, 'a', 'b'])
+    expect(said).toContain('  role--role: the site refuses an offset, so all after its first page is in the order of the names and not in the site\'s')
+  })
+
   it('records an index link that answers one resource, or none, as a route and not as a type', async () => {
     const answer = { data: null, links: { self: { href: '/jsonapi/current-store' } } }
     const { out } = await build((path, admin) => {
