@@ -101,6 +101,16 @@ describe('a type limited to its newest', () => {
     expect(made.access()[PAGE]).toMatchObject({ forbidden: true })
   })
 
+  it('is still a limited type where the site gets more of it before the list is read once more', async () => {
+    const rows = pages(3)
+    const list = (given: Row[]) => ({ body: { data: given.map(({ resource }) => resource), links: {} } })
+    const sorted = (admin: boolean) => list(admin ? [rows[1]!, rows[0]!] : [...rows].reverse())
+    const made = await run(siteOf(rows, { more: { [`${LIST}?${NEWEST}page%5Blimit%5D=50`]: sorted } }), limits({ newest: 2 }))
+    expect(idsOf(made.resources(PAGE))).toEqual(['p001', 'p002'])
+    expect(limitsIn(made)).toEqual({ [PAGE]: { newest: 2, kept: 2, of: 3 } })
+    expect(made.access()[PAGE]).toBeUndefined()
+  })
+
   it('is left out as before where the site cannot list it', async () => {
     const down = { status: 500, body: {} }
     const made = await run(siteOf(pages(5), { more: { [`${LIST}?${NEWEST}page%5Blimit%5D=50`]: down, [`${LIST}?page%5Blimit%5D=50`]: down, [LIST]: down } }), limits({ newest: 2 }))

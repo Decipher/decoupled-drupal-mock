@@ -133,14 +133,22 @@ export const readLimited = async (context: RecordContext, client: SiteClient, la
     const fallBack = order === 'newest' ? () => readIn('first') : undefined
     const part = await readUntil({ ...context, client }, { langcode, href, headers: context.authorized(), order }, (resources) => resources.length >= most)
     if (typeof part === 'number') return fallBack?.() ?? { collected: part }
+    /** The list that tells how many there are. */
+    let latest: Part = part
     if (part.resources.length <= most && !part.more) {
-      for (const id of part.omitted) omitted.add(id)
       // The list of the site is in its own order, and has places that a sorted one leaves out.
-      return { collected: fallBack ? await collect({ ...context, client }, langcode, href, context.authorized(), omitted) : part.resources }
+      const whole = fallBack ? await readUntil({ ...context, client }, { langcode, href, headers: context.authorized(), order: 'first' }, (resources) => resources.length > most) : part
+      if (typeof whole === 'number') return { collected: whole }
+      if (whole.resources.length <= most) {
+        for (const id of [...part.omitted, ...whole.omitted]) omitted.add(id)
+        return { collected: whole.resources }
+      }
+      // The site has more by now than it had in the sorted list. What that list had is kept, as the newest then.
+      latest = whole
     }
     const kept = part.resources.slice(0, most)
     const ids = new Set(kept.map(({ id }) => id))
-    const limited: LimitedType = { limit, order, ids, ...(part.more ? {} : { total: part.resources.length }) }
+    const limited: LimitedType = { limit, order, ids, ...(latest.more ? {} : { total: latest.resources.length }) }
     if (!context.hasToken) return { collected: kept, limited }
     const seen = await readKeptAsVisitor(visitor, { langcode, href, headers: {}, order }, ids, part.end)
     // A visitor who may list the type and not sort it so is read in the other order, and so is the build then.
