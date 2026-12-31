@@ -104,6 +104,8 @@ describe('where two answers first differ', () => {
     ['a key the mock gives no value, which JSON leaves out', { body: { a: 1 } }, { body: { a: 1, b: undefined } }, 'match'],
     ['a key the mock lacks', { body: { a: { b: 1 } } }, { body: { a: {} } }, 'a.b, not in the mock | a.b: the site has a number and the mock nothing'],
     ['a key the site lacks', { body: { a: {} } }, { body: { a: { b: 'x' } } }, 'a.b, not in the site | a.b: the site has nothing and the mock a string'],
+    ['a key every object inherits, which the mock lacks', { body: JSON.parse('{"__proto__":{}}') }, { body: {} }, '__proto__, not in the mock | __proto__: the site has an object and the mock nothing'],
+    ['a key every object inherits, which the site lacks', { body: {} }, { body: JSON.parse('{"__proto__":{}}') }, '__proto__, not in the site | __proto__: the site has nothing and the mock an object'],
     ['another kind', { body: { a: null } }, { body: { a: [1] } }, 'a, null to array | a: the site has null and the mock an array'],
     ['an object where a list was', { body: { a: [] } }, { body: { a: {} } }, 'a, array to object | a: the site has an array and the mock an object'],
     ['a field of a resource in a list, with its type', { body: page('One') }, { body: page('Two') }, 'data[].attributes.title of node--page, another string | data[0].attributes.title of node--page: the mock has another string'],

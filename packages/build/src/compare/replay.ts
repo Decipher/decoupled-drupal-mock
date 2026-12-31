@@ -40,6 +40,9 @@ const labelOf = ({ path, type }: Place): string => `${path || 'the body'}${type 
 /** The same place in every resource of a list. */
 const anywhere = (place: Place): string => labelOf({ ...place, path: place.path.replace(/\[\d+\]/g, '[]') })
 
+/** A member of an object, and not what it inherits: every object has a `__proto__`. */
+const memberOf = (object: Record<string, unknown>, key: string): unknown => Object.hasOwn(object, key) ? object[key] : undefined
+
 /** The first place where two values differ. The order of keys says nothing, and that of a list does. */
 const differenceOf = (site: unknown, mock: unknown, place: Place): Difference | undefined => {
   const kinds = [kindOf(site), kindOf(mock)] as [string, string]
@@ -59,7 +62,7 @@ const differenceOf = (site: unknown, mock: unknown, place: Place): Difference | 
     const [a, b] = [site, mock] as [Record<string, unknown>, Record<string, unknown>]
     const type = typeOf(a) ?? place.type
     for (const key of new Set([...Object.keys(a), ...Object.keys(b)])) {
-      const found = differenceOf(a[key], b[key], { path: [place.path, keyLabel(key)].filter(Boolean).join('.'), ...(type ? { type } : {}) })
+      const found = differenceOf(memberOf(a, key), memberOf(b, key), { path: [place.path, keyLabel(key)].filter(Boolean).join('.'), ...(type ? { type } : {}) })
       if (found) return found
     }
     return undefined
