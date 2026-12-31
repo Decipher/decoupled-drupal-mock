@@ -46,6 +46,21 @@ const checkLanguage = (page: SiteAnswer, path: string, langcode: string, headers
 }
 
 /**
+ * What is wrong with the pages read so far, or nothing. Drupal lists configuration that the request has already loaded
+ * first, so two pages of a type can be cut from two orders. A resource on both means another is on neither, and the dump
+ * would leave it out.
+ *
+ * @param resources - The resources of the pages.
+ * @param next - The page to read next, or nothing after the last one.
+ * @param seen - The pages that were read.
+ */
+const faultOf = (resources: Resource[], next: string | undefined, seen: Set<string>): string | undefined => {
+  if (next) return seen.has(next) ? 'a page links back to one that was read' : undefined
+  const repeated = resources.length - new Set(resources.map((resource) => resource.id)).size
+  return repeated ? `its pages repeat ${repeated} of ${resources.length} resources` : undefined
+}
+
+/**
  * Every resource of a type, page by page, as the given user reads it.
  *
  * @param context - The recording.
@@ -61,11 +76,13 @@ export const collect = async (context: Pick<RecordContext, 'client' | 'log' | 'p
   const start = `${collection}?page%5Blimit%5D=50`
   const startById = `${collection}?sort=id&page%5Blimit%5D=50`
   const resources: Resource[] = []
+  const seen = new Set<string>()
   let next: string | undefined = start
   let first = true
   let byId = false
   let reads = 1
   while (next) {
+    seen.add(next)
     // A server's failure is tried again; one that stays, or a later page refused, would leave a type half read.
     const page = await getSteady(client, next, headers, ['content-language'])
     checkLanguage(page, next, langcode, headers)
@@ -101,16 +118,15 @@ export const collect = async (context: Pick<RecordContext, 'client' | 'log' | 'p
       const last = (document.data as Resource[]).at(-1)?.id
       next = last === undefined ? undefined : `${startById}&filter%5Bafter%5D%5Bcondition%5D%5Bpath%5D=id&filter%5Bafter%5D%5Bcondition%5D%5Boperator%5D=%3E&filter%5Bafter%5D%5Bcondition%5D%5Bvalue%5D=${encodeURIComponent(last)}`
     }
-    // Drupal lists configuration that the request has already loaded first, so two pages of a type can be cut from
-    // two orders. A resource on both means another is on neither, and the dump would leave it out.
-    const repeated = next ? 0 : resources.length - new Set(resources.map((resource) => resource.id)).size
-    if (repeated) {
-      const found = `${collection}: its pages repeat ${repeated} of ${resources.length} resources`
+    const fault = faultOf(resources, next, seen)
+    if (fault) {
+      const found = `${collection}: ${fault}`
       if (client.asksOnce) throw new SiteError(`${found}, so the build would leave others out. They would have to be read again, which \`politeness.askOnce\` rules out. Set it to false, or name the type in \`skipTypes\`.`)
       if (reads === 3) throw new SiteError(`${found}, so the build would leave others out. Build again once the site has settled.`)
       log(`  ${found}, so it is read again`)
       reads++
       resources.length = 0
+      seen.clear()
       first = true
       byId = false
       next = start

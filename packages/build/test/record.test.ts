@@ -11,7 +11,7 @@ import { publicFilesOf, recordFiles } from '../src/record/files'
 import { recordSite } from '../src/record/index'
 import { finish } from '../src/record/manifest'
 import { indexOrder, linksOf } from '../src/record/indexes'
-import { getSteady } from '../src/record/pages'
+import { collect, getSteady } from '../src/record/pages'
 import { askedAs, recordRequests, withoutToken } from '../src/record/requests'
 import { recordMenus, recordViews, routerPaths } from '../src/record/routes'
 import { SiteBusyError } from '../src/site/errors'
@@ -93,6 +93,39 @@ describe('a route\'s own cache headers', () => {
 
   it('are dropped for a site that has no pair', () => {
     expect(apart(answer({}, 200, { 'content-type': 'text/html', 'cache-control': 'max-age=5' }), undefined).headers).toEqual({ 'content-type': 'text/html' })
+  })
+})
+
+describe('a collection whose pages link in a circle', () => {
+  /** Reads a collection of two pages, of which the second links to itself for so many reads. It gives up after 40. */
+  const read = async (times: number, asksOnce: boolean) => {
+    const asked: string[] = []
+    const lines: string[] = []
+    const get = async (path: string): Promise<SiteAnswer> => {
+      if (asked.push(path) > 40) throw new Error('read without end')
+      const second = path.includes('offset')
+      const loops = second && asked.filter((one) => one === path).length <= times
+      return answer({ data: [resource('node--page', second ? 'b' : 'a')], links: !second || loops ? { next: { href: '/jsonapi/node/page?page%5Boffset%5D=1' } } : {} })
+    }
+    const context = { client: { get, asksOnce } as unknown as SiteClient, log: (line: string) => lines.push(line), pathOf: (href: string) => href, broken: undefined }
+    const found = await collect(context, 'en', '/jsonapi/node/page', {}, new Set()).catch((err: unknown) => (err as Error).message)
+    return { found, lines, asked }
+  }
+
+  it('is read again from its first page, and is whole once the site has settled', async () => {
+    const { found, lines, asked } = await read(1, false)
+    expect(found).toEqual([resource('node--page', 'a'), resource('node--page', 'b')])
+    expect(lines).toEqual(['  /jsonapi/node/page: a page links back to one that was read, so it is read again'])
+    expect(asked).toHaveLength(4)
+  })
+
+  it('stops the recording when it stays so, and at once where each URL is asked for once', async () => {
+    const stays = await read(99, false)
+    expect(stays.found).toMatch(/a page links back to one that was read.*Build again once the site has settled/)
+    expect(stays.asked).toHaveLength(6)
+    const once = await read(99, true)
+    expect(once.found).toMatch(/a page links back to one that was read.*`politeness.askOnce` rules out/)
+    expect(once.asked).toHaveLength(2)
   })
 })
 
