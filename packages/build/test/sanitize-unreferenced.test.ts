@@ -18,7 +18,7 @@ const part = (id: string, revision: number, more: Record<string, unknown> = {}, 
   resource('paragraph--note', id, { drupal_internal__revision_id: revision, parent_id: '1', parent_type: 'node', status: true, ...more }, relationships)
 const parts = (...data: unknown[]) => ({ field_parts: { data } })
 
-const find = (resources: Resource[], holds?: (type: string) => boolean) => {
+const find = (resources: Resource[], holds?: (part: Resource) => boolean) => {
   const { unreferenced, revisions } = findUnreferenced(resources, childTypes(resources), holds)
   return { unreferenced: [...unreferenced], revisions: [...revisions] }
 }
@@ -74,7 +74,7 @@ describe('what nothing points at', () => {
   it('counts a type that is kept whole as one that points', () => {
     const resources = [resource('box--box', 'b', { parent_id: '1', parent_type: 'node' }, parts(at('paragraph--note', 'p', 1))), part('p', 1)]
     expect(find(resources).unreferenced).toEqual(['box--box:b', 'paragraph--note:p'])
-    expect(find(resources, (type) => type === 'box--box').unreferenced).toEqual(['box--box:b'])
+    expect(find(resources, ({ type }) => type === 'box--box').unreferenced).toEqual(['box--box:b'])
   })
 })
 

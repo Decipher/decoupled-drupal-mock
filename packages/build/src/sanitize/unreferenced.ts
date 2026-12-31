@@ -53,9 +53,9 @@ const revisionOf = ({ attributes }: Resource): string | undefined => {
  *
  * @param resources - The resources that are kept, in each language.
  * @param children - The types that are parts, from `childTypes`.
- * @param holds - Whether a type is kept whole. What its resources refer to stays, even when nothing refers to them.
+ * @param holds - Whether a part stays by itself, such as one of a type that is kept whole. What it refers to stays, even when nothing refers to it.
  */
-export const findUnreferenced = (resources: Iterable<Resource>, children: ReadonlySet<string>, holds: (type: string) => boolean = () => false): Unreferenced => {
+export const findUnreferenced = (resources: Iterable<Resource>, children: ReadonlySet<string>, holds: (part: Resource) => boolean = () => false): Unreferenced => {
   const copies = new Map<string, Resource[]>()
   /** The parts by their UUID, for a field that has one in its value. */
   const byUuid = new Map<string, string>()
@@ -67,7 +67,7 @@ export const findUnreferenced = (resources: Iterable<Resource>, children: Readon
       copies.set(key, [...copies.get(key) ?? [], resource])
       byUuid.set(resource.id.toLowerCase(), key)
     }
-    if (!isPart || holds(resource.type)) next.push(resource)
+    if (!isPart || holds(resource)) next.push(resource)
   }
   /** The revisions each part is referred to at. One without a revision leads to the one that is held. */
   const pointed = new Map<string, Set<string | undefined>>()
@@ -156,11 +156,19 @@ export const leaveOutParts = ({ policy, drops, children, kept, isWhole, settle, 
       gone[reason]++
     }
   }
+  /**
+   * The parts that were kept for a draft and that nothing leads to any more. They go with what led to them, whatever the
+   * setting is. A draft can itself be a part that nothing refers to. It leads to its own parts as long as it stays.
+   */
+  const ledToByNone = (): Set<string> => {
+    if (!drops.draftParts.size) return new Set()
+    const { unreferenced } = findUnreferenced(pointing(), children, (part) => !drops.draftParts.has(idOf(part)))
+    return new Set([...unreferenced].filter((key) => drops.draftParts.has(key)))
+  }
   for (let before = -1; before < gone.unreferenced + gone.revisions;) {
     before = gone.unreferenced + gone.revisions
-    const { unreferenced, revisions } = findUnreferenced(pointing(), children, isWhole)
-    // A part that was kept for a draft goes with what led to it, whatever the setting is.
-    leaveOut(policy.unreferenced === 'drop' ? unreferenced : new Set([...unreferenced].filter((key) => drops.draftParts.has(key))), 'unreferenced')
+    const { unreferenced, revisions } = findUnreferenced(pointing(), children, ({ type }) => isWhole(type))
+    leaveOut(policy.unreferenced === 'drop' ? unreferenced : ledToByNone(), 'unreferenced')
     if (policy.unreferencedRevisions === 'drop') leaveOut(revisions, 'revisions')
     if (before < gone.unreferenced + gone.revisions) settle()
   }

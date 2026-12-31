@@ -113,6 +113,22 @@ describe('the parts of a draft that is kept', () => {
     expect((await record(having(grid('es', 'spanish-cell')), { types: { [GRID]: 'seen' } })).ids(CELL, 'es')).toEqual(['open-cell'])
   })
 
+  it('stay with one that nothing refers to, as long as it stays itself', async () => {
+    const box = 'block_content--box'
+    const given = (draft: Row): Site => having({ 'node--page': [node('open', 1, true, holding(at(TEXT, 'open-text'), at(box, 'open-box')))], [box]: [row(box, 'open-box', { status: true }), draft] })
+    const below = holding(at(GRID, 'draft-grid'))
+    const run = await record(given(none(row(box, 'draft-box', { status: false }, below))))
+    expect(run.ids(box)).toEqual(['open-box', 'draft-box'])
+    expect(held(run)).toEqual([['open-text', 'cell-text'], ['draft-grid'], ['draft-cell']])
+    expect(run.json.unreferenced).toEqual([box, CELL, GRID, TEXT].map((type) => ({ type, unreferenced: 1, revisions: 0 })))
+    // One that is published in another language stays for that, and so do the parts of its draft.
+    const spanish = given({ ...none(row(box, 'draft-box', { status: false }, below)), onlyIn: 'es' })
+    spanish.types[box]!.push({ ...row(box, 'draft-box', { status: true }), onlyIn: 'en' })
+    expect((await record(spanish)).ids(GRID)).toEqual(['draft-grid'])
+    const without = await record(given(none(row(box, 'draft-box', { status: false }, below))), { unreferenced: 'drop' })
+    expect([without.ids(box), ...held(without)]).toEqual([['open-box'], ...WITHOUT])
+  })
+
   it('have none to report on a site without any, or for a visitor', async () => {
     for (const run of [await record(having({ 'node--page': [types['node--page']![0]!] })), await record(site, {}, {}, { visitor: true })]) {
       expect(run.parts).toEqual([])
