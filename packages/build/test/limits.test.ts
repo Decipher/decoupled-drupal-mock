@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { recordSiteOf, row } from './sanitize-site'
 import type { Row, Site } from './sanitize-site'
 import { closeServers } from './serve'
+import type { Answer } from './serve'
 
 afterEach(closeServers)
 
@@ -132,6 +133,31 @@ describe('a type limited to its first', () => {
     const made = await run(siteOf(rows, { more: { [`${LIST}?page%5Blimit%5D=50`]: (admin) => admin ? own : other } }), limits({ first: 2 }))
     expect(made.access()[PAGE]).toBeUndefined()
     expect(idsOf(made.resources(PAGE))).toEqual(['p001', 'p002'])
+  })
+})
+
+describe('a type that a visitor gets in another order', () => {
+  /** A site whose visitor gets a list without `p001`, which is asked for by its id and answers as given. */
+  const siteWith = (rows: Row[], one: () => Answer): Site => {
+    const list = (given: Row[]) => ({ body: { data: given.map(({ resource }) => resource), links: {} } })
+    return siteOf(rows, { more: { [`${LIST}?page%5Blimit%5D=50`]: (admin) => list(admin ? rows : rows.slice(1).reverse()), [`${LIST}/p001`]: one } })
+  }
+  const failed = { status: 500, body: { errors: [{ status: '500' }] } }
+
+  it('has a resource that the site failed to answer read again', async () => {
+    const rows = pages(5)
+    let asks = 0
+    const made = await run(siteWith(rows, () => asks++ ? { body: { data: rows[0]!.resource } } : failed), limits({ first: 2 }))
+    expect(asks).toBe(2)
+    expect(made.access()[PAGE]).toBeUndefined()
+  })
+
+  it('stops the recording where that failure stays, and takes a refusal for an answer', async () => {
+    const stopped = await recordSiteOf(siteWith(pages(5), () => failed), limits({ first: 2 }))
+    expect(stopped.code).toBe(2)
+    expect(stopped.out.join('\n')).toContain(`GET ${LIST}/p001 answered 500, so whether a visitor may read it is not known.`)
+    const refused = await run(siteWith(pages(5), () => ({ status: 403, body: { errors: [{ status: '403' }] } })), limits({ first: 2 }))
+    expect(refused.access()[PAGE]).toMatchObject({ visible: ['p002'] })
   })
 })
 

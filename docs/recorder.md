@@ -375,7 +375,7 @@ Content keeps the administrator's order, as its [gaps](#the-gaps-drupal-does-not
 
 - **Order:** `newest` asks for `sort=-created,id`. The UUID tells two resources of one time apart, so both readers get one order. Any answer but a list makes the type fall back to `first`. When only a visitor is refused the sort, both readers read by `first`.
 - **Pages:** 50 resources at a time, as for any type. No page after the one that has the last kept resource is asked for.
-- **Where a visitor's list ends:** at the page on which each kept resource was seen, or at one that ends past them. The recorder goes no further than the administrator's list did. Without a sort, Drupal promises no order. So under `first` a visitor asks by its id for each kept resource that the list did not have.
+- **Where a visitor's list ends:** at the page on which each kept resource was seen, or at one that ends past them. The recorder goes no further than the administrator's list did. Without a sort, Drupal promises no order. So under `first` a visitor asks by its id for each kept resource that the list did not have. A failure of the site is tried again there, and one that stays stops the recording.
 - **A type that is no larger than its limit:** it counts as one without a limit. Under `newest` its list is read once more, in the site's own order that the mock keeps.
 - **Order in the mock:** resources that were read newest first are put in the order that the site lists them in. The answer to `page[offset]=0`, which `record` asks of every type anyway, has the start of that. The ones that are not on it go by their internal id, falling or rising as that page does.
 

@@ -8,10 +8,11 @@ import { matches } from '../sanitize/names.ts'
 import { closest } from '../sanitize/policy.ts'
 import type { LimitReport } from '../sanitize/report.ts'
 import type { SiteAnswer, SiteClient } from '../site/client.ts'
+import { SiteError } from '../site/errors.ts'
 import type { VisitorRead } from './access.ts'
 import type { LanguageReading, RecordContext } from './context.ts'
 import { idKeyOf, offsetIn, PAGE, valueAt } from './gaps.ts'
-import { collect, remembering } from './pages.ts'
+import { collect, getSteady, remembering } from './pages.ts'
 
 /** How much of a type is read: so many of the newest, or of the first in the order that the site lists them in. */
 export type TypeLimit = { newest: number } | { first: number }
@@ -88,7 +89,10 @@ const readKeptAsVisitor = async (context: RecordContext, asked: Asked, kept: Rea
   // Without a sort Drupal promises no order, and a visitor's list is another query. So one that is not in it is asked for.
   for (const id of asked.order === 'first' ? kept : []) {
     if (read.has(id)) continue
-    const { status, body } = await client.get(`${pathOf(asked.href)}/${id}`)
+    const path = `${pathOf(asked.href)}/${id}`
+    const { status, body } = await getSteady(client, path, {}, [])
+    // A failure says nothing of what a visitor may read, and the snapshot would have it for a refusal.
+    if (status >= 500) throw new SiteError(`GET ${path} answered ${status}, so whether a visitor may read it is not known. Record again, or leave its type out with \`skipTypes\`.`)
     if (status === 200) seen.push((body as Document).data as Resource)
   }
   return { ...part, resources: seen, omitted: new Set([...part.omitted].filter((id) => kept.has(id))) }
