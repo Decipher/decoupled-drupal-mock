@@ -213,7 +213,7 @@
           "maximum": 2147483647
         },
         "maxRequests": {
-          "description": "The most requests to send in all, the ones sent again and the ones a redirect leads to among them. A run that meets it stops, writes no snapshot and exits with 4. No cap by default.",
+          "description": "The most requests to send in all, the ones sent again among them. `record` counts the ones a redirect leads to as well. A run that meets it stops, writes no snapshot and exits with 4. No cap by default.",
           "type": "integer",
           "minimum": 1
         },
@@ -246,7 +246,7 @@
           "type": "boolean"
         },
         "skipPaths": {
-          "description": "Paths never to ask for, such as `/user/`. Each stands for the path and everything below it, under any language's prefix too. None by default.",
+          "description": "Paths never to ask for, such as `/user/`. Each stands for the path and everything below it, under any language's prefix too. `author` still follows a redirect to one. None by default.",
           "type": "array",
           "items": {
             "type": "string"

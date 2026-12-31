@@ -67,15 +67,15 @@ A file can only be renamed on its own disk. Where an output folder is a mount, o
 
 ## Politeness
 
-The keys are under `politeness` in the config, and `config/schema.json` describes each. `record` applies the strict ones by itself to a site that may be production, at either level. `author` applies one only when the config sets it. It follows redirects and repeats requests as before.
+The keys are under `politeness` in the config, and `config/schema.json` describes each. `record` applies the strict ones by itself to a site that may be production, at either level. `author` applies one only when the config sets it. It repeats requests as before, and it leaves redirects to Node's `fetch`. Only the first step of one is counted there, and only that step is held against `maxRequests` and `skipPaths`.
 
 `production.ts` goes by the host name alone. A site is not taken for production on a loopback or private address, below `localhost`, `.test`, `.local` or `.ddev.site`, or with a label such as `staging` in front of its registered domain. Under a country's domain that label has to stand before the last three, as `staging.example.de` can't be told from a site registered below `example.de`.
 
 - **Cap:** a run that meets `maxRequests` stops before the next request, writes nothing and exits with 4. It is no success, as whatever runs after it would find no snapshot.
 - **Stops:** the first 503 ends the run with exit code 2, and so do five slow answers in a row. A 429 is waited for as the site asks.
 - **Timeout:** a request gets `timeoutMs` until its answer is read whole, a minute by default and in both commands. One that runs out of it is a failure, as no answer is.
-- **Redirects:** the client follows one on the site itself, and paces and counts each step. One to another host is not followed. A route records it as its answer, with its `location`. A type or a file with one is left out, and an index with one stops the run.
-- **Skipped paths:** a request below a path in `skipPaths` is never sent, whether it is asked for or redirected to. It gets the status `SKIPPED`, which a new caller has to take for not recorded.
+- **Redirects:** in `record` the client follows one on the site itself, and paces and counts each step. One to another host is not followed. A route records it as its answer, with its `location`. A type or a file with one is left out, and an index with one stops the run.
+- **Skipped paths:** a request below a path in `skipPaths` is never sent, and in `record` neither is one that is redirected there. It gets the status `SKIPPED`, which a new caller has to take for not recorded.
 - **Repeats:** with `askOnce`, a repeated GET gets the answer this run already has. The client keeps those in memory, apart from the public files. A URL is still asked for twice when an administrator and a visitor both read it.
 
 ### Broken routes and a site in trouble
