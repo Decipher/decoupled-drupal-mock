@@ -163,8 +163,9 @@ export const createContext = async (options: RecordOptions, { started, ...setup 
   const pathOf = pathsOn(base)
   const client = createClient(base, { ...options.politeness, ...setup, access: options.auth, prefixes: Object.values(options.languages) })
   started?.(client)
+  const log = options.log || ((line: string) => console.log(line))
   // Every form the origin is written in, as a link or encoded in a query value.
-  const snapshot = createSnapshot({ out: options.out, oracleOut: options.oracleOut, relink: relinker(base, origin) })
+  const snapshot = createSnapshot({ out: options.out, oracleOut: options.oracleOut, relink: relinker(base, origin), log })
   const readOnly = setup.mode === 'read-only'
   const languages: RecordContext['languages'] = {}
   // A preset is recorded with the resources of these types that an answer carries, so only `record` drops them.
@@ -175,7 +176,7 @@ export const createContext = async (options: RecordOptions, { started, ...setup 
     options,
     client,
     snapshot,
-    log: options.log || ((line: string) => console.log(line)),
+    log,
     origin,
     pathOf,
     hasToken: 'authorization' in client.authorized(),

@@ -6,11 +6,12 @@
 
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { gzipSync } from 'node:zlib'
 import type { Manifest } from 'decoupled-drupal-mock'
 import { readJson } from '../config/json.ts'
 import { ConfigError } from '../exit.ts'
+import { checkApart, clearPartials, isBelow, notePlacing, partialFor, recover } from './partial.ts'
 import { replaceFiles, UnrestoredError } from './replace.ts'
 import type { Folder } from './replace.ts'
 
@@ -21,6 +22,8 @@ export interface SnapshotOptions {
   oracleOut?: string | undefined
   /** Rewrites the crawled origin in the text of each JSON file. */
   relink: (text: string) => string
+  /** Told of a folder that could not be removed after the build. */
+  log?: ((line: string) => void) | undefined
 }
 
 /** The hash of each file of a build. */
@@ -54,12 +57,6 @@ const ORACLE_FILES = ['reads.json.gz', 'writes.json.gz', 'graphql.json.gz']
 
 const sha256 = (bytes: Buffer): string => createHash('sha256').update(bytes).digest('hex')
 
-/** Whether a listed path is below a folder. */
-const isBelow = (folder: string, file: string): boolean => {
-  const path = relative(folder, resolve(folder, file))
-  return !isAbsolute(file) && !isAbsolute(path) && path !== '' && path !== '..' && !path.startsWith(`..${sep}`)
-}
-
 /** The files an earlier build into a folder lists, the finished and the unfinished. They are removed, so none may be outside. */
 const earlierFiles = (out: string): string[] => {
   const manifest = join(out, MANIFEST)
@@ -73,23 +70,23 @@ const earlierFiles = (out: string): string[] => {
   return listed
 }
 
-/** The folder beside another that new files are written to first. */
-const partialOf = (root: string): string => `${root}.ddm-partial`
-
-/** Fails where a folder's partial one could not be made, as a build is long and writes at its end. It leaves nothing. */
-const checkWritable = (root: string): void => {
-  const made = mkdirSync(partialOf(root), { recursive: true })
-  if (made) rmSync(made, { recursive: true })
+/** Where a build's files go. The oracle is kept outside the dump: a consumer loads the dump, and only the engine's tests read the oracle. */
+const rootsOf = (options: Pick<SnapshotOptions, 'out' | 'oracleOut'>): { out: string, oracleOut: string } => {
+  const out = resolve(options.out)
+  const oracleOut = resolve(options.oracleOut || `${out}.oracle`)
+  checkApart(out, oracleOut)
+  return { out, oracleOut }
 }
 
 /**
  * Takes the manifest from an earlier build, so that its folder reads as no finished build until the next one is done.
  * Its other files stay, and are listed for the next build to remove.
  *
- * @param folder - Where the dump is.
+ * @param options - Where the dump and its oracle are.
  */
-export const withdrawManifest = (folder: string): void => {
-  const out = resolve(folder)
+export const withdrawManifest = (options: Pick<SnapshotOptions, 'out' | 'oracleOut'>): void => {
+  const { out, oracleOut } = rootsOf(options)
+  recover([out, oracleOut], join(out, UNFINISHED))
   const listed = earlierFiles(out)
   if (!existsSync(join(out, MANIFEST))) return
   writeFileSync(join(out, UNFINISHED), listed.map((file) => `${file}\n`).join(''))
@@ -97,18 +94,20 @@ export const withdrawManifest = (folder: string): void => {
 }
 
 /**
- * Starts a build. Nothing in its folders changes until `finish`.
+ * Starts a build. Nothing in its folders changes until `finish`, but an earlier build is put back where a process was
+ * killed while it replaced it.
  *
  * @param options - Where the files go, and how their origin is rewritten.
- * @throws {ConfigError} When an earlier build there lists a file outside its folder.
+ * @throws {ConfigError} When an earlier build there lists a file outside its folder, or the two folders are in each
+ *   other's way.
  */
 export const createSnapshot = (options: SnapshotOptions): SnapshotWriter => {
-  const { relink } = options
-  const out = resolve(options.out)
-  // The recordings live outside the dump: a consumer loads the dump, and only the engine's tests read these.
-  const oracleOut = resolve(options.oracleOut || `${out}.oracle`)
+  const { relink, log = () => {} } = options
+  const { out, oracleOut } = rootsOf(options)
+  const note = join(out, UNFINISHED)
+  recover([out, oracleOut], note)
   const earlier = earlierFiles(out)
-  for (const root of [out, oracleOut]) checkWritable(root)
+  const partials = new Map([out, oracleOut].map((root) => [root, partialFor(root)]))
 
   /** Each file as a function that gives its bytes, so only one is held in both forms at a time. */
   const dump = new Map<string, () => Buffer>()
@@ -129,33 +128,30 @@ export const createSnapshot = (options: SnapshotOptions): SnapshotWriter => {
     })
   }
 
-  /** Writes a new file beside the folder it is for, and gives its hash. */
+  /** Writes a new file to the partial folder of the one it is for, and gives its hash. */
   const stage = (root: string, file: string, bytes: Buffer): string => {
-    const path = join(partialOf(root), 'new', file)
+    const path = join(partials.get(root)!, 'new', file)
     mkdirSync(dirname(path), { recursive: true })
     writeFileSync(path, bytes)
     return sha256(bytes)
   }
   const stageAll = (root: string, held: Map<string, () => Buffer>): Record<string, string> => Object.fromEntries([...held].map(([file, bytes]) => [file, stage(root, file, bytes())]))
-  const clearPartial = (): void => { for (const root of [out, oracleOut]) rmSync(partialOf(root), { recursive: true, force: true }) }
-
   const finish: SnapshotWriter['finish'] = (manifestOf) => {
-    // A process that was killed may have left some.
-    clearPartial()
     try {
       const manifest = manifestOf({ files: stageAll(out, dump), oracleFiles: stageAll(oracleOut, oracle) })
       stage(out, MANIFEST, Buffer.from(JSON.stringify(manifest, null, 2)))
       const folders: Folder[] = [
         // The manifest goes last, as a folder without one is no finished build.
-        { root: oracleOut, partial: partialOf(oracleOut), earlier: ORACLE_FILES, files: [...oracle.keys()] },
-        { root: out, partial: partialOf(out), earlier: [MANIFEST, ...earlier], files: [...dump.keys(), MANIFEST] },
+        { root: oracleOut, partial: partials.get(oracleOut)!, earlier: ORACLE_FILES, files: [...oracle.keys()] },
+        { root: out, partial: partials.get(out)!, earlier: [MANIFEST, ...earlier], files: [...dump.keys(), MANIFEST] },
       ]
-      replaceFiles(folders, { path: join(out, UNFINISHED), files: [...new Set([...earlier, ...dump.keys()])] })
-      clearPartial()
+      notePlacing(folders, note)
+      replaceFiles(folders, { path: note, files: [...new Set([...earlier, ...dump.keys()])] })
+      clearPartials([...partials.values()], log)
       return manifest
     } catch (err) {
-      // What could not be put back is still in there.
-      if (!(err instanceof UnrestoredError)) clearPartial()
+      // What could not be put back is still in there, and the next build puts it back.
+      if (!(err instanceof UnrestoredError)) clearPartials([...partials.values()], log)
       throw err
     }
   }

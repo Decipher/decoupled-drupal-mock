@@ -1,6 +1,6 @@
 /**
  * Puts the files of a finished build in the place of an earlier one's. The new files are on disk already, in a folder
- * beside, so this only renames. It undoes what it did when a step fails. It does not decide which files a build has.
+ * of their own, so this only renames. It undoes what it did when a step fails. It does not decide which files a build has.
  */
 
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
@@ -10,7 +10,7 @@ import { ConfigError } from '../exit.ts'
 export interface Folder {
   /** Where the files belong. */
   root: string
-  /** The folder beside it that holds the new files in `new`. The earlier ones are kept in its `old` until the end. */
+  /** The folder that holds the new files in `new`. The earlier ones are kept in its `old` until the end. */
   partial: string
   /** The files an earlier build left, which are taken away. */
   earlier: string[]

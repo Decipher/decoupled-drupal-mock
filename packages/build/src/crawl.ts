@@ -32,7 +32,7 @@ export type CrawlOptions = RecordOptions & AuthoringOptions
 export const crawl = async (options: CrawlOptions, setup: Omit<ClientSetup, 'mode'> = {}): Promise<Manifest> => {
   checkAccounts(options)
   // A preset whose rebuild stopped must not pass for a finished one. `record` leaves the earlier build whole instead.
-  withdrawManifest(options.out)
+  withdrawManifest(options)
   const { identities, accountAccess, canvasPreview } = options
   // Only `record` asks about hidden fields for now, so a preset's recordings stay as they are.
   const context = await createContext({ ...options, hiddenFields: false }, { ...setup, mode: 'authoring' })

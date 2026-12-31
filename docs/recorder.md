@@ -42,6 +42,7 @@ The paths are under `packages/build/src`. The rules are in [`eslint.config.js`](
 | `authoring/`             | Everything that signs an account in or changes the site's content                       | Clear the site's `flood` table                                                       | Review                                          |
 | `write/snapshot.ts`      | Every file of the dump and its oracle, held in memory until the recording ends          | Send a request or run a process                                                      | `no-restricted-imports`, and the ban on `fetch` |
 |                          |                                                                                         | Decide what is recorded                                                              | Review                                          |
+| `write/partial.ts`       | Where new files wait, and undoing what a killed process left half done                  | Decide which files a build has                                                       | Review                                          |
 | `write/replace.ts`       | Putting a finished build in the place of the earlier one, and undoing a failure         | Decide which files a build has                                                       | Review                                          |
 | `accounts.ts`            | The PHP that creates the accounts and consumers, for `site/drush.ts` to run             | Run it                                                                               | `no-restricted-imports`                         |
 | `phantom.ts`             | Reading an entity that JSON:API refuses everyone, through drush                         | Run drush itself: it is given a function that does                                   | `no-restricted-imports`                         |
@@ -55,6 +56,8 @@ ESLint also limits the length of a file and of a function, and a function's comp
 ## When files are written
 
 Nothing in the output folders changes while a site is read. `write/snapshot.ts` holds the recording in memory. At the end it writes the new files to `<out>.ddm-partial`, then `write/replace.ts` renames them into place and takes away the files of the earlier build. Files that neither build lists stay where they are. If a step fails, the earlier files are put back.
+
+A file can only be renamed on its own disk. Where an output folder is a mount, or a link to another disk, the new files go to `.ddm-partial` inside it. Both places are tried before the site is read. A process that is killed may leave either folder behind, with the earlier files in its `old`. The next run into that folder puts them back first and then removes it.
 
 `author` takes the manifest away before it asks the site anything, so a preset whose rebuild stopped does not pass for a finished one. `record` does not, and a run that fails leaves the earlier snapshot as it was.
 

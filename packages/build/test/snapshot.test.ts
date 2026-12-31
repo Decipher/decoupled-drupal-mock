@@ -146,12 +146,12 @@ describe('an earlier build', () => {
 
   it('is removed by its list when its process was killed or its manifest withdrawn', () => {
     const { out, before } = earlier()
-    withdrawManifest(out)
+    withdrawManifest({ out })
     expect(text(out, '.unfinished')).toBe('index/en.json\nold.json\n')
     expect(existsSync(join(out, 'manifest.json'))).toBe(false)
     expect(contents(out)['old.json']).toBe(before['dump/old.json'])
     // A second one has no manifest to withdraw, and keeps the list.
-    withdrawManifest(out)
+    withdrawManifest({ out })
     expect(text(out, '.unfinished')).toBe('index/en.json\nold.json\n')
     // A build that fails while it moves files keeps the list too.
     mkdirSync(join(out, 'taken.json'))
@@ -180,7 +180,7 @@ describe('an earlier build', () => {
     const refusal = `lists the file ${file}, which is not in that folder`
     expect(() => createSnapshot({ out, relink })).toThrow(ConfigError)
     expect(() => createSnapshot({ out, relink })).toThrow(refusal)
-    expect(() => { withdrawManifest(out) }).toThrow(refusal)
+    expect(() => { withdrawManifest({ out }) }).toThrow(refusal)
     expect(contents(dirname(out))).toEqual(before)
   })
 
