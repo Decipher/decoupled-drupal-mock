@@ -7,10 +7,10 @@ import type { Entry, Known } from './access.ts'
 import { compareMaking, limitedTypes } from './alike.ts'
 import { byRequest, compareAnswers, compareWrites } from './answers.ts'
 import type { RecordedRead } from './answers.ts'
-import type { Content, Findings, Shape } from './findings.ts'
+import type { Content, Findings, Shape, WithoutAttributes } from './findings.ts'
 import { compareReferenceMeta } from './reference-meta.ts'
 import type { ReferenceMeta } from './reference-meta.ts'
-import { compareEntities, fieldComparer, pairOf } from './resources.ts'
+import { compareEntities, fieldComparer, pairOf, withoutAttributes } from './resources.ts'
 import { both, openSides, same } from './sides.ts'
 import type { Side, Sides } from './sides.ts'
 import { compareCache, compareDetection, compareDrupal, compareIndex, compareLanguages, profileIsUnknown } from './site.ts'
@@ -45,9 +45,10 @@ const compareAccess = (sides: Sides, known: Map<string, Known>): Part<Shape['acc
 }
 
 /** The resources of each type, then what each reader may read of them. */
-const compareResources = (sides: Sides, limited: string[], leftOut: ReferenceMeta['leftOut']): Part<Pick<Shape, 'fields' | 'access'>, Pick<Content, 'resources' | 'access'>> => {
+const compareResources = (sides: Sides, limited: string[], leftOut: ReferenceMeta['leftOut']): Part<Pick<Shape, 'fields' | 'access'>, Pick<Content, 'resources' | 'access'>> & { bare: WithoutAttributes[] } => {
   const fields = fieldComparer()
   const resources: Content['resources'] = []
+  const bare: WithoutAttributes[] = []
   const known = new Map<string, Known>()
   for (const langcode of sides.languages) {
     const access = sides.pair<Record<string, Entry>>(`access/${langcode}.json.gz`)
@@ -57,11 +58,13 @@ const compareResources = (sides: Sides, limited: string[], leftOut: ReferenceMet
       fields.add(pair, (side, id) => !phantoms[side].has(id))
       const found = compareEntities(pair, limited.includes(type), sides.isShared, leftOut)
       if (found) resources.push(found)
+      const unnamed = withoutAttributes(pair)
+      if (unnamed) bare.push(unnamed)
       if (pair.from && pair.to) known.set(`${langcode} ${type}`, knownOf(pair))
     }
   }
   const access = compareAccess(sides, known)
-  return { shape: { fields: fields.changes(), access: access.shape }, content: { resources, access: access.content } }
+  return { shape: { fields: fields.changes(), access: access.shape }, content: { resources, access: access.content }, bare }
 }
 
 /** The names in both of two records whose values differ. A type that is new or gone is under the types of the index. */
@@ -101,7 +104,7 @@ const compareFilters = (sides: Sides): LackingPart<Shape['filters']> => {
 const PAGE_FIELDS = ['status', 'moderation_state', 'path']
 
 /** Whether any page may have come or gone, for a visitor or for everyone. */
-const isMoved = (resources: Content['resources']): boolean => resources.some(({ added, removed, fields }) => added.count || removed.count || PAGE_FIELDS.some((field) => fields[field]))
+const isMoved = (resources: Content['resources'], bare: WithoutAttributes[]): boolean => bare.some(({ from, to }) => from !== to) || resources.some(({ added, removed, fields }) => added.count || removed.count || PAGE_FIELDS.some((field) => fields[field]))
 
 const compareRecordings = (sides: Sides, moved: boolean, leftOut: ReferenceMeta['leftOut']): LackingPart<Shape['statuses'], Pick<Content, 'routes' | 'requests' | 'writes'>> => {
   const routes = compareAnswers(...sides.pair<Record<string, Recorded>>('recorded/routes.json.gz'), leftOut, moved)
@@ -137,12 +140,13 @@ export const compareSnapshots = (from: Side, to: Side): Findings & Required<Pick
   const references = compareReferenceMeta(sides.resources(0), sides.resources(1))
   const resources = compareResources(sides, limited, references.leftOut)
   const filters = compareFilters(sides)
-  const recordings = compareRecordings(sides, isMoved(resources.content.resources), references.leftOut)
+  const recordings = compareRecordings(sides, isMoved(resources.content.resources, resources.bare), references.leftOut)
   const shape = { drupal: compareDrupal(sides), languages: compareLanguages(sides), types: compareIndex(sides), ...resources.shape, references: references.changes, filters: filters.shape, cache: compareCache(sides), ...compareDetection(sides), statuses: recordings.shape }
   return {
     unlike: compareMaking(sides),
     limited,
     notCompared: [...(!sides.first && profileIsUnknown(sides) ? ['the install profile'] : []), ...filters.lacks, ...manifestLacks(sides), ...recordings.lacks],
+    withoutAttributes: resources.bare,
     shape: { changed: holds(shape), ...shape },
     content: { ...resources.content, ...recordings.content },
   }

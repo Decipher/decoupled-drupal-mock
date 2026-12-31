@@ -99,3 +99,58 @@ describe('configuration without an id or a machine name', () => {
     expect(await changesOf(site(1, ['Uno', 'Dos']), site(2, ['Dos', 'Uno']))).toEqual([[2, 2, 0], [2, 2, 0]])
   })
 })
+
+describe('a resource without attributes', () => {
+  const BLOCKS = 'block--block'
+  const bare = (install: number, ...names: number[]) => names.map((name) => ({ type: BLOCKS, id: uuid(install, name) })) as Item[]
+  const read = (install: number) => resource(BLOCKS, install, 90, { drupal_internal__id: 'branding' })
+  const site = (install: number, count: number, language = 'en') => snapshot([read(install), ...bare(install, ...Array.from({ length: count }, (_, index) => index + 1))], language)
+  const markdownOf = async (from: Files, to: Files, ...flags: string[]) => (await runOn('diff', finished(from), finished(to), ...flags)).text
+  const START = 'Not compared, as these resources have no attributes to match them by:\n\n'
+
+  it('is counted once and is not added or removed, where nothing pairs it', async () => {
+    const [from, to] = [site(1, 4), site(2, 4)]
+    const findings = await findingsOf(from, to)
+    expect(findings.content!.resources).toEqual([])
+    expect(findings.withoutAttributes).toEqual([{ type: BLOCKS, language: 'en', from: 4, to: 4 }])
+    expect(await markdownOf(from, to)).toBe(`${START}- \`block--block\`: 4 on each side\n\n## Shape\n\nNo change.\n\n## Content\n\nNo change.`)
+  })
+
+  it('has both numbers where they differ, which is no change of the shape', async () => {
+    const [from, to] = [site(1, 4), site(2, 6)]
+    expect(await findingsOf(from, to)).toMatchObject({ withoutAttributes: [{ from: 4, to: 6 }], content: { resources: [] } })
+    expect(await markdownOf(from, to)).toContain(`${START}- \`block--block\`: 4 in the old snapshot and 6 in the new one\n`)
+    expect(await runOn('diff', finished(from), finished(to), '--exit-code')).toMatchObject({ code: 0, err: [] })
+  })
+
+  it('is said once for the languages that have the same numbers', async () => {
+    const both = (install: number, count: number) => ({ ...site(install, 3), ...site(install, count, 'es') })
+    expect(await markdownOf(both(1, 3), both(2, 3))).toContain(`${START}- \`block--block\`: 3 on each side\n\n`)
+    expect(await markdownOf(both(1, 3), both(2, 5))).toContain(`${START}- \`block--block\`, en: 3 on each side\n- \`block--block\`, es: 3 in the old snapshot and 5 in the new one\n\n`)
+  })
+
+  it('is compared as before where its UUID pairs it', async () => {
+    expect(await findingsOf(snapshot(bare(1, 1, 2)), snapshot(bare(1, 1, 2)))).toMatchObject({ withoutAttributes: [], content: { resources: [] } })
+    const known = await findingsOf(snapshot(bare(1, 1)), snapshot([resource(BLOCKS, 1, 1, { theme: 'x' })]))
+    expect(known).toMatchObject({ withoutAttributes: [], content: { resources: [{ added: { count: 0 }, removed: { count: 0 }, changed: { count: 1 } }] } })
+  })
+
+  it('does not hide one that has something to compare', async () => {
+    const related = (install: number) => ({ type: BLOCKS, id: uuid(install, 8), relationships: { theme: { data: null } } }) as unknown as Item
+    const findings = await findingsOf(snapshot([...bare(1, 1), related(1)]), snapshot([...bare(2, 1), related(2), resource(BLOCKS, 2, 9, { drupal_internal__id: 'new' })]))
+    expect(findings.content!.resources).toMatchObject([{ added: { count: 2, labels: [uuid(2, 8), 'new'] }, removed: { count: 1 } }])
+    expect(findings.withoutAttributes).toEqual([{ type: BLOCKS, language: 'en', from: 1, to: 1 }])
+  })
+
+  it('counts with its type where only one snapshot has that', async () => {
+    const findings = await findingsOf({}, snapshot(bare(2, 1, 2)))
+    expect(findings).toMatchObject({ withoutAttributes: [], content: { resources: [{ from: null, to: 2, added: { count: 2 } }] } })
+  })
+
+  it.each([[4, 'shape'], [5, 'content']])('lets a page have another status where one came or went: 4 and then %i', async (count, where) => {
+    const lookup = 'GET /router/translate-path?path=%2Fa'
+    const withRoute = (files: Files, status: number) => ({ ...files, 'recorded/routes.json.gz': { [lookup]: { status, headers: {}, body: {} } } })
+    const { shape, content } = await findingsOf(withRoute(site(1, 4), 200), withRoute(site(2, count), 403))
+    expect({ shape: shape.statuses.routes.length, content: content!.routes.statuses.length }).toEqual({ shape: 0, content: 0, [where]: 1 })
+  })
+})

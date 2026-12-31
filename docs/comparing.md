@@ -43,6 +43,14 @@ UUIDs and install times are different in every install of a site. `diff` matches
 
 What only one of the snapshots has a record of isn't compared. The first lines say what that is. They name a type that both snapshots have when only one recorded how it can be filtered. `record` can't learn the order of language detection, so `diff` says nothing of it when both snapshots were made that way.
 
+A reader who may not see a resource gets its type and id alone. Each install makes its UUID afresh, so nothing pairs it. `diff` counts those by type and doesn't list them as added or removed:
+
+```text
+- `block--block`: 46 on each side
+```
+
+When the numbers differ it says both. That is content, as with any resource that came or went, so `--exit-code` doesn't count it.
+
 ## Snapshots made in different ways
 
 A difference can come from how a snapshot was made and not from the site. So `diff` first says when the two differ in one of these, which it reads from the [`snapshot` block](sanitization.md#the-snapshot-block-of-the-manifest) of the manifest:
@@ -100,6 +108,7 @@ Every list is whole, where the Markdown cuts a long one of the content. `from` i
 | `unlike`                      | `{ what, from, to }` for each thing the two were made with differently. `what` is `access`, `policy`, `limits` or `files`, or `unknown` when one doesn't say how it was made |
 | `limited`                     | The types that either snapshot has only some resources of                                                                                                                    |
 | `notCompared`                 | What only one snapshot has a record of                                                                                                                                       |
+| `withoutAttributes`           | `{ type, language, from, to }` with how many resources of a type have neither attributes nor relationships, nor the same UUID in both snapshots                              |
 | `shape.changed`               | Whether anything of the shape changed. `--exit-code` goes by it                                                                                                              |
 | `shape.drupal`                | `core` and `profile` as `{ from, to }` when they changed, `modules` and the modules in `patches`                                                                             |
 | `shape.languages`             | `added`, `removed`, `prefixes` and `default`                                                                                                                                 |

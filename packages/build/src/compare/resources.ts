@@ -3,7 +3,7 @@
 import type { Resource } from 'decoupled-drupal-mock'
 import { stableKeyOf } from '../stable-keys.ts'
 import { INSTALL_TIMES } from './align.ts'
-import type { FieldChanges, TypeChanges } from './findings.ts'
+import type { FieldChanges, TypeChanges, WithoutAttributes } from './findings.ts'
 import type { ReferenceMeta } from './reference-meta.ts'
 import { both, same } from './sides.ts'
 import { sameRelationship } from './targets.ts'
@@ -63,6 +63,27 @@ export const pairOf = (type: string, language: string, from: Resource[] | undefi
   return { type, language, from, to, common: [...matches].flatMap(([is, named]) => { const was = named ?? byId.get(is.id); return was ? [[was, is]] : [] }) }
 }
 
+/** Whether a resource is a type and an id alone, as JSON:API gives one that the reader may not see. */
+const isBare = ({ attributes = {}, relationships = {} }: Resource): boolean => !Object.keys(attributes).length && !Object.keys(relationships).length
+
+/**
+ * The entities that only one side has. One that is a type and an id alone can be on both sides under two UUIDs, so those
+ * are apart. Where only one side has the type, every entity of it came or went.
+ */
+const unpairedOf = ({ from, to, common }: TypePair): Record<'removed' | 'added' | 'bareFrom' | 'bareTo', Resource[]> => {
+  const paired = new Set(common.flat())
+  const [removed, added] = [from, to].map((resources = []) => resources.filter((resource) => !paired.has(resource))) as [Resource[], Resource[]]
+  if (!from || !to) return { removed, added, bareFrom: [], bareTo: [] }
+  const isKnown = (resource: Resource): boolean => !isBare(resource)
+  return { removed: removed.filter(isKnown), added: added.filter(isKnown), bareFrom: removed.filter(isBare), bareTo: added.filter(isBare) }
+}
+
+/** How many entities of a type in one language have nothing to compare, or nothing where none has. */
+export const withoutAttributes = (pair: TypePair): WithoutAttributes | undefined => {
+  const { bareFrom, bareTo } = unpairedOf(pair)
+  return bareFrom.length || bareTo.length ? { type: pair.type, language: pair.language, from: bareFrom.length, to: bareTo.length } : undefined
+}
+
 /** Gathers the fields of each type over its languages. */
 export const fieldComparer = () => {
   type Kinds = Map<string, Set<string>>
@@ -112,10 +133,9 @@ export const fieldComparer = () => {
  * @param isShared - Whether an internal id names several targets.
  * @param leftOut - The keys that the references of a field gained or lost in their meta.
  */
-export const compareEntities = ({ type, language, from, to, common }: TypePair, limited: boolean, isShared: IsShared, leftOut: ReferenceMeta['leftOut']): TypeChanges | undefined => {
-  const [kept, still] = [new Set(common.map(([, is]) => is)), new Set(common.map(([was]) => was))]
-  const added = (to ?? []).filter((resource) => !kept.has(resource))
-  const removed = (from ?? []).filter((resource) => !still.has(resource))
+export const compareEntities = (pair: TypePair, limited: boolean, isShared: IsShared, leftOut: ReferenceMeta['leftOut']): TypeChanges | undefined => {
+  const { type, language, from, to, common } = pair
+  const { added, removed } = unpairedOf(pair)
   const fields: Record<string, number> = {}
   const changed = common.filter(([was, is]) => {
     const differ = changedFields(was, is, isShared, leftOut)

@@ -1,5 +1,5 @@
 // Writes what `diff` found as Markdown. It must not compare anything itself.
-import type { AnswerChanges, Change, Content, Findings, HeaderChange, ReferenceChange, Shape, StatusChange, TypeChanges, Unlike } from './findings.ts'
+import type { AnswerChanges, Change, Content, Findings, HeaderChange, ReferenceChange, Shape, StatusChange, TypeChanges, Unlike, WithoutAttributes } from './findings.ts'
 
 /** How many items a list of the content names before it gives the rest as a count. The shape is always whole. */
 const SHOWN = 8
@@ -131,11 +131,22 @@ const unlikeLine = (entry: Unlike): string => {
   }
 }
 
+/** A line for each type, with its languages only where their numbers differ. */
+const bareLines = (bare: WithoutAttributes[]): string[] => [...new Set(bare.map(({ type }) => type))].flatMap((type) => {
+  const byCount = new Map<string, string[]>()
+  for (const { language, from, to } of bare.filter((one) => one.type === type)) {
+    const count = from === to ? `${from} on each side` : `${from} in the old snapshot and ${to} in the new one`
+    byCount.set(count, [...(byCount.get(count) ?? []), language])
+  }
+  return [...byCount].map(([count, languages]) => `- \`${type}\`${byCount.size > 1 ? `, ${languages.join(', ')}` : ''}: ${count}`)
+})
+
 /** What a reader has to know before the findings. */
-const caveats = ({ unlike, limited, notCompared }: Findings): string[] => [
+const caveats = ({ unlike, limited, notCompared, withoutAttributes }: Findings): string[] => [
   ...(unlike.length ? [`These two were not made alike, so what follows can come from that and not from the site:\n\n${unlike.map(unlikeLine).join('\n')}`] : []),
   ...(limited.length ? [`Limited to some of their resources, so the ones that came or went are counted and not named: ${list(limited)}.`] : []),
   ...(notCompared.length ? [`Not compared, as only one of the two has a record of it: ${notCompared.join(', ')}.`] : []),
+  ...(withoutAttributes.length ? [`Not compared, as these resources have no attributes to match them by:\n\n${bareLines(withoutAttributes).join('\n')}`] : []),
 ]
 
 /**

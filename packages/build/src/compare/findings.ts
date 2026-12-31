@@ -76,6 +76,9 @@ export interface Content {
   writes: { added: string[], removed: string[] }
 }
 
+/** The resources of a type in one language that have no attributes and no relationships, and that no UUID pairs. `from` and `to` are how many there are. */
+export interface WithoutAttributes extends Change<number> { type: string, language: string }
+
 /** One thing that the two snapshots were made with differently. `unknown` is a side that does not say how it was made. */
 export type Unlike =
   | { what: 'unknown', from: 'recorded' | null, to: 'recorded' | null }
@@ -91,6 +94,8 @@ export interface Findings {
   limited: string[]
   /** What was not compared, as only one of the snapshots has it. */
   notCompared: string[]
+  /** The resources that have nothing to compare, of the types that both snapshots have. */
+  withoutAttributes: WithoutAttributes[]
   shape: Shape
   /** Left out with `--shape`. */
   content?: Content
