@@ -70,6 +70,12 @@ describe('the questions', () => {
     expect(asked).toEqual(['Name [snapshot]: ', 'Name [snapshot]: ', 'Requests file [none]: '])
   })
 
+  it('ask again when the default has a problem, as they do for the same answer', async () => {
+    const { questions, asked, out } = asking('', 'folder')
+    expect(await questions.text('Folder', { initial: 'file', check: (answer) => answer === 'file' ? 'That is a file.' : undefined })).toBe('folder')
+    expect([asked.length, out]).toEqual([2, ['That is a file.']])
+  })
+
   it('take `none` for nothing where that is the default', async () => {
     const { questions } = asking('none')
     expect(await questions.text('Requests file', { initial: '' })).toBe('')

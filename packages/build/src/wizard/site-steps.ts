@@ -152,7 +152,7 @@ const languagesIn = (answer: string): Record<string, string> => Object.fromEntri
 const checkLanguages = (answer: string): string | undefined => {
   const words = answer.split(/[\s,]+/).filter(Boolean)
   const prefixes = Object.values(languagesIn(answer))
-  if (!words.length || words.some((word) => !/^[a-z][\w-]*(?:=[\w-]*)?$/i.test(word))) return 'Write each language as its langcode, or as its langcode and prefix, such as `en, es=es`.'
+  if (!words.length || words.some((word) => !/^[a-z][\w-]*(?:=[^=/?#]*)?$/i.test(word))) return 'Write each language as its langcode, or as its langcode and prefix, such as `en, es=es`.'
   return new Set(prefixes).size === prefixes.length && prefixes.length === words.length ? undefined : 'Each language needs a prefix of its own, and one of them can have none.'
 }
 

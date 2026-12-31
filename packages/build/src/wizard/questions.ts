@@ -8,7 +8,7 @@ export class Back extends Error {}
 /** What a text may be. Without `initial` it needs an answer, and an empty one means none. */
 export interface TextOptions {
   initial?: string
-  /** Gives what is wrong with an answer. The question is then asked again. */
+  /** Gives what is wrong with an answer, be it typed or the default. The question is then asked again. */
   check?: (answer: string) => string | undefined
 }
 
@@ -50,7 +50,7 @@ export const createQuestions = (prompter: Prompter, print: (line: string) => voi
     for (;;) {
       const given = await answerTo(prompter.ask, `${question}${shown}: `)
       const answer = given === '' || (initial === '' && given === NONE) ? initial : given
-      const problem = answer === undefined ? 'This needs an answer.' : given === '' ? undefined : unwritable(answer) ?? check?.(answer)
+      const problem = answer === undefined ? 'This needs an answer.' : unwritable(answer) ?? check?.(answer)
       if (answer !== undefined && !problem) return answer
       print(problem!)
     }

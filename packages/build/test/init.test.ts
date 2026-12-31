@@ -11,7 +11,7 @@ import { row, serveSite } from './sanitize-site'
 import { scripted } from './scripted'
 import { closeServers, lines, serve } from './serve'
 import type { Answer, Seen } from './serve'
-import { hiddenLanguages, inLanguage, LIST, listed, missing, oneLanguage, twoLanguages } from './wizard-site'
+import { hiddenLanguages, index, inLanguage, LIST, listed, missing, oneLanguage, twoLanguages } from './wizard-site'
 
 afterEach(() => { closeServers(); vi.restoreAllMocks() })
 
@@ -252,6 +252,13 @@ describe('the languages', () => {
     expect(code).toBe(2)
   })
 
+  it('can have a prefix with a full stop in it, as the site gives it', async () => {
+    const { base } = await site({ [LIST]: listed(['en'], '/en.gb'), '/jsonapi': index(['node--page']), '/en.gb/jsonapi': index(['node--page'], 'en', '/en.gb') })
+    const { config, asked } = await init(base)
+    expect(asked.filter((question) => question.startsWith('Languages'))).toEqual(['Languages, each with its prefix after `=` [en=en.gb]: '])
+    expect(languages(config)).toEqual([{ en: 'en.gb' }, 'en'])
+  })
+
   it('are English without a prefix where the site names none', async () => {
     const { base } = await serveSite({ types: { 'node--page': [] } })
     const { config, text } = await init(base)
@@ -428,6 +435,10 @@ describe('what the snapshot holds', () => {
     const { text, config } = await init(base, { 'Folder to write': [join(dir, 'file'), join(dir, 'folder')] })
     expect(text).toContain('file is not a folder.')
     expect(config).toMatchObject({ out: join(dir, 'folder') })
+    // The name is the default for the folder.
+    const byDefault = await init(base, { 'Name of the snapshot': join(dir, 'file'), 'Folder to write': ['', join(dir, 'folder')] })
+    expect(byDefault.text).toContain('file is not a folder.')
+    expect(byDefault.config).toMatchObject({ out: join(dir, 'folder') })
   })
 })
 
