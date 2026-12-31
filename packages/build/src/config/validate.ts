@@ -10,6 +10,8 @@ export interface Schema {
   type?: 'object' | 'array' | 'string' | 'boolean' | 'number' | 'integer'
   /** The least a number may be. */
   minimum?: number
+  /** The most a number may be. */
+  maximum?: number
   enum?: Array<string | boolean>
   /** Refuses an empty string. */
   minLength?: 1
@@ -69,6 +71,7 @@ const CHECKS: Record<string, Check> = {
   enum: (value, schema, path) => schema.enum!.some((item) => item === value) ? [] : [`\`${path}\` must be ${schema.enum!.map((item) => JSON.stringify(item)).join(' or ')}.`],
   minLength: (value, _schema, path) => value === '' ? [`\`${path}\` must not be empty.`] : [],
   minimum: (value, schema, path) => typeof value === 'number' && value < schema.minimum! ? [`\`${path}\` must be ${schema.minimum} or more.`] : [],
+  maximum: (value, schema, path) => typeof value === 'number' && value > schema.maximum! ? [`\`${path}\` must be ${schema.maximum} or less.`] : [],
   required: (value, schema, path) => isFields(value) ? schema.required!.filter((key) => !Object.hasOwn(value, key)).map((key) => `\`${at(path, key)}\` is required.`) : [],
   properties: (value, schema, path) => isFields(value) ? Object.entries(schema.properties!).flatMap(([key, item]) => Object.hasOwn(value, key) ? validate(value[key], item, at(path, key)) : []) : [],
   additionalProperties: (value, schema, path) => {

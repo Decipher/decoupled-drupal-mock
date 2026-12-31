@@ -91,6 +91,14 @@ describe('the shipped schema and the validator', () => {
     expect(validate({ ...base, politeness: { delayMs: -1 } }, schema)).toEqual(['`politeness.delayMs` must be 0 or more.'])
   })
 
+  it('refuse a delay longer than a timer can wait, which Node would cut to a millisecond', () => {
+    const most = values(schema).filter(({ item }) => item.maximum !== undefined)
+    expect(most.map(({ path }) => path)).toEqual(['politeness.delayMs'])
+    const delayed = (delay: string): unknown => ({ ...base, politeness: JSON.parse(`{"delayMs": ${delay}}`) as unknown })
+    expect(validate(delayed('2147483647'), schema)).toEqual([])
+    for (const delay of ['2147483648', '1e400']) expect(validate(delayed(delay), schema)).toEqual(['`politeness.delayMs` must be 2147483647 or less.'])
+  })
+
   it('refuse a fraction where a whole number is asked for', () => {
     expect(validate({ ...base, politeness: { maxRequests: 2.5, delayMs: 2.5 } }, schema)).toEqual(['`politeness.maxRequests` must be a whole number, not a fraction.'])
   })

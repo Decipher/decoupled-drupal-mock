@@ -203,9 +203,10 @@
       "additionalProperties": false,
       "properties": {
         "delayMs": {
-          "description": "The wait before each request but the first, in milliseconds. 0 by default, and 250 when `record` reads a site that may be production.",
+          "description": "The wait before each request but the first, in milliseconds. 0 by default, and 250 when `record` reads a site that may be production. A timer waits no longer than 2147483647.",
           "type": "number",
-          "minimum": 0
+          "minimum": 0,
+          "maximum": 2147483647
         },
         "maxRequests": {
           "description": "The most requests to send in all, the ones sent again and the ones a redirect leads to among them. A run that meets it stops, writes no snapshot and exits with 4. No cap by default.",
