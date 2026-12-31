@@ -69,7 +69,8 @@ describe('the snapshot block', () => {
     const written = JSON.stringify(blockOf(run))
     expect(written).not.toMatch(/planted|kept\.|127\.0\.0\.1|localhost|https?:|site\.test|drupal\.invalid/i)
     expect(written).not.toContain(token)
-    expect(written).not.toContain(new URL(`http://${run.seen[0]!.headers.host}`).port)
+    // The digits alone can be in the hash of the rules by chance.
+    expect(written).not.toContain(`:${new URL(`http://${run.seen[0]!.headers.host}`).port}`)
     expect(JSON.stringify(run.manifest())).not.toContain(token)
   })
 })
