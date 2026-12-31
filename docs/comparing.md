@@ -121,7 +121,7 @@ GET /jsonapi/node/article?page%5Blimit%5D=7
   data: the site has 6 and the mock 7
 ```
 
-It counts the mismatches by their kind, then prints each request with the first place where the answers differ. The place is a path of keys. A value of a body is never printed, and neither is a key that looks like an id or a text. The request is printed as it was recorded, so it can have a value in its query.
+It counts the mismatches by their kind, then prints each request with the first place where the answers differ. The place is a path of keys. A value of a body is never printed, and neither is a key that looks like an id, a telephone number or a text. The request is printed as it was recorded, so it can have a value in its query.
 
 | Exit code | When                                                                     |
 | --------- | ------------------------------------------------------------------------ |
