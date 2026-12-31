@@ -25,6 +25,7 @@ const refusalOf = ({ status, headers }: Response): string => {
 /** Downloads every public file the recorded languages name. */
 export const recordFiles = async ({ client, languages, log, snapshot }: Pick<RecordContext, 'client' | 'languages' | 'log' | 'snapshot'>): Promise<void> => {
   const publicFiles = publicFilesOf(Object.values(languages).flatMap(({ resources }) => resources['file--file'] || []))
+  let kept = 0
   for (const url of publicFiles) {
     // Drupal writes a name into a URL encoded, and the server looks for the name itself.
     const name = decodeURIComponent(url.slice(PUBLIC.length))
@@ -41,6 +42,7 @@ export const recordFiles = async ({ client, languages, log, snapshot }: Pick<Rec
     if (!response.ok) { log(`  file ${url}: ${refusalOf(response)}, left out`); continue }
     const bytes = await response.arrayBuffer().catch((err: unknown) => { throw new SiteError(`GET ${url} stopped half way: ${(err as Error).message}`) })
     snapshot.writeBytes(`files/${name}`, Buffer.from(bytes))
+    kept++
   }
-  log(`${publicFiles.size} public files kept`)
+  log(`${kept} public files kept`)
 }

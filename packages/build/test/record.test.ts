@@ -171,10 +171,19 @@ describe('a public file that fails', () => {
   it('is left out and logged, and stops the build when the client says so', async () => {
     const broken = recording(new Error('no route'))
     await broken.done
-    expect(broken.lines).toEqual(['  file /sites/default/files/a.png: no route, left out', '  file /sites/default/files/b.png: no route, left out', '2 public files kept'])
+    expect(broken.lines).toEqual(['  file /sites/default/files/a.png: no route, left out', '  file /sites/default/files/b.png: no route, left out', '0 public files kept'])
     const busy = recording(new SiteBusyError('busy'))
     await expect(busy.done).rejects.toThrow('busy')
     expect(busy.lines).toEqual([])
+  })
+
+  it('is not counted among the ones that are kept', async () => {
+    const lines: string[] = []
+    const kept: string[] = []
+    const client = { request: (url: string) => Promise.resolve(new Response('image', { status: url.endsWith('a.png') ? 200 : 404 })) } as unknown as SiteClient
+    await recordFiles({ client, languages, log: (line) => lines.push(line), snapshot: { writeBytes: (file: string) => kept.push(file) } as never })
+    expect(kept).toEqual(['files/a.png'])
+    expect(lines).toEqual(['  file /sites/default/files/b.png: 404, left out', '1 public files kept'])
   })
 
   it('stops the build when it breaks off half way', async () => {
