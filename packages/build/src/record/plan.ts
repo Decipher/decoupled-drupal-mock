@@ -29,7 +29,7 @@ const typeLine = (policy: Policy, skipTypes: string[], type: string): string => 
 
 /** What becomes of unpublished content, as far as the config and the module list tell. */
 const unpublishedLines = ({ unpublished, unpublishedWithNodeAccess }: Policy, { drupal: { modules }, modulesUnknown }: GivenOptions): string[] => {
-  if (unpublished === 'drop') return ['Unpublished content: left out.']
+  if (unpublished === 'drop') return ['Unpublished content: left out, unless it is published in another language or a rule keeps its type.']
   const added = typeof unpublished === 'string' ? [] : Object.keys(unpublished)
   const found = nodeAccessIn(modules)
   return [
@@ -56,7 +56,7 @@ const familyLines = ({ languages, auth, drupal, sanitize, hiddenFields, routes =
     '  Each account that is kept, by its id',
     `  A filter by each field of a type${hiddenFields ? ', and by the fields a reader cannot see' : ''}`,
     '  Decoupled Router, for each path of the content',
-    ...(auth && sanitize && sanitize.unpublished !== 'drop' ? ['  Decoupled Router with the token as well, for each path of the unpublished content that is kept, and one such resource of each type as a visitor'] : []),
+    ...(auth && sanitize ? ['  Decoupled Router with the token as well, for each path of the unpublished content that is kept, and one such resource of each type as a visitor'] : []),
     '  The menus, the views and the decoupled settings, and the content API of Canvas Headless where the site has it',
     ...(routes.length ? [`  Paths of \`routes\`: ${routes.length}`] : []),
     ...(oracle.length ? [`  Lines of the requests file: ${oracle.length}`] : []),

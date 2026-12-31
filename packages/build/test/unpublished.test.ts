@@ -226,7 +226,8 @@ describe('a plan', () => {
 
   it('says what becomes of unpublished content', async () => {
     expect(await planned({})).toEqual([KEPT, ASKED])
-    expect(await planned({ sanitize: { unpublished: 'drop' } })).toEqual(['Unpublished content: left out.'])
+    // Some stays with that setting too, and the router and a visitor are asked for it.
+    expect(await planned({ sanitize: { unpublished: 'drop' } })).toEqual(['Unpublished content: left out, unless it is published in another language or a rule keeps its type.', ASKED])
     expect(await planned({ sanitize: { unpublished: { node: { read: [{ permissions: ['x'] }] } } } })).toEqual([KEPT.replace('reads it.', 'reads it and what the config adds to them for node.'), ASKED])
   })
 
