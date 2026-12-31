@@ -2,7 +2,7 @@
 # Records a Drupal site on a schedule and publishes the snapshot as a private package of this project.
 #
 # Before you copy it:
-#   - Commit the `snapshot.config.json` that `decoupled-drupal-mock-snapshot init` wrote.
+#   - Commit the `snapshot.config.json` that `decoupled-drupal-mock-snapshot init` wrote, with `out` set to `snapshot`.
 #   - Set SNAPSHOT_PACKAGE below. Its scope can be any name.
 #   - Set two CI/CD variables. Mask and protect both, so that only a protected branch gets them.
 #       SNAPSHOT_SITE_URL       the address of the staging site

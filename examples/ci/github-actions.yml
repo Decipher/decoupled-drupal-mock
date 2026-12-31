@@ -2,7 +2,7 @@
 # Records a Drupal site on a schedule and publishes the snapshot as a private package on GitHub Packages.
 #
 # Before you copy it to `.github/workflows/snapshot.yml`:
-#   - Commit the `snapshot.config.json` that `decoupled-drupal-mock-snapshot init` wrote.
+#   - Commit the `snapshot.config.json` that `decoupled-drupal-mock-snapshot init` wrote, with `out` set to `snapshot`.
 #   - Set SNAPSHOT_PACKAGE below. GitHub Packages needs the owner of this repository as its scope, in lower case.
 #   - Add an environment named `snapshot` to the repository, limited to the default branch, with two secrets.
 #       SNAPSHOT_SITE_URL       the address of the staging site
