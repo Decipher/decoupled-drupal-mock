@@ -29,7 +29,9 @@ const tokenFor = async (client: SiteClient, identities: Identities | undefined, 
 const clean = async ({ client, log, authorized }: RecordContext, created: string[]): Promise<void> => {
   for (const path of created) {
     const response = await client.request(path, { method: 'DELETE', headers: { ...authorized() } }).catch((err: unknown) => {
-      throw err instanceof StopError ? new StopError(`${err.message} The script's content is still in the Drupal.`) : err
+      // The same error with more to say, as its class decides the exit code.
+      if (err instanceof StopError) err.message += ' The script\'s content is still in the Drupal.'
+      throw err
     })
     log(`  cleaned up ${path}: ${response.status}`)
     if (response.status !== 204 && response.status !== 404) throw new SiteError(`DELETE ${path} answered ${response.status}: the script's content is still in the Drupal.`)
