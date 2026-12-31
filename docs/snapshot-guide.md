@@ -59,6 +59,14 @@ A run sends thousands of requests, even for a small site. When the host name doe
 { "politeness": { "delayMs": 500, "maxRequests": 20000 } }
 ```
 
+**A recording can add errors to the site's log.** `record` tries filters by the fields of each type, to learn how the site answers them. Drupal fails at some with a 500 and logs each one. `record` tries one of each kind, which comes to between 8 and 25 on the sites of the presets. The end of the run says how many there were:
+
+```text
+Filters that the site failed to answer, which it can have logged as errors: 12. Not tried, as others like them failed: 96
+```
+
+**These failures don't stop a run on a sound site.** `stopAfterErrors` counts them apart. After that many in a row, 3 by default on a production site, `record` asks for something that the site had answered before. It stops only when that fails too. Without `stopAfterErrors` there is no such check. With `stopOn503`, a 503 to a filter stops the run as any other 503 does. Each filter counts towards `maxRequests`, and a slow one towards `stopAfterSlow`.
+
 `staging.example.org` looks like a copy, by its first label. `staging.example.de` is taken for production, as the tool can't tell how many labels a registered domain has below a country's domain.
 
 `setup` and `teardown` do write to a site, as the next section describes. `author` does too, and is only for this project's presets.
@@ -69,6 +77,8 @@ A run sends thousands of requests, even for a small site. When the host name doe
 | ---------------------- | ----------------------------------------------------------------------- | --------------------------------- |
 | `visitor`, the default | What the public reads                                                   | Nothing                           |
 | `administrator`        | The same, and also configuration, hidden fields and unpublished content | A Simple OAuth client, or a token |
+
+**There is nothing between the two.** You can't yet record what a signed-in member sees, or any other role. A type that a visitor can't read is left out by default. The action [`keep`](sanitization.md#rules) keeps it, but the snapshot doesn't say who reads it. That goes for a type that a module of your own guards with an access hook too. The mock refuses it to a visitor and shows all of it to any account that signs in.
 
 Start as a visitor, and look at what your frontend misses. A frontend that reads its display settings from JSON:API often needs the administrator level, as a visitor may not read those.
 
