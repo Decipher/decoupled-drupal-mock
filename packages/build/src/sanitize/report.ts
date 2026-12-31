@@ -49,6 +49,8 @@ export interface Report {
   /** The accounts by role, by their made-up names. */
   accounts: Record<string, string[]>
   sweep: SweepCounts
+  /** How many accounts that are not in the snapshot had their names and addresses looked for too. */
+  accountsSearched: number
   /** The recorded routes and the requests file. */
   recordings: { routesRewritten: number, routesLeft: number, referencesEmptied: number, pagesReplaced: number, requestsLeft: RequestsLeft }
   files: { kept: number, bytes: number, left: Record<string, number> }
@@ -95,7 +97,7 @@ const fieldSections = ({ replaced, invalid, personal, keptByRule, accounts }: Re
     ...table(['Role', 'Accounts'], Object.entries(accounts).map(([role, names]) => [code(role), names.join(', ')]), 'No account to sign in as was kept.')],
 ]
 
-const sweepSection = ({ sweep }: Report): string[] => ['## The search for replaced values', `${soughtLine(sweep)}.`, ...hitsOf(sweep).flatMap(([outcome, places]) => [
+const sweepSection = ({ sweep, accountsSearched }: Report): string[] => ['## The search for replaced values', `${soughtLine(sweep)}.`, ...(accountsSearched ? [`Accounts that are not in the snapshot and whose names and addresses were looked for too: ${accountsSearched}.`] : []), ...hitsOf(sweep).flatMap(([outcome, places]) => [
   '', `### ${OUTCOME_WORDS[outcome]}: ${totalOf(sweep.hits[outcome])}`, '', ...table(['Place', 'Hits'], places.map(([place, count]) => [place.includes('.') ? code(place) : place, count]), 'None.'),
 ])]
 

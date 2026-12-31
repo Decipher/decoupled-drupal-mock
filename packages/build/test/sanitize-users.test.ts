@@ -117,7 +117,8 @@ describe('the accounts a config asks for', () => {
     const { resources, out, lines } = await record({ keep: 'none' })
     expect(resources('user--user')).toBeUndefined()
     expect(out).toContain('Accounts kept: 0, which the config names')
-    expect(lines().join()).not.toMatch(/user\/user\/\w/)
+    // Their names are still looked for, and one is not in the list that they are read from.
+    expect(lines().filter((line) => /user\/user\/\w/.test(line))).toEqual(['GET /jsonapi/user/user/gone'])
   })
 
   it('can be all of them, read as a list', async () => {

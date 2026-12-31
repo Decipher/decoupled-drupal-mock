@@ -134,6 +134,11 @@ const passedFor = ({ text, source, owner, plain }: Original, { words, values }: 
 export interface Originals {
   /** Takes what was replaced in a resource. */
   add: (resource: Resource, changes: Change[], isAccount: boolean) => void
+  /**
+   * Takes the names and the addresses of an account that is left out, which a text can still have. Its other values are not
+   * taken, as one that a kept account has too would pass for a value that several people share.
+   */
+  addLeftOut: (account: Resource, changes: Change[]) => void
   /** Sorts what was taken by whether it is looked for. */
   sorted: (vocabulary: Vocabulary) => Sorted
 }
@@ -143,7 +148,7 @@ export const createOriginals = (): Originals => {
   const found = new Map<string, Original>()
   /** Every made-up value. */
   const made = new Set<string>()
-  const add: Originals['add'] = (resource, changes, ofAccount) => {
+  const take = (resource: Resource, changes: Change[], ofAccount: boolean, takes: (source: Source) => boolean): void => {
     const owner = idOf(resource)
     for (const change of changes) {
       const { field, replacer, original, replacement } = change
@@ -151,9 +156,10 @@ export const createOriginals = (): Originals => {
       // the account's, which its own field gives. A relationship holds references.
       if (replacer === 'utc' || replacer === 'epoch' || plainName(field) === 'metatag' || !Object.hasOwn(resource.attributes ?? {}, field)) continue
       for (const { text, replacement: to, property } of leavesOf(original, replacement)) {
+        const source = sourceOf(text, change)
+        if (!takes(source)) continue
         made.add(to)
         const known = found.get(text)
-        const source = sourceOf(text, change)
         const plain = replacer === 'address' && property !== undefined && SHARED_PARTS.has(plainName(property))
         if (known) {
           if (known.owner !== owner) known.owner = undefined
@@ -166,6 +172,8 @@ export const createOriginals = (): Originals => {
       }
     }
   }
+  const add: Originals['add'] = (resource, changes, isAccount) => { take(resource, changes, isAccount, () => true) }
+  const addLeftOut: Originals['addLeftOut'] = (account, changes) => { take(account, changes, true, (source) => source === 'name' || source === 'address') }
   const sorted: Originals['sorted'] = (vocabulary) => {
     const result: Sorted = { sought: [], passed: [], counts: { short: 0, common: 0 } }
     for (const original of found.values()) {
@@ -178,5 +186,5 @@ export const createOriginals = (): Originals => {
     }
     return result
   }
-  return { add, sorted }
+  return { add, addLeftOut, sorted }
 }

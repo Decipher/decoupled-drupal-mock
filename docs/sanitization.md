@@ -40,7 +40,7 @@ node --experimental-strip-types packages/build/src/cli.ts check dump --strict
 
 It prints how many it found by file, type and field, and never a value:
 
-- An email address outside `example.com`.
+- An email address outside `example.com`. The made-up ones are there, so a real one there is not counted either.
 - A value under a key that names a secret, as [Configuration](#configuration) lists them.
 - What looks like a telephone number.
 - An IP address outside the ranges for documentation.
@@ -62,6 +62,10 @@ An account is kept when a kept resource refers to it through a relationship. Its
 What accounts say of each other does not keep one. A reference to an account that is not kept is emptied.
 
 A visitor may read an account without its internal id. Then the name is made from the UUID, unless a reference has the id.
+
+A page can thank somebody whose account is not kept, such as the author of a draft. So `record` also reads the accounts that left out content refers to. Their names and addresses are [looked for](#the-search-for-replaced-values) and get the same made-up ones, and nothing else of them is used.
+
+An account that no content refers to is not read, so its name stays in a text. `"keep": "all"` reads every account. None is read when `skipTypes` or a `drop` rule names their type.
 
 ## Configuration
 
@@ -85,6 +89,8 @@ Some of the values are ordinary words. An account called `editor` would lose tha
 - A name of one word that the site's own configuration, types or fields use too.
 - A value that is the same as a whole value of configuration, such as the label of a block.
 - A date, a UUID, a town or a postcode, and anything from a metatag.
+
+The report says how many accounts were looked for that are not in the snapshot.
 
 The run counts how often the names among them still stand, by type and field. It also counts the names that were looked for and that stay:
 

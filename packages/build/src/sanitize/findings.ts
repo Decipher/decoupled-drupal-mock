@@ -30,6 +30,8 @@ export interface Findings {
   /** How many pages of the site's theme were replaced. */
   pages: number
   sweep: SweepCounts
+  /** How many accounts that the snapshot does not have were looked for by their names and addresses. */
+  accountsSearched: number
   requests: RequestsLeft
   /** The rules of the config that nothing fits, by their keys. */
   unusedRules: string[]

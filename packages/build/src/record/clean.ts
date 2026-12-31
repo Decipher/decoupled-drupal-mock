@@ -44,6 +44,8 @@ export interface CleanRules {
   loses: (type: string) => boolean
   /** Whether a resource is a configuration entity. */
   isConfig: (resource: Resource) => boolean
+  /** The accounts that were read for their names and addresses alone. */
+  leftOut: Resource[]
   /** The recorded requests that were left out before, which this adds to. */
   left: RequestsLeft
 }
@@ -250,8 +252,12 @@ export const cleanSnapshot = (recording: Recording, rules: CleanRules): { findin
   const resources = readAll(recording.snapshot)
   decideRest(rules, resources)
   const kindOf: Replacements['kindOf'] = (type) => decisions.get(type)?.kind
-  const replacements: Replacements = { policy, kindOf, keyOf: stableKeys(resources, (type) => kindOf(type) === 'user'), storageOf: storageTypes(resources), isConfig }
+  // One that was read and then dropped is still among these, and a text can name it as well.
+  const accounts = [...rules.leftOut, ...resources.filter((resource) => kindOf(resource.type) === 'user' && isDropped(resource))]
+  const replacements: Replacements = { policy, kindOf, keyOf: stableKeys([...resources, ...accounts], (type) => kindOf(type) === 'user'), storageOf: storageTypes(resources), isConfig }
   const { originals, emptied, done } = applyRules(recording.snapshot, rules, replacements, typesAsked(recording, relationsOf(resources)))
+  // After the kept ones, so a name that two accounts have gets the made-up name of the one that is there.
+  for (const account of accounts) originals.addLeftOut(account, replaceValues(account, replacements).changes)
   const sweeper = createSweeper(originals.sorted(vocabularyOf(resources, isConfig)))
   const sweeping: SweepRules = { sweeper, isConfig, keeps: (type, field, property) => configFieldRule(policy, type, field, property)?.action === 'keep' }
   // A visitor does not get these fields of an account, and an answer that goes by one still tells of it.
@@ -261,6 +267,7 @@ export const cleanSnapshot = (recording: Recording, rules: CleanRules): { findin
     ...done,
     ...countKept(kept),
     sweep: sweeper.counts(),
+    accountsSearched: policy.users.anonymise ? new Set(accounts.map(idOf)).size : 0,
     requests: rules.left,
     unusedRules: unusedRules(policy, [...decisions.keys(), ...Object.values(recording.languages).flatMap(({ links }) => Object.keys(links))], resources),
     hasStorage: !!replacements.storageOf,

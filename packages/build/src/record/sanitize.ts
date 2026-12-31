@@ -5,6 +5,7 @@
  */
 
 import type { Resource, ResourceIdentifier } from 'decoupled-drupal-mock'
+import { mentionedAccounts } from '../sanitize/accounts.ts'
 import { findDrops } from '../sanitize/drops.ts'
 import type { Drops } from '../sanitize/drops.ts'
 import { idOf } from '../sanitize/keys.ts'
@@ -14,8 +15,10 @@ import { linesOf as cleaningLines } from '../sanitize/findings.ts'
 import type { RequestsLeft } from '../sanitize/findings.ts'
 import type { Reason } from '../sanitize/requests.ts'
 import { cleanSnapshot } from './clean.ts'
+import type { CleanRules } from './clean.ts'
 import type { LanguageReading, RecordContext } from './context.ts'
 import { readUsers } from './users.ts'
+import type { AccountsKept } from './users.ts'
 
 export interface Sanitizer {
   /** Whether a type is dropped whole. By its name alone that is known before it is read, and it is then not asked for. */
@@ -79,6 +82,13 @@ const prune = ({ resources }: LanguageReading, isDropped: (target: ResourceIdent
   }
 }
 
+/** Cleans a recording and logs what that did. */
+const cleanAndLog = (context: RecordContext, rules: CleanRules): ReturnType<typeof cleanSnapshot> => {
+  const cleaned = cleanSnapshot(context, rules)
+  for (const line of cleaningLines(cleaned.findings)) context.log(cleaned.findings.mask(line))
+  return cleaned
+}
+
 /**
  * Makes the sanitizer of one recording.
  *
@@ -90,10 +100,10 @@ export const createSanitizer = (policy: Policy): Sanitizer => {
   const leavesOut: Sanitizer['leavesOut'] = (type) => decisionOf(type).action === 'drop'
   const left: RequestsLeft = { dropped: 0, replaced: 0, named: 0, skipped: 0 }
   /** The accounts that are kept. None until that is known, and where all of them are. */
-  let users: ReadonlySet<string> | undefined
+  let users: AccountsKept | undefined
   const isAccount = (type: string): boolean => decisionOf(type).kind === 'user'
   const isDropped = (target: ResourceIdentifier): boolean =>
-    !NO_ENTITY.has(target.id) && (leavesOut(target.type) || drops.hidden.has(idOf(target)) || (users !== undefined && isAccount(target.type) && !users.has(target.id)))
+    !NO_ENTITY.has(target.id) && (leavesOut(target.type) || drops.hidden.has(idOf(target)) || (users !== undefined && isAccount(target.type) && !users.kept.has(target.id)))
   const readsLater: Sanitizer['readsLater'] = (type) => policy.users.keep !== 'all' && isAccount(type) && !leavesOut(type)
 
   const judge: Sanitizer['judge'] = async (context) => {
@@ -105,12 +115,14 @@ export const createSanitizer = (policy: Policy): Sanitizer => {
     for (const type of readings.flatMap(({ links }) => Object.keys(links))) if (leavesOut(type)) drops.decisions.set(type, decisionOf(type))
     skips.leaveOut([...drops.decisions.keys()].filter(leavesOut))
     for (const line of linesOf(drops, readings)) log(line)
+    // With what is dropped, as a page can thank the author of a draft. Names that stay need no search.
+    const mentioned = new Set(policy.users.anonymise ? mentionedAccounts(readings.flatMap(({ resources }) => Object.values(resources).flat()), isAccount).keys() : [])
     for (const reading of readings) prune(reading, isDropped)
     if (policy.users.keep === 'all') return
     // One that the site has renamed was read as a type like any other, as only its fields tell what it is.
     const types = [...new Set(readings.flatMap(({ links }) => Object.keys(links)))].filter((type) => readsLater(type) && !drops.decisions.has(type) && !options.skipTypes?.includes(type))
     const { keep, named } = policy.users
-    users = await readUsers(context, { types, isAccount, referenced: keep === 'referenced', named })
+    users = await readUsers(context, { types, isAccount, referenced: keep === 'referenced', named, mentioned })
     const { decisions, hidden, counts } = findDrops(policy, readings, isConfig, new Set(types))
     for (const [type, count] of counts) drops.counts.set(type, count)
     for (const [type, decision] of decisions) drops.decisions.set(type, decision)
@@ -125,18 +137,15 @@ export const createSanitizer = (policy: Policy): Sanitizer => {
     judge,
     leaveOutRequest: (reason) => { left[reason]++ },
     decided: () => ({ policy, drops }),
-    finish: (context) => {
-      const cleaned = cleanSnapshot(context, {
-        policy,
-        decisions: drops.decisions,
-        isDropped,
-        loses: (type) => (users !== undefined && isAccount(type)) || [...drops.hidden].some((id) => id.startsWith(`${type}:`)),
-        left,
-        // A type that only an answer holds was not asked about.
-        isConfig: (resource) => configOf(context, resource.type) ?? looksConfig(resource),
-      })
-      for (const line of cleaningLines(cleaned.findings)) context.log(cleaned.findings.mask(line))
-      return cleaned
-    },
+    finish: (context) => cleanAndLog(context, {
+      policy,
+      decisions: drops.decisions,
+      isDropped,
+      loses: (type) => (users !== undefined && isAccount(type)) || [...drops.hidden].some((id) => id.startsWith(`${type}:`)),
+      leftOut: users?.leftOut ?? [],
+      left,
+      // A type that only an answer holds was not asked about.
+      isConfig: (resource) => configOf(context, resource.type) ?? looksConfig(resource),
+    }),
   }
 }
