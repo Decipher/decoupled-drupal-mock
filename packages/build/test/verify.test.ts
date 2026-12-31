@@ -145,8 +145,12 @@ describe('a snapshot that `record` wrote', () => {
       expect(code).toBe(0)
       expect(reads().map(({ status }) => status)).toEqual([403, 200])
       const { out } = await runOn('verify', join(folder, 'dump'))
-      // The status of a draft is the visitor's. An answer of the administrator would be a 200.
-      expect(out.join('\n')).not.toMatch(/status: the site answered 403 and the mock 200/)
+      // The status of a draft is the visitor's. An answer of the administrator would be a 200, and a mismatch. The list is
+      // one, as the site of this test sends no `jsonapi` member.
+      expect(out.slice(0, 6)).toEqual([
+        'Recorded requests: 2', 'Answered as the site did: 1', 'Not answered as the site did: 1', '  jsonapi, not in the site: 1',
+        'GET /jsonapi/node/page', '  jsonapi: the site has nothing and the mock an object',
+      ])
     }
   })
 })
