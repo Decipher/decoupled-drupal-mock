@@ -49,8 +49,10 @@ const isPath = (word: string, exists: (path: string) => boolean): boolean => /[.
  * @throws {UsageError} When it asks for nothing the command can do.
  */
 export const readArgs = (argv: string[], exists: (path: string) => boolean): Asked => {
+  const given = argv.filter((word) => word.startsWith('-'))
   // An option is named without its value, which may be a secret.
-  const options = argv.filter((word) => word.startsWith('-')).map((word) => word.split('=')[0]!)
+  const nameOf = (word: string): string => word.split('=')[0]!
+  const options = given.map(nameOf)
   const [first, ...rest] = argv.filter((word) => !word.startsWith('-'))
   // The presets are recorded with a config and no command.
   const command = first === undefined || isCommand(first) ? first : isPath(first, exists) ? 'author' : undefined
@@ -58,6 +60,9 @@ export const readArgs = (argv: string[], exists: (path: string) => boolean): Ask
   const known = ['--help', '--version', ...(command ? OPTIONS[command] : [])]
   const unknown = options.find((option) => !known.includes(option))
   if (unknown) throw new UsageError(`${command ? `\`${command}\` does not take the option` : 'Unknown option'} ${unknown}.`)
+  // Every option is a switch. One with a value, such as `=false`, would be taken for the switch being on.
+  const valued = given.find((word) => word.includes('='))
+  if (valued) throw new UsageError(`The option ${nameOf(valued)} takes no value.`)
   if (options.includes('--help')) return { command: 'help' }
   if (options.includes('--version')) return { command: 'version' }
   if (!command) throw new UsageError('No command was given.')
