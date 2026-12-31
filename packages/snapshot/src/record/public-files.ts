@@ -141,14 +141,17 @@ export const filesOf = ({ languages }: Pick<RecordContext, 'languages'>): Resour
 /**
  * The ids of the files that the kept content uses: the ones that a resource refers to, or a media entity that one refers
  * to. A media entity that nothing refers to uses none. A text can have either in it, by its UUID. That can be in capitals,
- * so the ids are given in lower case.
+ * so the ids are given in lower case. There are none without a limit on all files, as no file is left out for another then.
+ *
+ * @param options - The config.
+ * @param kept - The resources as the snapshot has them, in each language.
  */
-const filesInUse = (context: Pick<RecordContext, 'languages'>): Set<string> => {
-  const kept = resourcesOf(context)
+export const filesInUse = (options: Pick<RecordContext['options'], 'files'>, kept: Resource[]): Set<string> => {
+  if (options.files?.maxTotalBytes === undefined) return new Set()
   /** The copies of each media entity, by its id. */
   const media = new Map<string, Resource[]>()
   for (const resource of kept) if (entityOf(resource.type) === 'media') media.set(resource.id.toLowerCase(), [...media.get(resource.id.toLowerCase()) ?? [], resource])
-  const files = new Set(filesOf(context).map(({ id }) => id.toLowerCase()))
+  const files = new Set(kept.filter(({ type }) => type === 'file--file').map(({ id }) => id.toLowerCase()))
   const used = new Set<string>()
   const next = kept.filter(({ id }) => !media.has(id.toLowerCase()) && !files.has(id.toLowerCase()))
   for (let resource = next.pop(); resource; resource = next.pop()) {
@@ -177,20 +180,18 @@ const createCounts = (mode: FilesMode) => {
 type Counter = ReturnType<typeof createCounts>
 
 /** Finds the files to keep, by their path, with the ones that content uses first, and counts the entities whose files are not among them. */
-const wantedFiles = (context: Pick<RecordContext, 'languages' | 'options' | 'publicPath'>, unused: ReadonlySet<string>, { leaveOut }: Counter): Map<string, Wanted> => {
+const wantedFiles = (context: Pick<RecordContext, 'languages' | 'options' | 'publicPath'>, { unusedFiles, usedFiles }: CleanedFiles, { leaveOut }: Counter): Map<string, Wanted> => {
   const wanted = new Map<string, Wanted>()
   const dimensions = dimensionsOf(resourcesOf(context))
-  // Only a limit on all of them leaves out one for another.
-  const inUse = context.options.files?.maxTotalBytes === undefined ? new Set<string>() : filesInUse(context)
   const left = new Map<string, string>()
   for (const entity of filesOf(context)) {
-    const place = unused.has(entity.id) ? 'nothing but an account refers to it' : placeOf(entity, context)
+    const place = unusedFiles.has(entity.id) ? 'nothing but an account refers to it' : placeOf(entity, context)
     if (typeof place === 'string') { left.set(entity.id, place); continue }
     const { filemime, filesize } = entity.attributes as { filemime?: string, filesize?: number }
     const known = wanted.get(place.path)
     // Two entities can be of one file, of which an image field may only name the second.
     const placeholder = { ...known?.placeholder, ...dimensions.get(entity.id), mime: filemime ?? known?.placeholder.mime ?? 'application/octet-stream' }
-    wanted.set(place.path, { url: place.url, placeholder, size: filesize ?? known?.size, used: inUse.has(entity.id.toLowerCase()) || !!known?.used })
+    wanted.set(place.path, { url: place.url, placeholder, size: filesize ?? known?.size, used: usedFiles.has(entity.id.toLowerCase()) || !!known?.used })
   }
   for (const reason of left.values()) leaveOut(reason)
   return new Map([...wanted].sort(([, a], [, b]) => Number(b.used) - Number(a.used)))
@@ -215,7 +216,7 @@ const limitOver = ({ maxFileBytes = Infinity, maxTotalBytes = Infinity }: FilesC
 }
 
 /** What the sanitizing decided of the files. */
-export interface CleanedFiles { unusedFiles: ReadonlySet<string>, pathOf: (path: string) => string }
+export interface CleanedFiles { unusedFiles: ReadonlySet<string>, usedFiles: ReadonlySet<string>, pathOf: (path: string) => string }
 
 /** What the run prints of the files. */
 const linesOf = ({ kept, placeholders, left }: FilesReport): string[] => [
@@ -230,16 +231,17 @@ const linesOf = ({ kept, placeholders, left }: FilesReport): string[] => [
  * @param context - The recording, once everything else is read.
  * @param cleaned - What the sanitizing decided of them.
  * @param cleaned.unusedFiles - The ids of file entities whose files are left out.
+ * @param cleaned.usedFiles - The ids of the ones that go first, from `filesInUse`.
  * @param cleaned.pathOf - Gives the path a file has in the snapshot.
  * @returns What became of them, in counts.
  */
-export const recordPublicFiles = async (context: RecordContext, { unusedFiles, pathOf }: CleanedFiles = { unusedFiles: new Set(), pathOf: (path) => path }): Promise<FilesReport> => {
+export const recordPublicFiles = async (context: RecordContext, cleaned: CleanedFiles = { unusedFiles: new Set(), usedFiles: filesInUse(context.options, resourcesOf(context)), pathOf: (path) => path }): Promise<FilesReport> => {
   const { options: { files: config = {} }, snapshot, publicPath, sanitizer, log } = context
   const { mode = 'bundle' } = config
   const counter = createCounts(mode)
   const { counts, leaveOut, replace } = counter
   leaveOut('private', sanitizer?.decided().drops.counts.get('file--file')?.private ?? 0)
-  const wanted = new Map([...wantedFiles(context, unusedFiles, counter)].map(([path, file]) => [pathOf(path), file]))
+  const wanted = new Map([...wantedFiles(context, cleaned, counter)].map(([path, file]) => [cleaned.pathOf(path), file]))
   const list: FilesList = { path: publicPath, placeholders: {} }
   const putPlaceholder = (path: string, { placeholder }: Wanted, reason: string, size?: number): void => {
     list.placeholders[path] = placeholder
