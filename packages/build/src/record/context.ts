@@ -121,8 +121,10 @@ export interface LanguageReading {
   listed: Record<string, Resource[]>
   /** The last page of each type's collection, as the administrator read it. */
   tails: Record<string, Tail>
-  /** What Drupal reported as omitted on the administrator's crawl, by collection: resources no user reads. */
+  /** What Drupal reported as omitted on the administrator's crawl, by collection: resources its reader is refused. */
   phantom: Record<string, Set<string>>
+  /** The copies that a visitor or an account got of those, by collection and id. */
+  copies: Record<string, Map<string, Resource>>
   /** What a visitor may read of each type, where it is not everything. */
   access: Record<string, Access>
   /** What Drupal answers a filter on each field, per type. A path is the same in every language, so only the default one is asked. */

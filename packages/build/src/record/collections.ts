@@ -22,6 +22,7 @@ import { accessWithGaps, findGaps, watchPages } from './gaps.ts'
 import { filtersFile, matchingFields, probeHidden } from './hidden-fields.ts'
 import { keepOrder } from './order.ts'
 import { collect, getInTime, getSteady, SINGLE, TIMED_OUT, UNREADABLE } from './pages.ts'
+import { placePhantoms, resourcesFile, takeCopies } from './phantoms.ts'
 import { withVisitorLinks } from './reader-links.ts'
 import { keyOf, record } from './routes.ts'
 import { cannotList } from './skip-types.ts'
@@ -29,24 +30,6 @@ import { watchTail } from './tail.ts'
 
 /** Whether no build reads a type, such as Simple OAuth's tokens, which hold each token's identifier. */
 const isNeverRead = (type: string): boolean => NEVER_READ.some((pattern) => matches(pattern, type))
-
-/**
- * Places among the resources of a type the ones that Drupal omitted for the build's own reader. With its data in the dump
- * one filters and sorts as Drupal's does, and is never served.
- */
-const placePhantoms = async ({ options, log, omissions, hasToken }: RecordContext, type: string, ids: string[], full: Resource[]): Promise<void> => {
-  let bare = 0
-  for (const id of ids) {
-    const attributes = await options.phantomData?.(type, id)
-    // Without its data it still takes its place, and answers 403 by its id.
-    full.push({ type, id, ...(attributes ? { attributes } : {}) })
-    if (attributes) continue
-    bare++
-    // Nothing is dropped yet when a snapshot is read, and this can be a draft. So `record` only gives their number.
-    if (!omissions) log(`  ${type}: ${id} is omitted for every user and has no data, so no filter finds it`)
-  }
-  if (omissions && bare) log(`  ${type}: ${bare} omitted for ${hasToken ? 'every user' : 'this reader'}, and without data, so no filter finds ${bare === 1 ? 'it' : 'them'}`)
-}
 
 /**
  * What a build without a token learns of a visitor's access from its own read, which was a visitor's. No other reader
@@ -98,10 +81,10 @@ const readVisitor = async (context: RecordContext, reading: LanguageReading, typ
   })
   if (entry) access[type] = entry
   if (context.readOnly) shareLinks(reading, type, full, seen)
-  const ids = [...reading.phantom[href]!]
-  if (!ids.length) return seen
+  if (!reading.phantom[href]!.size) return seen
+  const ids = takeCopies(context, reading, href, seen)
   access[type] = { ...access[type], phantom: ids }
-  await placePhantoms(context, type, ids, full)
+  await placePhantoms(context, type, ids, full, reading.copies[href])
   return seen
 }
 
@@ -161,7 +144,7 @@ export const recordType = async (context: RecordContext, reading: LanguageReadin
   reading.listed[type] = full
   if (!full.length) return
   reading.resources[type] = full
-  snapshot.write(`resources/${reading.langcode}/${type}.json.gz`, full)
+  snapshot.write(resourcesFile(reading.langcode, type), full)
 }
 
 /**

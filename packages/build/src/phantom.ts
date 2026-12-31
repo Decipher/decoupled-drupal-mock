@@ -1,3 +1,11 @@
+import type { Access } from 'decoupled-drupal-mock'
+
+/** The phantoms of a type that the reader of an access gets nothing of. One that it reads is in its `visible`. */
+export const unreadPhantoms = ({ phantom, visible }: Access = {}): Set<string> => {
+  const read = new Set(visible)
+  return new Set(phantom?.filter((id) => !read.has(id)))
+}
+
 /** A config entity's array as JSON:API's attributes: `id` is `drupal_internal__id`, `uuid` and `_core` are not attributes. */
 const attributesOf = (entity: Record<string, unknown>): Record<string, unknown> => {
   const { uuid: _uuid, _core, id, ...rest } = entity

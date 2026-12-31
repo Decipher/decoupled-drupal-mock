@@ -157,6 +157,7 @@ A failure exits with the code of its class, and `exit.ts` is the one place that 
 | `record/access.ts`             | What a visitor or an account may read of each type                                   |
 | `record/reader-links.ts`       | The links of a resource that a visitor gets, in an administrator's copy of it        |
 | `record/omissions.ts`          | What Drupal says it omits, which resource that is, and that `jsonapi.debug` is on    |
+| `record/phantoms.ts`           | What Drupal refuses the administrator, and the copy of a reader that gets it         |
 | `record/phantom-values.ts`     | The values of what Drupal omits, from the filters that matched it                    |
 | `record/gaps.ts`               | Where a list has places that the reader gets nothing for, when Drupal names none     |
 | `record/order.ts`              | The order of a type of configuration, as the site gives it to a visitor              |
@@ -255,9 +256,11 @@ A preset has neither, and no rules. `author` names the types that have unpublish
 With `jsonapi.debug` on, a list names the resources that it omits. `access/<langcode>.json.gz` has their ids under two keys of the type:
 
 - `omitted` has the ones that take a place in a visitor's page.
-- `phantom` has the ones that the build's own reader could not read either. Each also has a place among the resources of its type, without data. The mock answers 403 for it.
+- `phantom` has the ones that the build's own reader could not read either. Each also has a place among the resources of its type. The mock answers 403 for it, unless the reader's own access has it in `visible`.
 
-A phantom has the values that a recorded request filtered by when Drupal named it in the answer. They are on its row as `attributes`, so the mock names it for the same filter. `record/phantom-values.ts` learns them from the requests file and from `routes`. It takes an `=` in the root group or in groups of AND, and nothing from an answer with `include`, as that also names what a relationship leads to. A learned value is sanitized like any other. One that a rule or the sweep replaces is taken back, as its request is left out too.
+Some modules refuse an administrator what they give a visitor, such as a block that is only shown to visitors. The snapshot has the visitor's own copy of such a phantom, with its links and relationships, and its id is in the visitor's `visible`. For a preset with `accountAccess`, one that no visitor reads has the copy of the first account that does. `record/phantoms.ts` sees to both.
+
+One that nobody reads is without data. `author` asks the site itself for the attributes of configuration, through drush. A phantom without data has the values that a recorded request filtered by when Drupal named it in the answer. They are on its row as `attributes`, so the mock names it for the same filter. `record/phantom-values.ts` learns them from the requests file and from `routes`. It takes an `=` in the root group or in groups of AND, and nothing from an answer with `include`, as that also names what a relationship leads to. A learned value is sanitized like any other. One that a rule or the sweep replaces is taken back, as its request is left out too.
 
 A recording without a token has a visitor as its own reader, so there `phantom` can have a resource that an administrator reads. A preset recorded without a token has neither key.
 

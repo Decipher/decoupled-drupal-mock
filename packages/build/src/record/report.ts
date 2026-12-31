@@ -5,6 +5,7 @@
  */
 
 import type { Access } from 'decoupled-drupal-mock'
+import { unreadPhantoms } from '../phantom.ts'
 import type { Drops } from '../sanitize/drops.ts'
 import type { FieldChoice } from '../sanitize/field-rules.ts'
 import { totalOf } from '../sanitize/findings.ts'
@@ -163,7 +164,7 @@ const warningsOf = (context: RecordContext, policy: Policy, drops: Drops, { pers
 
 const lacksOf = ({ languages, options, broken = [], hasToken, omissions }: RecordContext, { hidden }: Drops, types: TypeReport[], unpublished: UnpublishedReport): string[] => {
   const readings = Object.values(languages)
-  const phantoms = new Set(readings.flatMap(({ access }) => Object.entries(access).flatMap(([type, { phantom = [] }]) => phantom.map((id) => idOf({ type, id })))).filter((id) => !hidden.has(id))).size
+  const phantoms = new Set(readings.flatMap(({ access }) => Object.entries(access).flatMap(([type, entry]) => [...unreadPhantoms(entry)].map((id) => idOf({ type, id })))).filter((id) => !hidden.has(id))).size
   const unread = types.filter(({ read, action }) => read === 0 && action !== 'drop').map(({ type }) => type)
   const failed = [...new Set(broken.map(({ langcode, href }) => Object.entries(languages[langcode]!.links).find(([, link]) => link?.href === href)![0]))]
   const unplaced = [...new Set(readings.flatMap(({ gaps }) => gaps.unplaced))]

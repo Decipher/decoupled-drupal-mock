@@ -2,6 +2,7 @@
 // a visitor still does not read, or unpublished and under no rule for who reads them. The parts of unpublished content that
 // stays are kept with it. It changes no resource, which is the work of document.ts.
 import type { Access, Resource } from 'decoupled-drupal-mock'
+import { unreadPhantoms } from '../phantom.ts'
 import { findDraftParts, visitorReads } from './draft-parts.ts'
 import type { JudgedType, Standing } from './draft-parts.ts'
 import { idOf } from './keys.ts'
@@ -70,7 +71,7 @@ const standingsOf = (type: string, languages: LanguageRead[]): Map<string, Stand
   const standings = new Map<string, Standing>()
   for (const { resources, access } of languages) {
     const reads = visitorReads(access[type])
-    const unread = new Set(access[type]?.phantom)
+    const unread = unreadPhantoms(access[type])
     for (const resource of resources[type] ?? []) {
       const { id } = resource
       if (unread.has(id)) continue
