@@ -4,6 +4,8 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { openClient } from '../src/record/context'
 import type { BuildAccess } from '../src/site/token'
 import { testAccess } from '../src/wizard/access'
+import { accessStep } from '../src/wizard/access-step'
+import type { Session } from '../src/wizard/session'
 import { closeServers, serve } from './serve'
 import type { Answer, Seen } from './serve'
 
@@ -64,5 +66,23 @@ describe('the test of an access', () => {
     const { text, seen } = await run(({ url }) => url === '/oauth/token' ? { status: 401, body: { error: 'invalid_client', error_description: 'Client authentication failed' } } : undefined)
     expect(text).toBe('The token request failed: Client authentication failed.')
     expect(seen).toHaveLength(1)
+  })
+})
+
+describe('the step of the access level', () => {
+  it.each([
+    ['http://www.example.org', { out: ['`site` is an http:// address, and the token would be sent there without encryption. Use https://, or set `"allowHttpCredentials": true` in the config to send it all the same.', 'The site is read as a visitor.'], asked: ['Access level'] }],
+    ['https://staging.example.org', { out: [expect.stringContaining('An administrator reads drafts'), 'The site is read as a visitor.'], asked: ['Access level', 'Read as an administrator?'] }],
+  ])('asks for no credential that could not be sent to %s', async (baseUrl, expected) => {
+    const out: string[] = []
+    const asked: string[] = []
+    const draft: Partial<Session['draft']> = { baseUrl }
+    await accessStep({ draft, secrets: {}, env: {}, io: { stdout: (line: string) => { out.push(line) } }, questions: {
+      choose: (label: string) => { asked.push(label); return Promise.resolve('administrator') },
+      confirm: (label: string) => { asked.push(label); return Promise.resolve(false) },
+      text: (label: string) => { asked.push(label); return Promise.resolve('') },
+    } } as unknown as Session)
+    expect({ out, asked }).toEqual(expected)
+    expect(draft.access).toBeUndefined()
   })
 })

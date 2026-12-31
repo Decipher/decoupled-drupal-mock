@@ -26,8 +26,23 @@ const HOW = [
   '  3. Run `record --plan`, which tries the client. Run `teardown` when you need it no more.',
 ]
 
+/** Why the config could not be used with a credential for its site, or nothing. */
+const refusalOf = (baseUrl: string): string | undefined => {
+  try {
+    checkValues({ baseUrl, auth: { token: 'any' } })
+    return undefined
+  } catch (err) {
+    return mendable(err)
+  }
+}
+
 /** Asks whether to read as an administrator after all, by the name of the host where it may be production. */
 const isSure = async ({ io, questions, draft }: Session): Promise<boolean> => {
+  const refusal = refusalOf(draft.baseUrl!)
+  if (refusal) {
+    io.stdout(refusal)
+    return false
+  }
   io.stdout('An administrator reads drafts, accounts and other content that the public does not. Whoever holds the files of the snapshot can read what it keeps of them.')
   if (!mayBeProduction(draft.baseUrl!)) return questions.confirm('Read as an administrator?', false)
   const { hostname } = new URL(draft.baseUrl!)
