@@ -33,6 +33,21 @@ const lostOf = (before: Links, after: Links): string[] => {
   })
 }
 
+/** An address without the number of the revision that it names. */
+const ofAnyRevision = (href: string): string => href.replace(/(\bresourceVersion=id(?::|%3A))\d+/i, '$1')
+
+const addressesOf = (links: Links, name: string): string[] => Object.entries(links).flatMap(([key, link]) => nameOf(key) === name && link?.href ? [link.href] : [])
+
+/**
+ * The address that the copy has for a link of the visitor's, where the two readers got another revision. A hash in the key
+ * does not tell which link is which. So it is one that differs in the revision alone and that the visitor did not get.
+ */
+const addressInCopy = (own: Links, visitor: Links, name: string, href: string): string | undefined => {
+  const [held, given] = [addressesOf(own, name), addressesOf(visitor, name)]
+  const only = (these: string[], others: string[]): string[] => these.filter((one) => !others.includes(one) && ofAnyRevision(one) === ofAnyRevision(href))
+  return only(held, given)[only(given, held).indexOf(href)]
+}
+
 /**
  * The visitor's links, with the address that the copy has for its own. One of those that the visitor does not get is kept
  * by its address alone, as a module can put beside it what an administrator may do there.
@@ -42,19 +57,30 @@ const sharedLinks = (own: Links, visitor: Links, ofTheCopy: string[]): Links => 
   const shared: Links = {}
   for (const key of Object.keys({ ...own, ...visitor })) {
     const name = nameOf(key)
-    const href = ofTheCopy.includes(name) ? own[key]?.href : undefined
-    if (Object.hasOwn(visitor, key)) shared[key] = key === name && href ? { ...visitor[key], href } : visitor[key]!
-    else if (href && !given.includes(name)) shared[name] ??= { href }
+    const isOfTheCopy = ofTheCopy.includes(name)
+    const href = isOfTheCopy ? own[key]?.href : undefined
+    if (Object.hasOwn(visitor, key)) {
+      const link = visitor[key]!
+      const address = key === name && href ? href : isOfTheCopy && link?.href ? addressInCopy(own, visitor, name, link.href) : undefined
+      shared[key] = address ? { ...link, href: address } : link
+    } else if (href && !given.includes(name)) shared[name] ??= { href }
   }
   return shared
 }
 
-/** Core's links to other revisions, by their addresses alone. A module's link of the same name leads elsewhere, so it is none of them. */
-const revisionLinks = (own: Links): Links => Object.fromEntries(Object.entries(own).flatMap(([key, link]) => {
-  const name = nameOf(key)
-  const { href = '' } = link ?? {}
-  return TO_REVISIONS.includes(name) && new URLSearchParams(href.split('?')[1]).get('resourceVersion') === `rel:${name}` ? [[name, { href }]] : []
-}))
+/**
+ * Core's links to other revisions, by their addresses alone. They have the path of `self`. A module's link of the same name
+ * leads elsewhere, so it is none of them.
+ */
+const revisionLinks = (own: Links): Links => {
+  const paths = addressesOf(own, 'self').map((href) => href.split('?')[0])
+  return Object.fromEntries(Object.entries(own).flatMap(([key, link]) => {
+    const name = nameOf(key)
+    const { href = '' } = link ?? {}
+    const [path, query] = href.split('?')
+    return TO_REVISIONS.includes(name) && paths.includes(path) && new URLSearchParams(query).get('resourceVersion') === `rel:${name}` ? [[name, { href }]] : []
+  }))
+}
 
 /** Something with the links that are shared. What had none and gets none is left as it was. */
 const relinked = <T extends { links?: unknown }>(copy: T, visitor: { links?: unknown } | undefined, ofTheCopy: string[], lost: Set<string>): T => {

@@ -193,7 +193,7 @@ describe('the links of one resource', () => {
     expect(withVisitorLinks(own, holding({ self })).resource.links).toEqual({ self })
   })
 
-  it.each([['/node/a/latest'], ['/jsonapi/node/page/a?resourceVersion=id%3A9']])('are not a module\'s own of the same name, such as one to %s', (href) => {
+  it.each([['/node/a/latest'], ['/jsonapi/node/page/a?resourceVersion=id%3A9'], ['/node/a/review?resourceVersion=rel%3Alatest-version']])('are not a module\'s own of the same name, such as one to %s', (href) => {
     expect(withVisitorLinks(holding({ self, 'latest-version': { href } }), undefined)).toEqual({ resource: holding({ self }), lost: ['latest-version'] })
   })
 
@@ -207,6 +207,21 @@ describe('the links of one resource', () => {
     const own = holding({ 'self--aB3dE6g': self, 'self--hI9kL2n': { ...self, meta: update }, 'open--oP5rS8u': at('1'), 'open--vW1yZ4b': at('2') })
     expect(withVisitorLinks(own, undefined)).toEqual({ resource: holding({ self }), lost: ['self', 'open'] })
     expect(withVisitorLinks(own, holding({ self, 'open--cD7fG0h': at('1'), 'open--jK3mN6q': at('2') }))).toEqual({ resource: holding({ self, 'open--cD7fG0h': at('1'), 'open--jK3mN6q': at('2') }), lost: ['self'] })
+  })
+
+  it('name the revision that the copy holds with a hash after them too, whichever of them it is', () => {
+    const older = at('a?resourceVersion=id%3A3')
+    const later = at('a?resourceVersion=id%3A8')
+    const own = { 'self--aB3dE6g': older, 'self--hI9kL2n': self }
+    const visitor = { 'self--cD7fG0h': { ...later, meta: { seen: true } }, 'self--jK3mN6q': older }
+    const shared = { 'self--cD7fG0h': { ...self, meta: { seen: true } }, 'self--jK3mN6q': older }
+    expect(withVisitorLinks(holding(own), holding(visitor))).toEqual({ resource: holding(shared), lost: [] })
+    expect(withVisitorLinks(holding({}, own), holding({}, visitor)).resource.relationships!.field_near!.links).toEqual(shared)
+    // The administrator got one more, so only the visitor's has no hash.
+    expect(withVisitorLinks(holding({ 'self--aB3dE6g': at('a/more'), 'self--hI9kL2n': self }), holding({ self: later }))).toEqual({ resource: holding({ self }), lost: ['self'] })
+    // One that leads elsewhere is a module's, and has the address that the visitor got.
+    const elsewhere = { 'self--cD7fG0h': older, 'self--jK3mN6q': at('b?resourceVersion=id%3A8') }
+    expect(withVisitorLinks(holding(own), holding(elsewhere)).resource.links).toEqual(elsewhere)
   })
 
   it('have the ones that a visitor alone gets', () => {
