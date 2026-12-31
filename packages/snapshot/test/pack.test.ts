@@ -1,7 +1,7 @@
 /** The `pack` command: which files a package has, what it refuses, and that the engine takes the package as a preset. */
 
 import { execFileSync } from 'node:child_process'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -374,6 +374,17 @@ describe('the folder of a package', () => {
     const below = join(mkdtempSync(join(tmpdir(), 'pack-')), 'a/b')
     expect((await runOn('pack', snapshot(), NAME, `--out=${below}`)).code).toBe(0)
     expect(readdirSync(dirname(below))).toEqual(['b'])
+  })
+
+  it('may be a link to an empty folder, which then gets the files', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'pack-'))
+    mkdirSync(join(dir, 'disk/target'), { recursive: true })
+    symlinkSync(join(dir, 'disk/target'), join(dir, 'link'))
+    const { code, out, err } = await runOn('pack', snapshot(), NAME, `--out=${join(dir, 'link')}`)
+    expect({ code, err }).toEqual({ code: 0, err: [] })
+    expect(out[0]).toContain(` to ${join(dir, 'link')}.`)
+    expect(listed(join(dir, 'disk'))).toEqual(sorted(...GENERATED, ...HELD).map((file) => `target/${file}`))
+    expect(lstatSync(join(dir, 'link')).isSymbolicLink()).toBe(true)
   })
 
   it('is refused when something is in it, or when it is in the snapshot', async () => {

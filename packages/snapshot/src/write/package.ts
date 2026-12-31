@@ -12,22 +12,24 @@ const real = (path: string): string => existsSync(path) ? realpathSync(path) : j
  *
  * @param out - The folder.
  * @param snapshot - The folder of the snapshot, which stays as it is.
+ * @returns Where the folder is, with the links to it resolved. That is the path to write to.
  * @throws {ConfigError} When a package cannot be written there.
  */
-export const checkFree = (out: string, snapshot: string): void => {
-  if (`${real(resolve(out))}${sep}`.startsWith(`${real(snapshot)}${sep}`)) throw new ConfigError('--out is in the snapshot itself. Give a folder outside it.')
-  if (existsSync(out) && (!statSync(out).isDirectory() || readdirSync(out).length)) throw new ConfigError(`${out} is there already and is not empty. Remove it, or give another folder as --out=<folder>.`)
+export const checkFree = (out: string, snapshot: string): string => {
+  const root = real(resolve(out))
+  if (`${root}${sep}`.startsWith(`${real(snapshot)}${sep}`)) throw new ConfigError('--out is in the snapshot itself. Give a folder outside it.')
+  if (existsSync(root) && (!statSync(root).isDirectory() || readdirSync(root).length)) throw new ConfigError(`${out} is there already and is not empty. Remove it, or give another folder as --out=<folder>.`)
+  return root
 }
 
 /**
  * Writes a package.
  *
- * @param out - Its folder, which `checkFree` has passed.
+ * @param root - Its folder, as `checkFree` gives it.
  * @param files - Its files, by their path there.
  * @param modes - The mode of each file that has one of its own.
  */
-export const writePackage = (out: string, files: Iterable<[string, string | Buffer]>, modes: Record<string, number> = {}): void => {
-  const root = resolve(out)
+export const writePackage = (root: string, files: Iterable<[string, string | Buffer]>, modes: Record<string, number> = {}): void => {
   const partial = `${root}.ddm-partial`
   rmSync(partial, { recursive: true, force: true })
   try {

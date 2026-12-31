@@ -77,7 +77,7 @@ export const packCommand = (path: string, io: Pick<CommandIo, 'stdout' | 'stderr
   const day = dayOf(manifest)
   const version = given ?? dated(day)
   const out = options.get('--out') ?? `${folder}.package`
-  checkFree(out, folder)
+  const root = checkFree(out, folder)
 
   const held = snapshotFiles(path, opened)
   const recordings = options.has('--with-recordings') ? recordingFiles(path, opened) : undefined
@@ -98,7 +98,7 @@ export const packCommand = (path: string, io: Pick<CommandIo, 'stdout' | 'stderr
     // npm asks for the registry of the scope first, so a scope that is set to another one would win over `registry`.
     ...(registry ? { more: { publishConfig: { registry, [`${name.split('/')[0]}:registry`]: registry } } } : { private: true }),
   })
-  writePackage(out, [...Object.entries(generated), ['README.md', readmeOf({ name, engine, recorded, recordings: !!recordings }, manifest)], ...held, ...recordings ?? [], ...report ?? []], { 'bin.js': COMMAND_MODE })
+  writePackage(root, [...Object.entries(generated), ['README.md', readmeOf({ name, engine, recorded, recordings: !!recordings }, manifest)], ...held, ...recordings ?? [], ...report ?? []], { 'bin.js': COMMAND_MODE })
 
   const unlisted = files.length - held.size
   if (unlisted) io.stderr(`Files left out, as the manifest does not list them: ${unlisted}.`)
