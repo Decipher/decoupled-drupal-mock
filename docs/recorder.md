@@ -279,7 +279,7 @@ This takes no request, as the visitor's read of each type has the links already.
 
 ## Who reads unpublished content
 
-`record` leaves unpublished content out unless `sanitize.unpublished` keeps it. `access/<langcode>.json.gz` has the rules under `unpublished` for each type that keeps an unpublished copy in any language:
+`record` leaves unpublished content out unless `sanitize.unpublished` or the action `keep` on its type keeps it. `access/<langcode>.json.gz` has the rules under `unpublished` for each type that keeps an unpublished copy in any language:
 
 ```json
 {
