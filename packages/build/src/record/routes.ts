@@ -147,11 +147,15 @@ const nextOf = ({ body }: Recorded, pathOf: RecordContext['pathOf']): string | u
   return links?.next ? pathOf(links.next.href) : undefined
 }
 
-/** Records the pages of a view after its first one, as far as each links another. */
+/**
+ * Records the pages of a view after its first one, as far as each links another. A page with a resource past a limit is
+ * left out once all is read, and the ones after it are of no use without it.
+ */
 const recordViewPages = async (context: RecordContext, path: string, first: Recorded): Promise<void> => {
   const { log, pathOf, recorded } = context
   const read = new Set([keyOf(path)])
-  let next = nextOf(first, pathOf)
+  const after = (entry: Recorded): string | undefined => holdsPast(context, entry) ? undefined : nextOf(entry, pathOf)
+  let next = after(first)
   while (next && next.split('?')[0] === path && !read.has(keyOf(next))) {
     if (read.size > MOST_VIEW_PAGES) {
       log(`  ${path}: has more than ${MOST_VIEW_PAGES} pages after the first, and the rest are not recorded. Name the ones a client asks for in \`routes\``)
@@ -164,7 +168,7 @@ const recordViewPages = async (context: RecordContext, path: string, first: Reco
       return
     }
     read.add(keyOf(next))
-    next = nextOf(entry, pathOf)
+    next = after(entry)
   }
 }
 
@@ -175,7 +179,6 @@ export const recordViews = async (context: RecordContext, { langcode, lang, reso
   for (const path of counted(context.progress, `${langcode} views`, paths)) {
     const entry = await record(context, path)
     if (entry.status !== 200) delete context.recorded[`GET ${path}`]
-    // A page with a resource past a limit is left out, and the ones after it are of no use without it.
-    else if (context.readOnly && !holdsPast(context, entry)) await recordViewPages(context, path, entry)
+    else if (context.readOnly) await recordViewPages(context, path, entry)
   }
 }

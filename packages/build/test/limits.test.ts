@@ -298,6 +298,17 @@ describe('what leads past a limit', () => {
     expect(made.report()!.markdown).toContain('- Routes left out, as their answers have resources past a limit: 3')
   })
 
+  it('ends the pages of a view at the first one with it', async () => {
+    const view = row('view--view', 'v', { drupal_internal__id: 'pages', dependencies: {}, display: { default: {} } })
+    const at = (number: number): string => `/jsonapi/views/pages/default${number ? `?page=${number}` : ''}`
+    const pageOf = (one: Row, number: number) => listOf([one], { links: { next: { href: at(number + 1) } } })
+    const more = { [at(0)]: pageOf(fifth, 0), [at(1)]: pageOf(rows[0]!, 1), [at(2)]: listOf([fourth]) }
+    const made = await run(siteOf(rows, { types: { [PAGE]: rows, 'view--view': [view] }, more }), limits({ newest: 2 }))
+    expect(made.lines()).toContain(`GET ${at(1)}`)
+    expect(made.lines()).not.toContain(`GET ${at(2)}`)
+    expect(Object.keys(made.recorded()).filter((key) => key.includes('/views/'))).toEqual([`GET ${at(0)}`])
+  })
+
   const LEFT: Record<string, { status?: number, body: unknown }> = {
     [`${LIST}?filter[title]=Page 1`]: listOf([rows[0]!]),
     [`${LIST}?page[limit]=2&sort=-created`]: listOf([fifth, fourth], { links: { next: { href: `${LIST}?page[offset]=2` } } }),
