@@ -58,13 +58,14 @@ describe('the types a request asks for', () => {
 })
 
 describe('an answer', () => {
-  const held = (body: unknown): boolean => heldDropped(body, ({ id }) => id === 'gone', (type) => type === 'node--page')
+  const held = (body: unknown, asked?: string[]): boolean => heldDropped(body, ({ id }) => id === 'gone', (type) => type === 'node--page', asked)
   const [page, , sam] = resources
 
   it.each([
     ['a dropped resource beside others', { data: [page, resource('node--page', 'gone')] }, true],
     ['one in a document of a module', { carts: [{ item: resource('order', 'gone') }] }, true],
     ['a next page of a type that lost some', { data: [page], links: { next: { href: '/' } } }, true],
+    ['a page before it of such a type', { data: [page], links: { prev: { href: '/' } } }, true],
     ['a count of such a type', { data: [page], meta: { count: 1 } }, true],
     ['what it omits of such a type', { data: [page], meta: { omitted: {} } }, true],
     ['a count of a type that lost none', { data: [sam], meta: { count: 1 }, links: { next: { href: '/' } } }, false],
@@ -72,6 +73,18 @@ describe('an answer', () => {
     ['a reference to a dropped one', { data: resource('node--page', 'a', {}, { uid: to('user--user', 'gone') }) }, false],
     ['text', 'gone', false],
   ])('with %s', (_, body, expected) => { expect(held(body)).toBe(expected) })
+
+  it.each([
+    [{ data: [], links: { next: { href: '/' } } }, true],
+    [{ data: [], links: { prev: { href: '/' } } }, true],
+    [{ data: [], meta: { count: 1 } }, true],
+    [{ data: [], meta: { count: 0 } }, false],
+    [{ data: [], meta: { omitted: {} } }, false],
+    [{ data: [] }, false],
+  ])('with nothing on its page goes by the type that was asked for: %j', (body, expected) => {
+    expect(held(body, ['node--page'])).toBe(expected)
+    expect(held(body, ['user--user'])).toBe(false)
+  })
 })
 
 describe('a recording of requests', () => {
@@ -81,6 +94,17 @@ describe('a recording of requests', () => {
   const left = { '/jsonapi/user/user?sort=name': [], '/jsonapi/node/page?sort=title': [page.resource], '/jsonapi/node/page?filter%5Bbody%5D=Sam%20Planted': [], '/jsonapi/node/page?filter%5Buid.name%5D=editor': [] }
   const kept = { '/jsonapi/node/page?sort=body': [page.resource], '/jsonapi/node/page?include=uid': [page.resource] }
   const site: Site = { types: { 'node--page': [page], 'user--user': [sam] }, more: Object.fromEntries(Object.entries({ ...left, ...kept }).map(([path, data]) => [path, { body: { data } }])) }
+
+  it('leaves out a page that the hidden resource before it moves', async () => {
+    const hidden: Row = { resource: resource('node--page', 'hidden', { status: true }), visitor: 'none' }
+    const pages: Record<string, unknown> = {
+      '/jsonapi/node/page?page%5Boffset%5D=1&page%5Blimit%5D=1': { data: [page.resource], links: { prev: { href: '/' } } },
+      '/jsonapi/node/page?page%5Boffset%5D=9': { data: [], links: { prev: { href: '/' } } },
+      '/jsonapi/user/user?page%5Boffset%5D=9': { data: [] },
+    }
+    const { reads } = await recordSiteOf({ types: { 'node--page': [hidden, page], 'user--user': [sam] }, more: Object.fromEntries(Object.entries(pages).map(([path, body]) => [path, { body }])) }, {}, { requests: Object.keys(pages) })
+    expect(reads().map(({ request }) => request)).toEqual(['/jsonapi/user/user?page%5Boffset%5D=9'])
+  })
 
   it('leaves out those by a replaced or a swept field, and those that name somebody', async () => {
     const { reads, out, everything } = await recordSiteOf(site, {}, { requests: [...Object.keys(left), ...Object.keys(kept)] })

@@ -99,6 +99,7 @@ A field or a property that a rule of the config keeps is not searched.
 The requests file is evidence of what Drupal answered, and a sanitized snapshot cannot give every one of those answers. So `record` leaves a request out of the recordings for any of these reasons:
 
 - Its answer had a resource that is left out, or is a page that counts such resources or links to them.
+- It is a page with others before it, and its type lost a resource. The resources after that one move up a place.
 - Its query goes through a relationship that was emptied.
 - Its query filters or sorts by a field with a replaced value. Drupal answered in the order of the real ones.
 - Its URL has a value that was replaced.

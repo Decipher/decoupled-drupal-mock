@@ -20,7 +20,7 @@ import type { Policy } from '../sanitize/policy.ts'
 import { replaceValues } from '../sanitize/replace.ts'
 import type { Change, Replacements } from '../sanitize/replace.ts'
 import { askedTypes, heldDropped, judgeQuery, relationsOf } from '../sanitize/requests.ts'
-import type { Reason } from '../sanitize/requests.ts'
+import type { Reason, Relations } from '../sanitize/requests.ts'
 import { createSweeper } from '../sanitize/sweep.ts'
 import type { Sweeper } from '../sanitize/sweep.ts'
 import { routeFamily, sweepBody } from '../sanitize/sweep-body.ts'
@@ -102,15 +102,19 @@ const replacedPaths = (names: string[]): Map<string, Set<string>> => {
 const emptiedRelations = (resources: Resource[], isDropped: CleanRules['isDropped']): Set<string> => new Set(resources.filter((resource) => !isDropped(resource)).flatMap(({ type, relationships }) =>
   Object.entries(relationships ?? {}).filter(([, { data }]) => [data ?? []].flat().some(isDropped)).map(([field]) => `${type}.${field}`)))
 
+/** The types that a request asks for. */
+const typesAsked = ({ languages, pathOf }: Recording, relations: Relations): ((request: Request) => string[]) => {
+  const collections = Object.values(languages).map(({ lang, links }) => ({ lang, paths: Object.fromEntries(Object.entries(links).flatMap(([type, link]) => type !== 'self' && link?.href ? [[type, pathOf(link.href).split('?')[0]!]] : [])) }))
+  return ({ request, body }) => askedTypes(request.split('?')[0]!, body, collections, relations)
+}
+
 /** Decides on a request by its query and its URL, once all that is replaced is known. */
-const requestJudge = ({ languages, pathOf }: Recording, resources: Resource[], isDropped: CleanRules['isDropped'], replaced: string[], sweeper: Sweeper) => {
+const requestJudge = (recording: Recording, resources: Resource[], isDropped: CleanRules['isDropped'], replaced: string[], sweeper: Sweeper) => {
   const relations = relationsOf(resources)
   const rules = { relations, emptied: emptiedRelations(resources, isDropped), replaced: replacedPaths(replaced) }
-  const collections = Object.values(languages).map(({ lang, links }) => ({ lang, paths: Object.fromEntries(Object.entries(links).flatMap(([type, link]) => type !== 'self' && link?.href ? [[type, pathOf(link.href).split('?')[0]!]] : [])) }))
-  return ({ request, body }: Request): Reason | undefined => {
-    const [pathname, search = ''] = request.split('?') as [string, string?]
-    return judgeQuery(search, askedTypes(pathname, body, collections, relations), rules) ?? (sweeper.holds(request) ? 'named' : undefined)
-  }
+  const typesOf = typesAsked(recording, relations)
+  return (request: Request): Reason | undefined =>
+    judgeQuery(request.request.split('?')[1] ?? '', typesOf(request), rules) ?? (sweeper.holds(request.request) ? 'named' : undefined)
 }
 
 /** Every resource the snapshot holds, in each copy. */
@@ -124,7 +128,7 @@ const readAll = (snapshot: Recording['snapshot']): Resource[] => {
 }
 
 /** Takes out what is dropped and replaces what the rules name. It gives the originals and what it did. */
-const applyRules = (snapshot: Recording['snapshot'], rules: CleanRules, replacements: Replacements) => {
+const applyRules = (snapshot: Recording['snapshot'], rules: CleanRules, replacements: Replacements, typesOf: (request: Request) => string[]) => {
   const { decisions, isDropped, left } = rules
   const { storageOf, kindOf } = replacements
   const originals = createOriginals()
@@ -174,7 +178,7 @@ const applyRules = (snapshot: Recording['snapshot'], rules: CleanRules, replacem
       return Object.fromEntries(stay.map(([key, answer]) => [key, cleanRoute(answer)]))
     }
     // A route is rewritten, as the mock has to answer it. A request is evidence of what Drupal answered, so it goes.
-    if (file === 'reads.json.gz') return withRequests(body as Request[], (request) => isAboutDropped(request.body, isDropped) || heldDropped(request.body, isDropped, rules.loses) ? 'dropped' : undefined).map((request) => clean(withoutTheme(request, page)))
+    if (file === 'reads.json.gz') return withRequests(body as Request[], (request) => isAboutDropped(request.body, isDropped) || heldDropped(request.body, isDropped, rules.loses, typesOf(request)) ? 'dropped' : undefined).map((request) => clean(withoutTheme(request, page)))
     const cleaned = clean(body, file.startsWith('resources/'))
     return Array.isArray(cleaned) && !cleaned.length ? undefined : cleaned
   })
@@ -247,7 +251,7 @@ export const cleanSnapshot = (recording: Recording, rules: CleanRules): { findin
   decideRest(rules, resources)
   const kindOf: Replacements['kindOf'] = (type) => decisions.get(type)?.kind
   const replacements: Replacements = { policy, kindOf, keyOf: stableKeys(resources, (type) => kindOf(type) === 'user'), storageOf: storageTypes(resources), isConfig }
-  const { originals, emptied, done } = applyRules(recording.snapshot, rules, replacements)
+  const { originals, emptied, done } = applyRules(recording.snapshot, rules, replacements, typesAsked(recording, relationsOf(resources)))
   const sweeper = createSweeper(originals.sorted(vocabularyOf(resources, isConfig)))
   const sweeping: SweepRules = { sweeper, isConfig, keeps: (type, field, property) => configFieldRule(policy, type, field, property)?.action === 'keep' }
   // A visitor does not get these fields of an account, and an answer that goes by one still tells of it.

@@ -40,24 +40,30 @@ export const relationsOf = (resources: Iterable<Resource>): Relations => {
   return relations
 }
 
-/** Whether a page of an answer says how much there is beside it, which a dropped resource changes. */
-const countsOthers = ({ links, meta }: Record<string, unknown>): boolean => (isFields(links) && !!links.next) || (isFields(meta) && (typeof meta.count === 'number' || !!meta.omitted))
+/** Whether a page of an answer says how much there is beside it, which a dropped resource changes. A count of none says that there is nothing. */
+const countsOthers = ({ links, meta }: Record<string, unknown>): boolean => (isFields(links) && (!!links.next || !!links.prev)) || (isFields(meta) && !!meta.count)
+
+/** Whether an answer says that something is omitted from it. */
+const omits = ({ meta }: Record<string, unknown>): boolean => isFields(meta) && !!meta.omitted
 
 /** The types a document lists. */
 const listedTypes = (body: unknown): string[] => isFields(body) ? [body.data].flat().filter(isIdentifier).map(({ type }) => type) : []
 
 /**
  * Whether an answer had something that is left out. It did when a dropped resource is in it. A page did too when it
- * counts the resources of a type that lost some, or links to the next of them.
+ * counts the resources of a type that lost some, or links to the ones before or after it.
  *
  * @param body - The answer's body, as the site gave it.
  * @param isDropped - Whether a resource is left out.
  * @param loses - Whether a type that stays can have lost a resource.
+ * @param asked - The types the request asks for, as a page can have nothing on it.
  */
-export const heldDropped = (body: unknown, isDropped: (target: ResourceIdentifier) => boolean, loses: (type: string) => boolean): boolean => {
+export const heldDropped = (body: unknown, isDropped: (target: ResourceIdentifier) => boolean, loses: (type: string) => boolean, asked: string[] = []): boolean => {
   let held = false
   eachResource(body, (resource) => { held ||= isDropped(resource) })
-  return held || (isFields(body) && countsOthers(body) && listedTypes(body).some(loses))
+  if (held || !isFields(body)) return held
+  const isPage = countsOthers(body)
+  return (isPage && asked.some(loses)) || ((isPage || omits(body)) && listedTypes(body).some(loses))
 }
 
 const list = (value: unknown): string[] => typeof value === 'string' ? value.split(',').map((path) => path.trim().replace(/^-/, '')) : []
