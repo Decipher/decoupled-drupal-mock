@@ -79,7 +79,7 @@ export const typeSkips = (types: string[], { languages: prefixes, defaultLanguag
 
   const strip: TypeSkips['strip'] = (entry) => {
     const body = entry.body as { content?: unknown, entity?: CanvasEntity, route?: { entity?: CanvasEntity }, data?: Resource[] | Resource | null, included?: Resource[], meta?: { count?: number }, jsonapi?: { resourceName?: string } } | null
-    if (!body || typeof body !== 'object') return entry
+    if (!body || typeof body !== 'object' || Array.isArray(body)) return entry
     // Decoupled Router names the type of the entity a path leads to, and gives its label.
     if (left.has(String(body.jsonapi?.resourceName))) return undefined
     // Canvas Headless names it by its parts, for a path and at its entity endpoint.

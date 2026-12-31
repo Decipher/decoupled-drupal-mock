@@ -226,6 +226,14 @@ describe('a type the config skips', () => {
     expect(existsSync(join(dir, 'oracle'))).toBe(false)
   })
 
+  it('leaves an answer that is a list as it is', async () => {
+    const lists: Record<string, Answer> = { '/list': { body: ['a', 'b'] }, '/none': { body: [] } }
+    const { base } = await site(lists)
+    const { dump } = await record({ baseUrl: base, skipTypes, routes: Object.keys(lists) })
+    const recorded = read(dump, 'recorded/routes.json.gz') as Record<string, Recorded>
+    expect([recorded['GET /list']!.body, recorded['GET /none']!.body]).toEqual([['a', 'b'], []])
+  })
+
   it('is in no answer of Canvas Headless, as what it is about or as a component', async () => {
     const shown = (entityType: string, slots = {}) => ({ element: 'js-entity', props: { entityType, bundle: entityType === 'user' ? 'user' : 'page', uuid: 'x' }, slots })
     const content = (inner: unknown[], single = {}) => ({ element: 'js-page', slots: { default: [{ element: 'drupal-markup', slots: { default: 'text', ...single } }, ...inner] } })
