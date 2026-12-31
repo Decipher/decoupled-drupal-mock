@@ -11,7 +11,7 @@ import { SiteError } from '../src/site/errors'
 const SECRET = 'a1b2'.repeat(16)
 const client = { level: 'administrator', tokenUrl: 'http://site.test/oauth/token', clientId: 'reader', clientSecret: '${SNAPSHOT_CLIENT_SECRET}', scope: 'site:read' }
 const config = { baseUrl: 'http://site.test', access: client }
-const names = { clientId: 'reader', scope: 'site:read' }
+const names = { baseUrl: 'http://site.test', clientId: 'reader', scope: 'site:read' }
 const DIR = '--site-dir=site'
 
 /** Runs a command on a config, with a drush that prints this answer. The environment has no secret, as before `setup`. */
@@ -44,7 +44,7 @@ describe('the setup command', () => {
   it('runs its script on the site it is given, and prints what that created and the secret once', async () => {
     const { code, out, err, scripts, sites } = await run('setup', config, [DIR], made)
     expect({ code, err }).toEqual({ code: 0, err: [] })
-    expect(sites).toEqual([{ bin: resolve('site/vendor/bin/drush'), cwd: resolve('site') }])
+    expect(sites).toEqual([{ bin: resolve('site/vendor/bin/drush'), cwd: resolve('site'), uri: 'http://site.test' }])
     expect(scripts).toEqual([setupScript(names, { role: 'administrator' })])
     expect(out).toEqual([
       `\`setup\` writes to the Drupal in ${resolve('site')}, which the config says is http://site.test.`,
@@ -70,7 +70,7 @@ describe('the setup command', () => {
 
   it('names the client `snapshot` for a config without one, and says what to add to the config', async () => {
     const { out, scripts } = await run('setup', { baseUrl: config.baseUrl }, [DIR], made)
-    expect(scripts).toEqual([setupScript({ clientId: 'snapshot', scope: 'snapshot' }, { role: 'administrator' })])
+    expect(scripts).toEqual([setupScript({ ...names, clientId: 'snapshot', scope: 'snapshot' }, { role: 'administrator' })])
     expect(out).toContain('Name the client in the config\'s `access`: clientId snapshot, scope snapshot.')
   })
 
@@ -99,7 +99,7 @@ describe('setup --print', () => {
     expect({ code, err, sites }).toEqual({ code: 0, err: [], sites: [] })
     expect(out).toHaveLength(1)
     expect(out[0]).toMatch(/^<\?php\n/)
-    expect(out[0]).toContain('vendor/bin/drush php:script ./snapshot-setup.php')
+    expect(out[0]).toContain("vendor/bin/drush --uri='http://site.test' php:script ./snapshot-setup.php")
     expect(out[0]!.endsWith(setupScript(names, { role: 'administrator' }))).toBe(true)
   })
 
@@ -173,7 +173,7 @@ describe('the scripts', () => {
     for (const uuid of own) expect(uuid).toMatch(/^[\da-f]{8}-[\da-f]{4}-8[\da-f]{3}-8[\da-f]{3}-[\da-f]{12}$/)
     expect(uuids(teardownScript(names))).toEqual(own)
     expect(uuids(setupScript(names, { role: 'editor', user: 'ann' }))).toEqual(own)
-    for (const uuid of uuids(teardownScript({ clientId: 'other', scope: 'other' }))) expect(own).not.toContain(uuid)
+    for (const uuid of uuids(teardownScript({ ...names, clientId: 'other', scope: 'other' }))) expect(own).not.toContain(uuid)
   })
 
   it('write a name as PHP does, so a quote does not end it', () => {
@@ -185,5 +185,29 @@ describe('the scripts', () => {
     expect(script.match(/\$\w+->delete\(\)/g)).toEqual(['$consumer->delete()', '$scope->delete()'])
     expect(script).toContain("$consumer = current($consumers->loadByProperties(['uuid' => $consumer_uuid]))")
     expect(script).toContain("$scope = current($scopes->loadByProperties(['uuid' => $scope_uuid]))")
+  })
+})
+
+describe.each([['setup', setupScript(names, { role: 'administrator' })], ['teardown', teardownScript(names)]] as const)('the site that %s writes to', (command, script) => {
+  it('is named to drush by the address of the config', async () => {
+    const { sites } = await run(command, { ...config, baseUrl: 'http://b.test:8080/two/' }, [DIR], { created: [], removed: [], left: [] })
+    expect(sites).toMatchObject([{ uri: 'http://b.test:8080/two' }])
+  })
+
+  it('is checked before the script asks it anything', () => {
+    const checks = ['getHttpHost() !== $host', "get('trusted_host_patterns', [])", 'if (!$is_named && !$is_only)'].map((text) => script.indexOf(text))
+    expect(checks).not.toContain(-1)
+    expect(Math.max(...checks)).toBeLessThan(script.indexOf('entityTypeManager'))
+    expect(script.match(/'refused' => 'guard', 'message' => "\$message Nothing was changed\."/g)).toHaveLength(1)
+  })
+
+  it('has to be named in full, with its port and its path', () => {
+    expect(script).toContain("$site_names = ['site.test'];")
+    expect(teardownScript({ ...names, baseUrl: 'https://b.test:8080/two/' })).toContain("$site_names = ['8080.b.test.two', 'b.test.two'];")
+  })
+
+  it('stops the command when it is another one', async () => {
+    const message = 'No site of this Drupal is named for site.test in full.'
+    expect(await run(command, config, [DIR], { refused: 'guard', message })).toMatchObject({ code: 4, err: [message] })
   })
 })

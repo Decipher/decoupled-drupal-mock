@@ -2,8 +2,8 @@
 // `setup --print` shows the script to an operator, so it is written to be read.
 import { createHash } from 'node:crypto'
 
-/** The client on the site: the consumer a token is asked for with, and the scope that token has. */
-export interface ReadClient { clientId: string, scope: string }
+/** The client on the site: the consumer a token is asked for with, and the scope that token has. `baseUrl` is the site's address. */
+export interface ReadClient { baseUrl: string, clientId: string, scope: string }
 
 /** What `setup` gives the client: the role its scope grants, and the account it acts as, by name. */
 export interface Reader { role: string, user?: string | undefined }
@@ -55,8 +55,48 @@ const FIND = `
     if ($other->uuid() !== $consumer_uuid) $foreign[] = "the consumer $client_id";
   }`
 
-/** A script that prints what its body returns, as JSON on one line. */
-const script = (body: string): string => `print json_encode((static function (): array {${body}
+/**
+ * The address by which drush chooses the site.
+ *
+ * @param baseUrl - The site's address in the config.
+ */
+export const uriOf = (baseUrl: string): string => {
+  const { origin, pathname } = new URL(baseUrl)
+  return `${origin}${pathname}`.replace(/\/+$/, '')
+}
+
+/**
+ * Stops a script on a site that is not provably the one at `baseUrl`. Drupal takes the default site of a multisite for a
+ * host it does not know, and the site of `example.org` for `staging.example.org`. So the whole host has to be named.
+ */
+const checkSite = (baseUrl: string): string => {
+  const { host, hostname, port, pathname } = new URL(baseUrl)
+  const id = `${hostname.replace(/\.$/, '')}${pathname.replace(/\/+$/, '').replaceAll('/', '.')}`
+  return `
+  // Nothing is changed on another site than the one the config names. These are its names in the folder sites.
+  $host = ${quoted(host)};
+  $site_names = [${[...(port ? [`${port}.${id}`] : []), id].map(quoted).join(', ')}];
+  $wrong = static fn (string $message): array => ['refused' => 'guard', 'message' => "$message Nothing was changed."];
+  if (!\\Drupal::hasRequest() || \\Drupal::request()->getHttpHost() !== $host) return $wrong("Drush did not take the site at $host. Run it with " . ${quoted(`--uri=${uriOf(baseUrl)}`)} . '.');
+  $trusted = \\Drupal\\Core\\Site\\Settings::get('trusted_host_patterns', []);
+  if ($trusted && !array_filter($trusted, static fn (string $pattern): bool => (bool) preg_match('{' . $pattern . '}i', \\Drupal::request()->getHost()))) return $wrong("The site that drush runs does not answer at $host, by its trusted_host_patterns.");
+  $folder = \\Drupal::root() . '/sites';
+  $site_path = \\Drupal::getContainer()->getParameter('site.path');
+  $sites = (static function (string $file): array {
+    $sites = [];
+    if (is_file($file)) include $file;
+    return $sites;
+  })("$folder/sites.php");
+  $is_named = (bool) array_filter($site_names, static fn (string $name): bool => 'sites/' . ($sites[$name] ?? $name) === $site_path);
+  // The default site can go without the name of its host, but only where there is no other.
+  $entries = scandir($folder);
+  $is_only = $site_path === 'sites/default' && $entries && !array_filter($entries, static fn (string $name): bool => $name !== 'default' && is_file("$folder/$name/settings.php"));
+  if (!$is_named && !$is_only) return $wrong("No site of this Drupal is named for $host in full, and drush would use $site_path. If that is the right one, name its folder for " . end($site_names) . ' in sites/sites.php.');
+`
+}
+
+/** A script that prints what its body returns, as JSON on one line. It does nothing on another site than the client's. */
+const script = ({ baseUrl }: ReadClient, body: string): string => `print json_encode((static function (): array {${checkSite(baseUrl)}${body}
 })(), JSON_THROW_ON_ERROR) . PHP_EOL;`
 
 /**
@@ -66,7 +106,7 @@ const script = (body: string): string => `print json_encode((static function ():
  * @param reader - The role and the account it reads as.
  * @returns The script. It makes the secret itself, so the script holds none, and saves nothing that is there already.
  */
-export const setupScript = (client: ReadClient, { role, user }: Reader): string => script(`${names(client)}
+export const setupScript = (client: ReadClient, { role, user }: Reader): string => script(client, `${names(client)}
   $role = ${quoted(role)};
   // NULL takes the first active account that has the role.
   $user_name = ${user === undefined ? 'NULL' : quoted(user)};
@@ -137,7 +177,7 @@ ${FIND}
  * @returns The script. It deletes only what has the UUIDs that `setup` gives, and nothing when another consumer uses the
  *   scope.
  */
-export const teardownScript = (client: ReadClient): string => script(`${names(client)}
+export const teardownScript = (client: ReadClient): string => script(client, `${names(client)}
   // Without the modules nothing they held is left.
   if (!$types->hasDefinition('consumer') || !$types->hasDefinition('oauth2_scope')) return ['removed' => [], 'left' => []];
 ${FIND}

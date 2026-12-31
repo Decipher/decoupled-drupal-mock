@@ -5,8 +5,11 @@ import type { Identities } from 'decoupled-drupal-mock'
 import { accountScript, consumerScript } from '../accounts.ts'
 import { SiteError } from './errors.ts'
 
-/** Where a site's drush is: the command, and the directory to run it in. */
-export interface DrushSite { bin: string, cwd: string }
+/**
+ * Where a site's drush is: the command, and the directory to run it in. `uri` is the address of the site, by which drush
+ * chooses one of a multisite. Without it drush takes the default one, or what its own configuration names.
+ */
+export interface DrushSite { bin: string, cwd: string, uri?: string }
 
 /**
  * Runs a PHP script on the site and returns the last line it prints. `task` says what the script does, for the error when
@@ -44,7 +47,7 @@ const endOf = ({ status, signal, code }: { status?: number | null, signal?: stri
 export const drushRunner = (site: DrushSite): Drush => (script, task) => {
   let printed: string
   try {
-    printed = execFileSync(site.bin, ['php-eval', script], { cwd: site.cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim()
+    printed = execFileSync(site.bin, [...(site.uri ? [`--uri=${site.uri}`] : []), 'php-eval', script], { cwd: site.cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim()
   } catch (err) {
     const failure = err as { stderr?: string, stdout?: string, status?: number | null, signal?: string | null, code?: string }
     refuseDrush15(`${failure.stderr || ''}\n${failure.stdout || ''}`)

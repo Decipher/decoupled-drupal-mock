@@ -2,7 +2,7 @@
 // It must not start a process or send a request itself, and `record` must not reach it.
 import type { Options } from '../args.ts'
 import { BY_NAME, mayBeProduction } from '../production.ts'
-import { setupScript } from '../read-client.ts'
+import { setupScript, uriOf } from '../read-client.ts'
 import type { SetUp } from '../read-client.ts'
 import { runOnSite, targetOf } from './setup-shared.ts'
 import type { SetupIo, Target } from './setup-shared.ts'
@@ -15,13 +15,13 @@ const ROLE = 'administrator'
 const KEYS = ['Make one with `drush simple-oauth:generate-keys <a directory outside the docroot>`,', 'and save the paths of both files at /admin/config/people/simple_oauth.'] as const
 
 /** The script as a file an operator can save and run, with how to do that. The site is not asked anything. */
-const printed = (script: string, { clientId, scope }: Target): string => `<?php
+const printed = (script: string, { baseUrl, clientId, scope }: Target): string => `<?php
 
 // Creates the client a snapshot is read with: an OAuth scope and a consumer. It changes nothing else.
 //
 // Read it, save it on the site's host as snapshot-setup.php, and run it in the Composer project of the site:
 //
-//   vendor/bin/drush php:script ./snapshot-setup.php
+//   vendor/bin/drush --uri='${uriOf(baseUrl).replaceAll("'", '%27')}' php:script ./snapshot-setup.php
 //
 // It prints one line of JSON. \`secret\` is there once, as the site keeps only a hash of it.
 // When \`keys\` is false, the site has no key pair to sign a token with.

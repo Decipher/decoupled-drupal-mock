@@ -85,6 +85,14 @@ A second `setup` changes nothing. It refuses when what it made has changed since
 
 Both commands refuse a site that may be production, and no option allows it. `setup --print` writes the script for an operator to read and run on the site's host. It runs nothing, and says what to delete by hand afterwards.
 
+Drush is given the address in the config as `--uri`, as it would otherwise take the default site of a multisite. The script then refuses, before it reads or writes anything, unless Drupal chose that site by its full name:
+
+- Drush has to have taken the host of the address.
+- The host has to fit the site's `trusted_host_patterns`, where it has any.
+- The site's folder has to have the host as its name, or be mapped to it in `sites/sites.php`. A port and a path count too. Only `sites/default` can go without, when no other folder has a `settings.php`.
+
+This cannot tell two copies of one codebase apart. With one site, `--site-dir` decides which copy is changed.
+
 The PHP is not run by the tests here. After a change to it, run both commands on a throwaway site and compare its database before and after.
 
 ## Credentials

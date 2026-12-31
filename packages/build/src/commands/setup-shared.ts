@@ -8,6 +8,7 @@ import { readJson } from '../config/json.ts'
 import { checkValues } from '../config/values.ts'
 import { ConfigError, GuardError } from '../exit.ts'
 import { BY_NAME, mayBeProduction } from '../production.ts'
+import { uriOf } from '../read-client.ts'
 import type { ReadClient, Refusal } from '../read-client.ts'
 import type { Drush, DrushSite } from '../site/drush.ts'
 import { SiteError } from '../site/errors.ts'
@@ -18,8 +19,8 @@ export interface SetupIo extends CommandIo {
   drush: (site: DrushSite) => Drush
 }
 
-/** The config's part in the client: the site's address, the client's names, and whether the config has them. */
-export interface Target extends ReadClient { baseUrl: string, configured: boolean }
+/** The config's part in the client, and whether the config has its names. */
+export interface Target extends ReadClient { configured: boolean }
 
 /** The client id and the scope of a config that names none. */
 const NAME = 'snapshot'
@@ -52,7 +53,8 @@ export const targetOf = (path: string, env: Environment): Target => {
  * @param options - The options of the command line.
  * @param io - Where lines are printed, and what runs drush.
  * @param script - The PHP.
- * @throws {GuardError} When the site may be production, or the script would touch what `setup` did not create.
+ * @throws {GuardError} When the site may be production, when drush does not run the site at `baseUrl`, or when the script
+ *   would touch what `setup` did not create.
  */
 export const runOnSite = <T>(command: 'setup' | 'teardown', target: Target, options: Options, io: SetupIo, script: string): T => {
   if (mayBeProduction(target.baseUrl)) throw new GuardError(`The site at \`baseUrl\` may be production, and \`${command}\` writes to it. Run it on a copy. ${BY_NAME} No option allows it. \`setup --print\` shows the script and what to remove by hand.`)
@@ -60,7 +62,7 @@ export const runOnSite = <T>(command: 'setup' | 'teardown', target: Target, opti
   if (!dir) throw new UsageError(`\`${command}\` needs --site-dir=<dir>, the Composer project of the site.`)
   const cwd = resolve(dir)
   io.stdout(`\`${command}\` writes to the Drupal in ${cwd}, which the config says is ${target.baseUrl}.`)
-  const answer = JSON.parse(io.drush({ bin: join(cwd, 'vendor/bin/drush'), cwd })(script, command === 'setup' ? 'creating the read client' : 'removing the read client')) as T | Refusal
+  const answer = JSON.parse(io.drush({ bin: join(cwd, 'vendor/bin/drush'), cwd, uri: uriOf(target.baseUrl) })(script, command === 'setup' ? 'creating the read client' : 'removing the read client')) as T | Refusal
   if (!answer || typeof answer !== 'object') throw new SiteError('The script printed no answer, so what it did is not known. Run the command again: it changes nothing that is done already.')
   if (!('refused' in answer)) return answer
   throw new { mistake: ConfigError, site: SiteError, guard: GuardError }[answer.refused](answer.message)
