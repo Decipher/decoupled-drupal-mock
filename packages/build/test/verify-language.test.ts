@@ -1,10 +1,14 @@
 /** What `verify` makes of an empty list whose links the site gave under the prefix of another language. */
 
+import { fileURLToPath } from 'node:url'
+import { createDrupal } from 'decoupled-drupal-mock'
+import { loadDump } from 'decoupled-drupal-mock/node'
 import { describe, expect, it } from 'vitest'
 import { replay } from '../src/compare/replay'
 import type { RecordedRead } from '../src/compare/answers'
 import { finished, runOn } from './finished'
 
+const preset = loadDump(fileURLToPath(new URL('../../../presets/umami/dump', import.meta.url)))
 const ORIGIN = 'https://drupal.invalid'
 const PATH = '/jsonapi/node/page'
 const JSONAPI = { 'content-type': 'application/vnd.api+json' }
@@ -34,9 +38,25 @@ describe('an empty list with its links in another language', () => {
   it('is told apart for a site whose default language has a prefix', () => {
     const prefixed = { ...site, languages: { en: 'en', es: 'es' } }
     expect(outcome({ body: emptyPage('/en') }, emptyPage('/es'), prefixed)).toBe('other language')
-    expect(outcome({ request: PATH, body: emptyPage('/es') }, emptyPage('/en'), prefixed)).toBe('other language')
+    // The mock gives a request without a prefix links without one, and the prefix of its own language is no other language.
+    expect(outcome({ request: PATH, body: emptyPage('/es') }, emptyPage(''), prefixed)).toBe('other language')
+    expect(outcome({ request: PATH, body: emptyPage('/en') }, emptyPage(''), prefixed)).toBe('links.first.href, another string')
     // Nothing there is below no prefix, so such an address is of no language of the site.
     expect(outcome({}, emptyPage('/es'), prefixed)).toBe('links.first.href, another string')
+  })
+
+  it('is held against the links that the mock itself gives without a prefix', () => {
+    const { manifest } = preset
+    const [drupal, request] = [createDrupal(preset), '/jsonapi/node/article?filter[title]=No such title']
+    drupal.rebase(manifest.origin)
+    const { status, body } = drupal.handle('GET', request, {})
+    const read = (prefix: string): RecordedRead => ({ request, status, headers: {}, body: JSON.parse(JSON.stringify(body).replaceAll(`${manifest.origin}/jsonapi`, `${manifest.origin}${prefix}/jsonapi`)) as unknown })
+    expect(replay(drupal, [read(''), read('/es')], manifest)).toMatchObject({ matched: 1, inOtherLanguage: 1, mismatches: [] })
+  })
+
+  it.each([[{ en: '', a: 'a', b: 'a/b' }], [{ en: '', b: 'a/b', a: 'a' }]])('goes by the longest prefix of the request, whatever the order: %j', (languages) => {
+    const request = `/a/b${PATH}?page%5Boffset%5D=7`
+    expect(outcome({ request, body: emptyPage('/a') }, emptyPage('/a/b'), { ...site, languages })).toBe('other language')
   })
 
   const row = { type: 'node--page', id: 'a' }
@@ -53,6 +73,7 @@ describe('an empty list with its links in another language', () => {
     ['an address elsewhere in the body', { body: emptyPage('/es', { meta: { href: `${ORIGIN}${PATH}` } }) }, emptyPage('/es', { meta: { href: `${ORIGIN}/es${PATH}` } }), 'meta.href, another string'],
     ['another header as well', { headers: { 'content-language': 'en' } }, emptyPage('/es'), 'links.first.href, another string'],
     ['an answer without links', { body: { data: [] } }, emptyPage('/es'), 'links, not in the site'],
+    ['links of another kind', { body: { data: [], links: [] } }, { data: [], links: {} }, 'links, array to object'],
     ['a text', { body: 'text', status: 404 }, 'text', 'status, 404 to 200'],
   ])('is not taken for %s', (_, read, mock, kind) => { expect(outcome(read, mock, site, { 'content-language': 'es' })).toBe(kind) })
 })
