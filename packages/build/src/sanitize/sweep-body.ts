@@ -3,7 +3,7 @@ import type { Resource } from 'decoupled-drupal-mock'
 import { isFields, isIdentifier, isResource } from './document.ts'
 import type { Fields } from './document.ts'
 import { printed } from './looks.ts'
-import { plainName } from './names.ts'
+import { isMachineName, plainName } from './names.ts'
 import type { Part, Sweeper } from './sweep.ts'
 
 /** What the sweep has to know of a resource. */
@@ -32,9 +32,6 @@ export const routeFamily = (key: string, prefixes: string[]): string => {
   const below = prefix ? path.slice(prefix.length + 1) : path
   return FAMILIES.find(([pattern]) => pattern.test(below))?.[1] ?? 'other routes'
 }
-
-/** Whether a key can be the name of a field in Drupal. In a document of a module's own the key of an attribute can be anything. */
-const isMachineName = (key: string): boolean => /^[\w-]+$/.test(key)
 
 /** The attributes of a file that say where its bytes are. */
 const FILE_FIELDS = ['uri', 'filename']

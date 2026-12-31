@@ -4,7 +4,7 @@ import type { Resource } from 'decoupled-drupal-mock'
 import { isAddress } from './config-values.ts'
 import { isFields } from './document.ts'
 import { idOf } from './keys.ts'
-import { plainName } from './names.ts'
+import { isMachineName, plainName } from './names.ts'
 import type { Change } from './replace.ts'
 
 /** What a value is, as that decides how it is looked for. */
@@ -90,8 +90,8 @@ export const vocabularyOf = (resources: Iterable<Resource>, isConfig: (resource:
     }
   }
   for (const resource of resources) {
-    take(resource.type)
-    for (const name of [...Object.keys(resource.attributes ?? {}), ...Object.keys(resource.relationships ?? {})]) take(name)
+    // In a document of a module's own a key can be anything, and a name in it would then count as a word of the site.
+    for (const name of [resource.type, ...Object.keys(resource.attributes ?? {}), ...Object.keys(resource.relationships ?? {})]) if (isMachineName(name)) take(name)
     if (isConfig(resource)) walk(resource.attributes)
   }
   return { words, values }

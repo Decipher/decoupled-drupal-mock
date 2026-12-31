@@ -113,6 +113,14 @@ describe('a key in a document of a module', () => {
     expect([...out, report()!.markdown, JSON.stringify(report()!.json)].join('\n')).not.toMatch(/planted/i)
     expect(report()!.json.sweep.hits.replaced).toMatchObject({ 'address-book.*': 2 })
   })
+
+  it('is no word of the site, which a name would then be left for, and is not printed when it is a text', async () => {
+    const book = { type: 'address-book', id: 'b', attributes: { 'Greenhouse and Pat Planted': 'By Greenhouse' } }
+    const site: Site = { types: { 'node--page': [page({ body: 'By Greenhouse', field_books: { book } })], 'user--user': [account('sam', 7, { name: 'Greenhouse' })] } }
+    const { resources, out, report } = await record(site)
+    expect(resources('node--page')![0]!.attributes).toMatchObject({ body: 'By user-7', field_books: { book: { attributes: { 'user-7 and Pat Planted': 'By user-7' } } } })
+    expect([...out, report()!.markdown, JSON.stringify(report()!.json)].join('\n')).not.toMatch(/planted|greenhouse/i)
+  })
 })
 
 describe('a property that a rule of the config keeps', () => {

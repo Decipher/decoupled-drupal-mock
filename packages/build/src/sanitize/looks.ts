@@ -15,5 +15,5 @@ export const hasAddress = (text: string): boolean => ADDRESS.test(text)
 /** Whether a text has something in it that looks like a telephone number. */
 export const hasTelephone = (text: string): boolean => TELEPHONE.test(text)
 
-/** The name of a type, a field or a key as it is printed. One that looks personal, as an address does, is not repeated. */
-export const printed = (name: string): string => hasAddress(name.replaceAll('%40', '@')) || hasTelephone(name) ? '*' : name
+/** The name of a type, a field or a key as it is printed. One that looks personal or is more than one word is not repeated. */
+export const printed = (name: string): string => /\s/.test(name.trim()) || hasAddress(name.replaceAll('%40', '@')) || hasTelephone(name) ? '*' : name

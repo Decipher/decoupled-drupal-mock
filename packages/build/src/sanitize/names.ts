@@ -32,3 +32,6 @@ export const plainName = (name: string): string => name
   .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
   .replace(/-/g, '_')
   .toLowerCase()
+
+/** Whether a key can be the name of a type or a field in Drupal. In a document of a module's own a key can be anything. */
+export const isMachineName = (key: string): boolean => /^[\w-]+$/.test(key)
