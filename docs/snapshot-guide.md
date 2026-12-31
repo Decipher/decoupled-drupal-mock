@@ -80,6 +80,8 @@ npx decoupled-drupal-mock-snapshot@alpha setup --user=<name> --site-dir=<folder 
 
 `setup` refuses to do this on a site that may be production. With `--print` in place of `--site-dir`, it changes nothing and prints a script that you can read and run on the site's host. `teardown` removes what `setup` created. [Reading as an administrator](init.md#reading-as-an-administrator) has the order of the steps.
 
+`setup` and `teardown` also refuse when drush would change another site than the one at `site` in the config. In a multisite, name the folder of the site for its host, or map the host to it in `sites/sites.php`. [The client `setup` creates](recorder.md#the-client-setup-creates) lists what they check.
+
 `init` writes this part of the config:
 
 ```json
