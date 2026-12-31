@@ -91,6 +91,17 @@ describe('a snapshot with unpublished content', () => {
     expect(access()['node--article']).toMatchObject({ visible: ['a'], refusals: expect.anything() as unknown })
   })
 
+  it.each(['bypass node access', 'library', 'Plum Grower'])('has the permissions of the rules as Drupal names them where an account is called %s', async (name) => {
+    const named = row('user--user', 'writer', { drupal_internal__uid: 5, name, preferred_langcode: 'en' })
+    const box = none(row('block_content--basic', 'box', { drupal_internal__id: 1, status: false }))
+    const refused = { status: 403, body: { errors: [{ status: '403', detail: `Only for ${name}.` }] } }
+    const run = await record({}, { ...site, types: { ...site.types, 'user--user': [named], 'block_content--basic': [box] }, more: { '/jsonapi/block_content/basic/box': refused } })
+    expect(run.rules()['node--article']).toEqual(PLAIN)
+    expect(run.rules()['block_content--basic']).toEqual(rulesFor('block_content', { core: '11.0.0', moderated: false }))
+    // The rest of the file is looked through as before.
+    expect(JSON.stringify(run.access()['block_content--basic']!.refusals)).toContain('Only for user-5.')
+  })
+
   it('leaves out the unpublished resources of every other type, with every trace of them', async () => {
     const more = { ...site.types, 'node--article': [row('node--article', 'a', { drupal_internal__nid: 1, status: true }, { field_fairs: { data: [{ type: 'acme_event--fair', id: 'fair' }, { type: 'acme_event--fair', id: 'secret-fair' }] } })] }
     const run = await record({ routes: ['/fairs'] }, { ...site, types: more, more: { '/fairs': { body: { data: site.types['acme_event--fair']!.map((given) => given.resource) } } } }, { requests: ['/fairs', '/jsonapi/node/article/a'] })

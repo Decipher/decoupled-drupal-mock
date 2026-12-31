@@ -25,7 +25,7 @@ import { askedTypes, heldDropped, judgeQuery, relationsOf } from '../sanitize/re
 import type { Reason, Relations } from '../sanitize/requests.ts'
 import { createSweeper } from '../sanitize/sweep.ts'
 import type { Sweeper } from '../sanitize/sweep.ts'
-import { routeFamily, sweepBody } from '../sanitize/sweep-body.ts'
+import { routeFamily, sweepAccess, sweepBody } from '../sanitize/sweep-body.ts'
 import type { SweepRules } from '../sanitize/sweep-body.ts'
 import { withoutTheme } from '../sanitize/themed.ts'
 import { unusedRules } from '../sanitize/unused.ts'
@@ -78,10 +78,11 @@ const prunedFilters = (filters: Record<string, unknown>, isLeft: (type: string) 
 )
 
 /** What a hit outside a resource is counted under, by the file it is in. */
-const PLACES: Array<[string, string]> = [['index/', 'index'], ['access/', 'access'], ['filters', 'filters'], ['reads', 'requests']]
+const PLACES: Array<[string, string]> = [['index/', 'index'], ['filters', 'filters'], ['reads', 'requests']]
 
 /** Sweeps one body the snapshot holds. A recorded route is swept with its key, so the mock answers the path that the rest names. */
 const sweepFile = (file: string, body: unknown, prefixes: string[], rules: SweepRules): unknown => {
+  if (file.startsWith('access/')) return sweepAccess(body as Parameters<typeof sweepAccess>[0], rules)
   if (file !== 'recorded/routes.json.gz') return sweepBody(body, PLACES.find(([start]) => file.startsWith(start))?.[1] ?? 'resources', rules)
   const swept: Record<string, unknown> = {}
   for (const [key, answer] of Object.entries(body as Record<string, Recorded>)) Object.assign(swept, sweepBody({ [key]: answer }, routeFamily(key, prefixes), rules))
