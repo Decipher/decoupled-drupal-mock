@@ -140,6 +140,23 @@ describe('the check command', () => {
     expect(await check(snapshot({ 'index/en.json': {} }), '--strict')).toEqual({ code: 0, out: ['Files checked: 2', NOTHING], err: [] })
   })
 
+  it('names the hosts of links to an earlier local address, and does not fail for them with --strict', async () => {
+    const link = '<a href="http://127.0.0.1:8123/planted?a=planted">planted</a> https://www.example.org/planted'
+    const activity = (id: string) => resource('activity--activity', id, { field_text: { value: link, processed: link } })
+    const dump = snapshot({
+      'resources/en/activity--activity.json.gz': [activity('a'), activity('b')],
+      'resources/en/search_server--search_server.json.gz': [resource('search_server--search_server', 's', { dependencies: {}, url: 'http://localhost:8983' })],
+      'recorded/routes.json.gz': { 'GET /planted': { status: 200, body: { data: activity('a') } } },
+    }, {}, { origin: 'https://drupal.invalid' })
+    const { code, out, err } = await check(dump, '--strict')
+    expect({ code, err }).toEqual({ code: 0, err: [] })
+    expect(out).toEqual([
+      'Files checked: 4', 'Links in content to a local or private address, which nobody else can open: 2', '  127.0.0.1:8123: 2',
+      'Correct these links on the site and record it again. They do not count for `--strict`.', 'Links in content to other websites: 2, to 1 host', NOTHING,
+    ])
+    expect(out.join()).not.toMatch(/planted/)
+  })
+
   it('checks a file that the manifest does not list, and gives no name that has an address', async () => {
     const dump = snapshot({})
     writeFileSync(join(dump, 'sam@planted.test.json'), '{"password": "planted"}')

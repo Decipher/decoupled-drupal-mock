@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { isOwnNetwork, mayBeProduction } from '../src/production'
+import { isOwnNetwork } from '../src/own-network'
+import { mayBeProduction } from '../src/production'
 
 describe('a site that is not production', () => {
   it.each([

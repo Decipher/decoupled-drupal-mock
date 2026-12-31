@@ -17,6 +17,7 @@ The paths are under `packages/build/src`. The rules are in [`eslint.config.js`](
 | `cli.ts`                   | Which command runs, and the exit code                                                   | Send a request, run a process or write a file                                        | The import rules, and the ban on `fetch`             |
 | `args.ts`                  | The command line and the usage                                                          | Read a file or print                                                                 | Review                                               |
 | `exit.ts`                  | Each exit code, and which failures have it                                              | Print, or stop the process                                                           | Review                                               |
+| `own-network.ts`           | Whether a host is on somebody's own machine or network, by its name                     | Import anything, or resolve a name                                                   | Review, and `production.test.ts`                     |
 | `production.ts`            | Whether a host name may be production's, and how politely such a site is read           | Send a request or resolve a name                                                     | Review, and `production.test.ts`                     |
 | `commands/record.ts`       | The `record` command, and the configs it refuses                                        | Import `authoring/`, `crawl.ts` or `site/drush.ts`, itself or through another module | `no-restricted-imports`, and `cli.test.ts`           |
 |                            |                                                                                         | Send anything but a GET, a HEAD or its token request                                 | `read-only.test.ts`                                  |
@@ -468,6 +469,7 @@ No value of configuration is replaced for being the same as somebody's name. `ad
 | `sanitize/unpublished-report.ts` | What the report says of unpublished content                                           |
 | `sanitize/report.ts`             | The shape of the report, and the report as Markdown                                   |
 | `sanitize/shapes.ts`             | What `check` finds in a finished file by the shape of a value or by its key           |
+| `sanitize/links.ts`              | The links in content that `check` counts, and which of them nobody else can open      |
 
 ## Recording another route
 

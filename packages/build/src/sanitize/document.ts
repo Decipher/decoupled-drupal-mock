@@ -20,6 +20,9 @@ export const isIdentifier = (value: unknown): value is ResourceIdentifier => isF
 /** Whether a value is a resource, and not an identifier, which has a type and an id alone. */
 export const isResource = (value: unknown): value is Resource => isIdentifier(value) && ['attributes', 'relationships', 'links'].some((key) => isFields((value as unknown as Fields)[key]))
 
+/** Whether a resource looks like configuration. What configuration has and content seldom has is its dependencies. */
+export const looksConfig = ({ attributes }: Resource): boolean => Object.hasOwn(attributes ?? {}, 'dependencies')
+
 /**
  * Gives each resource of a body to a function, at any depth: in `data`, in `included` or in a module's own document.
  *
