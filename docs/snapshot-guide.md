@@ -57,6 +57,8 @@ A run sends thousands of requests, even for a small site. When the host name doe
 { "politeness": { "delayMs": 500, "maxRequests": 20000 } }
 ```
 
+`staging.example.org` looks like a copy, by its first label. `staging.example.de` is taken for production, as the tool can't tell how many labels a registered domain has below a country's domain.
+
 `setup` and `teardown` do write to a site, as the next section describes. `author` does too, and is only for this project's presets.
 
 ## Visitor or administrator
@@ -93,6 +95,8 @@ npx decoupled-drupal-mock-snapshot@alpha setup --user=<name> --site-dir=<folder 
 ```
 
 `record` refuses to read as an administrator from a site that may be production, unless the config has `"allowProduction": true`.
+
+It also refuses to send the secret or a token to a public address that starts with `http://`, as anybody on the way could read it. Use `https://`. Where the site has none, `"allowHttpCredentials": true` in the config allows it. That isn't needed for a local or private address.
 
 ## What is recorded
 
