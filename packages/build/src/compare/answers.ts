@@ -1,4 +1,5 @@
 // What changed among recorded answers. It is given values and returns what it found.
+import { CANVAS_BAD_REQUEST, CANVAS_NOT_FOUND } from 'decoupled-drupal-mock'
 import type { Recorded } from 'decoupled-drupal-mock'
 import { comparable } from 'decoupled-drupal-mock/testing'
 import type { RecordedWrite } from 'decoupled-drupal-mock/recorded-writes'
@@ -23,8 +24,12 @@ const withoutTimes = (value: unknown): unknown => {
   return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, isResource && key === 'attributes' ? Object.fromEntries(Object.entries(Object(item) as object).filter(([name]) => !INSTALL_TIMES.includes(name))) : withoutTimes(item)]))
 }
 
+/** What `record` asks Canvas on every site alike: with a token it does not know, for a path no site has, and for one it refuses. */
+const OF_NO_PAGE = ['#unauthorized', ...[CANVAS_NOT_FOUND, CANVAS_BAD_REQUEST].map((path) => `?requestUri=${encodeURIComponent(path)}`)].map((end) => `/canvas/content-api${end}`)
+const ofNoPage = (request: string): boolean => OF_NO_PAGE.some((end) => request.endsWith(end))
+
 /** The routes that are asked for each page or entity, so their status can be the page's: it is there, or a visitor may read it. */
-const ofOnePage = (request: string): boolean => /\/(router\/translate-path|canvas\/content-api)([/?#]|$)/.test(request)
+const ofOnePage = (request: string): boolean => /\/(router\/translate-path|canvas\/content-api)([/?#]|$)/.test(request) && !ofNoPage(request)
 
 /** Whether a changed status can be due to the content. A route that fails is broken, whatever it is asked for. */
 const canFollowContent = ({ request, from, to }: StatusChange): boolean => ofOnePage(request) && from < 500 && to < 500

@@ -29,7 +29,7 @@ Some of these need a closer look:
 
 - **Fields:** a type is compared when both snapshots have a resource of it. A field without a value has no kind, and neither has an empty list, as PHP writes an empty map as one. A relationship is a reference or a list of references.
 - **Visitor access:** publishing an article gives a visitor one more resource, which is content. It is shape when a field is gone from every resource, when the type can't be listed any more, or when a resource can't be read that is published as before.
-- **Router and Canvas lookups:** each asks for one page, so its status can follow that page. It is content when a resource came or went, was published or got another path. When nothing of that happened it is shape, and so is a lookup that starts to fail with a 5xx.
+- **Router and Canvas lookups:** each asks for one page, so its status can follow that page. It is content when a resource came or went, was published or got another path. When nothing of that happened it is shape, and so is a lookup that starts to fail with a 5xx. `record` also asks Canvas for a path that no site has, for one that it refuses and with a token that it doesn't know. Those ask for no page, so their status is always shape.
 
 UUIDs and install times are different in every install of a site. `diff` matches entities by their internal id or machine name, so those aren't changes. An entity that kept its name under another id is one.
 

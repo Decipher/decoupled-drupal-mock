@@ -2,6 +2,7 @@
 
 import { rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { CANVAS_BAD_REQUEST, CANVAS_NOT_FOUND } from 'decoupled-drupal-mock'
 import { describe, expect, it } from 'vitest'
 import type { Findings } from '../src/compare/findings'
 import { finished, runOn } from './finished'
@@ -202,6 +203,14 @@ describe('a change of the shape', () => {
       // A line of the requests file is asked for by name, so its status is always shape.
       expect(shape.statuses.requests).toHaveLength(1)
     }
+  })
+
+  it.each([['GET /canvas/content-api#unauthorized'], [`GET /canvas/content-api?requestUri=${encodeURIComponent(CANVAS_NOT_FOUND)}`], [`GET /canvas/content-api?requestUri=${CANVAS_BAD_REQUEST}`]])('has %s with another status whatever was published, as it asks for no page of the site', async (fixed) => {
+    const page = 'GET /canvas/content-api?requestUri=%2Fa'
+    const at = (status: number, ...articles: object[]) => finished({ [ARTICLES]: articles, [ROUTES]: { [fixed]: answer(status), [page]: answer(status) } })
+    const { shape, content } = await found(at(401, article(1)), at(403, article(1), article(2)))
+    expect(shape.statuses.routes).toEqual([{ request: fixed, from: 401, to: 403 }])
+    expect(content!.routes.statuses).toEqual([{ request: page, from: 401, to: 403 }])
   })
 
   it('has the recorded answers with another status, and a router lookup that began to fail', async () => {
