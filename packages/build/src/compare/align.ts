@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { gunzipSync } from 'node:zlib'
 import type { Resource } from 'decoupled-drupal-mock'
 import { ConfigError } from '../exit.ts'
-import { STABLE_KEYS } from '../stable-keys.ts'
+import { stableKeyOf } from '../stable-keys.ts'
 
 /**
  * Reads a JSON file of a snapshot. One that is not there is undefined. One that is there and cannot be read stops the
@@ -56,9 +56,8 @@ const uuidsByKey = (dir: string): { keys: Map<string, string>, ambiguous: Set<st
     else keys.set(key, uuid)
   }
   for (const [, resource] of resourcesOf(dir)) {
-    const attributes = (resource.attributes || {}) as Record<string, unknown>
-    const stable = STABLE_KEYS.find((key) => attributes[key] !== undefined && attributes[key] !== null)
-    if (stable) name(`${resource.type}#${String(attributes[stable])}`, resource.id)
+    const stable = stableKeyOf(resource.attributes)
+    if (stable !== undefined) name(`${resource.type}#${stable}`, resource.id)
     for (const relationship of Object.values(resource.relationships || {}) as Array<{ data?: unknown }>) {
       for (const target of (Array.isArray(relationship.data) ? relationship.data : [relationship.data]) as Array<{ type?: string, id?: string, meta?: { drupal_internal__target_id?: unknown } } | null | undefined>) {
         const id = target?.meta?.drupal_internal__target_id

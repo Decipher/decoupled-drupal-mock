@@ -1,7 +1,7 @@
 // What changed among the resources: the fields of each type, which are its shape, and the entities, which are content.
 // It is given values and returns what it found.
 import type { Resource } from 'decoupled-drupal-mock'
-import { STABLE_KEYS } from '../stable-keys.ts'
+import { stableKeyOf } from '../stable-keys.ts'
 import { INSTALL_TIMES } from './align.ts'
 import type { FieldChanges, TypeChanges } from './findings.ts'
 import type { ReferenceMeta } from './reference-meta.ts'
@@ -10,11 +10,7 @@ import { sameRelationship } from './targets.ts'
 import type { IsShared } from './targets.ts'
 
 /** What names an entity in either snapshot: its internal id or machine name, else its UUID. */
-const keyOf = (resource: Resource): string => {
-  const attributes = resource.attributes ?? {}
-  const stable = STABLE_KEYS.find((key) => attributes[key] !== undefined && attributes[key] !== null)
-  return stable ? String(attributes[stable]) : resource.id
-}
+const keyOf = (resource: Resource): string => stableKeyOf(resource.attributes) ?? resource.id
 
 /** What a reader knows an entity by: its id, with its name or title. */
 const labelOf = (resource: Resource): string => {
