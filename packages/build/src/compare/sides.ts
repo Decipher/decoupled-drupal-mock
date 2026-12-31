@@ -72,4 +72,12 @@ export const openSides = (from: Side, to: Side): Sides => {
   }
 }
 
-export const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b)
+const isObject = (value: unknown): value is object => typeof value === 'object' && value !== null
+
+/** Whether two values of JSON are the same. The order of keys says nothing, and that of a list does. A key without a value is none. */
+export const same = (a: unknown, b: unknown): boolean => {
+  if (!isObject(a) || !isObject(b)) return a === b
+  if (Array.isArray(a) || Array.isArray(b)) return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((item, at) => same(item, b[at]))
+  const [from, to] = [a, b].map((object) => new Map<string, unknown>(Object.entries(object))) as [Map<string, unknown>, Map<string, unknown>]
+  return [...new Set([...from.keys(), ...to.keys()])].every((key) => same(from.get(key), to.get(key)))
+}

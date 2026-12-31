@@ -202,6 +202,15 @@ describe('a change of the shape', () => {
       .toBe('### Filter paths\n\n- What Drupal answers a filter on changed for `node--article`\n- What Drupal answers a filter on a field that a reader cannot see changed for `user--user`')
   })
 
+  it('takes the keys of an object in any order, and not the items of a list', async () => {
+    const snapshot = (specifiers: Files, body: Files) => finished({ 'filters.json.gz': { 'node--article': { specifiers } }, [ARTICLES]: [article(1, { body })] })
+    const from = snapshot({ uid: ['id', 'name'], field_tags: ['id'] }, { value: 'A', format: 'plain' })
+    const { shape, content } = await found(from, snapshot({ field_tags: ['id'], uid: ['id', 'name'] }, { format: 'plain', value: 'A' }))
+    expect([shape.changed, content!.resources]).toEqual([false, []])
+    const other = await found(from, snapshot({ uid: ['name', 'id'], field_tags: ['id'] }, { value: 'A', format: 'plain', summary: '' }))
+    expect([other.shape.filters.types, other.content!.resources[0]!.fields]).toEqual([['node--article'], { body: 1 }])
+  })
+
   it('has a router lookup with another status, unless a resource came, went, was published or got another path', async () => {
     const lookup = 'GET /router/translate-path?path=%2Fa'
     const at = (status: number, ...articles: object[]) => finished({ [ARTICLES]: articles, [ROUTES]: { [lookup]: answer(status) } }, {}, { 'reads.json.gz': [{ request: '/router/translate-path?path=/a', ...answer(status) }] })
