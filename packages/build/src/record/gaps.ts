@@ -144,8 +144,8 @@ const placeGaps = async (part: AskPart, sort: string, pages: ReadPage[]): Promis
     sent++
     const answer = await part(sort, offset, places)
     const { data, links } = Object(answer?.body) as Document
-    // A list that changed since it was read, or whose order does, has no place to go by.
-    if (answer?.status !== 200 || !Array.isArray(data) || data.some(({ id }, index) => id !== ids[index])) throw new UnplacedError()
+    // A list that changed since it was read, or whose order does, has no place to go by. Its end has all that was read.
+    if (answer?.status !== 200 || !Array.isArray(data) || data.some(({ id }, index) => id !== ids[index]) || (!links?.next && data.length < ids.length)) throw new UnplacedError()
     return { count: data.length, more: !!links?.next }
   }
   const after: Record<string, number> = {}

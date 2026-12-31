@@ -344,6 +344,18 @@ describe('gaps that cannot be placed', () => {
     expect(out.join()).toContain('were not found in')
   })
 
+  it('are those of a list whose last page lost a resource after it was read', async () => {
+    const [, b] = rowsOf(`${o(51)}`).slice(49).map(({ resource }) => resource)
+    const pattern = `o${x(49)}oxo`
+    const last = '/jsonapi/node/page?page%5Boffset%5D=50&page%5Blimit%5D='
+    const more = { [`${last}2`]: { body: { data: [b], links: {} } }, [`${last}1`]: { body: { data: [b], links: {} } } }
+    expect((await run(siteOf(pattern))).gaps()).toEqual({ r0: 49, r50: 1 })
+    const { gaps, out, report } = await run(siteOf(pattern, { more }))
+    expect(gaps()).toBeUndefined()
+    expect(out.join()).toContain(unplaced)
+    expect(report()!.json.lacks.join()).toContain(`in the lists of: ${TYPE}.`)
+  })
+
   it('count towards the most requests of a run', async () => {
     const { code, lines } = await run(siteOf('ox'.repeat(300)), { politeness: { maxRequests: 60 } })
     expect(code).toBe(4)
