@@ -67,7 +67,7 @@ Nobody reads the report before such a job publishes. Record the site by hand fir
 
 - **A config** in the repository, such as [this one](../examples/ci/snapshot.config.json). `init` writes it. Set its `out` to `snapshot`, the folder that both pipelines check and pack. The versions under `drupal` are the ones you wrote, so change them when you update the site. To read them from `composer.lock` instead, commit the config beside that file and set `composerDir`.
 - **A runner that reaches the site.** A runner in the cloud can't open a staging site behind a VPN. Use one of your own inside the network.
-- **The address of the site** as `SNAPSHOT_SITE_URL`.
+- **The address of the site** as `SNAPSHOT_SITE_URL`. `init` writes the address itself, so change `site` to `${SNAPSHOT_SITE_URL}` and `tokenUrl` to `${SNAPSHOT_SITE_URL}/oauth/token`.
 - **The secret of the OAuth client** as `SNAPSHOT_CLIENT_SECRET`, only when the config reads as an administrator.
 
 The secret gives whoever has it an administrator's view of the site. Use a client that is only for snapshots and exists only on staging. Mask it and limit it to a protected branch, and run `teardown` when you no longer need it.

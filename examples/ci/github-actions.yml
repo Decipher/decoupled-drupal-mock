@@ -3,6 +3,7 @@
 #
 # Before you copy it to `.github/workflows/snapshot.yml`:
 #   - Commit the `snapshot.config.json` that `decoupled-drupal-mock-snapshot init` wrote, with `out` set to `snapshot`.
+#     Write `${SNAPSHOT_SITE_URL}` in place of the address in its `site` and `tokenUrl`.
 #   - Set SNAPSHOT_PACKAGE below. GitHub Packages needs the owner of this repository as its scope, in lower case.
 #   - Add an environment named `snapshot` to the repository, limited to the default branch, with two secrets.
 #       SNAPSHOT_SITE_URL       the address of the staging site
