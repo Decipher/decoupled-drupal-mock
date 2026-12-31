@@ -6,6 +6,7 @@ import type { Dump, Manifest } from 'decoupled-drupal-mock'
 import { main } from '../src/cli'
 import { namesOnlyInDebug } from '../src/record/omissions'
 import { DEFAULTS } from '../src/sanitize/defaults'
+import { FIELD_RULES } from '../src/sanitize/field-rules'
 import { createPolicy } from '../src/sanitize/policy'
 import type { SanitizeRules } from '../src/sanitize/policy'
 import { policyHash } from '../src/sanitize/policy-hash'
@@ -155,6 +156,16 @@ describe('the hash of a policy', () => {
     const given = policyHash(createPolicy({}, DEFAULTS))
     expect(policyHash(createPolicy({}, rest))).not.toBe(given)
     expect(policyHash(createPolicy({}, [{ ...first!, basis: 'Another note' }, ...rest]))).toBe(given)
+  })
+
+  it('changes with each of the built-in rules for fields', () => {
+    const given = policyHash(createPolicy({}, DEFAULTS))
+    const [byKind, byName, byStorage, ofAccount] = FIELD_RULES as [unknown, unknown[], unknown, unknown]
+    const hashes = [[[], byName, byStorage, ofAccount], [byKind, [...byName].reverse(), byStorage, ofAccount], [byKind, byName, [], ofAccount], [byKind, byName, byStorage, 'null']].map((tables) => policyHash(createPolicy({}, DEFAULTS), tables))
+    expect(new Set([given, ...hashes]).size).toBe(5)
+    expect(policyHash(createPolicy({}, DEFAULTS), FIELD_RULES)).toBe(given)
+    // A pattern has no JSON of its own, and would be the same for any.
+    expect(JSON.stringify(FIELD_RULES)).toContain('ip_address|remote_addr')
   })
 
   it('is another one where nothing is sanitized', () => {

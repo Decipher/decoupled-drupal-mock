@@ -37,6 +37,17 @@ const BY_NAME: ReadonlyArray<{ rule: string, fits: RegExp, replacer: Replacer }>
 /** The storage types Drupal gives fields that hold a person's details. */
 const BY_STORAGE: Names = new Map<string, Replacer>([['email', 'email'], ['telephone', 'telephone'], ['address', 'address']])
 
+/** What takes the place of a field of an account that no rule knows. Any module can add one, so it is taken to be personal. */
+const OF_ACCOUNT: Replacer = 'redact'
+
+/** The built-in rules above as plain data, for the hash that tells one set of rules from another. */
+export const FIELD_RULES: readonly unknown[] = [
+  Object.entries(BY_KIND).map(([kind, names]) => [kind, [...names]]),
+  BY_NAME.map(({ rule, fits, replacer }) => [rule, String(fits), replacer]),
+  [...BY_STORAGE],
+  OF_ACCOUNT,
+]
+
 /**
  * Chooses the built-in rule for a field.
  *
@@ -53,8 +64,7 @@ export const builtInRule = (field: string, kind?: Kind, storage?: string): Field
   if (named) return { by: 'name', rule: named.rule, replacer: named.replacer }
   const stored = storage === undefined ? undefined : BY_STORAGE.get(storage)
   if (stored) return { by: 'storage', rule: storage!, replacer: stored }
-  // Any module can add a field to an account, so one that is not known is taken to be personal.
-  return kind === 'user' ? { by: 'kind', rule: 'user.*', replacer: 'redact' } : undefined
+  return kind === 'user' ? { by: 'kind', rule: 'user.*', replacer: OF_ACCOUNT } : undefined
 }
 
 /** Finds the storage type of a field, or nothing when the site has none for it. */
