@@ -92,7 +92,7 @@ The run counts how often the names among them still stand, by type and field. It
 - **In the path or the name of a file.** The mock finds the file by it, so changing it would lose the image. Rename the file on the site, or leave its type out.
 - **Inside a longer word**, or with its words joined as in `sam-planted.html`.
 
-A field that a rule of the config keeps is not searched.
+A field or a property that a rule of the config keeps is not searched.
 
 ## Recorded requests
 

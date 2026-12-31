@@ -11,8 +11,8 @@ export interface SweepRules {
   sweeper: Sweeper
   /** Whether a resource is a configuration entity, where a name stays as it can be the name of anything. */
   isConfig: (resource: Resource) => boolean
-  /** Whether a rule of the config keeps a field, which is then not looked at. */
-  keeps: (type: string, field: string) => boolean
+  /** Whether a rule of the config keeps a field, or one property of it, which is then not looked at. */
+  keeps: (type: string, field: string, property?: string) => boolean
 }
 
 /** The families of the recorded routes, by how their path starts below a language's prefix. */
@@ -56,8 +56,16 @@ export const sweepBody = (body: unknown, place: string, { sweeper, isConfig, kee
     if (Array.isArray(value)) return value.map((item) => sweep(item, at, part))
     if (!isFields(value)) return value
     if (isResource(value)) return sweepResource(value)
+    return sweepFields(value, at, part)
+  }
+  const sweepFields = (value: Fields, at: string, part: Part, isKept: (key: string) => boolean = () => false): Fields => {
     const named = isIdentifier(value)
-    return sweepKeys(value, at, part, (key, item) => (named && (key === 'type' || key === 'id')) || key.startsWith('drupal_internal__') ? item : sweep(item, at, part))
+    return sweepKeys(value, at, part, (key, item) => (named && (key === 'type' || key === 'id')) || key.startsWith('drupal_internal__') || isKept(key) ? item : sweep(item, at, part))
+  }
+  /** Sweeps the value of an attribute, but for the properties that a rule keeps. Each item of a list has them. */
+  const sweepAttribute = (value: unknown, at: string, part: Part, isKept: (property: string) => boolean): unknown => {
+    if (Array.isArray(value)) return value.map((item) => sweepAttribute(item, at, part, isKept))
+    return isFields(value) && !isResource(value) ? sweepFields(value, at, part, isKept) : sweep(value, at, part)
   }
   /** A key can be an address, or a path with a name in it. Two that become the same are numbered. */
   const sweepKeys = (value: Fields, at: string, part: Part, item: (key: string, value: unknown) => unknown, stays: (key: string) => boolean = () => false): Fields => {
@@ -75,11 +83,12 @@ export const sweepBody = (body: unknown, place: string, { sweeper, isConfig, kee
     const config = isConfig(resource)
     const content = config ? 'configuration' : 'content'
     const place = printed(type)
-    const fields = (values: Fields): Fields => sweepKeys(values, place, content, (field, value) =>
-      field.startsWith('drupal_internal__') || keeps(type, field) ? value : sweep(value, `${place}.${printed(field)}`, partOf(resource, field, config)), isMachineName)
+    const fields = (values: Fields, item: (field: string, value: unknown, at: string, part: Part) => unknown): Fields => sweepKeys(values, place, content, (field, value) =>
+      field.startsWith('drupal_internal__') || keeps(type, field) ? value : item(field, value, `${place}.${printed(field)}`, partOf(resource, field, config)), isMachineName)
     return Object.fromEntries(Object.entries(resource).map(([key, value]) => {
       if (key === 'type' || key === 'id') return [key, value]
-      if ((key === 'attributes' || key === 'relationships') && isFields(value)) return [key, fields(value)]
+      if (key === 'attributes' && isFields(value)) return [key, fields(value, (field, one, at, part) => sweepAttribute(one, at, part, (property) => keeps(type, field, property)))]
+      if (key === 'relationships' && isFields(value)) return [key, fields(value, (_, one, at, part) => sweep(one, at, part))]
       return [key, sweep(value, `${place}.${printed(key)}`, content)]
     })) as unknown as Resource
   }

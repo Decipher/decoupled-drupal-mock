@@ -114,3 +114,15 @@ describe('a key in a document of a module', () => {
     expect(report()!.json.sweep.hits.replaced).toMatchObject({ 'address-book.*': 2 })
   })
 })
+
+describe('a property that a rule of the config keeps', () => {
+  const text = { value: 'By Sam Planted', format: 'plain', processed: '<p>By Sam Planted</p>' }
+  const site: Site = { types: { 'node--page': [page({ body: text, field_list: [text, text] })], 'user--user': [account('sam', 7, { name: 'Sam Planted' })] } }
+
+  it('is not swept, and the properties beside it are', async () => {
+    const { resources, report } = await record(site, { sanitize: { fields: { 'node--page.body.value': 'keep', 'node--page.field_list.value': 'keep' } } })
+    const swept = { ...text, processed: '<p>By user-7</p>' }
+    expect(resources('node--page')![0]!.attributes).toMatchObject({ body: swept, field_list: [swept, swept] })
+    expect(report()!.json.keptByRule).toEqual([{ field: 'node--page.body.value', count: 1 }, { field: 'node--page.field_list.value', count: 1 }])
+  })
+})

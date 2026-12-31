@@ -11,6 +11,7 @@ import { pruneAccess } from '../sanitize/drops.ts'
 import type { Drops } from '../sanitize/drops.ts'
 import { storageTypes } from '../sanitize/field-rules.ts'
 import type { Findings, ReplacedField, RequestsLeft } from '../sanitize/findings.ts'
+import { keptByRule } from '../sanitize/kept-by-rule.ts'
 import { idOf, stableKeys } from '../sanitize/keys.ts'
 import { createOriginals, vocabularyOf } from '../sanitize/originals.ts'
 import { losesForm, personalFields } from '../sanitize/personal.ts'
@@ -210,18 +211,6 @@ const accountsByRole = (kept: Resource[], { kindOf, keyOf }: Replacements): Find
   return new Map([...roles].sort(([a], [b]) => a < b ? -1 : 1).map(([role, names]) => [role, [...names]]))
 }
 
-/** The fields a rule of the config keeps, by type and field, with how many resources have each. */
-const keptByRule = (kept: Resource[], keeps: SweepRules['keeps']): Findings['keptByRule'] => {
-  const fields = new Map<string, Set<string>>()
-  for (const resource of kept) {
-    for (const field of Object.keys({ ...resource.attributes, ...resource.relationships })) {
-      const name = `${resource.type}.${field}`
-      if (keeps(resource.type, field)) fields.set(name, (fields.get(name) ?? new Set()).add(idOf(resource)))
-    }
-  }
-  return new Map([...fields].map(([name, ids]) => [name, ids.size]))
-}
-
 /** Whether a reference leads to configuration, whose ids are names. A visitor reads little of it, so it is not worth a line. */
 const isToConfig = ({ meta }: ResourceIdentifier): boolean => typeof meta?.drupal_internal__target_id === 'string' && !/^\d+$/.test(meta.drupal_internal__target_id)
 
@@ -258,7 +247,7 @@ export const cleanSnapshot = (recording: Recording, rules: CleanRules): { findin
   const replacements: Replacements = { policy, kindOf, keyOf: stableKeys(resources, (type) => kindOf(type) === 'user'), storageOf: storageTypes(resources), isConfig }
   const { originals, emptied, done } = applyRules(recording.snapshot, rules, replacements)
   const sweeper = createSweeper(originals.sorted(vocabularyOf(resources, isConfig)))
-  const sweeping: SweepRules = { sweeper, isConfig, keeps: (type, field) => configFieldRule(policy, type, field)?.action === 'keep' }
+  const sweeping: SweepRules = { sweeper, isConfig, keeps: (type, field, property) => configFieldRule(policy, type, field, property)?.action === 'keep' }
   // A visitor does not get these fields of an account, and an answer that goes by one still tells of it.
   const ofAccounts = policy.users.anonymise ? [...decisions.keys()].filter((type) => kindOf(type) === 'user').flatMap((type) => ['name', 'mail', 'init'].map((field) => `${type}.${field}`)) : []
   const kept = sweepAll(recording, rules, sweeping, () => requestJudge(recording, resources, isDropped, [...ofAccounts, ...done.replaced.keys(), ...Object.keys(sweeper.counts().hits.replaced)], sweeper))
