@@ -99,6 +99,20 @@ describe('the parts of a draft that is kept', () => {
     expect((await record(having({ 'node--page': copies }))).ids(GRID, 'es')).toEqual(['draft-grid'])
   })
 
+  it('stay below a part that a visitor reads in another language', async () => {
+    const page = (langcode: string, status: boolean): Row => ({ ...node('open', 1, status, { ...holding(at(GRID, 'shared')) }), onlyIn: langcode })
+    const grid = (langcode: string, cell: string, more: Record<string, unknown> = {}): Row => ({ ...part(GRID, 'shared', holding(at(CELL, cell)), more), onlyIn: langcode })
+    const having = (spanish: Row): Site => ({ types: { 'node--page': [page('en', true), page('es', false)], [GRID]: [grid('en', 'open-cell'), none(spanish)], [CELL]: [part(CELL, 'open-cell'), hidden(CELL, 'spanish-cell'), hidden(CELL, 'removed')] } })
+    const run = await record(having(grid('es', 'spanish-cell')))
+    expect(run.ids(CELL, 'es')).toEqual(['open-cell', 'spanish-cell'])
+    expect(targets(run.resources(GRID, 'es')![0]!)).toEqual([to(CELL, 'spanish-cell')])
+    // A visitor reads the grid, so it did not stay with the draft.
+    expect(run.parts).toEqual([{ type: CELL, count: 1 }])
+    // A copy that is unpublished itself does not bring along what is below it, and neither does a type that is `seen`.
+    expect((await record(having(grid('es', 'spanish-cell', { status: false })))).ids(CELL, 'es')).toEqual(['open-cell'])
+    expect((await record(having(grid('es', 'spanish-cell')), { types: { [GRID]: 'seen' } })).ids(CELL, 'es')).toEqual(['open-cell'])
+  })
+
   it('have none to report on a site without any, or for a visitor', async () => {
     for (const run of [await record(having({ 'node--page': [types['node--page']![0]!] })), await record(site, {}, {}, { visitor: true })]) {
       expect(run.parts).toEqual([])

@@ -55,6 +55,7 @@ const hidesItself = ({ held }: JudgedType, isShown: (id: string) => boolean): bo
  * @returns The parts, as `idOf` names them.
  */
 export const findDraftParts = ({ languages, judged, children, keepsDrafts }: DraftPartRules): Set<string> => {
+  /** The copies of each part that a visitor does not read. One that they read in another language can have some. */
   const copies = new Map<string, Resource[]>()
   /** What a resource that a visitor reads refers to. */
   const shown = new Set<string>()
@@ -64,9 +65,12 @@ export const findDraftParts = ({ languages, judged, children, keepsDrafts }: Dra
       const reads = visitorReads(access[type])
       const starts = keepsDrafts(type)
       for (const resource of list) {
+        if (reads(resource.id)) {
+          for (const target of targetsOf(resource)) shown.add(idOf(target))
+          continue
+        }
         if (children.has(type)) copies.set(idOf(resource), [...copies.get(idOf(resource)) ?? [], resource])
-        if (reads(resource.id)) for (const target of targetsOf(resource)) shown.add(idOf(target))
-        else if (starts && isUnpublished(resource)) next.push(resource)
+        if (starts && isUnpublished(resource)) next.push(resource)
       }
     }
   }
@@ -79,14 +83,18 @@ export const findDraftParts = ({ languages, judged, children, keepsDrafts }: Dra
       const key = idOf(target)
       const type = judged.get(target.type)
       const standing = type?.held.get(target.id)
-      if (met.has(key) || !children.has(target.type) || !type || !standing || standing.visible || standing.unpublished) continue
+      if (met.has(key) || !children.has(target.type) || !type || !standing || standing.unpublished) continue
       met.add(key)
       // One of a type that is kept whole stays without this, and leads to its own parts.
       if (type.decision.action !== 'keep') {
-        if (!leavesOutHidden(type) || shown.has(key) || closed.has(target.type)) continue
-        found.add(key)
+        if (!leavesOutHidden(type)) continue
+        // One that a visitor reads in another language stays without this. Its copy in the language of the draft leads on.
+        if (!standing.visible) {
+          if (shown.has(key) || closed.has(target.type)) continue
+          found.add(key)
+        }
       }
-      next.push(...copies.get(key)!)
+      next.push(...(copies.get(key) ?? []).filter((copy) => !standing.visible || !isUnpublished(copy)))
     }
   }
   return found
