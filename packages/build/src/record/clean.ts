@@ -181,18 +181,20 @@ const applyRules = (snapshot: Recording['snapshot'], rules: CleanRules, replacem
   return { originals, emptied, done: { replaced, taken, routes, pages } }
 }
 
-/** Puts the replacements in the place of the originals wherever they still are. It gives the resources as they are written. */
-const sweepAll = ({ snapshot, options }: Recording, { left }: CleanRules, rules: SweepRules, judge: () => (request: Request) => Reason | undefined): Resource[] => {
+/** Puts the replacements in the place of the originals wherever they still are. It gives the resources as they are written, and the ones in the recorded routes. */
+const sweepAll = ({ snapshot, options }: Recording, { left }: CleanRules, rules: SweepRules, judge: () => (request: Request) => Reason | undefined): { kept: Resource[], routed: Resource[] } => {
   const kept: Resource[] = []
+  const routed: Resource[] = []
   snapshot.revise((file, body) => {
     // The requests come after every file of the dump, so what the sweep replaced there is known.
     const stay = file === 'reads.json.gz' ? createRequestFilter(left)(body as Request[], judge()) : body
     if (file === 'reads.json.gz' && !(stay as Request[]).length) return undefined
     const swept = sweepFile(file, stay, Object.values(options.languages), rules)
     if (file.startsWith('resources/')) eachResource(swept, (resource) => { kept.push(resource) })
+    if (file === 'recorded/routes.json.gz') eachResource(swept, (resource) => { routed.push(resource) })
     return swept
   })
-  return kept
+  return { kept, routed }
 }
 
 /**
@@ -250,7 +252,7 @@ export const cleanSnapshot = (recording: Recording, rules: CleanRules): { findin
   const sweeping: SweepRules = { sweeper, isConfig, keeps: (type, field, property) => configFieldRule(policy, type, field, property)?.action === 'keep' }
   // A visitor does not get these fields of an account, and an answer that goes by one still tells of it.
   const ofAccounts = policy.users.anonymise ? [...decisions.keys()].filter((type) => kindOf(type) === 'user').flatMap((type) => ['name', 'mail', 'init'].map((field) => `${type}.${field}`)) : []
-  const kept = sweepAll(recording, rules, sweeping, () => requestJudge(recording, resources, isDropped, [...ofAccounts, ...done.replaced.keys(), ...Object.keys(sweeper.counts().hits.replaced)], sweeper))
+  const { kept, routed } = sweepAll(recording, rules, sweeping, () => requestJudge(recording, resources, isDropped, [...ofAccounts, ...done.replaced.keys(), ...Object.keys(sweeper.counts().hits.replaced)], sweeper))
   const findings: Findings = {
     ...done,
     ...countKept(kept),
@@ -263,5 +265,5 @@ export const cleanSnapshot = (recording: Recording, rules: CleanRules): { findin
     accounts: accountsByRole(kept, replacements),
     mask: sweeper.mask,
   }
-  return { findings, unusedFiles: unusedFiles(emptied, kept) }
+  return { findings, unusedFiles: unusedFiles(emptied, [...kept, ...routed]) }
 }
