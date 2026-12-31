@@ -83,16 +83,21 @@ export const publicPathOf = (entities: Iterable<Resource>, site: Site): string =
   return [...counts].sort(([a, one], [b, other]) => other - one || (a < b ? -1 : 1))[0]?.[0] ?? PUBLIC_PATH
 }
 
+/** Whether a decoded path leads out of its folder. Windows takes a backslash for a separator too. */
+const climbs = (path: string): boolean => path.split(/[\\/]/).includes('..')
+
 /** Why a file is not a public one that the site serves, or its path there and below the public files. */
 const placeOf = (entity: Resource, { options, publicPath }: Pick<RecordContext, 'options' | 'publicPath'>): { url: string, path: string } | string => {
   const { value, url } = uriOf(entity) ?? {}
   if (value?.startsWith('private:')) return 'private'
-  // Windows takes a backslash for a separator too.
-  if (url && decoded(url).split(/[\\/]/).includes('..')) return 'outside the public files'
+  if (url && climbs(decoded(url))) return 'outside the public files'
   if (url && URL.canParse(url, options.baseUrl) && !urlOnSite(url, options)) return 'on another host'
   const full = urlOnSite(url, options)
   if (!full?.pathname.startsWith(publicPath) || (value !== undefined && !value.startsWith(PUBLIC_SCHEME))) return 'not one of the public files'
-  return { url: `${full.pathname}${full.search}`, path: decoded(full.pathname.slice(publicPath.length)) }
+  const path = decoded(full.pathname.slice(publicPath.length))
+  // A URL whose query cannot be decoded was looked at as it is written, so the path is looked at by itself too.
+  if (climbs(path)) return 'outside the public files'
+  return { url: `${full.pathname}${full.search}`, path }
 }
 
 /**

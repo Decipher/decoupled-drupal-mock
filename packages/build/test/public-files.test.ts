@@ -104,6 +104,18 @@ describe('the public files of a snapshot', () => {
     expect(out.join('\n')).not.toContain('smith')
   })
 
+  it('are never written outside their folder, whatever else is in the URL', async () => {
+    const url = `${PATH}%2e%2e%2f%2e%2e%2fclimbed-smith.jpg?bad=%zz`
+    const back = `${PATH}%2e%2e%5cclimbed-smith.jpg?bad=%zz`
+    const site = siteOf([file('hero', 'hero.jpg'), row('file--file', 'climbs', { uri: { url } }), row('file--file', 'back', { uri: { url: back } })], { [`${PATH}hero.jpg`]: bytes(3), [url]: bytes(3), [back]: bytes(3) })
+    const { held, fetched, beside, report } = await record(site, undefined, { unsanitized: true })
+    expect(held).toEqual(['files/hero.jpg'])
+    expect(fetched).toHaveLength(1)
+    expect(beside().join()).not.toContain('climbed')
+    expect(report()).toBeUndefined()
+    expect((await record(site)).report()!.json.files.left).toMatchObject({ 'outside the public files': 2 })
+  })
+
   it('are left out when one does not come in time', async () => {
     const { code, report } = await recordSiteOf(siteOf([file('hero', 'hero.jpg')], { [`${PATH}hero.jpg`]: { hangs: 'before' } }), { politeness: { timeoutMs: 300 } })
     expect(code).toBe(0)
