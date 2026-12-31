@@ -324,6 +324,16 @@ describe('what only one snapshot has a record of', () => {
     expect((await runOn('diff', from, to)).text).toMatch(/^Not compared, as only one of the two has a record of it: filter paths, filters on fields that a reader cannot see\.\n\n## Shape/)
   })
 
+  it('has the types that only one has filters of, and not a type that is new or gone', async () => {
+    const mail = { visitor: { mail: { state: 'refused' } } }
+    const filters = (types: string[], paths: string[], hidden: string[]) => finished({ 'index/en.json': index(...types), 'filters.json.gz': { ...Object.fromEntries(paths.map((type) => [type, {}])), hiddenFields: Object.fromEntries(hidden.map((type) => [type, mail])) } })
+    const from = filters(['node--article', 'node--page', 'user--user', 'node--gone'], ['node--article', 'node--page', 'node--gone'], ['node--article', 'user--user', 'node--gone'])
+    const to = filters(['node--article', 'node--page', 'user--user', 'node--new'], ['node--article', 'user--user', 'node--new'], ['node--article', 'node--page', 'node--new'])
+    const { shape, notCompared } = await found(from, to)
+    expect(shape.filters).toEqual({ types: [], hiddenFields: [] })
+    expect(notCompared).toEqual(['filter paths of node--page', 'filter paths of user--user', 'filters on fields of node--page that a reader cannot see', 'filters on fields of user--user that a reader cannot see'])
+  })
+
   it('has the recorded requests that are not next to the snapshot, where all of them would read as removed', async () => {
     const reads = { 'reads.json.gz': [{ request: '/x', ...answer(200) }], 'writes.json.gz': [] }
     const [from, to] = [finished({}, {}, reads), finished({}, {}, reads, 'below/elsewhere')]

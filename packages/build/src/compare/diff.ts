@@ -1,6 +1,6 @@
 // Compares two finished snapshots. What changed in the shape of the API is kept apart from what changed in its content:
 // an editor's work must not look like an update's. It must not write a file, send a request or print.
-import type { HiddenFields, Recorded, Resource, TypeFilters } from 'decoupled-drupal-mock'
+import type { Document, HiddenFields, Recorded, Resource, TypeFilters } from 'decoupled-drupal-mock'
 import type { RecordedWrite } from 'decoupled-drupal-mock/recorded-writes'
 import { compareTypes, knownOf } from './access.ts'
 import type { Entry, Known } from './access.ts'
@@ -65,6 +65,16 @@ const compareResources = (sides: Sides, limited: string[]): Part<Pick<Shape, 'fi
 /** The names in both of two records whose values differ. A type that is new or gone is under the types of the index. */
 const changedIn = (from: Record<string, unknown> = {}, to: Record<string, unknown> = {}): string[] => Object.keys(from).filter((name) => name in to && !same(from[name], to[name])).sort()
 
+/** The types that the index of each side has, in any language. */
+const indexedIn = (sides: Sides): (type: string) => boolean => {
+  const documents = sides.languages.map((langcode) => sides.pair<Document>(`index/${langcode}.json`))
+  const [from, to] = [0, 1].map((side) => new Set(documents.flatMap((pair) => Object.keys(pair[side]?.links ?? {})))) as [Set<string>, Set<string>]
+  return (type) => from.has(type) && to.has(type)
+}
+
+/** The types that only one of two records has. When there is no other record at all, that is said once for all types. */
+const onlyInOne = (from: Record<string, unknown> | undefined, to: Record<string, unknown> | undefined): string[] => from && to ? both(Object.keys(from), Object.keys(to)).filter((type) => !Object.hasOwn(from, type) || !Object.hasOwn(to, type)) : []
+
 const compareFilters = (sides: Sides): LackingPart<Shape['filters']> => {
   // Every other key of the file is a type.
   const parts = sides.pair<Record<string, TypeFilters> & { hiddenFields?: HiddenFields }>('filters.json.gz').map((file) => {
@@ -72,10 +82,16 @@ const compareFilters = (sides: Sides): LackingPart<Shape['filters']> => {
     return { types: file && types, hidden: hidden as HiddenFields | undefined }
   })
   const [from, to] = parts as [typeof parts[0], typeof parts[0]]
+  const isIndexed = indexedIn(sides)
   return {
     shape: { types: changedIn(from.types, to.types), hiddenFields: changedIn(from.hidden, to.hidden) },
     content: undefined,
-    lacks: [...(oneSided(sides, from.types, to.types) ? ['filter paths'] : []), ...(oneSided(sides, from.hidden, to.hidden) ? ['filters on fields that a reader cannot see'] : [])],
+    lacks: [
+      ...(oneSided(sides, from.types, to.types) ? ['filter paths'] : []),
+      ...onlyInOne(from.types, to.types).filter(isIndexed).map((type) => `filter paths of ${type}`),
+      ...(oneSided(sides, from.hidden, to.hidden) ? ['filters on fields that a reader cannot see'] : []),
+      ...onlyInOne(from.hidden, to.hidden).filter(isIndexed).map((type) => `filters on fields of ${type} that a reader cannot see`),
+    ],
   }
 }
 

@@ -33,7 +33,7 @@ Some of these need a closer look:
 
 UUIDs and install times are different in every install of a site. `diff` matches entities by their internal id or machine name, so those aren't changes. An entity that kept its name under another id is one.
 
-What only one of the snapshots has a record of isn't compared. The first lines say what that is. `record` can't learn the order of language detection, so `diff` says nothing of it when both snapshots were made that way.
+What only one of the snapshots has a record of isn't compared. The first lines say what that is. They name a type that both snapshots have when only one recorded how it can be filtered. `record` can't learn the order of language detection, so `diff` says nothing of it when both snapshots were made that way.
 
 ## Snapshots made in different ways
 
