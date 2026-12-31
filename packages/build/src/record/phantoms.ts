@@ -6,6 +6,8 @@
 import type { Resource } from 'decoupled-drupal-mock'
 import type { LanguageReading, RecordContext } from './context.ts'
 import { excluded, idOf } from './exclude.ts'
+import { inPlace, placeByList } from './places.ts'
+import type { Places } from './places.ts'
 
 /** The file of a type's resources in a language. */
 export const resourcesFile = (langcode: string, type: string): string => `resources/${langcode}/${type}.json.gz`
@@ -59,6 +61,13 @@ export const takeCopies = ({ exclusion }: RecordContext, reading: LanguageReadin
   return [...phantoms]
 }
 
+/** Moves ids that no list gave a place before to the one that a reader's list gives them. */
+const placedAs = (places: Places, seen: Resource[], found: ReadonlySet<string>): Places => {
+  places.order = places.order.filter((id) => !found.has(id))
+  placeByList(places, seen.map(({ id }) => id), found)
+  return places
+}
+
 /**
  * Takes an account's copies of the phantoms that no reader before it got, and writes the type again where there are any.
  *
@@ -74,7 +83,7 @@ export const takeAccountCopies = ({ snapshot, log, exclusion }: RecordContext, r
   if (!found.length) return
   for (const copy of found) copies.set(copy.id, copy)
   // What was given to be written must not change.
-  const list = reading.listed[type]!.map((resource) => copies.get(resource.id) ?? resource)
+  const list = inPlace(reading.listed[type]!.map((resource) => copies.get(resource.id) ?? resource), placedAs(reading.places[type]!, seen, new Set(found.map(({ id }) => id))))
   reading.listed[type] = reading.resources[type] = list
   snapshot.write(resourcesFile(reading.langcode, type), list)
   log(`  ${type}: ${found.length} that a visitor and the administrator are refused, as an account reads ${found.length === 1 ? 'it' : 'them'}`)

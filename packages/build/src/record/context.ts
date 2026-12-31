@@ -28,6 +28,7 @@ import type { IndexLinks } from './indexes.ts'
 import { settleLanguages } from './languages.ts'
 import { watchOmissions } from './omissions.ts'
 import type { Omissions } from './omissions.ts'
+import type { Places } from './places.ts'
 import type { FilesConfig } from './public-files.ts'
 import { createSanitizer } from './sanitize.ts'
 import type { Sanitizer } from './sanitize.ts'
@@ -125,6 +126,8 @@ export interface LanguageReading {
   phantom: Record<string, Set<string>>
   /** The copies that a visitor or an account got of those, by collection and id. */
   copies: Record<string, Map<string, Resource>>
+  /** The order of each type that has some of those, as an account's list can still give one its place. */
+  places: Record<string, Places>
   /** What a visitor may read of each type, where it is not everything. */
   access: Record<string, Access>
   /** What Drupal answers a filter on each field, per type. A path is the same in every language, so only the default one is asked. */

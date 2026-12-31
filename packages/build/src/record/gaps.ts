@@ -9,7 +9,7 @@ import { omitsQuietly, parseQuery } from 'decoupled-drupal-mock'
 import type { SiteAnswer, SiteClient } from '../site/client.ts'
 import type { LanguageReading, RecordContext } from './context.ts'
 import { isConfigType } from './hidden-fields.ts'
-import { getInTime } from './pages.ts'
+import { getInTime, omittedOn } from './pages.ts'
 
 /** What a visitor may read of a type, with the gaps in its list. The engine's own type has no word for them yet. */
 export interface ListedAccess extends Access {
@@ -41,8 +41,8 @@ const PAGE = 50
 /** The most requests for the gaps of one list. A type with more gaps than that takes is recorded without any. */
 export const MOST_REQUESTS = 200
 
-/** A page of a list as it was read: where it starts, the ids on it, and where the next one starts. */
-interface ReadPage { offset: number, ids: string[], next: number | undefined }
+/** A page of a list as it was read: where it starts, the ids on it, those it names as omitted, and where the next one starts. */
+export interface ReadPage { offset: number, ids: string[], omitted: string[], next: number | undefined }
 
 const offsetIn = (path: string): number => Number((parseQuery(path.split('?')[1] ?? '').page as { offset?: string } | undefined)?.offset ?? 0)
 
@@ -60,7 +60,7 @@ export const watchPages = (client: SiteClient): { client: SiteClient, pages: () 
     const offset = offsetIn(path)
     // A list that is read again starts over.
     if (!offset) pages = []
-    if (answer.status === 200 && Array.isArray(data) && !path.includes('?sort=id')) pages.push({ offset, ids: data.map(({ id }) => id), next: links?.next ? offsetIn(links.next.href) : undefined })
+    if (answer.status === 200 && Array.isArray(data) && !path.includes('?sort=id')) pages.push({ offset, ids: data.map(({ id }) => id), omitted: omittedOn(answer.body as Document), next: links?.next ? offsetIn(links.next.href) : undefined })
     return answer
   }
   return { client: { ...client, get }, pages: () => pages }
@@ -186,7 +186,7 @@ const pagesById = async (part: AskPart, key: string, { order }: FoundGaps, place
     }
     const next: number | undefined = links?.next ? offsetIn(links.next.href) : undefined
     if (next !== undefined && (next <= offset || next >= places)) throw new UnplacedError()
-    pages.push({ offset, ids: data.map(({ id }) => id), next })
+    pages.push({ offset, ids: data.map(({ id }) => id), omitted: [], next })
     offset = next
   }
   const read = new Set(pages.flatMap(({ ids }) => ids))

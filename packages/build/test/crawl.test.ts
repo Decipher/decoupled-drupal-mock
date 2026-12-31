@@ -160,7 +160,7 @@ describe('the crawl', () => {
   })
 
   /** A build of one type of configuration, whose lists are given by their path and by who reads them. */
-  const roles = (ids: string): unknown[] => [...ids].map((id) => ({ type: 'role--role', id, attributes: { drupal_internal__id: id, dependencies: {} } }))
+  const roles = (ids: string): unknown[] => [...ids.replaceAll(' ', '')].map((id) => ({ type: 'role--role', id, attributes: { drupal_internal__id: id, dependencies: {} } }))
   const ROLES = '/jsonapi/role/role'
   const buildRoles = async (lists: (path: string, admin: boolean) => Answer | undefined, options: Parameters<typeof build>[1] = {}) => {
     const said: string[] = []
@@ -213,6 +213,50 @@ describe('the crawl', () => {
   it('names one in `visible` for a visitor that reads all that the administrator does too', async () => {
     const { out } = await buildRoles((_, admin) => ({ body: admin ? { data: roles('a'), ...named('b') } : { data: roles('ab') } }))
     expect((read(out, 'access/en.json.gz') as Record<string, Access>)['role--role']).toMatchObject({ visible: ['a', 'b'], phantom: ['b'] })
+  })
+
+  /** The attributes that drush gives for one that nobody reads. */
+  const phantomData = async (_: string, id: string) => ({ drupal_internal__id: id })
+  const page = (offset: number) => `${ROLES}?page%5Boffset%5D=${offset}&page%5Blimit%5D=50`
+  /** Many roles, in the order of their names, by their places. */
+  const names = Array.from({ length: 120 }, (_, index) => `r${String(index).padStart(3, '0')}`)
+  const many = (ids: string[]) => ids.map((id) => ({ type: 'role--role', id, attributes: { drupal_internal__id: id, dependencies: {} } }))
+  /** A list as Drupal cuts it: into pages of 50 places first, and then without what the reader is refused, which it names. */
+  const cut = (order: string[], refused: Set<string>) => (path: string): Answer => {
+    const offset = Number(new URLSearchParams(path.split('?')[1]).get('page[offset]') ?? 0)
+    const ids = order.slice(offset, offset + 50)
+    return { body: { data: many(ids.filter((id) => !refused.has(id))), ...named(...ids.filter((id) => refused.has(id))), links: order.length > offset + 50 ? { next: { href: page(offset + 50) } } : {} } }
+  }
+
+  it('gives what nobody reads the place its name has, so that a page has the same resources as the site\'s', async () => {
+    const shut = new Set(names.filter((_, index) => index % 3 === 1))
+    const { ids, said } = await buildRoles((path, admin) => cut(names, admin ? shut : new Set([...shut, 'r000']))(path), { phantomData })
+    expect(ids).toEqual(names)
+    expect(said.filter((line) => line.includes('order'))).toEqual([])
+  })
+
+  it('gives what a visitor reads its place in the visitor\'s list, whatever its name', async () => {
+    const { ids } = await buildRoles((_, admin) => ({ body: admin ? { data: roles('b c d'), ...named('z', 'a') } : { data: roles('b z c d a') } }), { phantomData })
+    expect(ids).toEqual('b z c d a'.split(' '))
+    // The administrator's list has more than the visitor's, and the visitor's has more than the administrator's.
+    expect((await buildRoles((_, admin) => ({ body: admin ? { data: roles('b c d'), ...named('z', 'a') } : { data: roles('z d a') } }), { phantomData })).ids).toEqual('b c z d a'.split(' '))
+  })
+
+  it('keeps one on the page that Drupal named it on where the names are not the order, and says that its place is a guess', async () => {
+    const turned = [...names].reverse()
+    const shut = new Set(['r100', 'r010'])
+    const { ids, said } = await buildRoles((path) => cut(turned, shut)(path), { phantomData })
+    expect(ids.slice(0, 50)).toContain('r100')
+    expect(ids.slice(100)).toContain('r010')
+    expect(ids.filter((id) => !shut.has(id))).toEqual(turned.filter((id) => !shut.has(id)))
+    expect(said).toContain('  role--role: 2 that nobody reads have no known place, so where they are in the list is a guess')
+  })
+
+  it('puts one without a name at the end of its page', async () => {
+    const shut = new Set(['r010'])
+    const { ids, said } = await buildRoles((path) => cut(names, shut)(path))
+    expect(ids[49]).toBe('r010')
+    expect(said).toContain('  role--role: 1 that nobody reads has no known place, so where it is in the list is a guess')
   })
 
   it('leaves one out that the options exclude, as the visitor\'s copy tells', async () => {
@@ -610,6 +654,16 @@ describe('what each account may read', () => {
     expect(list.find(({ id }) => id === 'both')).toEqual(post('both', { extra: 1 }))
     expect((read(out, 'accounts.json.gz') as NonNullable<Dump['accounts']>)['u-ann']!.en!['post--post']).toMatchObject({ visible: ['open', 'mine'], omitted: ['both'] })
     expect(lines).toContain('  post--post: 1 that a visitor and the administrator are refused, as an account reads it')
+  })
+
+  it('gives what only an account reads its place in the list of that account', async () => {
+    const { out } = await build((path, admin, headers = {}) => {
+      if (path !== `/jsonapi/post/post${LIMIT}`) return community()(path, admin, headers)
+      const seen = [post('open'), post('last')]
+      if (admin) return { body: { data: seen, meta: { omitted: { links: { 'item--1': { href: '/jsonapi/post/post/mine' }, 'item--2': { href: '/jsonapi/post/post/shut' } } } } } }
+      return { body: { data: headers.cookie ? [seen[0], post('mine'), seen[1]] : seen } }
+    }, { identities, accountAccess })
+    expect((read(out, 'resources/en/post--post.json.gz') as Array<{ id: string }>).map(({ id }) => id)).toEqual(['open', 'mine', 'last', 'shut'])
   })
 
   it('withholds a field from an account that the visitor\'s copy has and the account\'s does not', async () => {
