@@ -78,7 +78,7 @@ describe('the crawl command', () => {
   it('reads the oracle without its comments and blank lines, and the write scripts', async () => {
     const writes = [{ name: 'create', steps: [] }]
     const dir = files({ 'oracle.txt': '# Reads\n\n  /jsonapi/node/page  \n@ann /jsonapi\n', 'writes.json': writes })
-    const { crawled } = await run({ ...base, oracleFile: join(dir, 'oracle.txt'), writesFile: join(dir, 'writes.json') })
+    const { crawled } = await run({ ...base, identities: { accounts: [ann], consumers: [] }, oracleFile: join(dir, 'oracle.txt'), writesFile: join(dir, 'writes.json') })
     expect(crawled[0]).toMatchObject({ oracle: ['/jsonapi/node/page', '@ann /jsonapi'], writes })
   })
 
@@ -518,6 +518,17 @@ describe('what the command asks drush', () => {
     expect(sites).toEqual([site])
     expect(scripts).toEqual([accountScript(ann), accountScript(bob), consumerScript(app), NEGOTIATION_SCRIPT, DEBUG_SCRIPT])
     expect(crawled[0]).toMatchObject({ negotiation: { interface: ['language-url'] }, drupal: { ...base.drupal, jsonapiDebug: true } })
+  })
+
+  it.each([
+    ['an account to read as has no password', { accountAccess: ['bob'], auth: { tokenUrl: 'http://site.test/oauth/token', clientId: 'build', clientSecret: 'hush' } }, 'accountAccess names bob, which has no password in identities.'],
+    ['there is no administrator to hold an account against', { accountAccess: ['ann'] }, 'accountAccess names ann, and a build without auth has no administrator\'s reading to hold an account\'s against.'],
+    ['the account that previews has no password', { canvasPreview: { account: 'bob' } }, 'canvasPreview names bob, which has no password in identities.'],
+    ['a request asks as an account without one', { oracleFile: join(files({ 'oracle.txt': '@bob /jsonapi\n' }), 'oracle.txt') }, 'The oracle asks as bob, which has no password in identities.'],
+  ])('creates nothing when %s', async (_, more, message) => {
+    const { code, out, err, scripts, crawled } = await run({ ...base, drush: site, identities: { accounts: [ann, bob], consumers: [app] }, ...more })
+    expect({ code, err, scripts, crawled }).toEqual({ code: 1, err: [message], scripts: [], crawled: [] })
+    expect(out).not.toContain(WRITES)
   })
 
   it('gives the crawl a reader of what JSON:API refuses every user', async () => {

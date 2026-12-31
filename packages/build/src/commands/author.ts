@@ -1,5 +1,6 @@
 // The `author` command: records a preset, and writes to the site to do it.
 // It must not start a process or send a request itself.
+import { checkAccounts } from '../authoring/sessions.ts'
 import type { crawl, CrawlOptions } from '../crawl.ts'
 import { readJson } from '../config/json.ts'
 import { ConfigError, GuardError } from '../exit.ts'
@@ -34,6 +35,7 @@ export const authorCommand = async (path: string, env: Environment, io: AuthorIo
   if (mayBeProduction(config.baseUrl) && !allowProduction) throw new GuardError(`The site at \`baseUrl\` may be production, and \`author\` writes to it. Run it against a copy. ${BY_NAME} To go on, give --allow-production-writes on the command line. No config key allows it.`)
   const options = optionsOf(config, io.stdout)
   const scripts = config.writesFile ? readJson(config.writesFile) as CrawlOptions['writes'] : undefined
+  checkAccounts(options)
   io.stdout(WRITES)
   const drush = config.drush ? io.drush(config.drush) : undefined
   // The accounts and consumers the preset signs in, created in the Drupal before the crawl so the oracle is real.

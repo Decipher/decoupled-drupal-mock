@@ -26,8 +26,8 @@ const run = async (argv: string[], env: Environment, io: Io): Promise<void> => {
 
 /**
  * Runs the command. `config/schema.json` lists the keys of a config, and each `${NAME}` in it is read from the
- * environment. A config with a problem stops the command before it asks the site anything. What the files it names
- * hold, and whether each account it reads as has a password, may be found out later.
+ * environment. A config with a problem stops the command before it asks the site anything, and so does an account it
+ * reads as without a password. What the files it names hold may be found out later.
  *
  * @param argv - The arguments after the script's name.
  * @param env - The environment the config's references are read from.

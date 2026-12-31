@@ -16,12 +16,12 @@ import type { AuthoringOptions } from './options.ts'
 export const passwordOf = (identities: Identities | undefined, name: string): string | undefined => identities?.accounts.find((account) => account.name === name)?.password
 
 /**
- * Checks that every account the options read the site as can sign in. Known before the crawl, which takes minutes.
+ * Checks that every account the options read the site as can sign in. Known before anything is asked of the site or created on it.
  *
  * @param options - The build's options.
  * @throws {ConfigError} When one has no password, or there is no administrator's reading to hold it against.
  */
-export const checkAccounts = ({ oracle, identities, accountAccess, auth }: Pick<RecordOptions, 'oracle' | 'auth'> & AuthoringOptions): void => {
+export const checkAccounts = ({ oracle, identities, accountAccess, canvasPreview, auth }: Pick<RecordOptions, 'oracle' | 'auth'> & AuthoringOptions): void => {
   for (const [as] of (oracle || []).map(askedAs)) {
     if (as && passwordOf(identities, as) === undefined) throw new ConfigError(`The oracle asks as ${as}, which has no password in identities.`)
   }
@@ -29,6 +29,7 @@ export const checkAccounts = ({ oracle, identities, accountAccess, auth }: Pick<
     if (!auth) throw new ConfigError(`accountAccess names ${name}, and a build without auth has no administrator's reading to hold an account's against.`)
     if (passwordOf(identities, name) === undefined) throw new ConfigError(`accountAccess names ${name}, which has no password in identities.`)
   }
+  if (canvasPreview && passwordOf(identities, canvasPreview.account) === undefined) throw new ConfigError(`canvasPreview names ${canvasPreview.account}, which has no password in identities.`)
 }
 
 /** An account signed in: its session's cookie, and how to sign it out, which gives the failure when Drupal refuses. */
