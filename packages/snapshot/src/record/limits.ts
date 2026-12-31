@@ -21,7 +21,7 @@ type Order = 'newest' | 'first'
 /** A type that was read as far as its limit, in one language. A type that has no more than that is not one. */
 export interface LimitedType {
   limit: TypeLimit
-  /** The order it was read in, which is `first` where the site does not sort it by its creation time. */
+  /** The order it was read in, which is `first` where it could not be read newest first. */
   order: Order
   /** What was read of it. */
   ids: ReadonlySet<string>
@@ -97,8 +97,14 @@ const readUntil = async (context: RecordContext, { langcode, href, headers, orde
   return typeof found === 'number' ? found : { resources: found, omitted, more, end }
 }
 
+/** What a visitor gets of the resources that are kept. */
+interface VisitorPart extends Part {
+  /** Set where the visitor's list ended without a resource, kept or not. */
+  empty: boolean
+}
+
 /** Reads what a visitor gets of the resources that are kept. It asks for no page past the last one of them. */
-const readKeptAsVisitor = async (context: RecordContext, asked: Asked, kept: ReadonlySet<string>, end: number): Promise<Part | number> => {
+const readKeptAsVisitor = async (context: RecordContext, asked: Asked, kept: ReadonlySet<string>, end: number): Promise<VisitorPart | number> => {
   const { client, pathOf } = context
   const part = await readUntil(context, asked, (resources, reached) => {
     const seen = new Set(resources.map(({ id }) => id))
@@ -117,7 +123,7 @@ const readKeptAsVisitor = async (context: RecordContext, asked: Asked, kept: Rea
     if (status >= 500) throw new SiteError(`GET ${path} answered ${status}, so whether a visitor may read it is not known. Record again, or leave its type out with \`skipTypes\`.`)
     if (status === 200) seen.push((body as Document).data as Resource)
   }
-  return { ...part, resources: seen, omitted: new Set([...part.omitted].filter((id) => kept.has(id))) }
+  return { ...part, empty: !part.resources.length && !part.more, resources: seen, omitted: new Set([...part.omitted].filter((id) => kept.has(id))) }
 }
 
 /**
@@ -170,16 +176,21 @@ export const readLimited = async (context: RecordContext, client: SiteClient, la
       }
       latest = whole
       // Where the site has more by now than it had in the sorted list, what that list had is kept, as the newest then.
-      // Where the reader gets none of it, the list was left in the order of the site.
-      if (whole.resources.length <= most) [part, order] = [whole, 'first']
+      // Where the sorted list had none, or the reader gets no more than the limit, it goes by the order of the site.
+      if (!part.resources.length || whole.resources.length <= most) [part, order] = [whole, 'first']
     }
     const kept = part.resources.slice(0, most)
     const ids = new Set(kept.map(({ id }) => id))
     const limited: LimitedType = { limit, order, ids, ...(latest.more ? {} : { total: latest.resources.length }) }
     if (!context.hasToken) return { collected: kept, limited }
     const seen = await readKeptAsVisitor(visitor, { langcode, href, headers: {}, order }, ids, part.end)
-    // A visitor who may list the type and not sort it so is read in the other order, and so is the build then.
-    if (typeof seen === 'number' && fallBack && typeof await readUntil(visitor, { langcode, href, headers: {}, order: 'first' }, () => true) !== 'number') return fallBack()
+    // A visitor who may list the type and not sort it so is read in the other order, and so is the build then. Some sites
+    // refuse the sort, and others answer it with an empty list. Such a list is only wrong where the other order has some.
+    const refused = typeof seen === 'number'
+    if (fallBack && (refused || (seen.empty && ids.size))) {
+      const start = await readUntil(visitor, { langcode, href, headers: {}, order: 'first' }, () => true)
+      if (typeof start !== 'number' && (refused || start.resources.length)) return fallBack()
+    }
     const visitorRead: VisitorRead = async (named) => {
       if (typeof seen === 'number') return seen
       for (const id of seen.omitted) named.add(id)
@@ -195,8 +206,9 @@ const NONE_FOUND = 'Nothing that this reader gets was found in the places that w
 
 /** The line that says how far a type was read. */
 export const limitLine = (type: string, { limit, order, total, ids }: LimitedType): string => {
-  const read = `the ${order} ${mostOf(limit)}${total === undefined ? '' : ` of ${total}`} were read, and the rest were not${ids.size ? '' : `. ${NONE_FOUND}`}`
-  return `  ${type}: ${order === orderOf(limit) ? '' : 'the site does not sort it by its creation time, so '}${read}`
+  const part = `the ${order} ${mostOf(limit)}${total === undefined ? '' : ` of ${total}`}`
+  const read = order === orderOf(limit) ? `${part} were read` : `it could not be read newest first, so ${part} in the order of the site were ${ids.size ? 'kept' : 'read'}`
+  return `  ${type}: ${read}, and the rest were not${ids.size ? '' : `. ${NONE_FOUND}`}`
 }
 
 /** The types that were limited, with how many resources of each the snapshot has. A type that is left out is none. */

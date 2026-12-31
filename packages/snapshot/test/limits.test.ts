@@ -86,8 +86,8 @@ describe('a type limited to its newest', () => {
     const made = await run(siteOf(rows), limits({ newest: 2 }))
     expect(idsOf(made.resources(PAGE))).toEqual(['p001', 'p002'])
     expect(limitsIn(made)).toEqual({ [PAGE]: { newest: 2, order: 'first', kept: 2 } })
-    expect(made.out).toContain(`  ${PAGE}: the site does not sort it by its creation time, so the first 2 were read, and the rest were not`)
-    expect(made.report()!.markdown).toContain('| `node--page` | newest 2 | the order of the site, as it does not sort the type by its creation time | 2 | more |')
+    expect(made.out).toContain(`  ${PAGE}: it could not be read newest first, so the first 2 in the order of the site were kept, and the rest were not`)
+    expect(made.report()!.markdown).toContain('| `node--page` | newest 2 | the order of the site, as the type could not be read newest first | 2 | more |')
   })
 
   it('is read by both in the order of the site where only a visitor may not sort it so', async () => {
@@ -114,6 +114,42 @@ describe('a type limited to its newest', () => {
     expect(idsOf(made.resources(PAGE))).toEqual(['p001', 'p002'])
     expect(limitsIn(made)).toEqual({ [PAGE]: { newest: 2, kept: 2, of: 3 } })
     expect(made.access()[PAGE]).toBeUndefined()
+  })
+
+  describe('of which a sorted list has none', () => {
+    const SORTED = `${LIST}?${NEWEST}page%5Blimit%5D=50`
+    const empty = { body: { data: [], links: {} } }
+    const line = `  ${PAGE}: it could not be read newest first, so the first 2 of 5 in the order of the site were kept, and the rest were not`
+
+    it.each([['a visitor', true], ['an administrator', false]])('keeps its first in the order of the site for %s, and says it', async (_, visitor) => {
+      const more = { [SORTED]: empty, [`${LIST}?sort=id&page%5Blimit%5D=50`]: empty }
+      const made = await run(siteOf(pages(5), { more }), limits({ newest: 2 }), { visitor })
+      expect(idsOf(made.resources(PAGE))).toEqual(['p001', 'p002'])
+      expect(limitsIn(made)).toEqual({ [PAGE]: { newest: 2, order: 'first', kept: 2, of: 5 } })
+      expect(made.out).toContain(line)
+      expect(made.out.join('\n')).not.toContain(NONE_FOUND)
+      expect(made.access()[PAGE]).toBeUndefined()
+    })
+
+    it('is read by both in the order of the site where only a visitor gets none', async () => {
+      const rows = pages(5)
+      const sorted = { body: { data: [...rows].reverse().map(({ resource }) => resource), links: {} } }
+      const made = await run(siteOf(rows, { more: { [SORTED]: (admin) => admin ? sorted : empty } }), limits({ newest: 2 }))
+      expect(idsOf(made.resources(PAGE))).toEqual(['p001', 'p002'])
+      expect(limitsIn(made)).toEqual({ [PAGE]: { newest: 2, order: 'first', kept: 2, of: 5 } })
+      expect(made.out).toContain(line)
+      expect(made.access()[PAGE]).toBeUndefined()
+    })
+
+    it.each([
+      ['gets none in the order of the site either', 5, hidden, 1],
+      ['has places in the sorted list', 120, hidden, 0],
+      ['gets older ones in the sorted list', 5, (given: Row, nid: number) => nid > 3 ? hidden(given) : given, 0],
+    ])('stays with the newest where a visitor %s', async (_, count, change, extra) => {
+      const made = await run(siteOf(pages(count, change)), { ...limits({ newest: 2 }), sanitize: { types: { [PAGE]: 'keep' } } })
+      expect(idsOf(made.resources(PAGE))).toEqual([`p${two(count - 1)}`, `p${two(count)}`])
+      expect(asked(made)).toEqual([`admin ${NEWEST}page%5Blimit%5D=50`, `visitor ${NEWEST}page%5Blimit%5D=50`, ...Array.from({ length: extra }, () => 'visitor page%5Blimit%5D=50')])
+    })
   })
 
   it('is left out as before where the site cannot list it', async () => {

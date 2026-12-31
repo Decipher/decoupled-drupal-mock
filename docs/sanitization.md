@@ -88,7 +88,7 @@ A recording that takes the place of an earlier one takes the place of its report
 }
 ```
 
-`kept` is how many the snapshot has, after what is left out. `of` is how many the reader could list, and is only there when the pages that were read tell. `order` is there when the site didn't sort the type by its creation time.
+`kept` is how many the snapshot has, after what is left out. `of` is how many the reader could list, and is only there when the pages that were read tell. `order` is there when the type couldn't be read newest first.
 
 `lacks` names what only the site's own drush tells, which `record` doesn't run:
 
@@ -180,7 +180,7 @@ The new name takes the place of the old one everywhere. That includes the URLs o
 }
 ```
 
-- **`newest`** reads the resources that were created last. A type that the site doesn't sort by `created`, such as a taxonomy term, is read as with `first`. The log and the report say so.
+- **`newest`** reads the resources that were created last. A type that the site doesn't sort by `created`, such as a taxonomy term, is read as with `first`. So is one whose sorted list is empty for the reader while the site's own list isn't. The log and the report say so.
 - **`first`** reads in the order that the site lists the type in.
 
 The number counts the resources that the reader gets. Some lists have none for a visitor, such as path aliases. The tool reads as many places of such a list, and one page in the order of the ids. If that has none either, the rest is not read. Later ones can have some, so the run says to raise or remove the limit to look further.

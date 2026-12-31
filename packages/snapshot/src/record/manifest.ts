@@ -22,7 +22,7 @@ export type Lack = 'jsonapiDebug' | 'phantomConfig' | 'languageDetection'
 
 /** The limit of a type that has more resources than the snapshot. A type that the limit left whole has none. */
 export type LimitBlock = TypeLimit & {
-  /** Set where the site did not sort the type by its creation time, so its first resources were read. */
+  /** Set where the type could not be read newest first, so its first resources were read. */
   order?: 'first'
   /** How many resources of it the snapshot has. */
   kept: number

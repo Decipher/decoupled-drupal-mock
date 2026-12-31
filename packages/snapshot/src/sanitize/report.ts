@@ -38,7 +38,7 @@ export interface LimitReport {
   type: string
   /** The limit, such as `newest 500`. */
   rule: string
-  /** Set where the site did not sort the type by its creation time. */
+  /** Set where the type could not be read newest first. */
   order?: 'first'
   kept: number
   /** How many the reader gets, where the pages that were read tell. */
@@ -131,7 +131,7 @@ const linksLine = (left: Report['administratorLinks']): string => left.length
 
 /** The section on the limited types, where there are any. */
 const limitSections = ({ limits }: Report): string[][] => limits.length ? [['## Limited types', 'Collections of these types in the mock hold fewer resources than the site\'s, so their counts and pages differ. The rest was not read. A kept resource can refer to one that was not read, and a part of content that nothing refers to can belong to one.',
-  ...table(['Type', 'Limit', 'Read in', 'Kept', 'On the site'], limits.map(({ type, rule, order, kept, of }) => [code(type), rule, order ? 'the order of the site, as it does not sort the type by its creation time' : rule.startsWith('newest') ? 'the newest first' : 'the order of the site', kept, of ?? 'more']), 'None.')]] : []
+  ...table(['Type', 'Limit', 'Read in', 'Kept', 'On the site'], limits.map(({ type, rule, order, kept, of }) => [code(type), rule, order ? 'the order of the site, as the type could not be read newest first' : rule.startsWith('newest') ? 'the newest first' : 'the order of the site', kept, of ?? 'more']), 'None.')]] : []
 
 const typeSections = ({ types, leftByDefault, administratorOnly, administratorLinks, unpublished, unreferenced }: Report): string[][] => [
   ['## Types', 'What was read of each type and what is in the snapshot. A resource counts once, in however many languages it is.',
