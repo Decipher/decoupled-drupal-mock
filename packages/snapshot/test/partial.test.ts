@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { failureOf } from '../src/exit'
+import { checkFree, writePackage } from '../src/write/package'
 import { createSnapshot, withdrawManifest } from '../src/write/snapshot'
 import type { SnapshotOptions } from '../src/write/snapshot'
 import type { Manifest } from 'decoupled-drupal-mock'
@@ -11,6 +12,8 @@ import type { Manifest } from 'decoupled-drupal-mock'
 const disk = vi.hoisted(() => ({
   /** Renames that are done before every later one fails, as in a process that was killed. */
   renames: Infinity,
+  /** A path that nothing can be renamed to. */
+  refused: undefined as string | undefined,
   /** A folder on a disk of its own. */
   mount: undefined as string | undefined,
   /** Whether a file can be written. */
@@ -26,7 +29,7 @@ vi.mock('node:fs', async (original) => {
     ...real,
     renameSync: ((from, to) => {
       if (isOn(from) !== isOn(to)) throw failure('EXDEV', 'rename')
-      if (disk.renames-- <= 0) throw failure('EIO', 'rename')
+      if (String(to) === disk.refused || disk.renames-- <= 0) throw failure('EIO', 'rename')
       real.renameSync(from, to)
     }) satisfies typeof fs.renameSync,
     writeFileSync: ((path, ...rest) => {
@@ -34,12 +37,12 @@ vi.mock('node:fs', async (original) => {
       real.writeFileSync(path, ...rest)
     }) satisfies typeof fs.writeFileSync,
     rmSync: ((path, options) => {
-      if (disk.stuck && String(path).endsWith('.ddm-partial')) throw failure('EACCES', 'rm')
+      if (disk.stuck && /\.ddm-(partial|pack-[\da-f-]+)$/.test(String(path))) throw failure('EACCES', 'rm')
       real.rmSync(path, options)
     }) satisfies typeof fs.rmSync,
   }
 })
-afterEach(() => { Object.assign(disk, { renames: Infinity, mount: undefined, full: false, stuck: false }) })
+afterEach(() => { Object.assign(disk, { renames: Infinity, refused: undefined, mount: undefined, full: false, stuck: false }) })
 
 /** Writes a build with these files of the dump. What `during` sets is so from when it begins to write. */
 const build = (options: Omit<SnapshotOptions, 'relink'>, body: string, files: string[], during: Partial<typeof disk> = {}): Manifest => {
@@ -182,5 +185,77 @@ describe('a partial folder that cannot be removed', () => {
     const { out } = place()
     expect(() => build({ out }, 'first', FIRST, { stuck: true, full: true })).toThrow('ENOSPC')
     expect(fs.existsSync(dirname(out))).toBe(true)
+  })
+})
+
+describe('the folder of a package', () => {
+  const FILES: Array<[string, string]> = [['package.json', '{}'], ['bin.js', 'run'], ['dump/manifest.json', '{}'], ['dump/files/a.png', 'image']]
+  const WRITTEN = ['bin.js', 'dump', 'dump/files', 'dump/files/a.png', 'dump/manifest.json', 'package.json']
+  const pack = (out: string, files: Iterable<[string, string]> = FILES): string[] => {
+    const lines: string[] = []
+    writePackage(checkFree(out, join(dirname(out), 'snapshot')), files, { 'bin.js': 0o755 }, (line) => { lines.push(line) })
+    return lines
+  }
+
+  it.each(['new', 'empty', 'on another disk'])('gets its files, and nothing else, when it is %s', (how) => {
+    const { dir, out } = place()
+    if (how !== 'new') fs.mkdirSync(out)
+    if (how === 'on another disk') disk.mount = out
+    expect(pack(out)).toEqual([])
+    expect(Object.keys(read(out))).toEqual(WRITTEN)
+    expect(fs.statSync(join(out, 'bin.js')).mode & 0o111).toBe(0o111)
+    expect(fs.readdirSync(dir)).toEqual(['dump'])
+  })
+
+  it.each([undefined, 'dump'])('is as it was when a file cannot be put in place (disk: %s)', (mounted) => {
+    const { dir, out } = place()
+    fs.mkdirSync(out)
+    if (mounted) disk.mount = join(dir, mounted)
+    disk.refused = join(out, 'package.json')
+    expect(() => pack(out)).toThrow('EIO: rename')
+    expect(read(dir)).toEqual({ dump: 'folder' })
+  })
+
+  it('has a list of the files, and no package.json, when they cannot be taken back either', () => {
+    const { dir, out } = place()
+    // One rename tries the folder for the new files. Three of the four files are then put in place.
+    disk.renames = 4
+    expect(() => pack(out)).toThrow('The new files could not be put in place: EIO: rename.')
+    expect(Object.keys(read(out))).toEqual(['.unfinished', ...WRITTEN.filter((file) => file !== 'package.json')])
+    expect(fs.readdirSync(dir)).toHaveLength(2)
+    expect(() => pack(out)).toThrow(`${out} is there already and is not empty.`)
+  })
+
+  it('takes nothing away that it did not make, such as what an interrupted recording left beside it', () => {
+    const { dir, out } = place()
+    for (const partial of [`${out}.ddm-partial/old`, `${out}.ddm-partial/new`]) {
+      fs.mkdirSync(partial, { recursive: true })
+      fs.writeFileSync(join(partial, 'manifest.json'), 'mine')
+    }
+    const before = read(`${out}.ddm-partial`)
+    pack(out)
+    expect(read(`${out}.ddm-partial`)).toEqual(before)
+    expect(fs.readdirSync(dir)).toEqual(['dump', 'dump.ddm-partial'])
+  })
+
+  it('keeps what somebody else put there while the package was made', () => {
+    const { dir, out } = place()
+    const files = function* (): Generator<[string, string]> {
+      yield* FILES
+      fs.mkdirSync(out)
+      fs.writeFileSync(join(out, 'package.json'), 'mine')
+    }
+    expect(() => pack(out, files())).toThrow(`Something was put in ${out} while the package was made, so it was not written there. Give another folder as --out=<folder>.`)
+    expect(read(dir)).toEqual({ dump: 'folder', 'dump/package.json': Buffer.from('mine').toString('base64') })
+  })
+
+  it('is done when the folder its files came from cannot be removed, which is named', () => {
+    const { out } = place()
+    const files = function* (): Generator<[string, string]> {
+      yield* FILES
+      disk.stuck = true
+    }
+    expect(pack(out, files())).toEqual([expect.stringMatching(/\.ddm-pack-[\da-f-]+ could not be removed: EACCES: rm\. Nothing in it is needed any more\.$/)])
+    expect(Object.keys(read(out))).toEqual(WRITTEN)
   })
 })

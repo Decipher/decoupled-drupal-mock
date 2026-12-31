@@ -19,7 +19,7 @@ const PLACING = 'placing'
  * does not list. A folder that is a mount or a link may be on another disk than what is beside it, and a file can't be
  * renamed from one disk to another.
  */
-const partialsOf = (root: string): string[] => [`${root}${NAME}`, join(root, NAME)]
+const partialsOf = (root: string, name = NAME): string[] => [`${root}${name}`, join(root, name)]
 
 /** Whether a listed path is below a folder. */
 export const isBelow = (folder: string, file: string): boolean => {
@@ -40,8 +40,8 @@ export const checkApart = (own: string[], oracleOut: string): void => {
 }
 
 /** Puts a file in a folder by way of its partial one, and removes both. */
-const tryPartial = (root: string, partial: string): void => {
-  const probe = join(root, `${NAME}-probe`)
+const tryPartial = (root: string, partial: string, name: string): void => {
+  const probe = join(root, `${name}-probe`)
   try {
     mkdirSync(partial, { recursive: true })
     writeFileSync(join(partial, 'probe'), '')
@@ -57,16 +57,18 @@ const tryPartial = (root: string, partial: string): void => {
  * tried before it starts. It leaves nothing.
  *
  * @param root - The folder the files belong in, which need not be there.
+ * @param name - What the name of the partial folder ends in. A folder of that name is removed, so it is a new one where
+ *   the folder may not be a build's.
  * @returns The partial folder.
  * @throws {Error} When the folder can't be made or written.
  */
-export const partialFor = (root: string): string => {
+export const partialFor = (root: string, name = NAME): string => {
   const made = mkdirSync(root, { recursive: true })
   const failures: unknown[] = []
   try {
-    for (const partial of partialsOf(root)) {
+    for (const partial of partialsOf(root, name)) {
       try {
-        tryPartial(root, partial)
+        tryPartial(root, partial, name)
         return partial
       } catch (err) {
         failures.push(err)

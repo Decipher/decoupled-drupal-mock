@@ -1,8 +1,14 @@
-// Writes the folder of a package. The files are written beside it first, so a run that fails leaves no half of one. It
-// does not decide what a package has.
-import { existsSync, mkdirSync, readdirSync, realpathSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import { dirname, join, relative, resolve, sep } from 'node:path'
+// Writes the folder of a package. The files are written to a folder of this run's own first, so a run that fails leaves
+// no half of one. It does not decide what a package has.
+import { randomUUID } from 'node:crypto'
+import { existsSync, mkdirSync, readdirSync, realpathSync, statSync, writeFileSync } from 'node:fs'
+import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import { ConfigError } from '../exit.ts'
+import { clearPartials, partialFor } from './partial.ts'
+import { replaceFiles, UNFINISHED, UnrestoredError } from './replace.ts'
+
+/** Without this file a folder is no package to npm, so it is put in place last. */
+const LAST = 'package.json'
 
 /** A path with the links in the part of it that exists resolved. */
 const real = (path: string): string => existsSync(path) ? realpathSync(path) : join(real(dirname(path)), relative(dirname(path), path))
@@ -23,24 +29,31 @@ export const checkFree = (out: string, snapshot: string): string => {
 }
 
 /**
- * Writes a package.
+ * Writes a package. A process that is killed while the files are put in place leaves a list of them there, and no
+ * package.json.
  *
  * @param root - Its folder, as `checkFree` gives it.
  * @param files - Its files, by their path there.
  * @param modes - The mode of each file that has one of its own.
+ * @param log - Told of a folder that could not be removed after the package was written.
+ * @throws {ConfigError} When something was put in the folder since it was checked.
  */
-export const writePackage = (root: string, files: Iterable<[string, string | Buffer]>, modes: Record<string, number> = {}): void => {
-  const partial = `${root}.ddm-partial`
-  rmSync(partial, { recursive: true, force: true })
+export const writePackage = (root: string, files: Iterable<[string, string | Buffer]>, modes: Record<string, number>, log: (line: string) => void): void => {
+  // The name of a recording's partial folder is not used, as an interrupted recording has the earlier files in it.
+  const partial = partialFor(root, `.ddm-pack-${randomUUID()}`)
+  const written: string[] = []
   try {
     for (const [file, body] of files) {
-      mkdirSync(dirname(join(partial, file)), { recursive: true })
-      writeFileSync(join(partial, file), body, { mode: modes[file] })
+      const path = join(partial, 'new', file)
+      mkdirSync(dirname(path), { recursive: true })
+      writeFileSync(path, body, { mode: modes[file] })
+      written.push(file)
     }
-    if (existsSync(root)) rmdirSync(root)
-    renameSync(partial, root)
+    if (existsSync(root) && readdirSync(root).some((name) => name !== basename(partial))) throw new ConfigError(`Something was put in ${root} while the package was made, so it was not written there. Give another folder as --out=<folder>.`)
+    replaceFiles([{ root, partial, earlier: [], files: [...written.filter((file) => file !== LAST), LAST] }], { path: join(root, UNFINISHED), files: written })
   } catch (err) {
-    rmSync(partial, { recursive: true, force: true })
+    if (!(err instanceof UnrestoredError)) clearPartials([partial], log)
     throw err
   }
+  clearPartials([partial], log)
 }

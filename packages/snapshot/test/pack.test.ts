@@ -400,6 +400,15 @@ describe('the folder of a package', () => {
     expect(readFileSync(file, 'utf8')).toBe('')
   })
 
+  it('may be named as a snapshot whose name ends as a partial folder, which stays', async () => {
+    const folder = snapshot()
+    const source = join(dirname(folder), 'site.ddm-partial')
+    renameSync(folder, source)
+    const before = listed(source)
+    expect((await runOn('pack', source, NAME, `--out=${join(dirname(folder), 'site')}`)).code).toBe(0)
+    expect(listed(source)).toEqual(before)
+  })
+
   it('is not left half written', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'pack-'))
     writeFileSync(join(dir, 'file'), '')

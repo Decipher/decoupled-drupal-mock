@@ -488,7 +488,7 @@ describe('the record command', () => {
   it('is not what `pack` runs either, which writes the folder of a package and nothing else', () => {
     const names = reachedBy('commands/pack.ts', false)
     expect(names).toContain('pack/contents.ts')
-    expect(names.filter((name) => /^(site|record|write|authoring|overlay|crawl)\b/.test(name)).sort()).toEqual(['site/errors.ts', 'write/package.ts'])
+    expect(names.filter((name) => /^(site|record|write|authoring|overlay|crawl)\b/.test(name)).sort()).toEqual(['site/errors.ts', 'write/package.ts', 'write/partial.ts', 'write/replace.ts'])
   })
 
   it.each(['record', 'init'])('reaches from `%s` no module that signs in, writes to the site or runs drush', (command) => {

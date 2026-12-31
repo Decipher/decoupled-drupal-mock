@@ -7,6 +7,9 @@ import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writ
 import { dirname, join } from 'node:path'
 import { ConfigError } from '../exit.ts'
 
+/** Lists the files of a build with no manifest, a file to a line, so that the next one can still remove them. */
+export const UNFINISHED = '.unfinished'
+
 export interface Folder {
   /** Where the files belong. */
   root: string
