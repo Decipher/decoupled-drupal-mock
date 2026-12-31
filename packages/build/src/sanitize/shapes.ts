@@ -4,7 +4,7 @@ import { isIP } from 'node:net'
 import type { Resource } from 'decoupled-drupal-mock'
 import { isSecretKey, SECRET } from './config-values.ts'
 import { isFields, isResource } from './document.ts'
-import { hasAddress, hasTelephone } from './looks.ts'
+import { hasAddress, hasTelephone, printed } from './looks.ts'
 import { routeFamily } from './sweep-body.ts'
 
 /** What a value is found by. */
@@ -76,7 +76,7 @@ export const findShapes = (file: string, body: unknown, prefixes: string[], hit:
     if (typeof value === 'string') text(value, place, secret)
     else if (typeof value === 'number' && value !== 0 && secret) hit('secret', place)
     else if (Array.isArray(value)) for (const item of value) walk(item, place, secret)
-    else if (isResource(value)) walkResource(value)
+    else if (isResource(value)) walkResource(value, secret)
     else if (isFields(value)) walkKeys(value, place, secret)
   }
   const walkKeys = (value: Record<string, unknown>, place: string, secret: boolean): void => {
@@ -85,11 +85,17 @@ export const findShapes = (file: string, body: unknown, prefixes: string[], hit:
       walk(item, place, secret || isSecret(key))
     }
   }
-  const walkResource = ({ attributes = {}, relationships = {}, ...rest }: Resource): void => {
-    for (const [field, value] of Object.entries(attributes)) walk(value, `${rest.type}.${field}`, isSecret(field))
+  // A resource in a value of configuration can be under a key that names a secret, and its fields can have any name.
+  const walkResource = ({ attributes = {}, relationships = {}, ...rest }: Resource, secret: boolean): void => {
+    const type = printed(rest.type)
+    const walkField = (field: string, value: unknown, names: boolean): void => {
+      text(field, type, false)
+      walk(value, `${type}.${printed(field)}`, secret || names)
+    }
+    for (const [field, value] of Object.entries(attributes)) walkField(field, value, isSecret(field))
     // A relationship can be named for a token, and holds references.
-    for (const [field, value] of Object.entries(relationships)) walk(value, `${rest.type}.${field}`, false)
-    walkKeys(rest, rest.type, false)
+    for (const [field, value] of Object.entries(relationships)) walkField(field, value, false)
+    walkKeys(rest, type, secret)
   }
   const recorded = (key: string, answer: unknown): void => {
     const family = routeFamily(key, prefixes)

@@ -1,5 +1,6 @@
 // Takes the secrets and the addresses out of a value of a configuration entity. Nothing else in it is replaced, as a
 // machine name or a setting can be the same word as somebody's name.
+import { printed } from './looks.ts'
 import { plainName } from './names.ts'
 
 /** What stands in configuration for a secret, and for an address. */
@@ -40,8 +41,8 @@ export const redactConfig = (value: unknown, field: string): RedactedConfig => {
     if (typeof item === 'number') return secret && item !== 0 ? at(path, 0) : item
     if (Array.isArray(item)) return item.map((one, index) => redact(one, `${path}.${index}`, secret))
     if (typeof item !== 'object' || item === null) return item
-    // A key that holds an address is not repeated in the path, as that is printed.
-    return Object.fromEntries(Object.entries(item).map(([key, one]) => [key, redact(one, `${path}.${key.includes('@') ? '*' : key}`, secret || isSecretKey(key))]))
+    // A key that looks personal is not repeated in the path, as that is printed.
+    return Object.fromEntries(Object.entries(item).map(([key, one]) => [key, redact(one, `${path}.${key.includes('@') ? '*' : printed(key)}`, secret || isSecretKey(key))]))
   }
   return { value: redact(value, field, isSecretKey(field)), paths }
 }

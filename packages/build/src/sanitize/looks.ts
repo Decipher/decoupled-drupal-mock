@@ -1,4 +1,4 @@
-// Tells whether a text looks like an address or a telephone number.
+// Tells whether a text looks like an address or a telephone number, and gives a name as it may be printed.
 
 /** An address outside `example.com`. The name of an image such as `logo@2x.png` is none. */
 const ADDRESS = /[\w.+-]@(?!example\.com(?!\.?[\w-])|\d+x\.)[\w-]+(\.[\w-]+)*\.[a-z]{2,}/i
@@ -14,3 +14,6 @@ export const hasAddress = (text: string): boolean => ADDRESS.test(text)
 
 /** Whether a text has something in it that looks like a telephone number. */
 export const hasTelephone = (text: string): boolean => TELEPHONE.test(text)
+
+/** The name of a type, a field or a key as it is printed. One that looks personal, as an address does, is not repeated. */
+export const printed = (name: string): string => hasAddress(name.replaceAll('%40', '@')) || hasTelephone(name) ? '*' : name

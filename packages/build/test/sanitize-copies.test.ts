@@ -102,3 +102,15 @@ describe('configuration whose probe failed', () => {
     expect(resources('node--page')![0]!.attributes!.body).toBe('By user-7')
   })
 })
+
+describe('a key in a document of a module', () => {
+  it('is swept where it stands for a field, and is not printed', async () => {
+    const book = { type: 'address-book', id: 'b', attributes: { 'sam@planted.test': 'By Sam Planted', 'pat@planted.test': 'By Sam Planted' } }
+    const site: Site = { types: { 'node--page': [page({ field_books: { book } })], 'user--user': [account('sam', 7, { name: 'Sam Planted', mail: 'sam@planted.test' })] } }
+    const { resources, out, report } = await record(site)
+    // Nobody with an account has the second address, so it stays in the snapshot. The report only says where it is.
+    expect(resources('node--page')![0]!.attributes!.field_books).toEqual({ book: { ...book, attributes: { 'user-7@example.com': 'By user-7', 'pat@planted.test': 'By user-7' } } })
+    expect([...out, report()!.markdown, JSON.stringify(report()!.json)].join('\n')).not.toMatch(/planted/i)
+    expect(report()!.json.sweep.hits.replaced).toMatchObject({ 'address-book.*': 2 })
+  })
+})

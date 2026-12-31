@@ -2,6 +2,7 @@
 import type { Resource } from 'decoupled-drupal-mock'
 import { isFields, isIdentifier, isResource } from './document.ts'
 import type { Fields } from './document.ts'
+import { printed } from './looks.ts'
 import { plainName } from './names.ts'
 import type { Part, Sweeper } from './sweep.ts'
 
@@ -32,6 +33,9 @@ export const routeFamily = (key: string, prefixes: string[]): string => {
   return FAMILIES.find(([pattern]) => pattern.test(below))?.[1] ?? 'other routes'
 }
 
+/** Whether a key can be the name of a field in Drupal. In a document of a module's own the key of an attribute can be anything. */
+const isMachineName = (key: string): boolean => /^[\w-]+$/.test(key)
+
 /** The attributes of a file that say where its bytes are. */
 const FILE_FIELDS = ['uri', 'filename']
 
@@ -56,10 +60,10 @@ export const sweepBody = (body: unknown, place: string, { sweeper, isConfig, kee
     return sweepKeys(value, at, part, (key, item) => (named && (key === 'type' || key === 'id')) || key.startsWith('drupal_internal__') ? item : sweep(item, at, part))
   }
   /** A key can be an address, or a path with a name in it. Two that become the same are numbered. */
-  const sweepKeys = (value: Fields, at: string, part: Part, item: (key: string, value: unknown) => unknown): Fields => {
+  const sweepKeys = (value: Fields, at: string, part: Part, item: (key: string, value: unknown) => unknown, stays: (key: string) => boolean = () => false): Fields => {
     const copy: Fields = {}
     for (const [key, one] of Object.entries(value)) {
-      const name = sweeper.holds(key) ? sweeper.text(key, at, part) : key
+      const name = !stays(key) && sweeper.holds(key) ? sweeper.text(key, at, part) : key
       let free = name
       for (let number = 2; Object.hasOwn(copy, free); number++) free = `${name}.${number}`
       copy[free] = item(key, one)
@@ -69,11 +73,14 @@ export const sweepBody = (body: unknown, place: string, { sweeper, isConfig, kee
   const sweepResource = (resource: Resource): Resource => {
     const { type } = resource
     const config = isConfig(resource)
-    const fields = (values: Fields): Fields => Object.fromEntries(Object.entries(values).map(([field, value]) => [field, field.startsWith('drupal_internal__') || keeps(type, field) ? value : sweep(value, `${type}.${field}`, partOf(resource, field, config))]))
+    const content = config ? 'configuration' : 'content'
+    const place = printed(type)
+    const fields = (values: Fields): Fields => sweepKeys(values, place, content, (field, value) =>
+      field.startsWith('drupal_internal__') || keeps(type, field) ? value : sweep(value, `${place}.${printed(field)}`, partOf(resource, field, config)), isMachineName)
     return Object.fromEntries(Object.entries(resource).map(([key, value]) => {
       if (key === 'type' || key === 'id') return [key, value]
       if ((key === 'attributes' || key === 'relationships') && isFields(value)) return [key, fields(value)]
-      return [key, sweep(value, `${type}.${key}`, config ? 'configuration' : 'content')]
+      return [key, sweep(value, `${place}.${printed(key)}`, content)]
     })) as unknown as Resource
   }
   return sweep(body, place, 'content')

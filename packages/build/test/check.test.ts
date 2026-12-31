@@ -75,6 +75,16 @@ describe('what a value is found by', () => {
     expect(found({ api_token: '<redacted>', csrf_token: '<token>', token: 'redacted', secret: '', password: null, dsn: 0, pass: true, bypass: 'x' })).toEqual([])
   })
 
+  it('has what is in a resource under a key that names a secret', () => {
+    expect(found({ password: { type: 'credential', id: 'x', attributes: { value: 'y' }, relationships: { owner: { data: 'z' } } } })).toEqual(['secret credential.value', 'secret credential.owner', 'secret credential', 'secret credential'])
+  })
+
+  it('has a name of a field that looks personal, and does not give it', () => {
+    const book = { type: 'address-book', id: 'staff', attributes: { 'sam@planted.test': 'ordinary', '+44 20 7946 0958': 'pat@planted.test' }, relationships: { 'mailto:sam%40planted.test': { data: null } } }
+    expect(found({ book })).toEqual(['address address-book', 'telephone address-book', 'address address-book.*', 'address address-book'])
+    expect(found({ ...book, type: 'sam@planted.test', attributes: { note: 'pat@planted.test' }, relationships: {} })).toEqual(['address *.note', 'address *'])
+  })
+
   it('has an address that is a key', () => { expect(found({ 'sam@planted.test': 1 })).toEqual(['address']) })
 
   it('takes no name of a type, a field or a module for a key that names a secret', () => {
