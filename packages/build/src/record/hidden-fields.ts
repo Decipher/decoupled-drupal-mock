@@ -47,7 +47,7 @@ export interface HiddenReading { types: HiddenFields, requests: Partial<Record<R
 const MADE_UP: Record<FieldKind, string> = { number: '0', text: 'decoupled_drupal_mock' }
 
 /** Whether a value another reader saw is kept as a number. JSON:API writes a time as a date. */
-const kindOf = (value: unknown): FieldKind => (typeof value === 'number' || typeof value === 'boolean' || /^\d{4}-\d\d-\d\dT/.test(String(value)) ? 'number' : 'text')
+const kindOf = (value: unknown): FieldKind => (typeof value === 'number' || typeof value === 'boolean' || (typeof value === 'string' && /^\d{4}-\d\d-\d\dT/.test(value)) ? 'number' : 'text')
 
 /** The state of an answer, or nothing for one this does not know. A list tells by its length, and is dropped. */
 const outcomeOf = ({ status, detail, count }: Answer): Outcome | undefined => {

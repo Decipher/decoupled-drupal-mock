@@ -121,6 +121,11 @@ describe('the fields a visitor cannot see', () => {
     expect(count[0]).toMatch(/\(\d+ as the visitor, \d+ as the administrator\)/)
   })
 
+  it('do not stop at an object with a `toString` of its own, which a JSON field can hold', async () => {
+    const { hidden } = await recordType('user--user', { admin: user({ field_json: { toString: 'x' } }), visitor: user({}), rule: ({ path }) => (path === 'field_json' ? NONE : undefined) })
+    expect(hidden!.visitor).toMatchObject({ field_json: { state: 'empty' } })
+  })
+
   it('are all of them where a visitor reads no resource of the type, and none where they may not list it', async () => {
     const admin: Resources = [{ type: 'path_alias--path_alias', id: 'a', attributes: { alias: '/REAL' } }]
     const empty = await recordType('path_alias--path_alias', { admin, visitor: [], rule: ({ path }) => (path === 'alias' ? NONE : undefined) })
