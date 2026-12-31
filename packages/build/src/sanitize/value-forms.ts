@@ -60,8 +60,11 @@ const NUMBER = /^-?(?:0|[1-9]\d*)(?:\.\d+)?$/
 const DIGITS = /^[+(]?\d[\d\s()./-]*$/
 /** A link with a scheme, or a path on the site. */
 const LINK = /^(?:[a-z][a-z0-9+.-]*:|\/)\S*$/i
-/** A link to an entity or a route of the site, which only leads somewhere as it is. */
-const REFERENCE = /^(entity|route):/i
+/**
+ * A link to an entity or a route of the site, which only leads somewhere as it is. It is a type and an id, or the name of
+ * a route, which has a dot in it or is one like `<front>`. A person's name can start with the same word.
+ */
+const REFERENCE = /^(?:entity:[a-z][a-z0-9_]*\/[\w.:-]+|route:(?:<[a-z]+>|[a-z][a-z0-9_-]*(?:\.[\w-]+)+)(?:;[^\s?#]*)?)(?:[?#]\S*)?$/
 
 /** Whether a string is a date as Drupal writes one, with or without a time. */
 export const isDate = (text: string): boolean => DATE.test(text)

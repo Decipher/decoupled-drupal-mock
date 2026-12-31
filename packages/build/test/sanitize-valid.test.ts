@@ -78,6 +78,8 @@ const FIELDS: Array<[string, unknown, (value: never) => boolean, string?]> = [
   ['field_note', '[Grows beans', (value: string) => value === 'redacted'],
   ['field_note', 'Grows beans', (value: string) => value === 'redacted', 'string'],
   ['field_node', 'entity:node/5', (value: string) => value === 'entity:node/5', 'link'],
+  ['field_node', 'entity:media/0a1b2c3d-0a1b-4a1b-8a1b-0a1b2c3d4e5f?view=full#top', (value: string) => value.startsWith('entity:media/0a1b2c3d-'), 'link'],
+  ['field_node', 'entity:Sam', (value: string) => value !== 'entity:Sam'],
 ]
 
 describe('a value that is made up', () => {
@@ -113,6 +115,19 @@ describe('a value that is made up', () => {
 
   it('is one word for a secret, whatever that looks like', () => {
     expect(replace('field_api_token', '00000000-0000-4000-8000-000000000001').value).toBe('redacted')
+  })
+})
+
+describe('a reference to an entity or a route', () => {
+  it.each(['entity:node/5', 'entity:node/5?a=b#c', 'entity:user_role/content.editor-1', 'route:<front>', 'route:<nolink>', 'route:entity.node.canonical;node=5', 'route:system.admin?a=b', 'route:view.blog.page_1#top'])('stays as it is: %s', (value) => {
+    expect(replace('field_link', { uri: value }).value).toEqual({ uri: value })
+  })
+
+  it.each(['entity:Alice', 'entity:alice', 'Entity:Alice Smith', 'route:Alice', 'route:alice', 'entity:node/5 by Alice', 'entity:Alice/Smith', 'route:Alice.Smith'])('is not a name that only starts like one: %s', (value) => {
+    const { value: name, changes } = replace('name', value)
+    expect(name).toBe('user-12')
+    expect(changes).toHaveLength(1)
+    expect(JSON.stringify(replace('field_about', value).value)).not.toMatch(/alice/i)
   })
 })
 
