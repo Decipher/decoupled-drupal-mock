@@ -8,6 +8,18 @@ import { matches } from '../sanitize/names.ts'
 import { plain } from '../site/bounds.ts'
 import type { RecordContext, RecordOptions } from './context.ts'
 
+/** The types that no site can list, each with the reason. A site that has one names it in its index all the same. */
+const CANNOT_LIST: Readonly<Record<string, string>> = Object.fromEntries(['staged_config_update', 'staged_language_config_override'].map((name) => [`${name}--${name}`, 'Drupal Canvas refuses every query of it']))
+
+/** The types to skip: the ones of the config, and the ones that no site can list. */
+export const skippedTypes = (skipTypes: string[] = []): string[] => [...new Set([...skipTypes, ...Object.keys(CANNOT_LIST)])]
+
+/** Why no site can list a type, or nothing where one can. */
+export const cannotList = (type: string): string | undefined => CANNOT_LIST[type]
+
+/** Why a type in `skippedTypes` is skipped. */
+export const whySkipped = (type: string): string => cannotList(type) ?? '`skipTypes` of the config'
+
 export interface TypeSkips {
   /** Whether a path on the site would give a resource of a type that is left out. */
   leads: (path: string) => boolean

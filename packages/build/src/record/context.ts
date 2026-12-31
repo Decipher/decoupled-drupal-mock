@@ -25,7 +25,7 @@ import { indexOrder, indexPath } from './indexes.ts'
 import type { IndexLinks } from './indexes.ts'
 import { createSanitizer } from './sanitize.ts'
 import type { Sanitizer } from './sanitize.ts'
-import { NO_SKIPS, typeSkips } from './skip-types.ts'
+import { NO_SKIPS, skippedTypes, typeSkips } from './skip-types.ts'
 import type { TypeSkips } from './skip-types.ts'
 import type { Tail } from './tail.ts'
 
@@ -92,8 +92,8 @@ export interface RecordOptions {
 /** What stands for the status of a page that did not come in the time a request gets. */
 export const NO_ANSWER = 'no answer in time'
 
-/** A collection that answered its first page with a 5xx, or did not answer it in time. */
-export interface BrokenCollection { langcode: string, href: string, status: number | typeof NO_ANSWER }
+/** A collection that answered its first page with a 5xx, or did not answer it in time. The body can give the reason. */
+export interface BrokenCollection { langcode: string, href: string, status: number | typeof NO_ANSWER, body?: unknown }
 
 /** One language of the site, as it is read. */
 export interface LanguageReading {
@@ -188,10 +188,11 @@ export const openClient = (options: RecordOptions, { started, ...setup }: Client
  * Starts a recording: checks where it is to be written, then asks the site for a token and for its cache headers. An
  * earlier build there stays as it is until this one is finished.
  *
- * @param options - What to record, and where from.
+ * @param given - What to record, and where from.
  * @param setup - What its client may send, and what a caller replaces of it.
  */
-export const createContext = async (options: RecordOptions, setup: ClientSetup): Promise<RecordContext> => {
+export const createContext = async (given: RecordOptions, setup: ClientSetup): Promise<RecordContext> => {
+  const options = { ...given, skipTypes: skippedTypes(given.skipTypes) }
   const base = options.baseUrl.replace(/\/+$/, '')
   const origin = (options.origin || PLACEHOLDER).replace(/\/+$/, '')
   const pathOf = pathsOn(base)
@@ -204,7 +205,7 @@ export const createContext = async (options: RecordOptions, setup: ClientSetup):
   const snapshot = createSnapshot({ out: options.out, oracleOut: options.oracleOut, relink: relinker(base, origin), log })
   const languages: RecordContext['languages'] = {}
   // A preset is recorded with the resources of these types that an answer carries, so only `record` drops them everywhere.
-  const skips = readOnly ? typeSkips([...NEVER_READ, ...options.skipTypes ?? []], options, languages, pathOf) : NO_SKIPS
+  const skips = readOnly ? typeSkips([...NEVER_READ, ...options.skipTypes], options, languages, pathOf) : NO_SKIPS
   client.leaveOut(skips.leads)
   await client.requestToken()
   return {

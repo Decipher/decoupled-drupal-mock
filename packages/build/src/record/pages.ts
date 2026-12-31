@@ -8,6 +8,7 @@ import type { SendOptions, SiteAnswer, SiteClient } from '../site/client.ts'
 import { SiteError } from '../site/errors.ts'
 import { NO_ANSWER } from './context.ts'
 import type { RecordContext } from './context.ts'
+import { reasonOf, saidBy } from './site-reason.ts'
 
 /** What `collect` gives for a type it could read none of, past a page the site cannot serve. No status says that. */
 export const UNREADABLE = -1
@@ -81,7 +82,8 @@ const faultOf = (resources: Resource[], next: string | undefined, seen: Set<stri
 }
 
 /**
- * Every resource of a type, page by page, as the given user reads it.
+ * Every resource of a type, page by page, as the given user reads it. The error that stops a recording does not repeat the
+ * site's words, as the names that it replaces are not read yet.
  *
  * @param context - The recording.
  * @param langcode - The language it is read in.
@@ -119,10 +121,10 @@ export const collect = async (context: Pick<RecordContext, 'client' | 'log' | 'p
     // A collection that fails from its first page on is broken by itself: the client stops when it is the site. A preset
     // is recorded from a site its author can repair, so there it stops the build.
     if (page.status >= 500 && first && context.broken) {
-      context.broken.push({ langcode, href, status: page.status })
+      context.broken.push({ langcode, href, status: page.status, body: page.body })
       return page.status
     }
-    if (page.status >= 500 || (!first && page.status !== 200)) throw new SiteError(`GET ${next} answered ${page.status}: the build would hold part of ${href}.`)
+    if (page.status >= 500 || (!first && page.status !== 200)) throw new SiteError(`GET ${next} answered ${page.status}: the build would hold part of ${href}.${context.broken ? '' : saidBy(reasonOf(page.body))} Name the type in \`skipTypes\` to leave it out.`)
     if (page.status !== 200) return page.status
     const document = page.body as Document
     if (!Array.isArray(document.data)) {

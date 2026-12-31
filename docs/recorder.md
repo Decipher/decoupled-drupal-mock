@@ -122,6 +122,14 @@ The check is the one URL `askOnce` lets the client repeat.
 
 A collection whose first page answers a 5xx is left out by `record`, and named by type at the end. So is one whose first page does not come within `timeoutMs`, which is asked for once, as each try takes that long. Both count towards the stops above. In `author` it still stops the build, and the preset names the type in `skipTypes`.
 
+Both print the reason that the site gives, from the first error of its answer. It is one line, cut at 200 characters, without mail addresses, paths and SQL. A sanitized recording takes out the names it replaces as well, so it prints the reason at the end, once it knows them:
+
+```text
+  thing--thing: 500 in en. The site says: Cannot query thing entities.
+```
+
+Drupal Canvas refuses any query of `staged_config_update` and `staged_language_config_override`, so they answer 500 on every site that has them. Both commands skip these, whatever `skipTypes` has, and print a line for each. The mock answers them with an empty list.
+
 ## Failures
 
 A failure exits with the code of its class, and `exit.ts` is the one place that maps them. A `ConfigError` is a mistake the operator can put right. A `SiteError` is what the site did. A `StrictError` is what a check found when `--strict` was given. When a guard decides not to go on, throw a `GuardError`. The client's own refusals exit as one does, a run that met its cap among them. Anything else counts as a bug, prints its stack and exits with 70.

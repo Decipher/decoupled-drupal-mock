@@ -74,7 +74,7 @@ const remembering = (client: SiteClient): SiteClient => {
 const asVisitor = ({ client, pathOf, broken }: RecordContext, langcode: string, href: string, ids: string[]): VisitorRead => async (omitted) => {
   const page = await firstPage({ client, broken }, langcode, href, `${pathOf(href)}?page%5Blimit%5D=50`, {}, [])
   if (!page) return TIMED_OUT
-  if (page.status >= 500) broken?.push({ langcode, href, status: page.status })
+  if (page.status >= 500) broken?.push({ langcode, href, status: page.status, body: page.body })
   if (page.status !== 200) return page.status
   const omissions = (Object(page.body) as Document).meta?.omitted as { links?: Record<string, unknown> } | undefined
   const named = Object.keys(omissions?.links ?? {}).some((key) => key !== 'help')

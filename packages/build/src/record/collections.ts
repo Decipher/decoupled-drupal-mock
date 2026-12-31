@@ -20,6 +20,7 @@ import type { Answer } from './filters.ts'
 import { filtersFile, matchingFields, probeHidden } from './hidden-fields.ts'
 import { collect, getSteady, SINGLE, TIMED_OUT, UNREADABLE } from './pages.ts'
 import { record } from './routes.ts'
+import { cannotList } from './skip-types.ts'
 import { watchTail } from './tail.ts'
 
 /** Whether no build reads a type, such as Simple OAuth's tokens, which hold each token's identifier. */
@@ -113,6 +114,8 @@ export const recordCollections = async (context: RecordContext, reading: Languag
   /** The index's links that answer one resource, recorded once every type is read, so what is excluded is known. */
   const singles: string[] = []
   for (const [type, link] of Object.entries(reading.links)) {
+    const refused = cannotList(type)
+    if (link && refused && langcode === options.defaultLanguage) log(`  ${type}: skipped, as ${refused}`)
     if (type === 'self' || !link || isNeverRead(type) || options.skipTypes?.includes(type) || context.sanitizer?.leavesOut(type) || context.sanitizer?.readsLater(type)) continue
     const { client, tail } = watchTail(context.client)
     const collected = await collect({ ...context, client }, langcode, link.href, context.authorized(), reading.phantom[link.href] = new Set()).catch((err: unknown) => {

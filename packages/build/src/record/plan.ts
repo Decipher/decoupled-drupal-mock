@@ -12,12 +12,13 @@ import { openClient, pathsOn } from './context.ts'
 import { linksOf, readIndexes } from './indexes.ts'
 import { checkToken } from './reader.ts'
 import { whyOf } from './report.ts'
+import { skippedTypes, whySkipped } from './skip-types.ts'
 
 const USERS = { referenced: 'the ones that kept content refers to', all: 'all of them', none: 'none' } as const
 
 /** What happens to one type, as far as its name tells. */
 const typeLine = (policy: Policy, skipTypes: string[], type: string): string => {
-  if (skipTypes.some((pattern) => matches(pattern, type))) return `  ${type}: drop, \`skipTypes\` of the config`
+  if (skipTypes.some((pattern) => matches(pattern, type))) return `  ${type}: drop, ${whySkipped(type)}`
   const decision = decideType(policy, type)
   return `  ${type}: ${decision.action ? `${decision.action}, ${whyOf(decision)}` : 'decided after reading'}`
 }
@@ -46,7 +47,8 @@ const familyLines = ({ languages, auth, hiddenFields, routes = [], oracle = [] }
  * @returns The plan, a line for each thing.
  */
 export const planOf = async (options: RecordOptions, setup: ClientSetup, warnings: string[]): Promise<string[]> => {
-  const { sanitize, skipTypes = [], languages, auth } = options
+  const { sanitize, languages, auth } = options
+  const skipTypes = skippedTypes(options.skipTypes)
   // A rule with a mistake is refused before anything is sent, as it is by a recording.
   const policy = sanitize && createPolicy(sanitize, DEFAULTS)
   const client = openClient(options, setup)

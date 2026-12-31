@@ -16,6 +16,7 @@ import { planOf } from '../record/plan.ts'
 import { checkToken, NOTHING_ADDED, readMore } from '../record/reader.ts'
 import { keepReport } from '../record/report.ts'
 import { askedAs } from '../record/requests.ts'
+import { reasonOf, saidBy } from '../record/site-reason.ts'
 import { totalOf } from '../sanitize/findings.ts'
 import type { SanitizeRules } from '../sanitize/policy.ts'
 import { skippedTable, totalsOf } from '../site/ledger.ts'
@@ -26,13 +27,17 @@ import type { CommandIo, Environment } from './shared.ts'
 const AUTHOR = 'The `author` command does that. `record` only reads the site.'
 
 /** The types whose collection the site failed to answer, each once with the languages it failed in. */
-const brokenTable = ({ broken = [], languages }: RecordContext): string[] => {
+const brokenTable = ({ broken = [], languages, sanitizer, findings }: RecordContext): string[] => {
   const found = new Map<string, string[]>()
-  for (const { langcode, href, status } of broken) {
+  const reasons = new Map<string, string>()
+  for (const { langcode, href, status, body } of broken) {
     const type = Object.entries(languages[langcode]!.links).find(([, link]) => link?.href === href)![0]
     found.set(type, [...new Set([...(found.get(type) ?? []), `${status} in ${langcode}`])])
+    // A sanitized recording that stopped early does not know yet which names it replaces.
+    const reason = sanitizer && !findings ? undefined : reasonOf(body, findings?.mask)
+    if (reason && !reasons.has(type)) reasons.set(type, reason)
   }
-  return found.size ? ['Collections the site failed to answer. They are left out, or taken as closed to visitors if the administrator read them:', ...[...found].map(([type, failures]) => `  ${type}: ${failures.join(', ')}`)] : []
+  return found.size ? ['Collections the site failed to answer. They are left out, or taken as closed to visitors if the administrator read them:', ...[...found].map(([type, failures]) => `  ${type}: ${failures.join(', ')}${reasons.has(type) ? `.${saidBy(reasons.get(type))}` : ''}`)] : []
 }
 
 /** Printed in place of `SANITIZED`, and on standard error, when the config turns sanitizing off. */

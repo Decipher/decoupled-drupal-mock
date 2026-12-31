@@ -19,6 +19,7 @@ import { version } from '../version.ts'
 import { fieldNames } from './access.ts'
 import type { LanguageReading, RecordContext } from './context.ts'
 import { NOTHING_ADDED, readMore } from './reader.ts'
+import { whySkipped } from './skip-types.ts'
 
 /** Why a type has its action. */
 export const whyOf = ({ by, rule }: TypeDecision): string => {
@@ -34,7 +35,7 @@ export const settingOf = (type: string): string => `"sanitize": { "types": { "${
 
 /** What became of a type the index names and nothing was read of. */
 const emptyType = (policy: Policy, skipTypes: string[], type: string): TypeReport => {
-  if (skipTypes.some((pattern) => matches(pattern, type))) return { type, action: 'drop', why: '`skipTypes` of the config', kept: 0 }
+  if (skipTypes.some((pattern) => matches(pattern, type))) return { type, action: 'drop', why: whySkipped(type), kept: 0 }
   const decision = decideType(policy, type, { read: 0, visible: 0, unpublished: 0, fields: new Set() })
   return { type, action: decision.action!, why: whyOf(decision), read: 0, visible: 0, kept: 0 }
 }
