@@ -22,8 +22,8 @@ export type Hit = (shape: Shape, place: string) => void
 /** What the tool writes in the place of a secret: in configuration, in a recorded request and by a `redact` rule. */
 const MADE_UP = new Set([SECRET, '<token>', 'redacted'])
 
-/** What may be an address of either version, with no other word joined to it. `isIP` decides. */
-const IP = /(?<![\w.:-])(?:\d{1,3}(?:\.\d{1,3}){3}(?!\.?[\w-])|(?=[a-f:]*\d)[\da-f]{0,4}(?::[\da-f]{0,4}){2,7}(?![\w:]))/gi
+/** What may be an address of either version, with no other word joined to it. One of version 6 can end as one of version 4. `isIP` decides. */
+const IP = /(?<![\w.:-])(?:\d{1,3}(?:\.\d{1,3}){3}(?!\.?[\w-])|(?=[a-f:]*\d)[\da-f]{0,4}(?::[\da-f]{0,4}){2,7}(?:(?:\.\d{1,3}){3}(?!\.?[\w-]))?(?![\w:]))/gi
 
 /**
  * The addresses that are nobody's: loopback, the unspecified one, and the ranges that are kept for documentation, one of
