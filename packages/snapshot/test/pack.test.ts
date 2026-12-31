@@ -118,6 +118,7 @@ describe('the pack command', () => {
     [['--name=@acme/site/../x'], '--name must have a scope, as @scope/name in lower case. A scope can be kept to your own registry.'],
     [[NAME, '--version=1.02.3'], '--version must be a version as npm takes it, such as 1.2.3 or 2027.3.4.'],
     [[NAME, '--version=next'], '--version must be a version as npm takes it, such as 1.2.3 or 2027.3.4.'],
+    ...['9007199254740992.0.0', '1.9007199254740992.0', `1.0.0-${'a'.repeat(251)}`, `1.0.0+${'a'.repeat(251)}`].map((version): [string[], string] => [[NAME, `--version=${version}`], '--version must be a version as npm takes it, such as 1.2.3 or 2027.3.4.']),
     [[NAME, '--registry=npm.acme.test'], '--registry must be a full address, such as https://npm.example.org, without a password or a query.'],
     [[NAME, '--registry=ftp://npm.acme.test'], '--registry must be a full address, such as https://npm.example.org, without a password or a query.'],
     [[NAME, '--registry=https://me:hush@npm.acme.test'], '--registry must be a full address, such as https://npm.example.org, without a password or a query.'],
@@ -316,6 +317,7 @@ describe('the engine a package asks for', () => {
     ['the tool that packs it, when the recorder is as old', {}, { name: 'decoupled-drupal-mock-snapshot', version: toolVersion }, toolVersion, BY_TOOL],
     ['a later tool that recorded it', {}, { name: 'decoupled-drupal-mock-snapshot', version: '9.0.0-alpha.10' }, '9.0.0-alpha.10', BY_RECORDER],
     ['a later tool under its earlier name', {}, { name: 'decoupled-drupal-mock-build', version: '9.0.0' }, '9.0.0', BY_RECORDER],
+    ['a later tool with the longest version npm takes', {}, { name: 'decoupled-drupal-mock-snapshot', version: `9.0.0-${'a'.repeat(250)}` }, `9.0.0-${'a'.repeat(250)}`, BY_RECORDER],
     ['a later tool, without the build in its version', {}, { name: 'decoupled-drupal-mock-snapshot', version: '9.0.0+build-1' }, '9.0.0', BY_RECORDER],
     ['the rules', WITH_RULES, { name: 'decoupled-drupal-mock-snapshot', version: '1.0.0-alpha.1' }, READS_RULES_FROM, BY_RULES],
     ['a tool that is later than the rules', WITH_RULES, { name: 'decoupled-drupal-mock-snapshot', version: '9.0.0' }, '9.0.0', BY_RECORDER],
@@ -327,7 +329,7 @@ describe('the engine a package asks for', () => {
 
   it.each<[unknown]>([
     [null], ['9.0.0'], [{}], [{ version: '9.0.0' }], [{ name: 'other', version: '9.0.0' }],
-    ...[undefined, null, 9, '', '9', 'v9.0.0', '9.0', '9.0.0-', '^9.0.0', '9.0.0 || *', ['9.0.0']].map((version): [unknown] => [{ name: 'decoupled-drupal-mock-snapshot', version }]),
+    ...[undefined, null, 9, '', '9', 'v9.0.0', '9.0', '9.0.0-', '^9.0.0', '9.0.0 || *', ['9.0.0'], '9007199254740992.0.0', '9007199254740991.0.0', `9.0.0-${'a'.repeat(251)}`].map((version): [unknown] => [{ name: 'decoupled-drupal-mock-snapshot', version }]),
   ])('takes nothing from a manifest whose tool is %j', async (tool) => {
     const { range, out } = await asked({}, tool)
     expect(range).toBe(`^${toolVersion}`)
