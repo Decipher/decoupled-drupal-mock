@@ -15,7 +15,8 @@ import { markdownOf } from '../sanitize/report.ts'
 import type { Report, TypeReport } from '../sanitize/report.ts'
 import { routeFamily } from '../sanitize/sweep-body.ts'
 import { version } from '../version.ts'
-import type { RecordContext } from './context.ts'
+import { fieldNames } from './access.ts'
+import type { LanguageReading, RecordContext } from './context.ts'
 import { NOTHING_ADDED, readMore } from './reader.ts'
 
 /** Why a type has its action. */
@@ -54,15 +55,21 @@ const typesOf = ({ languages, options }: RecordContext, policy: Policy, { decisi
   return [...read, ...[...rest].map((type) => emptyType(policy, options.skipTypes ?? [], type))].sort((a, b) => a.type < b.type ? -1 : 1)
 }
 
+/** Whether a visitor reads a field of a type in a language. */
+const visitorReads = ({ access, resources }: LanguageReading, type: string): ((field: string) => boolean) => {
+  const { forbidden, visible, hidden = [] }: Access = access[type] ?? {}
+  const seen = forbidden || visible?.length === 0 ? undefined : fieldNames(resources[type] ?? [])
+  return (field) => !!seen?.has(field) && !hidden.includes(field)
+}
+
 /** The fields each type has that a visitor reads on no resource, in any language. */
 const administratorOnly = (languages: RecordContext['languages'], kept: Findings['kept']): Report['administratorOnly'] => {
-  const fields = new Map<string, Set<string>>()
-  for (const { access } of Object.values(languages)) {
-    for (const [type, { hidden = [] }] of Object.entries(access) as Array<[string, Access]>) {
-      if (kept.has(type) && hidden.length) fields.set(type, new Set([...fields.get(type) ?? [], ...hidden]))
-    }
-  }
-  return Object.fromEntries([...fields].sort(([a], [b]) => a < b ? -1 : 1).map(([type, names]) => [type, [...names].sort()]))
+  const readings = Object.values(languages)
+  return Object.fromEntries([...kept.keys()].sort().flatMap((type) => {
+    const readers = readings.map((reading) => visitorReads(reading, type))
+    const fields = [...new Set(readings.flatMap(({ access }) => access[type]?.hidden ?? []))].filter((field) => !readers.some((reads) => reads(field)))
+    return fields.length ? [[type, fields.sort()]] : []
+  }))
 }
 
 /** The requests by method and family. A path is not named, as a redirect can lead to one with a name in it. */

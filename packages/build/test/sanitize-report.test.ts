@@ -84,6 +84,13 @@ describe('the report', () => {
     expect(markdown).toContain('| `user--user.mail` | 1 |')
   })
 
+  it('names a field that only an administrator reads, unless a visitor reads it in another language', async () => {
+    const both = { drupal_internal__nid: 1, field_note: 'a', field_log: 'b' }
+    const given = (langcode: string, seen: Record<string, unknown>): Row => ({ resource: resource('node--page', 'a', both), visitor: resource('node--page', 'a', seen), onlyIn: langcode })
+    const { json } = (await recordSiteOf({ types: { 'node--page': [given('en', { drupal_internal__nid: 1 }), given('es', { drupal_internal__nid: 1, field_note: 'a' })] } })).report()!
+    expect(json.administratorOnly).toEqual({ 'node--page': ['field_log'] })
+  })
+
   it('says when the administrator read added nothing', async () => {
     const { json } = (await recordSiteOf({ types: { 'node--page': [row('node--page', 'a')] } }, {})).report()!
     expect(json.warnings).toContainEqual(expect.stringMatching(/^The administrator read added nothing.*scope.*roles/))
