@@ -22,6 +22,7 @@ import { parseArgs } from 'node:util'
 import { getHeapStatistics } from 'node:v8'
 import { gunzipSync } from 'node:zlib'
 import { PRODUCTION_POLITENESS } from '../../packages/snapshot/src/production.ts'
+import { failureOf } from './failure.mjs'
 import { figuresOf } from './figures.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
@@ -150,8 +151,8 @@ const results = { started: new Date().toISOString(), node: process.version, heap
 const save = () => writeFileSync(path.join(out, 'results.json'), `${JSON.stringify(results, null, 2)}\n`)
 if (!given.recorded) {
   writeFileSync(path.join(out, 'snapshot.config.json'), JSON.stringify(config, null, 2))
-  const cleared = spawnSync('vendor/bin/drush', ['cache:rebuild'], { cwd: config.composerDir, encoding: 'utf8' })
-  if (cleared.status) throw new Error(`The site's caches were not cleared:\n${cleared.stderr}`)
+  const failure = failureOf(spawnSync('vendor/bin/drush', ['cache:rebuild'], { cwd: config.composerDir, encoding: 'utf8' }))
+  if (failure) throw new Error(`The site's caches were not cleared: ${failure}`)
   const { lines, ...recorded } = await run('record', ['record', 'snapshot.config.json'])
   results.record = { ...recorded, ...figuresOf(lines, recorded.seconds) }
   save()
