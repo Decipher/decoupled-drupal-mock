@@ -8,27 +8,31 @@ import { parseQuery } from 'decoupled-drupal-mock'
 import { eachResource, isAboutDropped, isFields } from '../sanitize/document.ts'
 import { omissionsOf } from '../sanitize/omissions.ts'
 import { askedTypes, heldDropped, judgeQuery, placeOf, REASONS, relationsOf } from '../sanitize/requests.ts'
+import type { Place } from '../sanitize/requests.ts'
 import type { LanguageReading, RecordContext } from './context.ts'
 import { collectionsOf, resourceAt } from './omissions.ts'
 
 /** How many answers were left out, as they have resources past a limit. */
 export interface PastLimits { routes: number, requests: number }
 
-const isCutIn = ({ languages }: Pick<RecordContext, 'languages'>) => (type: string): boolean => Object.values(languages).some(({ limited }) => Object.hasOwn(limited, type))
+type IsPast = (target: ResourceIdentifier) => boolean
 
-/** Whether a type was limited and a resource of it was not read, in any language. */
-const isPastIn = (context: Pick<RecordContext, 'languages'>) => {
-  const isCut = isCutIn(context)
-  return ({ type, id }: ResourceIdentifier): boolean => isCut(type) && !Object.values(context.languages).some(({ limited, listed }) => limited[type]?.ids.has(id) ?? listed[type]?.some((resource) => resource.id === id))
+const isCutIn = (readings: LanguageReading[]) => (type: string): boolean => readings.some(({ limited }) => Object.hasOwn(limited, type))
+
+/** Whether a type was limited and a resource of it was not read, in any of some languages. */
+const isPastIn = (readings: LanguageReading[]): IsPast => {
+  const isCut = isCutIn(readings)
+  return ({ type, id }) => isCut(type) && !readings.some(({ limited, listed }) => limited[type]?.ids.has(id) ?? listed[type]?.some((resource) => resource.id === id))
 }
 
-/** Whether an answer has a resource past a limit, or is about one. */
-export const holdsPast = (context: Pick<RecordContext, 'languages'>, { body }: Pick<Recorded, 'body'>): boolean => {
-  const isPast = isPastIn(context)
+const hasPast = (body: unknown, isPast: IsPast): boolean => {
   let held = isAboutDropped(body, isPast)
   eachResource(body, (resource) => { held ||= isPast(resource) })
   return held
 }
+
+/** Whether an answer that is recorded whole has a resource past a limit, or is about one. It can be in any language. */
+export const holdsPast = ({ languages }: Pick<RecordContext, 'languages'>, { body }: Pick<Recorded, 'body'>): boolean => hasPast(body, isPastIn(Object.values(languages)))
 
 /** Takes the routes with a resource past a limit out of what was recorded. */
 export const leaveOutRoutes = (context: RecordContext): void => {
@@ -54,30 +58,34 @@ const isOtherOrder = ({ data }: Document, resources: Resource[] = []): boolean =
  * @returns A function of a request and its answer.
  */
 export const requestLimits = (context: RecordContext): ((request: string, answer: Recorded) => boolean) => {
-  const { languages, recorded } = context
-  const isCut = isCutIn(context)
+  const { languages, options, recorded } = context
   const readings: LanguageReading[] = Object.values(languages)
   if (!readings.some(({ limited }) => Object.keys(limited).length)) return () => false
-  const isPast = isPastIn(context)
   const at = resourceAt(context)
   const collections = collectionsOf(context)
   const relations = relationsOf(readings.flatMap(({ resources }) => Object.values(resources).flat()))
-  const rules = { relations, emptied: new Set<string>(), replaced: new Map<string, Set<string>>(), isSkipped: isCut }
   /** Whether a list of a limited type is a page of more than the snapshot has, or is in an order it does not know. */
   const isOtherList = (lang: string, type: string, search: string, { status, body }: Recorded): boolean => {
     if (status !== 200 || !isFields(body)) return false
     const { page, sort } = parseQuery(search) as { page?: { offset?: string }, sort?: unknown }
     return !!(body as Document).links?.next || Number(page?.offset ?? 0) > 0 || (sort === undefined && isOtherOrder(body, readings.find((reading) => reading.lang === lang)!.resources[type]))
   }
+  /**
+   * The languages an answer can be from. Below a collection the mock looks in the one of the path, and then in the default
+   * one. Any other answer is recorded whole, and can lead to any of them.
+   */
+  const searched = (place: Place | undefined): LanguageReading[] => place ? readings.filter(({ lang, langcode }) => lang === place.lang || langcode === options.defaultLanguage) : readings
   return (request, answer) => {
     const [pathname, search = ''] = request.split('?') as [string, string?]
     const { body, status } = answer
     const place = placeOf(pathname, collections)
+    const [isCut, isPast] = [isCutIn(searched(place)), isPastIn(searched(place))]
     if (place?.id !== undefined && isPast({ type: place.type, id: place.id })) return status !== 404
     if (place && place.id === undefined && isCut(place.type) && isOtherList(place.lang, place.type, search, answer)) return true
     // The router was not asked for a path past a limit, and a refusal does not say what it is about.
     if (status === 403 && /\/(router\/translate-path|canvas\/content-api)$/.test(pathname) && !recorded[`GET ${request}`]) return true
-    return holdsPast(context, answer) || heldDropped(body, isPast, isCut) || omissionsOf(body).some((href) => isPast(at(href) ?? { type: '', id: '' }))
+    const rules = { relations, emptied: new Set<string>(), replaced: new Map<string, Set<string>>(), isSkipped: isCut }
+    return hasPast(body, isPast) || heldDropped(body, isPast, isCut) || omissionsOf(body).some((href) => isPast(at(href) ?? { type: '', id: '' }))
       || judgeQuery(search, askedTypes(pathname, body, collections, relations), rules) !== undefined
   }
 }

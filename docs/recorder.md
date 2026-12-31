@@ -381,7 +381,7 @@ Content keeps the administrator's order, as its [gaps](#the-gaps-drupal-does-not
 
 The places of what a reader may not see belong to the whole list. So a limited type has no `gaps`, `gapsById` or `phantom`, and `omitted` names kept resources alone. `record/order.ts` does not read one again either.
 
-`record/past-limits.ts` decides which answers go. That is any that holds a resource past a limit, or is about one. For recorded requests it is also a list of a limited type that has a next page, an offset or a count. The same holds for a filter or a sort that reads such a type through a relationship. An unsorted list goes when its resources are in another order than the snapshot's. The router is not asked for the path of an alias whose content was not read.
+`record/past-limits.ts` decides which answers go. That is any that holds a resource past a limit, or is about one. Each language is limited by itself. Below a collection, the mock looks for a resource in the language of the path and then in the default one, so a request goes by those two. For recorded requests it is also a list of a limited type that has a next page, an offset or a count. The same holds for a filter or a sort that reads such a type through a relationship. An unsorted list goes when its resources are in another order than the snapshot's. The router is not asked for the path of an alias whose content was not read.
 
 A reference to a resource past a limit stays as it is.
 

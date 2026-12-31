@@ -2,6 +2,8 @@
 
 import type { Resource } from 'decoupled-drupal-mock'
 import { afterEach, describe, expect, it } from 'vitest'
+import type { RecordContext } from '../src/record/context'
+import { requestLimits } from '../src/record/past-limits'
 import { recordSiteOf, row } from './sanitize-site'
 import type { Row, Site } from './sanitize-site'
 import { closeServers } from './serve'
@@ -346,6 +348,32 @@ describe('what leads past a limit', () => {
     const reason = 'it goes by resources past a limit, which were not read'
     expect(made.out.join('\n')).toMatch(new RegExp(`${Object.keys(LEFT).length}: ${reason}`))
     if (!unsanitized) expect(made.report()!.markdown).toContain(`  - ${Object.keys(LEFT).length}: ${reason}`)
+  })
+})
+
+describe('a type that is limited in each of several languages', () => {
+  const only = (kept: string[]) => ({ limited: { [PAGE]: { limit: { newest: 1 }, order: 'newest', ids: new Set(kept) } }, listed: {}, resources: {} })
+  const reading = (langcode: string, kept: string) => ({ langcode, lang: langcode === 'en' ? '' : `/${langcode}`, links: { [PAGE]: { href: `${langcode === 'en' ? '' : `/${langcode}`}${LIST}` } }, ...only([kept]) })
+  const isLeft = requestLimits({ languages: { en: reading('en', 'a'), fr: reading('fr', 'b'), es: reading('es', 'c') }, options: { defaultLanguage: 'en' }, recorded: {}, pathOf: (href: string) => href } as unknown as RecordContext)
+  const one = (id: string) => ({ status: 200, headers: {}, body: { data: { type: PAGE, id, attributes: {} } } })
+
+  // The mock looks for a resource in the language of the request, and then in the default one.
+  it.each([['', 'a', false], ['', 'b', true], ['/fr', 'a', false], ['/fr', 'b', false], ['/fr', 'c', true], ['/es', 'c', false]])('answers under "%s" for %s: left out is %s', (lang, id, left) => {
+    expect(isLeft(`${lang}${LIST}/${id}`, one(id))).toBe(left)
+    expect(isLeft(`${lang}${LIST}?filter[title]=x`, { ...one(id), body: { data: [one(id).body.data] } })).toBe(left)
+  })
+
+  it('keeps what a router says of a resource that any language has', async () => {
+    const rows = pages(5)
+    const body = (nid: number) => ({ body: { entity: { uuid: `p00${nid}` }, jsonapi: { resourceName: PAGE } } })
+    const inSpanish = { body: { data: [rows[3]!.resource], links: { next: { href: `/es${LIST}?page%5Boffset%5D=50` } } } }
+    const lookup = `/es/router/translate-path?path=${encodeURIComponent('/es/node/4')}`
+    const one = { body: { data: rows[3]!.resource } }
+    const made = await run(siteOf(rows, { more: { [`/es${LIST}?${NEWEST}page%5Blimit%5D=50`]: inSpanish, [lookup]: body(4), [`${LIST}/p004`]: one, [`/es${LIST}/p004`]: one } }),
+      { languages: { en: '', es: 'es' }, limits: { [PAGE]: { newest: 1 } } }, { requests: [`${LIST}/p004`, `/es${LIST}/p004`, `/es${LIST}/p005`] })
+    expect(idsOf(made.resources(PAGE, 'es'))).toEqual(['p004'])
+    expect(made.recorded()).toHaveProperty([`GET ${lookup}`])
+    expect(made.reads().map(({ request }) => request)).toEqual([`/es${LIST}/p004`, `/es${LIST}/p005`])
   })
 })
 
