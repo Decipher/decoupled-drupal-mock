@@ -4,7 +4,7 @@ import { isIP } from 'node:net'
 import type { Resource } from 'decoupled-drupal-mock'
 import { isSecretKey, SECRET } from './config-values.ts'
 import { isFields, isResource } from './document.ts'
-import { hasAddress, hasTelephone } from './personal.ts'
+import { hasAddress, hasTelephone } from './looks.ts'
 import { routeFamily } from './sweep-body.ts'
 
 /** What a value is found by. */

@@ -1,7 +1,7 @@
 /** The `check` command, over snapshots written by `record` and over files written by hand. */
 
 import { createHash } from 'node:crypto'
-import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { gzipSync } from 'node:zlib'
@@ -156,6 +156,25 @@ describe('the check command', () => {
     writeFileSync(join(dump, file), body)
     const { code, err } = await check(dump)
     expect({ code, err }).toEqual({ code: 1, err: [`${file} cannot be read, so the snapshot was not checked. Record it again, or get another copy.`] })
+  })
+
+  it('exits 1 at a file it cannot read, and prints no name that has a value', async () => {
+    const cases = { 'files/sam@planted.test.txt': 'files', 'sam@planted.test.json': 'a file with an address in its name', '+44 20 7946 0958.json': 'a file with a telephone number in its name' }
+    for (const [name, label] of Object.entries(cases)) {
+      const dump = snapshot({ 'files/a.txt': 'a' })
+      symlinkSync('/nowhere/at-all', join(dump, name))
+      const { code, out, err } = await check(dump)
+      expect({ code, out, err }).toEqual({ code: 1, out: [], err: [`${label} cannot be read, so the snapshot was not checked. Record it again, or get another copy.`] })
+    }
+  })
+
+  it('prints no name of a recording that has an address, whether it is there or not', async () => {
+    const dump = snapshot({}, {}, { oracle: { 'sam@planted.test.json': 'x', 'sam%40planted.test': 'x', folder: 'x' } })
+    mkdirSync(join(`${dump}.oracle`, 'folder'), { recursive: true })
+    const { code, out, err } = await check(dump)
+    expect({ code, err }).toEqual({ code: 0, err: ['Not checked, as they are not beside the snapshot: a file with an address in its name, a file with an address in its name, folder'] })
+    // The manifest has the address too, and only its place is given.
+    expect(out.join()).not.toMatch(/planted/)
   })
 
   it('takes a manifest that says nothing', async () => {

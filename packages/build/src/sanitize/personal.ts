@@ -2,6 +2,7 @@
 // replacement does not fit them. It gives the names of fields and counts, and never a value.
 import type { Resource } from 'decoupled-drupal-mock'
 import { idOf } from './keys.ts'
+import { hasAddress, hasTelephone } from './looks.ts'
 import { plainName } from './names.ts'
 import { leavesOf } from './originals.ts'
 
@@ -14,21 +15,6 @@ export interface PersonalField { field: string, look: Look, count: number }
 
 /** The words of a field's name that tell of a person. */
 const PERSONAL_NAME = /(^|_)(first|last|full|family|given|middle|maiden|nick)_?names?(_|$)|(^|_)(surname|e_?mail|mail|phones?|telephone|mobile|cell|fax|address|street|post_?code|zip|birth(day|date)?|date_of_birth|dob|gender|sex|nationality|passport|iban|tax|ssn|salary|contact|whatsapp|facebook|linkedin|twitter)(_|$)/
-
-/** An address outside `example.com`. The name of an image such as `logo@2x.png` is none. */
-const ADDRESS = /[\w.+-]@(?!example\.com(?!\.?[\w-])|\d+x\.)[\w-]+(\.[\w-]+)*\.[a-z]{2,}/i
-
-/**
- * A number as it is written to be called: with its country or a zero first, and eight digits or more. The one that
- * `REPLACERS` makes up is none.
- */
-const TELEPHONE = /(?<![\w.:/+#-])(?!\+12025550100(?!\d))(?:\+\d|\(?0\d)(?:[ ().-]{0,2}\d){6,13}(?![\w-])/
-
-/** Whether a text has an address outside `example.com` in it. */
-export const hasAddress = (text: string): boolean => ADDRESS.test(text)
-
-/** Whether a text has something in it that looks like a telephone number. */
-export const hasTelephone = (text: string): boolean => TELEPHONE.test(text)
 
 const someText = (value: unknown, fits: (text: string) => boolean): boolean =>
   typeof value === 'string' ? fits(value) : typeof value === 'object' && value !== null && Object.values(value).some((item) => someText(item, fits))

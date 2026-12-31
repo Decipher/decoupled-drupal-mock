@@ -272,6 +272,7 @@ No value of configuration is replaced for being the same as somebody's name. `ad
 | `sanitize/themed.ts`         | Knowing an HTML page of the site, and the fixed page in its place                     |
 | `sanitize/unused.ts`         | The rules of a config that matched nothing                                            |
 | `sanitize/personal.ts`       | Which kept fields look personal, and which replacements do not fit their field        |
+| `sanitize/looks.ts`          | Whether a text looks like an address or a telephone number                            |
 | `sanitize/findings.ts`       | What the cleaning did in names and counts, and the lines a run prints of it           |
 | `sanitize/report.ts`         | The shape of the report, and the report as Markdown                                   |
 | `sanitize/shapes.ts`         | What `check` finds in a finished file by the shape of a value or by its key           |

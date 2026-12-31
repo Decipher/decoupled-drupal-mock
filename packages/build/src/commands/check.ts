@@ -7,7 +7,7 @@ import { gunzipSync } from 'node:zlib'
 import type { Manifest } from 'decoupled-drupal-mock'
 import type { SnapshotBlock } from '../record/manifest.ts'
 import { ConfigError, StrictError } from '../exit.ts'
-import { hasAddress } from '../sanitize/personal.ts'
+import { hasAddress, hasTelephone } from '../sanitize/looks.ts'
 import { findShapes, SHAPES, textHasAddress } from '../sanitize/shapes.ts'
 import type { Shape } from '../sanitize/shapes.ts'
 import type { CommandIo } from './shared.ts'
@@ -16,28 +16,46 @@ import type { CommandIo } from './shared.ts'
 type Counts = Record<Shape, Map<string, number>>
 
 /** A name of a file as it is printed. The name of a public file can be a person's. */
-const labelOf = (file: string): string => file.startsWith('files/') ? 'files' : hasAddress(file) ? 'a file with an address in its name' : file
+const labelOf = (file: string): string => {
+  if (file.startsWith('files/')) return 'files'
+  if (hasAddress(file.replaceAll('%40', '@'))) return 'a file with an address in its name'
+  return hasTelephone(file) ? 'a file with a telephone number in its name' : file
+}
 
-/** Reads a JSON file of the snapshot. An error of Node's would quote the text. */
-const readBody = (path: string, name: string): unknown => {
-  const bytes = readFileSync(path)
+/** Reads a part of the snapshot. An error of Node's would have the text of a file or its path, and each can have a personal value. */
+const readable = <T>(name: string, read: () => T): T => {
   try {
-    return JSON.parse((path.endsWith('.gz') ? gunzipSync(bytes) : bytes).toString('utf8')) as unknown
+    return read()
   } catch {
     throw new ConfigError(`${labelOf(name)} cannot be read, so the snapshot was not checked. Record it again, or get another copy.`)
   }
 }
 
+/** Reads a JSON file of the snapshot. */
+const readBody = (path: string, name: string): unknown => readable(name, () => {
+  const bytes = readFileSync(path)
+  return JSON.parse((path.endsWith('.gz') ? gunzipSync(bytes) : bytes).toString('utf8')) as unknown
+})
+
 /** Every file below a folder, by its path there. A link counts as what it leads to. */
-const filesIn = (folder: string): string[] => readdirSync(folder, { recursive: true, withFileTypes: true })
+const filesIn = (folder: string): string[] => readable('a folder of the snapshot', () => readdirSync(folder, { recursive: true, withFileTypes: true }))
   .filter((entry) => !entry.isDirectory()).map((entry) => relative(folder, join(entry.parentPath, entry.name)).split(sep).join('/')).sort()
+
+/** Whether a file is the one the manifest lists. What cannot be read is not. */
+const isListed = (path: string, hash: string): boolean => {
+  try {
+    return createHash('sha256').update(readFileSync(path)).digest('hex') === hash
+  } catch {
+    return false
+  }
+}
 
 /**
  * The recorded requests beside a snapshot, by their name. A folder of that name can belong to another snapshot, so each
  * file has to be the one the manifest lists.
  */
 const recordingsOf = (folder: string, { oracle = {} }: Partial<Manifest>): Array<[string, string | undefined]> => Object.entries(oracle).map(([file, hash]) =>
-  [file, [`${folder}.oracle`, join(dirname(folder), 'oracle')].map((beside) => join(beside, file)).find((path) => existsSync(path) && createHash('sha256').update(readFileSync(path)).digest('hex') === hash)])
+  [file, [`${folder}.oracle`, join(dirname(folder), 'oracle')].map((beside) => join(beside, file)).find((path) => isListed(path, hash))])
 
 /**
  * Runs `check <snapshot>`.
@@ -67,7 +85,7 @@ export const checkCommand = (path: string, io: Pick<CommandIo, 'stdout' | 'stder
     if (hasAddress(file)) hit(file)('address', 'in a name')
     if (!file.startsWith('files/') && /\.json(\.gz)?$/.test(file)) findShapes(file, readBody(join(folder, file), file), prefixes, hit(file))
     else {
-      const found = textHasAddress(readFileSync(join(folder, file)))
+      const found = textHasAddress(readable(file, () => readFileSync(join(folder, file))))
       if (found) hit(file)('address', '')
       if (found === undefined) unread++
     }
@@ -79,7 +97,7 @@ export const checkCommand = (path: string, io: Pick<CommandIo, 'stdout' | 'stder
   io.stdout(`Files checked: ${files.length - unread + recordings.filter(([, found]) => found).length}`)
   if (unread) io.stdout(`Files with no text in them, such as pictures, which this cannot check: ${unread}`)
   const absent = recordings.filter(([, found]) => !found).map(([file]) => file)
-  if (absent.length) io.stderr(`Not checked, as they are not beside the snapshot: ${absent.join(', ')}`)
+  if (absent.length) io.stderr(`Not checked, as they are not beside the snapshot: ${absent.map(labelOf).join(', ')}`)
   const found = (Object.keys(SHAPES) as Shape[]).map((shape) => [shape, [...counts[shape]], [...counts[shape].values()].reduce((sum, count) => sum + count, 0)] as const).filter(([,, total]) => total)
   for (const [shape, places, total] of found) for (const line of [`${SHAPES[shape]}: ${total}`, ...places.map(([place, count]) => `  ${place}: ${count}`)]) io.stdout(line)
   io.stdout(`${found.length ? 'Look at each of these before you share the snapshot.' : 'Nothing was found that looks personal or secret.'} A check goes by the shape of a value and the name of its key, and cannot tell what a text means.`)
