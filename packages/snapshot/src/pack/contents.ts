@@ -13,8 +13,11 @@ export type Contents = Map<string, Buffer>
 
 const REPORT = ['report.md', 'report.json']
 
-/** Names npm leaves out of any package, or reads as rules for what to leave out. It takes no notice of their case. */
-const NEVER_PACKED = /^(\.git|\.svn|\.hg|cvs|\.npmrc|\.npmignore|\.gitignore|\.ds_store|npm-debug\.log|\._.*|.*\*.*|\..*\.swp|.*\.orig)$/i
+/**
+ * Paths npm leaves out of any package, or reads as rules for what to leave out. It looks for them in every folder, and
+ * takes no notice of their case.
+ */
+const NEVER_PACKED = /(^|\/)((\.git|\.svn|\.hg|cvs|\.npmrc|\.npmignore|\.gitignore|\.ds_store|\.lock-wscript|\.wafpickle-[^/]*|npm-debug\.log|\._[^/]*|[^/]*\*[^/]*|\.[^/]*\.swp|[^/]*\.orig|build\/config\.gypi)(\/|$)|archived-packages\/)/i
 
 /** Reads a file below a folder. The path to it from there must have no link in it, as one can lead anywhere. */
 const readOwn = (root: string, file: string, label = labelOf(file)): Buffer => {
@@ -42,7 +45,7 @@ export const snapshotFiles = (path: string, { folder, manifest }: Finished): Con
   const format = manifest.format ?? 1
   if (format !== DUMP_FORMAT) throw new ConfigError(`${path} is a snapshot of format ${format}, and this release packs format ${DUMP_FORMAT}. Pack it with the release that recorded it.`)
   const listed = Object.entries(manifest.files ?? {})
-  const unpackable = listed.filter(([file]) => file.split('/').some((name) => NEVER_PACKED.test(name))).length
+  const unpackable = listed.filter(([file]) => NEVER_PACKED.test(file)).length
   if (unpackable) throw new ConfigError(`npm leaves ${unpackable} of the files out of any package because of its name, and the mock does not load a snapshot that lacks one. Record the site without it, or with \`hashNames\` on.`)
   return new Map([...listed.map(([file, hash]) => [`dump/${file}`, readListed(folder, file, hash)] as const), ['dump/manifest.json', readOwn(folder, 'manifest.json')]])
 }

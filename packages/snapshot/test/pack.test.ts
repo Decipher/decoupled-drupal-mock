@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
+import { loadDump } from 'decoupled-drupal-mock/node'
 import { startMock } from 'decoupled-drupal-mock/testing'
 import { rangeFrom, READS_RULES_FROM } from '../src/pack/engine'
 import { engineRange } from '../src/version'
@@ -26,6 +27,10 @@ const SANITIZED = { tool: { name: 't', version: '1' }, access: 'visitor', readOn
 const BODIES = { 'index/en.json.gz': { links: {} }, 'files/a.png': 'image' }
 const READS = { 'reads.json.gz': [] }
 const NAME = '--name=@acme/site'
+/** Files that npm leaves out of any package, whatever its package.json lists. */
+const UNPACKABLE = ['files/a.orig', 'files/.DS_Store', 'files/x/.gitignore', 'files/a*b.png', 'files/.lock-wscript', 'files/x/.Lock-Wscript', 'files/.wafpickle-7', 'files/build/config.gypi', 'files/x/archived-packages/a.png']
+/** Files with names close to those, which npm packs. */
+const PACKABLE = ['files/lock-wscript', 'files/.lock-wscript.txt', 'files/config.gypi', 'files/build/a.png', 'files/archived-packages', 'files/a.swp', 'files/x/package-lock.json', 'files/node_modules/a.png']
 
 /** A sanitized snapshot, with keys over the ones of its manifest. */
 const snapshot = (manifest: Files = {}, recordings: Files = {}, beside?: string): string => finished(BODIES, { snapshot: SANITIZED, ...manifest }, recordings, beside)
@@ -234,11 +239,29 @@ describe('what a package holds', () => {
     expect(await runOn('pack', changed, NAME)).toMatchObject({ code: 1, err: ['files is not as the manifest lists it, so the snapshot was not packed. Get another copy.'] })
     expect(await runOn('pack', snapshot({ format: 2 }), NAME)).toMatchObject({ code: 1, err: [expect.stringMatching(/ is a snapshot of format 2, and this release packs format 1\. Pack it with the release that recorded it\.$/)] })
     expect((await runOn('pack', snapshot({ format: undefined }), NAME)).code).toBe(0)
-    for (const file of ['files/a.orig', 'files/.DS_Store', 'files/x/.gitignore', 'files/a*b.png']) {
+    for (const file of UNPACKABLE) {
       const folder = finished({ ...BODIES, [file]: 'x' }, { snapshot: SANITIZED })
       expect(await runOn('pack', folder, NAME)).toMatchObject({ code: 1, err: ['npm leaves 1 of the files out of any package because of its name, and the mock does not load a snapshot that lacks one. Record the site without it, or with `hashNames` on.'] })
     }
   })
+})
+
+describe('the tarball npm makes of a package', () => {
+  it('has every file of the package, and lacks each one that `pack` refuses for its name', async () => {
+    const folder = finished({ ...BODIES, ...Object.fromEntries(PACKABLE.map((file) => [file, 'x'])) }, { snapshot: SANITIZED })
+    expect(await runOn('pack', folder, NAME)).toMatchObject({ code: 0, err: [] })
+    const whole = listed(`${folder}.package`)
+    expect(whole).toEqual(expect.arrayContaining(PACKABLE.map((file) => `dump/${file}`)))
+    for (const file of UNPACKABLE) {
+      mkdirSync(dirname(join(`${folder}.package/dump`, file)), { recursive: true })
+      writeFileSync(join(`${folder}.package/dump`, file), 'x')
+    }
+    const to = dirname(folder)
+    execFileSync('npm', ['pack', '--offline', '--ignore-scripts', '--pack-destination', to], { cwd: `${folder}.package`, env: { ...process.env, npm_config_cache: join(to, 'cache') }, stdio: 'pipe' })
+    execFileSync('tar', ['-xzf', join(to, 'acme-site-2026.1.1.tgz'), '-C', to])
+    expect(listed(join(to, 'package'))).toEqual(whole)
+    expect(Object.keys(loadDump(join(to, 'package/dump')).manifest.files)).toHaveLength(PACKABLE.length + 2)
+  }, 30_000)
 })
 
 describe('the engine a package asks for', () => {
