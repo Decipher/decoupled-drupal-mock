@@ -9,6 +9,7 @@ import type { Recorded } from 'decoupled-drupal-mock'
 import { loadDump } from 'decoupled-drupal-mock/node'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { main } from '../src/cli'
+import { checkValues } from '../src/config/values'
 import { crawl } from '../src/crawl'
 import type * as deadline from '../src/site/deadline'
 import { closeServers, lines, serve as listen } from './serve'
@@ -220,8 +221,18 @@ describe('politeness no request can be made with', () => {
     [{ politeness: { skipPaths: ['/user/', '/'] } }, '`politeness.skipPaths[1]` must be a path on the site without a query, such as /user/.'],
     [{ politeness: { skipPaths: ['user/'] } }, '`politeness.skipPaths[0]` must be a path on the site without a query, such as /user/.'],
     [{ politeness: { skipPaths: ['/oauth/'] }, access: { level: 'administrator', tokenUrl: `${baseUrl}/oauth/token`, clientId: 'c', clientSecret: 's' } }, '`access.tokenUrl` is below a path of `politeness.skipPaths`, so no token could be asked for. Take the path out, or give a token as `access.token`.'],
+    [{ languages: undefined, defaultLanguage: undefined, politeness: { skipPaths: ['/oauth'] }, access: { level: 'administrator', tokenUrl: `${baseUrl}/es/oauth/token`, clientId: 'c', clientSecret: 's' } }, '`access.tokenUrl` is below a path of `politeness.skipPaths` if `es` is the prefix of a language, and the token is asked for before the languages of the site are known. Name them as `languages`, take the path out, or give a token as `access.token`.'],
   ])('exits 1 before anything is sent: %#', async (values, message) => {
     expect(await record({ site: baseUrl, ...values })).toMatchObject({ code: 1, err: [message] })
+  })
+
+  it('takes the first part of the token URL for a prefix only where it can be one', () => {
+    const given = { baseUrl, politeness: { skipPaths: ['/token'] } }
+    const auth = (path: string) => ({ tokenUrl: `${baseUrl}${path}`, clientId: 'c', clientSecret: 's' })
+    expect(() => { checkValues({ ...given, auth: auth('/oauth/token'), allowHttpCredentials: true }) }).not.toThrow()
+    expect(() => { checkValues({ ...given, auth: auth('/pt-br/token'), allowHttpCredentials: true }) }).toThrow('if `pt-br` is the prefix')
+    // The config says that it is none.
+    expect(() => { checkValues({ ...given, auth: auth('/es/token'), languages: { en: '' }, allowHttpCredentials: true }) }).not.toThrow()
   })
 })
 
