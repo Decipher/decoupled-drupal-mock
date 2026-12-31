@@ -4,7 +4,7 @@
  * counts, and never a value.
  */
 
-import type { ResourceIdentifier } from 'decoupled-drupal-mock'
+import type { Resource, ResourceIdentifier } from 'decoupled-drupal-mock'
 import { findDrops } from '../sanitize/drops.ts'
 import type { Drops } from '../sanitize/drops.ts'
 import { idOf } from '../sanitize/keys.ts'
@@ -48,11 +48,14 @@ const reasonOf = ({ by, rule }: TypeDecision, read: number): string => {
   return `${by === 'fields' ? `its fields fit the built-in rule ${rule}` : 'a visitor reads none of it'}, and ${read} were read. A rule in \`sanitize.types\` can keep it`
 }
 
-/** Whether a type is configuration, as the probe of its filters told. Nothing for a type that was not asked about. */
+/** Whether a type is configuration, as the probe of its filters told. Nothing for a type that was not asked about, or whose probe failed. */
 const configOf = ({ languages, options }: RecordContext, type: string): boolean | undefined => {
-  const filters = languages[options.defaultLanguage]!.filters[type]
-  return filters && !!filters.config
+  const { filters, unsure } = languages[options.defaultLanguage]!
+  return unsure?.has(type) || !filters[type] ? undefined : !!filters[type].config
 }
+
+/** Whether a resource looks like configuration. What configuration has and content has not is its dependencies. */
+const looksConfig = ({ attributes }: Resource): boolean => Object.hasOwn(attributes ?? {}, 'dependencies')
 
 /** The lines that name what is left out, with its counts. */
 const linesOf = ({ decisions, hidden }: Drops, readings: LanguageReading[]): string[] => {
@@ -96,7 +99,7 @@ export const createSanitizer = (policy: Policy): Sanitizer => {
   const judge: Sanitizer['judge'] = async (context) => {
     const { languages, options, skips, log } = context
     const readings = Object.values(languages)
-    const isConfig = (type: string): boolean => configOf(context, type) ?? false
+    const isConfig = (type: string): boolean => configOf(context, type) ?? readings.some(({ resources }) => resources[type]?.some(looksConfig))
     drops = findDrops(policy, readings, isConfig)
     // The ones that were not read, as their names were enough.
     for (const type of readings.flatMap(({ links }) => Object.keys(links))) if (leavesOut(type)) drops.decisions.set(type, decisionOf(type))
@@ -129,8 +132,8 @@ export const createSanitizer = (policy: Policy): Sanitizer => {
         isDropped,
         loses: (type) => (users !== undefined && isAccount(type)) || [...drops.hidden].some((id) => id.startsWith(`${type}:`)),
         left,
-        // A type that only an answer holds was not asked about. What configuration has and content has not is its dependencies.
-        isConfig: ({ type, attributes }) => configOf(context, type) ?? Object.hasOwn(attributes ?? {}, 'dependencies'),
+        // A type that only an answer holds was not asked about.
+        isConfig: (resource) => configOf(context, resource.type) ?? looksConfig(resource),
       })
       for (const line of cleaningLines(cleaned.findings)) context.log(cleaned.findings.mask(line))
       return cleaned

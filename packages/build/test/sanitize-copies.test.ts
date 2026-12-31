@@ -5,6 +5,7 @@
 
 import { afterEach, describe, expect, it } from 'vitest'
 import { closeServers } from './serve'
+import type { Answer } from './serve'
 import { recordSiteOf, resource, row } from './sanitize-site'
 import type { Row, Site } from './sanitize-site'
 
@@ -80,5 +81,24 @@ describe('a secret that is a number', () => {
     expect(after).not.toContain('912345678')
     expect(after).toContain('"message":"token=0","given":0,"count":3')
     expect(after).toContain('"port":912345679')
+  })
+})
+
+describe('configuration whose probe failed', () => {
+  const failing = (answer: Answer): Site => ({
+    types: { 'view--view': [view({ display: { default: { api_key: 'planted-view-key' } } }), { ...view({}), resource: resource('view--view', 'off', { drupal_internal__id: 'off', status: false, dependencies: {} }), visitor: 'none' }] },
+    more: { '/jsonapi/view/view?filter%5Bid.decoupled_drupal_mock%5D=x': answer },
+  })
+
+  it.each([500, 403])('is known by its dependencies when the site answered %d', async (status) => {
+    const { everything, report } = await record(failing({ status, body: { errors: [{ status: String(status), detail: 'Broken.' }] } }))
+    expect(everything()).not.toContain('planted')
+    // `status` says that a view is off, and not that it is unpublished.
+    expect(report()!.json.types).toContainEqual(expect.objectContaining({ type: 'view--view', unpublished: 0 }))
+  })
+
+  it('is not taken for it when Drupal answered as it does for content', async () => {
+    const { resources } = await record({ types: { 'node--page': [page({ dependencies: 'x', body: 'By Sam Planted' })], 'user--user': [account('sam', 7, { name: 'Sam Planted' })] } })
+    expect(resources('node--page')![0]!.attributes!.body).toBe('By user-7')
   })
 })

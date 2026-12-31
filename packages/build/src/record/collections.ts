@@ -15,7 +15,7 @@ import { NO_ANSWER } from './context.ts'
 import type { LanguageReading, RecordContext } from './context.ts'
 import { idOf, scrub } from './exclude.ts'
 import { ASK_ALL } from './failing-probes.ts'
-import { probeFilters } from './filters.ts'
+import { BELOW_ID, probeFilters } from './filters.ts'
 import type { Answer } from './filters.ts'
 import { filtersFile, matchingFields, probeHidden } from './hidden-fields.ts'
 import { collect, getSteady, SINGLE, TIMED_OUT, UNREADABLE } from './pages.ts'
@@ -89,6 +89,8 @@ export const recordType = async (context: RecordContext, reading: LanguageReadin
     // A type without resources has its hidden fields asked for alone.
     let spared = context.failing?.of(type, full, false) ?? ASK_ALL
     if (full.length) ({ entry: reading.filters[type], spared } = await probeFilters(context, type, href, full, !reading.access[type]?.forbidden, asked))
+    const below = asked.get(BELOW_ID)?.status
+    if (below !== undefined && below !== 200 && below !== 400) (reading.unsure ??= new Set()).add(type)
     if (options.hiddenFields) await probeHidden(context, reading, type, href, full, asked, spared)
   }
   reading.listed[type] = full

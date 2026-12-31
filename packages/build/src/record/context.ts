@@ -114,6 +114,8 @@ export interface LanguageReading {
   access: Record<string, Access>
   /** What Drupal answers a filter on each field, per type. A path is the same in every language, so only the default one is asked. */
   filters: Record<string, TypeFilters>
+  /** The types that no answer to a filter told whether they are configuration, as when it failed. */
+  unsure?: Set<string>
   /** What Drupal answers a filter on the fields a reader cannot see, in the default language alone. */
   hidden: HiddenReading
 }

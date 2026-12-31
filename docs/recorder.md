@@ -247,7 +247,7 @@ It takes three passes. The first finds each resource, as a stable key and a fiel
 
 A replacement is made from the resource's type, its stable key and the field, and never from the original. `replaceValues` returns the originals with their replacements, so its result must not be printed or written. `sanitize/originals.ts` keeps them for the sweep and decides which are looked for. Nothing leaves it or the sweeper but a text with the replacements in it, and counts by place. A place is a type and a field, or a family of routes, as a path can have a name in it.
 
-No value of configuration is replaced for being the same as somebody's name. `admin` is an account, and it can also be a theme or a role. `isConfig` in `record/clean.ts` tells configuration from content by the probe of a type's filters.
+No value of configuration is replaced for being the same as somebody's name. `admin` is an account, and it can also be a theme or a role. `isConfig` in `record/clean.ts` tells configuration from content by the probe of a type's filters. When that failed, a resource with `dependencies` is configuration.
 
 `cleanSnapshot` returns what it did as `Findings`, which has names and counts. `record/report.ts` makes the report from those, once the files are fetched. The report's texts pass through the sweeper's `mask`, in case the name of a type or a role holds an original. A new part of the report must name a field or a family of routes, and never a path or a value. `write/snapshot.ts` puts the report in place together with the snapshot. The report has no line in the manifest.
 
