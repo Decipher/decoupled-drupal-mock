@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { mayBeProduction } from '../src/production'
+import { isOwnNetwork, mayBeProduction } from '../src/production'
 
 describe('a site that is not production', () => {
   it.each([
@@ -36,5 +36,16 @@ describe('a site that may be production', () => {
     'www.example.org/staging?env=dev',
   ])('%s', (host) => {
     expect(mayBeProduction(`https://${host}`)).toBe(true)
+  })
+})
+
+describe('a host on the operator\'s own machine or network', () => {
+  it.each(['127.0.0.1:8931', 'localhost', '[::1]:8888', '10.0.0.1', '192.168.1.20', '[fd12:3456::1]', 'site.test', 'drupal.local', 'client.ddev.site', 'drupal:8080', 'drupal_web'])('is %s', (host) => {
+    expect(isOwnNetwork(`http://${host}`)).toBe(true)
+  })
+
+  // A copy may well be on the internet, and an address that only looks private is.
+  it.each(['www.example.org', 'staging.example.org', '8.8.8.8', '172.32.0.1', '[2001:db8::1]', '127.0.0.1.example.org'])('is not %s', (host) => {
+    expect(isOwnNetwork(`http://${host}`)).toBe(false)
   })
 })

@@ -207,6 +207,50 @@ describe('a site that may be production', () => {
   })
 })
 
+describe('a credential on an address without encryption', () => {
+  const http = 'http://staging.example.org'
+  const client = (origin: string) => ({ tokenUrl: `${origin}/oauth/token`, clientId: 'build', clientSecret: 'hush' })
+  const refusal = (key: string, what: string) => `\`${key}\` is an http:// address, and ${what} would be sent there without encryption. Use https://, or set \`"allowHttpCredentials": true\` in the config to send it all the same.`
+  afterEach(() => { vi.restoreAllMocks() })
+
+  /** Runs a command with a network that answers nothing, and keeps what was asked. */
+  const ask = async (command: 'record' | 'author', config: Record<string, unknown>) => {
+    const asked: string[] = []
+    vi.spyOn(globalThis, 'fetch').mockImplementation((url, init) => {
+      asked.push(`${init?.method ?? 'GET'} ${String(url)}`)
+      return Promise.reject(new Error('refused'))
+    })
+    return { ...await run({ ...base, out: join(files({}), 'dump'), ...config }, { words: (path) => [command, path] }), asked }
+  }
+
+  it.each([
+    ['a client', { baseUrl: http, auth: client(http) }, refusal('baseUrl', 'the token')],
+    ['a token', { baseUrl: http, preset: undefined, name: 'p', access: { level: 'administrator', token: 'hush' } }, refusal('baseUrl', 'the token')],
+    ['a client whose token URL is another', { baseUrl: 'https://staging.example.org', auth: client(http) }, refusal('access.tokenUrl', 'the client secret')],
+  ])('is refused to %s before any request, and is not printed', async (_, config, message) => {
+    for (const command of ['record', 'author'] as const) {
+      const { code, err, asked, crawled } = await ask(command, config)
+      expect({ code, err, asked, crawled }).toEqual({ code: 1, err: [message], asked: [], crawled: [] })
+    }
+  })
+
+  it('is refused for the accounts and consumers of `author` too, before drush runs', async () => {
+    const { code, err, sites } = await ask('author', { baseUrl: http, drush: site, identities: { accounts: [ann], consumers: [] } })
+    expect({ code, err, sites }).toEqual({ code: 1, err: [refusal('baseUrl', 'what signs in the accounts of `identities`')], sites: [] })
+  })
+
+  it('is sent when the config allows it, over https, and on the operator\'s own network', async () => {
+    const asked = async (origin: string, more = {}) => (await ask('record', { baseUrl: origin, auth: client(origin), ...more })).asked
+    expect(await asked(http, { allowHttpCredentials: true })).toEqual([`POST ${http}/oauth/token`])
+    expect((await ask('record', { baseUrl: http, auth: client(http), allowHttpCredentials: false })).code).toBe(1)
+    for (const origin of ['https://staging.example.org', 'http://127.0.0.1:8080', 'http://site.test', 'http://drupal.ddev.site']) expect(await asked(origin)).toEqual([`POST ${origin}/oauth/token`])
+  })
+
+  it('is not at stake for a visitor, who sends none', async () => {
+    expect((await ask('record', { baseUrl: http })).asked).toEqual([`GET ${http}/jsonapi`])
+  })
+})
+
 describe('the exit codes', () => {
   /** Runs `author` with a crawl that fails. */
   const failing = (failure: unknown) => run(base, { crawl: () => Promise.reject(failure) })

@@ -134,7 +134,7 @@ describe('the shipped schema and the validator', () => {
     const read: Record<keyof Config, boolean> = {
       baseUrl: true, out: true, preset: true, languages: true, defaultLanguage: true, drupal: true, origin: true, auth: true,
       skipTypes: true, politeness: true, routes: true, identities: true, accountAccess: true, canvasPreview: true, oracleOut: true,
-      oracleFile: true, writesFile: true, composerDir: true, patched: true, drush: true, excludeUsers: true, allowProduction: true, hiddenFields: true,
+      oracleFile: true, writesFile: true, composerDir: true, patched: true, drush: true, excludeUsers: true, allowProduction: true, allowHttpCredentials: true, hiddenFields: true,
       oracle: false, exclude: false, phantomData: false, negotiation: false, log: false,
     }
     // `$schema` is for an editor and `site` for the preset's own script.

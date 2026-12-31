@@ -58,6 +58,10 @@ Nothing in the output folders changes while a site is read. `write/snapshot.ts` 
 
 `author` takes the manifest away before it asks the site anything, so a preset whose rebuild stopped does not pass for a finished one. `record` does not, and a run that fails leaves the earlier snapshot as it was.
 
+## Credentials
+
+`config/values.ts` refuses an `http://` address that a credential would be sent to, before any request. That goes for a client secret and a token, and for the accounts in `identities`. A loopback or private address may have one, and so may a development name or a name of one label. `"allowHttpCredentials": true` in the config allows any other. The reads of a visitor are not refused, as no credential goes with them.
+
 ## Politeness
 
 The keys are under `politeness` in the config, and `config/schema.json` describes each. `record` applies the strict ones by itself to a site that may be production, at either level. `author` applies one only when the config sets it. It follows redirects and repeats requests as before.

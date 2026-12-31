@@ -44,6 +44,22 @@ const environmentLabels = (host: string): string[] => {
   return labels.length === 1 ? labels : labels.slice(0, COUNTRY.test(labels.at(-1)!) ? -3 : -2)
 }
 
+const hostOf = (address: string): string => new URL(address).hostname.replace(/\.$/, '')
+
+/** Whether a host is a loopback or private address, or is in a development domain. */
+const isPrivate = (host: string): boolean => isPrivateV4(host) || isPrivateV6(host) || DEVELOPMENT_DOMAINS.some((domain) => host === domain || host.endsWith(`.${domain}`))
+
+/**
+ * Whether a host is on the operator's own machine or network by its name. A name of one label is, as no public name has
+ * one. A copy of a site is not, as it may well be on the internet.
+ *
+ * @param address - A full URL.
+ */
+export const isOwnNetwork = (address: string): boolean => {
+  const host = hostOf(address)
+  return isPrivate(host) || !/[.[]/.test(host)
+}
+
 /**
  * Whether a site may be production. It is, unless its host is a loopback or private address, is in a development domain
  * or has a label that names another environment.
@@ -51,8 +67,6 @@ const environmentLabels = (host: string): string[] => {
  * @param address - The site's address, a full URL.
  */
 export const mayBeProduction = (address: string): boolean => {
-  const host = new URL(address).hostname.replace(/\.$/, '')
-  if (isPrivateV4(host) || isPrivateV6(host)) return false
-  if (DEVELOPMENT_DOMAINS.some((domain) => host === domain || host.endsWith(`.${domain}`))) return false
-  return !environmentLabels(host).some((label) => ENVIRONMENTS.has(label))
+  const host = hostOf(address)
+  return !isPrivate(host) && !environmentLabels(host).some((label) => ENVIRONMENTS.has(label))
 }

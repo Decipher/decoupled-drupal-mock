@@ -193,6 +193,10 @@
       "description": "Lets `record` read as an administrator from a site whose host name does not say it is a copy. `author` takes no notice of it.",
       "type": "boolean"
     },
+    "allowHttpCredentials": {
+      "description": "Lets a client secret, a token or a password be sent to an http:// address, where anybody on the way can read it. No setting is needed for a loopback or private address, or for a development name such as `site.test`.",
+      "type": "boolean"
+    },
     "hiddenFields": {
       "description": "Whether `record` asks what Drupal answers a filter or a sort by a field that a reader cannot see. It does unless this is false. `author` takes no notice of it.",
       "type": "boolean"
