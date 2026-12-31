@@ -19,7 +19,7 @@ export interface TypeCounts {
   read: number
   /** How many of them a visitor reads. */
   visible: number
-  /** How many are unpublished, and no visitor reads. */
+  /** How many are unpublished, and no visitor reads. A private file that is left out is not among them. */
   unpublished: number
   /** How many are left out of a type that stays as they are published and hidden, and as they are unpublished. */
   hidden: number
@@ -121,6 +121,8 @@ export const findDrops = (policy: Policy, languages: LanguageRead[], isConfig: (
       if (standing.privateFile) {
         hidden.add(idOf({ type, id }))
         count.private++
+        // It is counted as a private file, and is none of the unpublished ones that can stay.
+        if (unpublished(standing) && !standing.visible) count.unpublished--
         continue
       }
       if (standing.visible) continue
