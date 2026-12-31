@@ -54,8 +54,11 @@ interface Subject { policy: Policy, kind: Kind | undefined, config: boolean, pla
 
 const placeOf = ({ place, storageOf }: Subject, field: string): Place => ({ ...place, field, storage: storageOf?.(place.type, field) })
 
+/** What a rule for a property did: whether it changed the value, and whether that has a part no made-up one fits. */
+interface PropertyUse { property: string, rule: FieldChoice, changed: boolean, fixed: boolean }
+
 /** Applies the rules a config has for the properties of a field, over what the rule for the field gave. */
-const withProperties = (subject: Subject, field: string, original: unknown, replaced: unknown, used: (rule: FieldChoice, property: string) => void): unknown => {
+const withProperties = (subject: Subject, field: string, original: unknown, replaced: unknown, used: (use: PropertyUse) => void): unknown => {
   if (Array.isArray(original) && Array.isArray(replaced)) return original.map((item, index) => withProperties(subject, field, item, replaced[index], used))
   if (typeof original !== 'object' || original === null || typeof replaced !== 'object' || replaced === null) return replaced
   return Object.fromEntries(Object.entries(replaced).map(([property, value]) => {
@@ -64,10 +67,11 @@ const withProperties = (subject: Subject, field: string, original: unknown, repl
     const item = (original as Record<string, unknown>)[property]
     const place = { ...placeOf(subject, field), field: `${field}.${property}`, property }
     const replacer = rule.action === 'fake' ? faked(builtInRule(property), property) : rule.action
-    used({ by: 'config', rule: rule.rule, replacer }, property)
     // A part of an address is made up as it is in a whole one.
     const part = rule.action === 'fake' && isAddressPart(property)
-    return [property, part ? (REPLACERS.address({ [property]: item }, place) as Record<string, unknown>)[property] : REPLACERS[replacer](item, place)]
+    const made = part ? (REPLACERS.address({ [property]: item }, place) as Record<string, unknown>)[property] : REPLACERS[replacer](item, place)
+    used({ property, rule: { by: 'config', rule: rule.rule, replacer }, changed: !same(item, made), fixed: hasFixed(item, place) })
+    return [property, made]
   }))
 }
 
@@ -76,7 +80,8 @@ const chosen = (action: FieldAction, rule: string, built: FieldChoice | undefine
 
 const secretsOf = ({ paths }: RedactedConfig): FieldChoice | undefined => paths.length ? { by: 'configuration', rule: 'secrets', replacer: 'redact' } : undefined
 
-const changeOf = (subject: Subject, field: string, original: unknown): Change | Choice | undefined => {
+/** Replaces the value of one field. It gives what was replaced, and each rule that left a value as it was as no made-up one fits. */
+const changeOf = (subject: Subject, field: string, original: unknown): { change: Change | undefined, choices: Choice[] } => {
   const { policy, kind, config } = subject
   const place = placeOf(subject, field)
   const built = builtInRule(field, kind, place.storage)
@@ -86,13 +91,19 @@ const changeOf = (subject: Subject, field: string, original: unknown): Change | 
   // An account that is not anonymised keeps every value but those a config names.
   const choice = secrets ? secretsOf(secrets) : rule ? chosen(rule.action, rule.rule, built, field) : kind === 'user' && !policy.users.anonymise ? undefined : built
   const whole = secrets ? secrets.value : choice ? REPLACERS[choice.replacer](original, place) : original
-  let last: { rule: FieldChoice, property: string } | undefined
-  const replacement = withProperties(subject, field, original, whole, (used, property) => { last = { rule: used, property } })
-  if (same(original, replacement)) {
-    const used: Choice | undefined = last ? { field, property: last.property, ...last.rule } : choice && { field, ...choice }
-    return used && used.replacer !== 'keep' && hasFixed(original, place) ? used : undefined
-  }
-  return choice && !same(original, whole) ? { field, ...choice, ...(secrets ? { paths: secrets.paths } : {}), original, replacement } : { field, property: last!.property, ...last!.rule, original, replacement }
+  const uses: PropertyUse[] = []
+  const replacement = withProperties(subject, field, original, whole, (use) => { uses.push(use) })
+  const own = new Set(uses.map(({ property }) => property))
+  const stays = new Map(uses.filter(({ rule: { replacer }, changed, fixed }) => replacer !== 'keep' && !changed && fixed).map(({ property, rule: used }) => [property, used]))
+  const choices: Choice[] = [
+    // A property with a rule of its own is not the field's any more.
+    ...(choice && choice.replacer !== 'keep' && same(original, whole) && hasFixed(original, place, own) ? [{ field, ...choice }] : []),
+    ...[...stays].map(([property, used]) => ({ field, property, ...used })),
+  ]
+  if (same(original, replacement)) return { change: undefined, choices }
+  if (choice && !same(original, whole)) return { change: { field, ...choice, ...(secrets ? { paths: secrets.paths } : {}), original, replacement }, choices }
+  const last = uses.findLast(({ changed }) => changed)!
+  return { change: { field, property: last.property, ...last.rule, original, replacement }, choices }
 }
 
 type Relationships = NonNullable<Resource['relationships']>
@@ -127,11 +138,11 @@ export const replaceValues = (resource: Resource, { policy, kindOf, keyOf, stora
   const kind = kindOf(type)
   const key = keyOf(resource)
   const subject: Subject = { policy, kind, config: isConfig?.(resource) ?? false, storageOf, place: { type, key, name: `${(kind && NAMES[kind]) ?? type.split('--')[0]}-${key}` } }
-  const found = Object.entries(resource.attributes ?? {}).flatMap(([field, value]) => changeOf(subject, field, value) ?? [])
-  const values = found.filter((one): one is Change => 'original' in one)
+  const found = Object.entries(resource.attributes ?? {}).map(([field, value]) => changeOf(subject, field, value))
+  const values = found.flatMap(({ change }) => change ?? [])
   const links = Object.entries(resource.relationships ?? {}).flatMap(([field, link]) => linkOf(subject, field, link) ?? [])
   const copy = { ...resource }
   if (values.length) copy.attributes = { ...resource.attributes, ...Object.fromEntries(values.map(({ field, replacement }) => [field, replacement])) }
   if (links.length) copy.relationships = { ...resource.relationships, ...Object.fromEntries(links.map(({ field, replacement }) => [field, { ...resource.relationships![field]!, data: replacement as null | [] }])) }
-  return { resource: copy, changes: [...values, ...links], choices: found.filter((one) => !('original' in one)) }
+  return { resource: copy, changes: [...values, ...links], choices: found.flatMap(({ choices }) => choices) }
 }

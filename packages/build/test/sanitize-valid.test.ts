@@ -151,6 +151,28 @@ describe('a choice from a list', () => {
     expect(value).toEqual({ country_code: 'GB' })
     expect(choices).toMatchObject([{ field: 'field_place', property: 'country_code' }])
   })
+
+  it('is told of for each property that keeps its value, whatever becomes of the others', () => {
+    const place = { country_code: 'GB', langcode: 'en', label: 'Sam' }
+    const told = (fields: NonNullable<SanitizeRules['fields']>, value: unknown = place) => {
+      const { changes, choices } = replace('field_place', value, { kind: 'comment', rules: { fields } })
+      return { changes: changes.map(({ property, rule }) => `${property} ${rule}`), choices: choices.map(({ property, rule }) => `${property} ${rule}`) }
+    }
+    const [country, language, label] = ['country_code', 'langcode', 'label'].map((name) => `*.field_place.${name}`) as [string, string, string]
+    expect(told({ [country]: 'redact', [language]: 'keep' })).toEqual({ changes: [], choices: [`country_code ${country}`] })
+    expect(told({ [country]: 'redact', [language]: 'redact' }).choices).toEqual([`country_code ${country}`, `langcode ${language}`])
+    // One that is replaced is a change, and says nothing of the one beside it.
+    expect(told({ [label]: 'redact', [country]: 'redact', [language]: 'keep' })).toEqual({ changes: [`label ${label}`], choices: [`country_code ${country}`] })
+    expect(told({ [country]: 'redact' }, [place, { ...place, country_code: 'FR' }]).choices).toEqual([`country_code ${country}`])
+  })
+
+  it('is told of for the whole field where no rule for a property has it', () => {
+    const rules = (language: 'keep' | 'null') => ({ fields: { '*.field_place': 'redact', '*.field_place.langcode': language } as const })
+    const told = (language: 'keep' | 'null', value: unknown) => replace('field_place', value, { kind: 'comment', rules: rules(language) }).choices.map(({ property }) => property)
+    expect(told('keep', { country_code: 'GB', langcode: 'en' })).toEqual([undefined])
+    expect(told('keep', { langcode: 'en' })).toEqual([])
+    expect(told('null', { country_code: 'GB', langcode: 'en' })).toEqual([undefined])
+  })
 })
 
 describe('the storage type of a field', () => {

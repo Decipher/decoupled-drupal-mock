@@ -194,11 +194,12 @@ export const isUnfit = (original: unknown, replacement: unknown, place: FieldPla
   return unfit
 }
 
-/** Whether a value has a part that no made-up one fits. */
-export const hasFixed = (value: unknown, place: FieldPlace): boolean => {
+/** Whether a value has a part that no made-up one fits, beside those in some of its properties. */
+export const hasFixed = (value: unknown, place: FieldPlace, except: ReadonlySet<string> = new Set()): boolean => {
   let found = false
   mapLeaves(value, place, (leaf) => {
-    found ||= leaf.form === 'fixed'
+    // The first key that is no place in a list is the property.
+    found ||= leaf.form === 'fixed' && !except.has(leaf.path.find((key) => !/^\d+$/.test(key)) ?? '')
     return leaf.value
   })
   return found
