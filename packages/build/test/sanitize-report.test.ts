@@ -91,6 +91,21 @@ describe('the report', () => {
     expect(json.administratorOnly).toEqual({ 'node--page': ['field_log'] })
   })
 
+  it.each(['warnings', 'address', 'recordings', 'Canvas'])('is whole when an account has the name %s, which is a word of its own', async (name) => {
+    const { code, out, report } = await recordSiteOf({ ...site, types: { ...site.types, 'user--user': [{ ...sam, resource: resource('user--user', 'sam', { ...sam.resource.attributes, name }, editor) }] } }, config)
+    expect(code, out.join('\n')).toBe(0)
+    const { json, markdown } = report()!
+    expect(json.warnings.length).toBeGreaterThan(0)
+    expect(json.recordings.routesRewritten).toBe(1)
+    expect(markdown).toContain('| `node--page.body` | an email address in it | 1 |')
+  })
+
+  it('masks the names of the site that are keys', async () => {
+    const role = { roles: { data: [{ type: 'user_role--user_role', id: 'r', meta: { drupal_internal__target_id: 'Friends of Sam Planted' } }] } }
+    const { report } = await recordSiteOf({ ...site, types: { ...site.types, 'user--user': [{ ...sam, resource: { ...sam.resource, relationships: role } as Row['resource'] }] } }, config)
+    expect(report()!.json.accounts).toEqual({ 'Friends of user-7': ['user-7'] })
+  })
+
   it('says when the administrator read added nothing', async () => {
     const { json } = (await recordSiteOf({ types: { 'node--page': [row('node--page', 'a')] } }, {})).report()!
     expect(json.warnings).toContainEqual(expect.stringMatching(/^The administrator read added nothing.*scope.*roles/))

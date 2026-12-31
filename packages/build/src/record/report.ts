@@ -13,6 +13,7 @@ import { decideType } from '../sanitize/policy.ts'
 import type { Policy, TypeDecision } from '../sanitize/policy.ts'
 import { markdownOf } from '../sanitize/report.ts'
 import type { Report, TypeReport } from '../sanitize/report.ts'
+import { OUTCOMES } from '../sanitize/sweep.ts'
 import { routeFamily } from '../sanitize/sweep-body.ts'
 import { version } from '../version.ts'
 import { fieldNames } from './access.ts'
@@ -94,12 +95,20 @@ const fieldCounts = (counts: ReadonlyMap<string, number>): Report['outside'] => 
 /** How many fields look personal. One can do so by its name and by a value. */
 const personalCount = (personal: Report['personal']): number => new Set(personal.map(({ field }) => field)).size
 
-/** Takes the originals out of every name and text, and leaves the counts alone. */
-const masked = (value: unknown, mask: Findings['mask']): unknown => {
+/** The parts of the report whose keys are names from the site. Any other key is a word of the report's own. */
+const NAMED_BY_SITE = new Set<string>(['administratorOnly', 'accounts', ...OUTCOMES])
+
+/** The parts of the report with a word of its own, which can be the name of an account too. */
+const FIXED = new Set(['tool', 'date', 'access', 'action', 'look', 'method', 'family'])
+
+/** Takes the originals out of every name and text from the site, and leaves the counts alone. */
+const masked = (value: unknown, mask: Findings['mask'], ofSite = false): unknown => {
   if (typeof value === 'string') return mask(value)
   if (Array.isArray(value)) return value.map((item) => masked(item, mask))
   if (typeof value !== 'object' || value === null) return value
-  return Object.fromEntries(Object.entries(value).filter(([, item]) => item !== undefined).map(([key, item]) => [mask(key), masked(item, mask)]))
+  return Object.fromEntries(Object.entries(value).filter(([, item]) => item !== undefined).map(([key, item]) => ofSite
+    ? [mask(key), masked(item, mask)]
+    : [key, FIXED.has(key) ? item : masked(item, mask, NAMED_BY_SITE.has(key))]))
 }
 
 const warningsOf = (context: RecordContext, policy: Policy, drops: Drops, { personal, hasStorage }: Findings, types: TypeReport[]): string[] => {
