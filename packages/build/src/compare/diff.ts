@@ -8,6 +8,8 @@ import { compareMaking, limitedTypes } from './alike.ts'
 import { byRequest, compareAnswers, compareWrites } from './answers.ts'
 import type { RecordedRead } from './answers.ts'
 import type { Content, Findings, Shape } from './findings.ts'
+import { compareReferenceMeta } from './reference-meta.ts'
+import type { ReferenceMeta } from './reference-meta.ts'
 import { compareEntities, fieldComparer, pairOf } from './resources.ts'
 import { both, openSides, same } from './sides.ts'
 import type { Side, Sides } from './sides.ts'
@@ -43,7 +45,7 @@ const compareAccess = (sides: Sides, known: Map<string, Known>): Part<Shape['acc
 }
 
 /** The resources of each type, then what each reader may read of them. */
-const compareResources = (sides: Sides, limited: string[]): Part<Pick<Shape, 'fields' | 'access'>, Pick<Content, 'resources' | 'access'>> => {
+const compareResources = (sides: Sides, limited: string[], leftOut: ReferenceMeta['leftOut']): Part<Pick<Shape, 'fields' | 'access'>, Pick<Content, 'resources' | 'access'>> => {
   const fields = fieldComparer()
   const resources: Content['resources'] = []
   const known = new Map<string, Known>()
@@ -53,7 +55,7 @@ const compareResources = (sides: Sides, limited: string[]): Part<Pick<Shape, 'fi
       const pair = pairOf(type, langcode, ...sides.pair<Resource[]>(`resources/${langcode}/${type}.json.gz`))
       const phantoms = access.map((entries) => new Set(entries?.[type]?.phantom)) as [Set<string>, Set<string>]
       fields.add(pair, (side, id) => !phantoms[side].has(id))
-      const found = compareEntities(pair, limited.includes(type), sides.isShared)
+      const found = compareEntities(pair, limited.includes(type), sides.isShared, leftOut)
       if (found) resources.push(found)
       if (pair.from && pair.to) known.set(`${langcode} ${type}`, knownOf(pair))
     }
@@ -101,11 +103,11 @@ const PAGE_FIELDS = ['status', 'moderation_state', 'path']
 /** Whether any page may have come or gone, for a visitor or for everyone. */
 const isMoved = (resources: Content['resources']): boolean => resources.some(({ added, removed, fields }) => added.count || removed.count || PAGE_FIELDS.some((field) => fields[field]))
 
-const compareRecordings = (sides: Sides, moved: boolean): LackingPart<Shape['statuses'], Pick<Content, 'routes' | 'requests' | 'writes'>> => {
-  const routes = compareAnswers(...sides.pair<Record<string, Recorded>>('recorded/routes.json.gz'), moved)
+const compareRecordings = (sides: Sides, moved: boolean, leftOut: ReferenceMeta['leftOut']): LackingPart<Shape['statuses'], Pick<Content, 'routes' | 'requests' | 'writes'>> => {
+  const routes = compareAnswers(...sides.pair<Record<string, Recorded>>('recorded/routes.json.gz'), leftOut, moved)
   const reads = sides.recording<RecordedRead[]>('reads.json.gz')
   const scripts = sides.recording<RecordedWrite[]>('writes.json.gz')
-  const requests = compareAnswers(...(reads ?? []).map(byRequest) as Array<Record<string, Recorded>>)
+  const requests = compareAnswers(byRequest(reads?.[0]), byRequest(reads?.[1]), leftOut)
   const writes = compareWrites(...(scripts ?? []))
   return {
     shape: { routes: routes.shape, requests: requests.shape, writes: writes.shape },
@@ -132,10 +134,11 @@ const holds = (value: unknown): boolean => Array.isArray(value) ? value.length >
 export const compareSnapshots = (from: Side, to: Side): Findings & Required<Pick<Findings, 'content'>> => {
   const sides = openSides(from, to)
   const limited = limitedTypes(sides)
-  const resources = compareResources(sides, limited)
+  const references = compareReferenceMeta(sides.resources(0), sides.resources(1))
+  const resources = compareResources(sides, limited, references.leftOut)
   const filters = compareFilters(sides)
-  const recordings = compareRecordings(sides, isMoved(resources.content.resources))
-  const shape = { drupal: compareDrupal(sides), languages: compareLanguages(sides), types: compareIndex(sides), ...resources.shape, filters: filters.shape, cache: compareCache(sides), ...compareDetection(sides), statuses: recordings.shape }
+  const recordings = compareRecordings(sides, isMoved(resources.content.resources), references.leftOut)
+  const shape = { drupal: compareDrupal(sides), languages: compareLanguages(sides), types: compareIndex(sides), ...resources.shape, references: references.changes, filters: filters.shape, cache: compareCache(sides), ...compareDetection(sides), statuses: recordings.shape }
   return {
     unlike: compareMaking(sides),
     limited,

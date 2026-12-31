@@ -20,6 +20,7 @@ An update changes the shape of an API, and an editor changes its content. `diff`
 | The languages and their prefixes                                  |                                                            |
 | The resource types of the index, and the ones that moved          | The resources that were added, removed or changed          |
 | The fields of each type, and the ones that hold another kind      | Which fields differ, and in how many resources             |
+| What the references of a field have in their meta                 |                                                            |
 | The rules for what a visitor or an account may read               | Which resources those rules allow                          |
 | The cache headers, and the order the site detects its language in |                                                            |
 | What Drupal answers a filter on                                   |                                                            |
@@ -28,8 +29,15 @@ An update changes the shape of an API, and an editor changes its content. `diff`
 Some of these need a closer look:
 
 - **Fields:** a type is compared when both snapshots have a resource of it. A field without a value has no kind, and neither has an empty list, as PHP writes an empty map as one. A relationship is a reference or a list of references.
+- **References:** a module can add a property to references, and JSON:API then writes it into the `meta` of each. It is shape when every reference of a field has the key in one snapshot and none has it in the other. The key is then left out where resources and recorded answers are compared. When only some references gained it, it is content.
 - **Visitor access:** publishing an article gives a visitor one more resource, which is content. It is shape when a field is gone from every resource, when the type can't be listed any more, or when a resource can't be read that is published as before.
 - **Router and Canvas lookups:** each asks for one page, so its status can follow that page. It is content when a resource came or went, was published or got another path. When nothing of that happened it is shape, and so is a lookup that starts to fail with a 5xx. `record` also asks Canvas for a path that no site has, for one that it refuses and with a token that it doesn't know. Those ask for no page, so their status is always shape.
+
+A key in the `meta` of references is said once, with the types and their fields. When every field with references has it and there are more than eight, it says so and the JSON has the list:
+
+```text
+- References gained `target_uuid` in their meta: `node--article` (`field_tags`, `uid`)
+```
 
 UUIDs and install times are different in every install of a site. `diff` matches entities by their internal id or machine name, so those aren't changes. Where sanitizing gave several resources the same internal id, it goes by their UUIDs. A reference is the same when it leads to the same thing, by its internal id, its machine name or its UUID. The number of a revision isn't a change either, as each install counts its own. An entity that kept its name under another id is one. The order of the keys in an object is no change either, and the order of a list is.
 
@@ -97,6 +105,7 @@ Every list is whole, where the Markdown cuts a long one of the content. `from` i
 | `shape.languages`             | `added`, `removed`, `prefixes` and `default`                                                                                                                                 |
 | `shape.types`                 | By language, the types that were `added`, `removed` or `moved`. `leftOut` has the added or removed ones that a snapshot has in its index alone                               |
 | `shape.fields`                | By type, the fields that were `added` or `removed`, and `kinds` with the kinds of each side                                                                                  |
+| `shape.references`            | `{ key, change, everywhere, fields }` for each key that references `gained` or `lost` in their `meta`. `everywhere` is when that is every field with references              |
 | `shape.access`                | The types under `visitor`, by language, and the ids of `accounts`                                                                                                            |
 | `shape.filters`               | The `types` whose filters changed, and those under `hiddenFields` whose hidden fields did                                                                                    |
 | `shape.cache`                 | `{ answers, header, from, to }` for each cache header that changed, with `null` where a side has none. `answers` is `public` for the ones a cache may keep, and `private`    |

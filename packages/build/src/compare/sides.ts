@@ -1,7 +1,7 @@
 // The two snapshots of a comparison, with the old one read in the terms of the new. It must not write a file or print.
 import { readdirSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
-import type { Manifest } from 'decoupled-drupal-mock'
+import type { Manifest, Resource } from 'decoupled-drupal-mock'
 import type { Made } from '../record/manifest.ts'
 import { alignmentOf, read } from './align.ts'
 import type { Alignment } from './align.ts'
@@ -28,6 +28,8 @@ export interface Sides {
   languages: string[]
   /** The types either side has resources of, sorted. */
   types: (langcode: string) => string[]
+  /** Every resource of a side with its own UUIDs, read a file at a time. */
+  resources: (side: 0 | 1) => Iterable<Resource>
   isShared: Alignment['isShared']
 }
 
@@ -59,6 +61,7 @@ export const openSides = (from: Side, to: Side): Sides => {
   }
   const [before, after] = [from.manifest ?? {}, to.manifest ?? {}]
   const folders = [from.folder, to.folder] as const
+  const filesOf = (folder: string, langcode: string): string[] => listed(folder, 'resources', langcode).filter((file) => file.endsWith(EXTENSION))
   return {
     before,
     after,
@@ -71,7 +74,10 @@ export const openSides = (from: Side, to: Side): Sides => {
       return [a === undefined ? undefined : old<T>(dirname(a), basename(a)), b === undefined ? undefined : read<T>(dirname(b), basename(b))]
     },
     languages: both([...Object.keys(before.languages ?? {}), ...listed(folders[0], 'resources')], [...Object.keys(after.languages ?? {}), ...listed(folders[1], 'resources')]),
-    types: (langcode) => both(...folders.map((folder) => listed(folder, 'resources', langcode).filter((file) => file.endsWith(EXTENSION)).map((file) => file.slice(0, -EXTENSION.length))) as [string[], string[]]),
+    resources: function* (side) {
+      for (const langcode of listed(folders[side], 'resources')) for (const file of filesOf(folders[side], langcode)) yield* read<Resource[]>(folders[side], `resources/${langcode}/${file}`) ?? []
+    },
+    types: (langcode) => both(...folders.map((folder) => filesOf(folder, langcode).map((file) => file.slice(0, -EXTENSION.length))) as [string[], string[]]),
   }
 }
 

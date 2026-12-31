@@ -1,5 +1,5 @@
 // Writes what `diff` found as Markdown. It must not compare anything itself.
-import type { AnswerChanges, Change, Content, Findings, HeaderChange, Shape, StatusChange, TypeChanges, Unlike } from './findings.ts'
+import type { AnswerChanges, Change, Content, Findings, HeaderChange, ReferenceChange, Shape, StatusChange, TypeChanges, Unlike } from './findings.ts'
 
 /** How many items a list of the content names before it gives the rest as a count. The shape is always whole. */
 const SHOWN = 8
@@ -44,17 +44,23 @@ const fieldLines = (fields: Shape['fields']): string[] => Object.entries(fields)
   ...Object.entries(kinds).map(([field, { from, to }]) => `\`${field}\` was ${from.join(' or ')} and is ${to.join(' or ')}`),
 ].join('. ')}`)
 
+/** The fields of a long list are in the JSON. Where that is every field, saying so is the whole of it. */
+const referenceLine = ({ key, change, everywhere, fields }: ReferenceChange): string => `- References ${change} \`${key}\` in their meta: ${everywhere && Object.values(fields).flat().length > SHOWN
+  ? 'every field that both snapshots have references in'
+  : Object.entries(fields).map(([type, names]) => `\`${type}\` (${list(names)})`).join(', ')}`
+
 const KEPT = { public: 'answers a cache may keep', private: 'answers no cache may keep' }
 const headerLine = ({ answers, header, from, to }: HeaderChange): string => `- \`${header}\` of ${KEPT[answers]}: ${[from, to].map((value) => value === null ? 'none' : `\`${value}\``).join(' to ')}`
 
 /** The methods in their order, with the language that the last one falls back to. */
 const methodsOf = ({ interface: methods, selected }: NonNullable<Shape['languageDetection']>['from']): string => `${methods.join(', ') || 'none'}${selected ? ` (${selected})` : ''}`
 
-const shapeSections = ({ drupal, languages, types, fields, access, filters, cache, languageDetection, statuses }: Shape): Section[] => [
+const shapeSections = ({ drupal, languages, types, fields, references, access, filters, cache, languageDetection, statuses }: Shape): Section[] => [
   ['Drupal', drupalLines(drupal)],
   ['Languages', languageLines(languages)],
   ['Resource types', typeLines(types)],
   ['Fields', fieldLines(fields)],
+  ['References', references.map(referenceLine)],
   ['Visitor access', Object.entries(access.visitor).map(([langcode, names]) => `- ${langcode}: what a visitor may read changed for ${list(names)}`)],
   ['Account access', access.accounts.length ? [`- What the accounts with these ids may read changed: ${access.accounts.join(', ')}`] : []],
   ['Filter paths', [

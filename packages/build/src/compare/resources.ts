@@ -4,6 +4,7 @@ import type { Resource } from 'decoupled-drupal-mock'
 import { STABLE_KEYS } from '../stable-keys.ts'
 import { INSTALL_TIMES } from './align.ts'
 import type { FieldChanges, TypeChanges } from './findings.ts'
+import type { ReferenceMeta } from './reference-meta.ts'
 import { both, same } from './sides.ts'
 import { sameRelationship } from './targets.ts'
 import type { IsShared } from './targets.ts'
@@ -30,9 +31,9 @@ const REVISIONS = ['drupal_internal__vid', 'drupal_internal__revision_id']
 const isOfInstall = (field: string, from: unknown, to: unknown): boolean => INSTALL_TIMES.includes(field) || (REVISIONS.includes(field) && typeof from === 'number' && typeof to === 'number')
 
 /** The fields that differ between two versions of one entity, but for what each install makes. */
-const changedFields = (from: Resource, to: Resource, isShared: IsShared): string[] => (['attributes', 'relationships'] as const).flatMap((part) => {
+const changedFields = (from: Resource, to: Resource, isShared: IsShared, leftOut: ReferenceMeta['leftOut']): string[] => (['attributes', 'relationships'] as const).flatMap((part) => {
   const [a, b] = [from[part] ?? {}, to[part] ?? {}] as [Record<string, unknown>, Record<string, unknown>]
-  return both(Object.keys(a), Object.keys(b)).filter((field) => (part === 'attributes' ? !isOfInstall(field, a[field], b[field]) && !same(a[field], b[field]) : !sameRelationship(a[field], b[field], isShared)))
+  return both(Object.keys(a), Object.keys(b)).filter((field) => (part === 'attributes' ? !isOfInstall(field, a[field], b[field]) && !same(a[field], b[field]) : !sameRelationship(a[field], b[field], isShared, leftOut(to.type, field))))
 })
 
 /** The kind of each field's value. One with no value has none, nor has an empty list, as PHP writes an empty map as one. */
@@ -113,14 +114,15 @@ export const fieldComparer = () => {
  * @param pair - The type.
  * @param limited - Whether a side has only some of them, so that one is not there says nothing of the site.
  * @param isShared - Whether an internal id names several targets.
+ * @param leftOut - The keys that the references of a field gained or lost in their meta.
  */
-export const compareEntities = ({ type, language, from, to, common }: TypePair, limited: boolean, isShared: IsShared): TypeChanges | undefined => {
+export const compareEntities = ({ type, language, from, to, common }: TypePair, limited: boolean, isShared: IsShared, leftOut: ReferenceMeta['leftOut']): TypeChanges | undefined => {
   const [kept, still] = [new Set(common.map(([, is]) => is)), new Set(common.map(([was]) => was))]
   const added = (to ?? []).filter((resource) => !kept.has(resource))
   const removed = (from ?? []).filter((resource) => !still.has(resource))
   const fields: Record<string, number> = {}
   const changed = common.filter(([was, is]) => {
-    const differ = changedFields(was, is, isShared)
+    const differ = changedFields(was, is, isShared, leftOut)
     for (const field of differ) fields[field] = (fields[field] ?? 0) + 1
     return differ.length
   })

@@ -5,6 +5,7 @@ import { comparable } from 'decoupled-drupal-mock/testing'
 import type { RecordedWrite } from 'decoupled-drupal-mock/recorded-writes'
 import { INSTALL_TIMES } from './align.ts'
 import type { AnswerChanges, Content, Shape, StatusChange } from './findings.ts'
+import type { ReferenceMeta } from './reference-meta.ts'
 import { same } from './sides.ts'
 
 /** An answer to a line of the requests file. */
@@ -16,12 +17,24 @@ export const nameOf = ({ request, as }: Pick<RecordedRead, 'request' | 'as'>): s
 /** A themed page of Drupal's, which differs in every build by the hashes of its aggregated CSS and JavaScript. */
 const themed = (body: unknown): boolean => typeof body === 'string' && body.trimStart().startsWith('<')
 
-/** A body without the times an install or a visit makes, in each resource it holds at any depth. */
-const withoutTimes = (value: unknown): unknown => {
-  if (Array.isArray(value)) return value.map(withoutTimes)
+/** The relationships of a resource, without the keys that all references of a field gained or lost in their meta. */
+const withoutKeys = (type: string, relationships: Record<string, unknown>, leftOut: ReferenceMeta['leftOut']): object => Object.fromEntries(Object.entries(relationships).map(([field, value]) => {
+  const keys = leftOut(type, field)
+  const { data } = Object(value) as { data?: unknown }
+  if (!keys.size || !data) return [field, value]
+  const strip = (target: { meta?: object }): object => ({ ...target, meta: Object.fromEntries(Object.entries(target.meta ?? {}).filter(([key]) => !keys.has(key))) })
+  return [field, { ...(value as object), data: Array.isArray(data) ? data.map(strip) : strip(data) }]
+}))
+
+/** A body as far as it is compared: without the times an install or a visit makes, and without those keys, in each resource it holds at any depth. */
+const settled = (value: unknown, leftOut: ReferenceMeta['leftOut']): unknown => {
+  if (Array.isArray(value)) return value.map((item) => settled(item, leftOut))
   if (!value || typeof value !== 'object') return value
   const isResource = 'type' in value && 'id' in value
-  return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, isResource && key === 'attributes' ? Object.fromEntries(Object.entries(Object(item) as object).filter(([name]) => !INSTALL_TIMES.includes(name))) : withoutTimes(item)]))
+  return Object.fromEntries(Object.entries(value).map(([key, item]) => {
+    if (isResource && key === 'attributes') return [key, Object.fromEntries(Object.entries(Object(item) as object).filter(([name]) => !INSTALL_TIMES.includes(name)))]
+    return [key, settled(isResource && key === 'relationships' ? withoutKeys(String(value.type), Object(item) as Record<string, unknown>, leftOut) : item, leftOut)]
+  }))
 }
 
 /** What `record` asks Canvas on every site alike: with a token it does not know, for a path no site has, and for one it refuses. */
@@ -39,15 +52,16 @@ const canFollowContent = ({ request, from, to }: StatusChange): boolean => ofOne
  *
  * @param from - The old answers.
  * @param to - The new ones.
+ * @param leftOut - The keys that the references of a field gained or lost in their meta.
  * @param isMoved - Whether the content changed in a way that gives a page another status.
  * @returns The changes of status that belong to the shape, and what changed in the content.
  */
-export const compareAnswers = (from: Record<string, Recorded> = {}, to: Record<string, Recorded> = {}, isMoved = false): { shape: StatusChange[], content: AnswerChanges } => {
+export const compareAnswers = (from: Record<string, Recorded> = {}, to: Record<string, Recorded> = {}, leftOut: ReferenceMeta['leftOut'], isMoved = false): { shape: StatusChange[], content: AnswerChanges } => {
   const followsContent = (change: StatusChange): boolean => isMoved && canFollowContent(change)
   const common = Object.keys(to).filter((request) => Object.hasOwn(from, request)).sort()
   const statuses = common.filter((request) => from[request]!.status !== to[request]!.status).map((request) => ({ request, from: from[request]!.status, to: to[request]!.status }))
   // `comparable` sets aside what Drupal salts afresh on every answer: the keys of omitted items' links.
-  const isOther = (a: Recorded, b: Recorded): boolean => a.status === b.status && !(themed(a.body) && themed(b.body)) && !same(a.body, b.body) && !same(withoutTimes(comparable(a.body)), withoutTimes(comparable(b.body)))
+  const isOther = (a: Recorded, b: Recorded): boolean => a.status === b.status && !(themed(a.body) && themed(b.body)) && !same(a.body, b.body) && !same(settled(comparable(a.body), leftOut), settled(comparable(b.body), leftOut))
   return {
     shape: statuses.filter((change) => !followsContent(change)),
     content: {

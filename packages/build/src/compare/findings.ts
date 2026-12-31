@@ -15,6 +15,9 @@ export interface FieldChanges { added: string[], removed: string[], kinds: Recor
 /** A cache header the site sends another value of, or none. `public` is an answer that a cache may keep. */
 export interface HeaderChange { answers: 'public' | 'private', header: string, from: string | null, to: string | null }
 
+/** A key that every reference of some fields gained or lost in its meta. `everywhere` is that no other field has references in both snapshots. */
+export interface ReferenceChange { key: string, change: 'gained' | 'lost', everywhere: boolean, /** By type. */ fields: Record<string, string[]> }
+
 /** What changed in the shape of the API. An empty list or object is no change. */
 export interface Shape {
   /** Whether anything here changed. */
@@ -34,6 +37,7 @@ export interface Shape {
   types: Record<string, { added: string[], removed: string[], moved: string[], leftOut: string[] }>
   /** By type. */
   fields: Record<string, FieldChanges>
+  references: ReferenceChange[]
   /** The types a visitor reads by other rules, by language, and the ids of the accounts that do. */
   access: { visitor: Record<string, string[]>, accounts: string[] }
   /** The types that Drupal answers a filter on differently. */
