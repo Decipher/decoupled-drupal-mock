@@ -56,11 +56,12 @@ export const verifyCommand = (path: string, io: Pick<CommandIo, 'stdout'>): void
   const dump = load(path, opened)
   // The links of the recorded answers have the origin of the manifest. With `jsonapi.debug` on, the site named what it omits.
   const mock = createDrupal(dump, { baseUrl: dump.manifest.origin, jsonapi: { debug: !!dump.manifest.drupal.jsonapiDebug } })
-  const { matched, withoutBody, mismatches } = replay(mock, reads)
+  const { matched, withoutBody, withoutOmitted, mismatches } = replay(mock, reads)
   const lines = [
     `Recorded requests: ${reads.length}`,
     `Answered as the site did: ${matched}`,
     ...(withoutBody ? [`  ${withoutBody} of them by the status and headers alone, as the answer is a page or a text`] : []),
+    ...(withoutOmitted ? [`Compared without the list of what the site omits, as the mock does not give one: ${withoutOmitted}`] : []),
     ...(mismatches.length ? [`Not answered as the site did: ${mismatches.length}`, ...countKinds(mismatches.map(({ kind }) => kind))] : []),
     ...mismatches.flatMap(({ read, detail }) => [nameOf(read), `  ${detail}`]),
     ...(opened.manifest.oracle?.['writes.json.gz'] ? ['Not replayed: writes.json.gz. `verify` sends no request that writes.'] : []),

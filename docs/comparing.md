@@ -133,6 +133,7 @@ These are the rules that this repository holds its presets to:
 
 - **Compared:** the status and the body, then the language and the cache headers where the recording has them.
 - **Set aside:** the order of keys. Drupal salts the keys of the links to omitted resources, so those are set aside too. Where the site answered with a page or a text, only its status and headers are compared.
+- **Omitted resources:** with `jsonapi.debug` on, Drupal names in `meta.omitted` what a reader may not see. Where the mock's answer has no such list, the rest of the answer is compared and a line of the output counts those answers. Where both have one, it is compared too.
 - **Readers:** a request is asked as a visitor, or as the account that it was recorded for. `record` asks all of them as a visitor, at the administrator level too.
 - **Not replayed:** the write scripts of a preset.
 

@@ -19,6 +19,8 @@ export interface Replayed {
   matched: number
   /** How many of those are held to the status and headers alone. */
   withoutBody: number
+  /** How many answers, matched or not, are compared without what the site said it omits. */
+  withoutOmitted: number
   mismatches: Mismatch[]
 }
 
@@ -84,7 +86,24 @@ const headerDifference = (site: Record<string, string>, mock: Record<string, str
 /** A page of Drupal's is themed and the mock's is not. The recording of a token has no token. So a text is not compared. */
 const isText = ({ body }: RecordedRead): boolean => typeof body === 'string'
 
-const compareAnswer = (mock: Answerer, read: RecordedRead): Difference | undefined => {
+type Members = Record<string, unknown>
+const membersOf = (value: unknown): Members | undefined => typeof value === 'object' && value !== null && !Array.isArray(value) ? value as Members : undefined
+
+/**
+ * The site's answer without `meta.omitted`, or nothing when it has none or the mock has one to compare it with. Drupal names
+ * there what the reader may not see, only with `jsonapi.debug` on. A `meta` with nothing else in it goes too, as the mock's.
+ */
+const withoutOmitted = (site: unknown, mock: unknown): Members | undefined => {
+  const [document, given] = [membersOf(site), membersOf(membersOf(mock)?.meta)]
+  const meta = membersOf(document?.meta)
+  if (!document || !meta || !('omitted' in meta) || (given && 'omitted' in given)) return undefined
+  const { omitted: _omitted, ...others } = meta
+  const { meta: _meta, ...rest } = document
+  return Object.keys(others).length || given ? { ...rest, meta: others } : rest
+}
+
+/** Compares one answer. A request whose answer is compared without what the site omits is added to `unnamed`. */
+const compareAnswer = (mock: Answerer, read: RecordedRead, unnamed = new Set<RecordedRead>()): Difference | undefined => {
   let headers: Record<string, string> = {}
   try {
     if (read.as) headers = { authorization: `Bearer ${mock.tokenFor(read.as).access}` }
@@ -100,7 +119,9 @@ const compareAnswer = (mock: Answerer, read: RecordedRead): Difference | undefin
   if (answer.status !== read.status) return { kind: `status, ${read.status} to ${answer.status}`, detail: `status: the site answered ${read.status} and the mock ${answer.status}` }
   // What the mock sends is JSON, which leaves out a key without a value.
   const sent = answer.body === undefined ? undefined : JSON.parse(JSON.stringify(answer.body)) as unknown
-  return (isText(read) ? undefined : differenceOf(comparable(read.body), comparable(sent), { path: '' })) ?? headerDifference(read.headers ?? {}, answer.headers)
+  const cut = withoutOmitted(read.body, sent)
+  if (cut) unnamed.add(read)
+  return (isText(read) ? undefined : differenceOf(comparable(cut ?? read.body), comparable(sent), { path: '' })) ?? headerDifference(read.headers ?? {}, answer.headers)
 }
 
 /**
@@ -110,11 +131,13 @@ const compareAnswer = (mock: Answerer, read: RecordedRead): Difference | undefin
  * @param reads - The recorded requests. One with an account is asked as that account, and any other as a visitor.
  */
 export const replay = (mock: Answerer, reads: RecordedRead[]): Replayed => {
-  const compared = reads.map((read) => ({ read, found: compareAnswer(mock, read) }))
+  const unnamed = new Set<RecordedRead>()
+  const compared = reads.map((read) => ({ read, found: compareAnswer(mock, read, unnamed) }))
   const matched = compared.filter(({ found }) => !found)
   return {
     matched: matched.length,
     withoutBody: matched.filter(({ read }) => isText(read)).length,
+    withoutOmitted: unnamed.size,
     mismatches: compared.flatMap(({ read, found }) => found ? [{ read, ...found }] : []),
   }
 }

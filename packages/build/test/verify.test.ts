@@ -8,7 +8,7 @@ import { replay } from '../src/compare/replay'
 import type { RecordedRead } from '../src/compare/answers'
 import { finished, runOn } from './finished'
 import type { Files } from './finished'
-import { recordSiteOf, resource, row } from './sanitize-site'
+import { omitted, recordSiteOf, resource, row } from './sanitize-site'
 import type { Site } from './sanitize-site'
 import { closeServers } from './serve'
 
@@ -33,6 +33,15 @@ describe('the verify command', () => {
   it('says how many are held to the status and headers alone, as their answer is a page or a text', async () => {
     const { code, out } = await runOn('verify', withReads([read('/hello', 200, HELLO), read('/page', 404, '<html>two</html>')]))
     expect({ code, out }).toEqual({ code: 0, out: ['Recorded requests: 2', 'Answered as the site did: 2', '  1 of them by the status and headers alone, as the answer is a page or a text'] })
+  })
+
+  it('says how many answers named what the site omits where the mock does not, and compares the rest of them', async () => {
+    const meta = omitted('/jsonapi/node/page/a')
+    const { code, out } = await runOn('verify', withReads([read('/hello', 200, HELLO), read('/hello', 200, { ...HELLO, meta }), read('/hello', 200, { hello: {}, meta })]))
+    expect({ code, out: out.slice(0, 5) }).toEqual({ code: 3, out: [
+      'Recorded requests: 3', 'Answered as the site did: 2', 'Compared without the list of what the site omits, as the mock does not give one: 2',
+      'Not answered as the site did: 1', '  hello.name, not in the site: 1',
+    ] })
   })
 
   it('exits 3 at a mismatch, and prints the request and where the answers differ, without a value', async () => {
@@ -116,6 +125,13 @@ describe('where two answers first differ', () => {
     ['a type that is an id, which is not printed', { body: { type: '3f0c2a8e-6b1d-4c7e-9a52-1d2e3f4a5b6c', id: 'x', n: 1 } }, { body: { type: '3f0c2a8e-6b1d-4c7e-9a52-1d2e3f4a5b6c', id: 'x', n: 2 } }, 'n, another number | n: the mock has another number'],
     ['a whole body', { body: { a: 1 } }, { body: 'text' }, 'the body, object to string | the body: the site has an object and the mock a string'],
     ['omitted links, whose keys are salted', { body: { meta: { omitted: { links: { help: {}, 'item--a': { href: '/1' } } } } } }, { body: { meta: { omitted: { links: { help: {}, 'item--b': { href: '/1' } } } } } }, 'match'],
+    ['omitted links that the mock does not have, as the only `meta`', { body: { data: [], meta: omitted('/1') } }, { body: { data: [] } }, 'match'],
+    ['omitted links that the mock does not have, in an empty `meta`', { body: { data: [], meta: omitted('/1') } }, { body: { data: [], meta: {} } }, 'match'],
+    ['omitted links that the mock does not have, next to a count it has', { body: { meta: { ...omitted('/1'), count: 1 } } }, { body: { meta: { count: 1 } } }, 'match'],
+    ['omitted links that the mock does not have, next to a count it lacks', { body: { meta: { ...omitted('/1'), count: 1 } } }, { body: {} }, 'meta, not in the mock | meta: the site has an object and the mock nothing'],
+    ['other omitted links', { body: { meta: omitted('/1') } }, { body: { meta: omitted('/2') } }, 'meta.omitted.links.items[], another string | meta.omitted.links.items[0]: the mock has another string'],
+    ['omitted links that the site does not have', { body: {} }, { body: { meta: omitted('/1') } }, 'meta, not in the site | meta: the site has nothing and the mock an object'],
+    ['a `meta` that is no object', { body: { meta: null } }, { body: { meta: null } }, 'match'],
     ['the language', { headers: HTTP }, { headers: { ...HTTP, 'content-language': 'es' } }, 'the header content-language | the header content-language: `en` from the site and `es` from the mock'],
     ['how long a cache may keep it', { headers: HTTP }, { headers: { ...HTTP, 'cache-control': 'private' } }, 'the header cache-control | the header cache-control: `max-age=60, public` from the site and `private` from the mock'],
     ['what a cache has to tell apart', { headers: HTTP }, { headers: { ...HTTP, vary: 'Cookie' } }, 'the header vary | the header vary: `Cookie, X-Consumer-ID` from the site and `Cookie` from the mock'],
