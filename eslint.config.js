@@ -16,10 +16,15 @@ const WRITES = [
 // `require` made by hand would load any of these unseen.
 const LOADERS = bothNames('module').map((name) => ({ name, message: 'Import at the top of the file, where the boundary rules can see it.' }))
 
+const RESTRICTED_PROPERTIES = [
+  { object: 'globalThis', property: 'fetch', message: 'Only src/site/client.ts sends requests. Take a SiteClient instead.' },
+  { object: 'process', property: 'getBuiltinModule', message: 'Import at the top of the file, where the boundary rules can see it.' },
+]
+
 // `record` only reads the site, and an import rule sees one step of the way at a time. So nothing in the recorder may
 // import what signs in, writes to the site or runs drush, whether `record` reaches it or not. The files that do so for
-// the `author` command are listed below, and are banned here as well.
-const AUTHORING = { group: ['**/authoring/**', '**/drush.*', '**/crawl.*', '**/author.*', '**/cli.*'], message: 'Only the `author` command signs in, writes to the site or runs drush. `record` must not reach it.' }
+// the commands that write are listed below, and are banned here as well.
+const AUTHORING = { group: ['**/authoring/**', '**/drush.*', '**/crawl.*', '**/author.*', '**/setup.*', '**/setup-shared.*', '**/teardown.*', '**/cli.*'], message: 'Only `author`, `setup` and `teardown` write to the site or run drush, and only `author` signs in. `record` must not reach it.' }
 
 /**
  * The import rule of some files of `packages/build/src`. ESLint takes the last one that matches a file whole, so each
@@ -59,10 +64,7 @@ export default tseslint.config(
     rules: {
       ...imports([...HTTP, ...PROCESS, ...WRITES]),
       'no-restricted-globals': ['error', { name: 'fetch', message: 'Only src/site/client.ts sends requests. Take a SiteClient instead.' }],
-      'no-restricted-properties': ['error',
-        { object: 'globalThis', property: 'fetch', message: 'Only src/site/client.ts sends requests. Take a SiteClient instead.' },
-        { object: 'process', property: 'getBuiltinModule', message: 'Import at the top of the file, where the boundary rules can see it.' },
-      ],
+      'no-restricted-properties': ['error', ...RESTRICTED_PROPERTIES],
       'no-restricted-syntax': ['error', { selector: 'ImportExpression', message: 'Import at the top of the file, where the boundary rules can see it.' }],
       // Limits measured on the code as it was when they were set. They only go down: split the code that passes one.
       // The longest file was overlay.ts at 286 lines.
@@ -86,8 +88,20 @@ export default tseslint.config(
     rules: imports([...HTTP, ...PROCESS]),
   },
   {
-    // The `author` command and what only it runs. `cli.ts` is here as it starts both commands.
-    files: ['cli.ts', 'crawl.ts', 'commands/author.ts', 'authoring/**/*.ts'].map((file) => `packages/build/src/${file}`),
+    // The rules a snapshot is sanitized with. They are given every value and return one, so they reach no file or site.
+    files: ['packages/build/src/sanitize/**/*.ts'],
+    rules: {
+      ...imports(
+        [...HTTP, ...PROCESS, ...['fs', 'fs/promises'].flatMap(bothNames).map((name) => ({ name, message: 'src/sanitize/ works on what it is given. It reads and writes no file.' }))],
+        [AUTHORING, { group: ['**/site/**', '**/record/**', '**/write/**', '**/commands/**'], message: 'src/sanitize/ works on what it is given. The recorder calls it, and not the other way.' }],
+      ),
+      // The same snapshot gives the same replacements on every run.
+      'no-restricted-properties': ['error', ...RESTRICTED_PROPERTIES, ...[['Math', 'random'], ['Date', 'now']].map(([object, property]) => ({ object, property, message: 'A replacement is the same on every run. Derive it from the type, the key and the field.' }))],
+    },
+  },
+  {
+    // The commands that write to the site, and what only they run. `cli.ts` is here as it starts every command.
+    files: ['cli.ts', 'crawl.ts', 'commands/author.ts', 'commands/setup.ts', 'commands/setup-shared.ts', 'commands/teardown.ts', 'authoring/**/*.ts'].map((file) => `packages/build/src/${file}`),
     rules: imports([...HTTP, ...PROCESS, ...WRITES], []),
   },
   {

@@ -4,27 +4,30 @@
  */
 
 import type { Resource } from 'decoupled-drupal-mock'
+import { NEVER_READ } from '../sanitize/defaults.ts'
+import { matches } from '../sanitize/names.ts'
 import { SKIPPED } from '../site/client.ts'
 import { TokenRefusedError } from '../site/errors.ts'
 import { accessTo, unfilterable } from './access.ts'
+import type { VisitorRead } from './access.ts'
 import { apart, CACHED } from './cache.ts'
+import { NO_ANSWER } from './context.ts'
 import type { LanguageReading, RecordContext } from './context.ts'
 import { idOf, scrub } from './exclude.ts'
 import { ASK_ALL } from './failing-probes.ts'
-import { probeFilters } from './filters.ts'
+import { BELOW_ID, probeFilters } from './filters.ts'
 import type { Answer } from './filters.ts'
 import { filtersFile, matchingFields, probeHidden } from './hidden-fields.ts'
-import { collect, getSteady, SINGLE, UNREADABLE } from './pages.ts'
+import { collect, getSteady, SINGLE, TIMED_OUT, UNREADABLE } from './pages.ts'
 import { record } from './routes.ts'
+import { cannotList } from './skip-types.ts'
 import { watchTail } from './tail.ts'
 
-/** The resource types the crawl leaves out: they hold secrets or vary per install. */
-const SKIP = new Set(['consumer--consumer', 'oauth2_scope--oauth2_scope', 'oauth2_token_type--oauth2_token_type', 'action--action'])
-/** Whether the build leaves a type out: Simple OAuth's tokens, whatever their bundle, hold each token's identifier. */
-const skipped = (type: string): boolean => SKIP.has(type) || type.startsWith('oauth2_token--')
+/** Whether no build reads a type, such as Simple OAuth's tokens, which hold each token's identifier. */
+const isNeverRead = (type: string): boolean => NEVER_READ.some((pattern) => matches(pattern, type))
 
 /** Learns what a visitor may read of a type, and places among its resources the ones no user reads. */
-const readVisitor = async (context: RecordContext, reading: LanguageReading, type: string, href: string, full: Resource[]): Promise<void> => {
+const readVisitor = async (context: RecordContext, reading: LanguageReading, type: string, href: string, full: Resource[], read?: VisitorRead): Promise<void> => {
   const { options, hasToken, log } = context
   const { access } = reading
   if (!hasToken) {
@@ -33,7 +36,7 @@ const readVisitor = async (context: RecordContext, reading: LanguageReading, typ
     return
   }
   // What a visitor may read of it.
-  const entry = await accessTo(context, reading.langcode, href, full, {})
+  const entry = await accessTo(context, reading.langcode, href, full, {}, read)
   if (entry) access[type] = entry
   const ids = [...reading.phantom[href]!]
   if (!ids.length) return
@@ -66,18 +69,29 @@ const recordOffset = async (context: RecordContext, type: string, href: string):
   } else log(`  ${type}: page[offset] answered ${refusal.status} without a JSON:API error, so nothing is recorded`)
 }
 
-/** Records one type, from the resources the build read of it. */
-const recordType = async (context: RecordContext, reading: LanguageReading, type: string, href: string, collected: Resource[]): Promise<void> => {
+/**
+ * Records one type, from the resources the build read of it.
+ *
+ * @param context - The recording.
+ * @param reading - The language. What is learned is put in it.
+ * @param type - The resource type.
+ * @param href - Its collection.
+ * @param collected - What the build read of it.
+ * @param visitorRead - Reads it as a visitor. The whole collection by default.
+ */
+export const recordType = async (context: RecordContext, reading: LanguageReading, type: string, href: string, collected: Resource[], visitorRead?: VisitorRead): Promise<void> => {
   const { options, exclusion, snapshot } = context
   const full = options.exclude ? collected.filter((resource) => !options.exclude!(resource)) : collected
   for (const resource of collected) if (!full.includes(resource)) exclusion.ids.add(idOf(resource))
-  await readVisitor(context, reading, type, href, full)
+  await readVisitor(context, reading, type, href, full, visitorRead)
   // A type a visitor may not list refuses every filter, which says nothing of its fields.
   if (reading.langcode === options.defaultLanguage) {
     const asked = new Map<string, Answer>()
     // A type without resources has its hidden fields asked for alone.
     let spared = context.failing?.of(type, full, false) ?? ASK_ALL
     if (full.length) ({ entry: reading.filters[type], spared } = await probeFilters(context, type, href, full, !reading.access[type]?.forbidden, asked))
+    const below = asked.get(BELOW_ID)?.status
+    if (below !== undefined && below !== 200 && below !== 400) (reading.unsure ??= new Set()).add(type)
     if (options.hiddenFields) await probeHidden(context, reading, type, href, full, asked, spared)
   }
   reading.listed[type] = full
@@ -89,18 +103,20 @@ const recordType = async (context: RecordContext, reading: LanguageReading, type
 }
 
 /**
- * Records every type a language's index links, then what a visitor may read of them.
+ * Records every type a language's index links, but the accounts of a sanitized recording, which are read last.
  *
  * @param context - The recording.
  * @param reading - The language, with its index's links. It is filled in as each type is read.
  */
 export const recordCollections = async (context: RecordContext, reading: LanguageReading): Promise<void> => {
-  const { options, snapshot, log, pathOf } = context
-  const { langcode, access, resources } = reading
+  const { options, log, pathOf } = context
+  const { langcode } = reading
   /** The index's links that answer one resource, recorded once every type is read, so what is excluded is known. */
   const singles: string[] = []
   for (const [type, link] of Object.entries(reading.links)) {
-    if (type === 'self' || !link || skipped(type) || options.skipTypes?.includes(type)) continue
+    const refused = cannotList(type)
+    if (link && refused && langcode === options.defaultLanguage) log(`  ${type}: skipped, as ${refused}`)
+    if (type === 'self' || !link || isNeverRead(type) || options.skipTypes?.includes(type) || context.sanitizer?.leavesOut(type) || context.sanitizer?.readsLater(type)) continue
     const { client, tail } = watchTail(context.client)
     const collected = await collect({ ...context, client }, langcode, link.href, context.authorized(), reading.phantom[link.href] = new Set()).catch((err: unknown) => {
       // A token Drupal goes on refusing would leave out every type read after it.
@@ -112,7 +128,7 @@ export const recordCollections = async (context: RecordContext, reading: Languag
       continue
     }
     if (typeof collected === 'number') {
-      const why = collected === UNREADABLE ? 'nothing readable, and a second page the site cannot serve' : collected === SKIPPED ? 'skipped by the config' : collected
+      const why = collected === UNREADABLE ? 'nothing readable, and a second page the site cannot serve' : collected === SKIPPED ? 'skipped by the config' : collected === TIMED_OUT ? NO_ANSWER : collected
       log(`  ${type}: ${why}, left out`)
       continue
     }
@@ -121,6 +137,11 @@ export const recordCollections = async (context: RecordContext, reading: Languag
     await recordType(context, reading, type, link.href, collected)
   }
   for (const path of singles) await record(context, path)
+}
+
+/** Writes what was learned of a language's types besides their resources, once the last of them is read. */
+export const writeLearned = ({ options, snapshot, log }: RecordContext, reading: LanguageReading): void => {
+  const { langcode, access, resources } = reading
   if (Object.keys(access).length) snapshot.write(`access/${langcode}.json.gz`, access)
   if (langcode === options.defaultLanguage) {
     snapshot.write('filters.json.gz', filtersFile(reading))

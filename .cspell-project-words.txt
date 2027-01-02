@@ -1,8 +1,10 @@
+accesstoken
 actionlint
 advancedqueue
 alisonhendrix
 altcha
 amelie
+apikey
 Artículos
 bcdc
 bearer
@@ -25,6 +27,7 @@ costillas
 cspell
 darrenjohnson
 dashi
+daterange
 dbaeumer
 dcdce
 ddev
@@ -150,4 +153,5 @@ vitest
 webform
 webonyx
 yamllint
+zgrep
 zoneinfo

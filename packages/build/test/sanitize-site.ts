@@ -1,0 +1,109 @@
+/** A small Drupal for the tests of a sanitized recording, and a way to record it with the command. */
+
+import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { gunzipSync } from 'node:zlib'
+import type { Access, Manifest, Recorded, Resource } from 'decoupled-drupal-mock'
+import { main } from '../src/cli'
+import type { Report } from '../src/sanitize/report'
+import { lines, serve } from './serve'
+import type { Answer } from './serve'
+
+/** The setting that turns sanitizing off. */
+export const OFF = { profile: 'off', acknowledge: 'unsanitized' }
+
+/** A resource of the site, with what a visitor gets of it: all by default, none of it, or another copy. */
+export interface Row { resource: Resource, visitor?: 'none' | Resource, onlyIn?: string }
+
+export interface Site {
+  /** The resources of each type. */
+  types: Record<string, Row[]>
+  /** The types a filter may go into at any depth, as Drupal has it for configuration. */
+  config?: string[]
+  /** Answers by path, before anything else. */
+  more?: Record<string, Answer>
+  /** The answer to any path that nothing else here answers. It is a 404 by default. */
+  rest?: Answer
+}
+
+export const resource = (type: string, id: string, attributes: Record<string, unknown> = {}, relationships: Record<string, unknown> = {}): Resource =>
+  ({ type, id, links: { self: { href: `/jsonapi/${type.replace('--', '/')}/${id}` } }, attributes, relationships }) as Resource
+export const row = (...given: Parameters<typeof resource>): Row => ({ resource: resource(...given) })
+
+const failure = (status: number, detail: string): Answer => ({ status, body: { errors: [{ status: String(status), detail }] } })
+
+/** Answers a type's collection, or one resource of it. */
+const typeAnswer = ({ types, config = [] }: Site, type: string, id: string, query: URLSearchParams, reader: { admin: boolean, langcode: string }): Answer => {
+  const rows = types[type]!.filter(({ onlyIn }) => !onlyIn || onlyIn === reader.langcode)
+  const read = ({ resource, visitor }: Row): Resource[] => reader.admin || !visitor ? [resource] : visitor === 'none' ? [] : [visitor]
+  if (id) {
+    const found = rows.find(({ resource }) => resource.id === id)
+    if (!found) return failure(404, 'Not found.')
+    const [data] = read(found)
+    return data ? { body: { data } } : failure(403, 'The current user is not allowed to GET the selected resource. It is hidden.')
+  }
+  const uid = query.get('filter[drupal_internal__uid]')
+  if (uid && uid !== 'x') return reader.admin ? { body: { data: rows.flatMap(read).filter(({ attributes }) => String(attributes!.drupal_internal__uid) === uid) } } : failure(403, 'Not authorized.')
+  if (query.has('filter[id.decoupled_drupal_mock]') && !config.includes(type)) return failure(400, 'Invalid.')
+  return { body: { data: [...query.keys()].some((key) => /^filter\[[^\]]+\]$/.test(key)) ? [] : rows.flatMap(read) } }
+}
+
+/** Every string of every file below a folder, those inside gzipped ones too. */
+const textOf = (folder: string): string => existsSync(folder) ? (readdirSync(folder, { recursive: true, withFileTypes: true })).filter((file) => file.isFile()).map((file) => {
+  const bytes = readFileSync(join(file.parentPath, file.name))
+  return (file.name.endsWith('.gz') ? gunzipSync(bytes) : bytes).toString('utf8')
+}).join('\n') : ''
+
+/**
+ * Records a site with the `record` command.
+ *
+ * @param site - The site. It is read in English, and in Spanish under `/es`.
+ * @param config - Keys of the config over the ones every run has.
+ * @param options - Who reads it, the lines of a requests file, whether the config turns sanitizing off, and the options of the command.
+ */
+export const recordSiteOf = async (site: Site, config: Record<string, unknown> = {}, { visitor, requests, unsanitized, flags = [] }: { visitor?: boolean, requests?: string[], unsanitized?: boolean, flags?: string[] } = {}) => {
+  const { base, seen } = await serve(({ url, headers }) => {
+    const [, prefix = '', path = ''] = /^(\/es)?(\/.*)$/.exec(url)!
+    const answer = site.more?.[url]
+    if (answer) return answer
+    const { pathname, searchParams } = new URL(path, 'http://site.test')
+    if (pathname === '/jsonapi') return { headers: { 'cache-control': 'max-age=60, public' }, body: { links: Object.fromEntries(Object.keys(site.types).map((type) => [type, { href: `${prefix}/jsonapi/${type.replace('--', '/')}` }])) } }
+    const [, entity, bundle, id = ''] = /^\/jsonapi\/([^/]+)\/([^/]+)(?:\/([^/]+))?$/.exec(pathname) ?? []
+    const type = `${entity}--${bundle}`
+    return type in site.types ? typeAnswer(site, type, id, searchParams, { admin: !!headers.authorization, langcode: prefix ? 'es' : 'en' }) : site.rest
+  })
+  const dir = mkdtempSync(join(tmpdir(), 'sanitized-'))
+  const dump = join(dir, 'dump')
+  if (requests) writeFileSync(join(dir, 'requests.txt'), requests.join('\n'))
+  writeFileSync(join(dir, 'config.json'), JSON.stringify({
+    name: 's', baseUrl: base, out: dump, oracleOut: join(dir, 'oracle'), languages: { en: '', es: 'es' }, defaultLanguage: 'en', drupal: { core: '11.0.0', profile: 'minimal', modules: {} }, hiddenFields: false,
+    ...(visitor ? {} : { access: { level: 'administrator', token: 'given' } }), ...(requests ? { requests: join(dir, 'requests.txt') } : {}), ...config, ...(unsanitized ? { sanitize: OFF } : {}),
+  }))
+  const out: string[] = []
+  const never = (): never => { throw new Error('called') }
+  const code = await main(['record', join(dir, 'config.json'), ...flags], {}, { stdout: (line) => out.push(line), stderr: (line) => out.push(line), drush: never, crawl: never })
+  const read = <T>(folder: string, file: string): T | undefined => existsSync(join(folder, file)) ? JSON.parse(gunzipSync(readFileSync(join(folder, file))).toString('utf8')) as T : undefined
+  return {
+    code,
+    out,
+    /** Where the config, the snapshot and its recordings are. */
+    folder: dir,
+    lines: () => lines(seen),
+    seen,
+    manifest: () => JSON.parse(readFileSync(join(dump, 'manifest.json'), 'utf8')) as Manifest,
+    /** The resources of a type, or nothing when the snapshot has no file for it. */
+    resources: (type: string, langcode = 'en') => read<Resource[]>(dump, `resources/${langcode}/${type}.json.gz`),
+    access: (langcode = 'en') => read<Record<string, Access>>(dump, `access/${langcode}.json.gz`) ?? {},
+    filters: () => read<Record<string, unknown>>(dump, 'filters.json.gz')!,
+    recorded: () => read<Record<string, Recorded>>(dump, 'recorded/routes.json.gz')!,
+    reads: () => read<Array<Recorded & { request: string }>>(join(dir, 'oracle'), 'reads.json.gz')!,
+    /** Everything that was written or printed. */
+    everything: () => [textOf(dump), textOf(`${dump}.report`), textOf(join(dir, 'oracle')), ...out].join('\n'),
+    /** The report, as JSON and as Markdown, or nothing where there is none. */
+    report: () => existsSync(`${dump}.report`) ? { json: JSON.parse(readFileSync(`${dump}.report/report.json`, 'utf8')) as Report, markdown: readFileSync(`${dump}.report/report.md`, 'utf8') } : undefined,
+    /** What is beside the config once the command is done. */
+    beside: () => readdirSync(dir).sort(),
+    files: () => existsSync(join(dump, 'files')) ? readdirSync(join(dump, 'files')) : [],
+  }
+}

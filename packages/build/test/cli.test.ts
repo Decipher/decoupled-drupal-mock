@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 import type { Identities } from 'decoupled-drupal-mock'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { accountScript, consumerScript } from '../src/accounts'
-import { UNSANITIZED, USAGE } from '../src/args'
+import { SANITIZED, USAGE } from '../src/args'
 import { main } from '../src/cli'
 import type { Io } from '../src/cli'
 import { WRITES } from '../src/commands/author'
@@ -123,6 +123,9 @@ describe('the command line', () => {
     [['--help=no'], 'The option --help takes no value.'],
     [['record', '--version=hush'], 'The option --version takes no value.'],
     [['author'], '`author` needs a config.'],
+    [['check'], '`check` needs a snapshot.'],
+    [['check', 'a', 'b'], '`check` takes one snapshot, and 2 were given.'],
+    [['check', 'a', '--plan'], '`check` does not take the option --plan.'],
     [['author', 'a.json', 'b.json'], '`author` takes one config, and 2 were given.'],
     [['a.json', 'b.json'], '`author` takes one config, and 2 were given.'],
   ])('prints the usage and exits 1 for %j', async (argv, message) => {
@@ -305,7 +308,7 @@ describe('the record command', () => {
     const { code, out, err, crawled, sites } = await record({ ...base, [key]: value })
     expect(code).toBe(1)
     expect(err).toEqual([`The config has \`${key}\`, which is for signing accounts in, running drush or writing to the site. The \`author\` command does that. \`record\` only reads the site.`])
-    expect(out).toEqual([UNSANITIZED])
+    expect(out).toEqual([SANITIZED])
     expect([crawled, sites]).toEqual([[], []])
   })
 
@@ -331,7 +334,7 @@ describe('the record command', () => {
     expect(await record({ ...rest, name: preset, out, baseUrl: 'http://127.0.0.1:1' })).toMatchObject({
       code: 2,
       err: [expect.stringMatching(/^GET \/jsonapi: /)],
-      out: [UNSANITIZED, 'Requests sent:', '      1  GET     /jsonapi', 'Requests in all: 1. Answers: no answer 1.', expect.stringMatching(/^ {2}Time: /), '  Size: 0 B in all, largest 0 B (GET /jsonapi), once decompressed', '  Waits: 0 between requests (0.0 s), 0 to send one again (0.0 s)', 'GET and HEAD requests: 1. Token requests: 0.'],
+      out: [SANITIZED, 'Requests sent:', '      1  GET     /jsonapi', 'Requests in all: 1. Answers: no answer 1.', expect.stringMatching(/^ {2}Time: /), '  Size: 0 B in all, largest 0 B (GET /jsonapi), once decompressed', '  Waits: 0 between requests (0.0 s), 0 to send one again (0.0 s)', 'GET and HEAD requests: 1. Token requests: 0.'],
     })
   })
 
@@ -432,7 +435,7 @@ describe('the record command', () => {
       second = true
       const result = await record(config(secret))
       expect(sums(dir)).toEqual(before)
-      expect(readdirSync(dir).sort()).toEqual(['dump', 'dump.oracle', 'requests.txt'])
+      expect(readdirSync(dir).sort()).toEqual(['dump', 'dump.oracle', 'dump.report', 'requests.txt'])
       return result
     }
 
@@ -454,18 +457,29 @@ describe('the record command', () => {
     })
   })
 
-  it('reaches no module that signs in, writes to the site or runs drush', () => {
-    const src = fileURLToPath(new URL('../src', import.meta.url))
+  const src = fileURLToPath(new URL('../src', import.meta.url))
+  /** Every module a command loads, itself or through another. A type is not loaded. */
+  const reachedBy = (command: string, types = true): string[] => {
     const reached = new Set<string>()
     const follow = (file: string): void => {
       if (reached.has(file)) return
       reached.add(file)
-      for (const [, next] of readFileSync(file, 'utf8').matchAll(/^(?:import|export)\b.*? from '(\.[^']+)'/gm)) follow(resolve(dirname(file), next!))
+      for (const [, isType, next] of readFileSync(file, 'utf8').matchAll(/^(?:import|export)\b( type\b)?.*? from '(\.[^']+)'/gm)) if (types || !isType) follow(resolve(dirname(file), next!))
     }
-    follow(join(src, 'commands/record.ts'))
-    const names = [...reached].map((file) => file.slice(src.length + 1))
+    follow(join(src, command))
+    return [...reached].map((file) => file.slice(src.length + 1))
+  }
+
+  it('is not what `check` runs, which reaches nothing that sends a request, starts a process or writes a file', () => {
+    const names = reachedBy('commands/check.ts', false)
+    expect(names).toContain('sanitize/shapes.ts')
+    expect(names.filter((name) => /^(site|record|write|authoring)\//.test(name))).toEqual(['site/errors.ts'])
+  })
+
+  it('reaches no module that signs in, writes to the site or runs drush', () => {
+    const names = reachedBy('commands/record.ts')
     expect(names).toEqual(expect.arrayContaining(['site/client.ts', 'record/index.ts', 'config/index.ts']))
-    const banned = ['cli.ts', 'crawl.ts', 'commands/author.ts', 'site/drush.ts', ...readdirSync(join(src, 'authoring')).map((file) => `authoring/${file}`)]
+    const banned = ['cli.ts', 'crawl.ts', 'commands/author.ts', 'commands/setup.ts', 'commands/setup-shared.ts', 'commands/teardown.ts', 'site/drush.ts', ...readdirSync(join(src, 'authoring')).map((file) => `authoring/${file}`)]
     expect(names.filter((name) => banned.includes(name))).toEqual([])
   })
 })
@@ -490,9 +504,9 @@ describe('a config the command checks', () => {
   })
 
   it('counts one problem as one', async () => {
-    const { code, err } = await run({ ...base, sanitize: {} })
+    const { code, err } = await run({ ...base, mask: {} })
     expect(code).toBe(1)
-    expect(err).toEqual([expect.stringMatching(/build\.json has a problem:$/), '  `sanitize` is not a known key.'])
+    expect(err).toEqual([expect.stringMatching(/build\.json has a problem:$/), '  `mask` is not a known key.'])
   })
 
   it('gives the crawl the same options for the new names as for the old, and only a config with old ones a notice', async () => {

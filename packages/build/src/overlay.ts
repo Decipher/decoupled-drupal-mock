@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync
 import { join } from 'node:path'
 import { gunzipSync, gzipSync } from 'node:zlib'
 import type { Document, Recorded, Resource } from 'decoupled-drupal-mock'
+import { STABLE_KEYS } from './stable-keys.ts'
 
 /** What a variant of a site answers differently from its baseline, as a build recorded both. */
 export interface Overlay {
@@ -43,9 +44,6 @@ export const read = <T>(dir: string, file: string): T | undefined => {
 
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b)
 
-// What names an entity across installs of the same site: its internal id, or its machine name for configuration.
-// UUIDs are made fresh by each install, so a site built twice has the same content under other UUIDs.
-export const STABLE_KEYS = ['drupal_internal__nid', 'drupal_internal__tid', 'drupal_internal__mid', 'drupal_internal__uid', 'drupal_internal__fid', 'drupal_internal__id', 'drupal_internal__name', 'drupal_internal__type', 'drupal_internal__vid', 'drupal_internal__format']
 // When an install made or last touched an entity: another install's are its own, and say nothing about the change.
 export const INSTALL_TIMES = ['created', 'changed', 'revision_created', 'revision_timestamp', 'content_translation_created', 'content_translation_changed', 'access', 'login']
 

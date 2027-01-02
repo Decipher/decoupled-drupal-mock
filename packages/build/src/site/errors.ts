@@ -5,7 +5,10 @@
  */
 
 /** A site that did not answer, or answered what a recording cannot be made from. */
-export class SiteError extends Error {}
+export class SiteError extends Error {
+  /** Whether the request ran out of the time it gets, and did not fail in another way. Only such an error has it. */
+  declare timedOut?: true
+}
 
 /** A failure that stops the build, whichever request it came from. */
 export class StopError extends SiteError {}

@@ -43,9 +43,10 @@ afterEach(() => { Object.assign(disk, { renames: Infinity, mount: undefined, ful
 
 /** Writes a build with these files of the dump. What `during` sets is so from when it begins to write. */
 const build = (options: Omit<SnapshotOptions, 'relink'>, body: string, files: string[], during: Partial<typeof disk> = {}): Manifest => {
-  const { write, recordOracle, finish } = createSnapshot({ ...options, relink: (text) => text })
+  const { write, recordOracle, writeReport, finish } = createSnapshot({ ...options, relink: (text) => text })
   for (const file of files) write(file, body)
   recordOracle('reads.json.gz', body)
+  writeReport('report.md', body)
   Object.assign(disk, during)
   return finish((hashes) => hashes as unknown as Manifest)
 }
@@ -58,13 +59,13 @@ const FIRST = ['a.json', 'both/b.json', 'taken']
 const SECOND = ['a.json', 'both/c.json', 'new/deep/d.json', 'taken/e.json']
 
 describe('a folder on another disk than the one beside it', () => {
-  it.each(['dump', 'dump.oracle'])('gets its files, and nothing else, when it is %s', (mounted) => {
+  it.each(['dump', 'dump.oracle', 'dump.report'])('gets its files, and nothing else, when it is %s', (mounted) => {
     const { dir, out } = place()
     fs.mkdirSync(join(dir, mounted))
     disk.mount = join(dir, mounted)
     build({ out }, 'first', ['a.json', 'b.json'])
     build({ out }, 'second', ['a.json'])
-    expect(Object.keys(read(dir))).toEqual(['dump', 'dump.oracle', 'dump.oracle/reads.json.gz', 'dump/a.json', 'dump/manifest.json'])
+    expect(Object.keys(read(dir))).toEqual(['dump', 'dump.oracle', 'dump.oracle/reads.json.gz', 'dump.report', 'dump.report/report.md', 'dump/a.json', 'dump/manifest.json'])
     expect(fs.readFileSync(join(out, 'a.json'), 'utf8')).toBe('"second"')
   })
 })
@@ -84,6 +85,7 @@ describe('an output folder', () => {
     ['where the new files of the dump go', (out: string) => `${out}.ddm-partial`],
     ['below that', (out: string) => `${out}.ddm-partial/oracle`],
     ['inside the dump where they go on another disk', (out: string) => `${out}/.ddm-partial`],
+    ['the folder of the report', (out: string) => `${out}.report`],
     ['the one whose new files go to the dump', (out: string) => out.replace(/\.ddm-partial$/, '')],
   ])('for the oracle is refused when it is %s', (_, oracleOut) => {
     const { dir } = place()
@@ -97,10 +99,10 @@ describe('an output folder', () => {
 })
 
 describe('a build whose process was killed while it replaced an earlier one', () => {
-  // Five files are taken away and six are put in place.
-  const moves = Array.from({ length: 11 }, (_, done) => done)
+  // Six files are taken away and seven are put in place.
+  const moves = Array.from({ length: 13 }, (_, done) => done)
 
-  it.each(moves.flatMap((done) => [[done, undefined], [done, 'dump'], [done, 'dump.oracle']] as const))('after %i moves is undone by the next one, which may fail itself (disk: %s)', (done, mounted) => {
+  it.each(moves.flatMap((done) => [[done, undefined], [done, 'dump'], [done, 'dump.oracle'], [done, 'dump.report']] as const))('after %i moves is undone by the next one, which may fail itself (disk: %s)', (done, mounted) => {
     const { dir, out } = place()
     if (mounted) {
       fs.mkdirSync(join(dir, mounted))
@@ -135,7 +137,7 @@ describe('a build whose process was killed while it replaced an earlier one', ()
     disk.renames = 0
     let failure: unknown
     try { createSnapshot({ out, relink: String }) } catch (err) { failure = err }
-    expect(failureOf(failure)).toEqual({ code: 1, message: `An earlier run was stopped while it replaced the files in ${out} and ${out}.oracle, and they could not be put back: EIO: rename. The ones that are missing are in ${dir}/dump.ddm-partial/old and ${dir}/dump.oracle.ddm-partial/old.` })
+    expect(failureOf(failure)).toEqual({ code: 1, message: `An earlier run was stopped while it replaced the files in ${out} and ${out}.oracle and ${out}.report, and they could not be put back: EIO: rename. The ones that are missing are in ${dir}/dump.ddm-partial/old and ${dir}/dump.oracle.ddm-partial/old and ${dir}/dump.report.ddm-partial/old.` })
   })
 
   it('leaves the list of a withdrawn manifest as it was', () => {
@@ -168,7 +170,7 @@ describe('a partial folder that cannot be removed', () => {
     build({ out }, 'first', FIRST)
     const { files } = build({ out, log: (line) => { lines.push(line) } }, 'second', SECOND, { stuck: true })
     expect(Object.keys(files)).toEqual(SECOND)
-    expect(lines).toEqual([out, `${out}.oracle`].map((root) => `${root}.ddm-partial could not be removed: EACCES: rm. Nothing in it is needed any more.`))
+    expect(lines).toEqual([out, `${out}.oracle`, `${out}.report`].map((root) => `${root}.ddm-partial could not be removed: EACCES: rm. Nothing in it is needed any more.`))
     // The next build does not take the finished one for an interrupted one.
     disk.stuck = false
     const after = Object.fromEntries(Object.entries(read(dir)).filter(([path]) => !path.includes('.ddm-partial')))

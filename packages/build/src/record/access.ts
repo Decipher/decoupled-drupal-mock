@@ -22,6 +22,9 @@ export const unfilterable = async ({ client, pathOf }: Pick<RecordContext, 'clie
   return filtered.status === 200 && Array.isArray(data) && !data.length
 }
 
+/** Reads a type as a visitor or an account in another way than page by page. It gives what `collect` does. */
+export type VisitorRead = (omitted: Set<string>) => Promise<Resource[] | number>
+
 /** Why Drupal refuses each resource, where it says: each reason with the ids it is given for. */
 const refusalsOf = async ({ client, pathOf }: RecordContext, href: string, unseen: Resource[], headers: Record<string, string>): Promise<Record<string, string[]>> => {
   const refusals: Record<string, string[]> = {}
@@ -45,10 +48,11 @@ const refusalsOf = async ({ client, pathOf }: RecordContext, href: string, unsee
  * @param href - The type's collection.
  * @param full - What the administrator read.
  * @param headers - The reader's credentials, or none for a visitor.
+ * @param read - Reads the type as that reader. The whole collection by default.
  */
-export const accessTo = async (context: RecordContext, langcode: string, href: string, full: Resource[], headers: Record<string, string>): Promise<Access | undefined> => {
+export const accessTo = async (context: RecordContext, langcode: string, href: string, full: Resource[], headers: Record<string, string>, read: VisitorRead = (omitted) => collect(context, langcode, href, headers, omitted)): Promise<Access | undefined> => {
   const omitted = new Set<string>()
-  const answer = await collect(context, langcode, href, headers, omitted)
+  const answer = await read(omitted)
   // A session that ended says nothing of what its account may read.
   if (answer === 401 && headers.cookie) throw new SiteError(`GET ${context.pathOf(href)} answered 401 to a signed-in account: its session ended before the build was done with it.`)
   if (typeof answer === 'number') return { forbidden: true }

@@ -6,12 +6,16 @@
 import type { Document, Resource } from 'decoupled-drupal-mock'
 import type { SendOptions, SiteAnswer, SiteClient } from '../site/client.ts'
 import { SiteError } from '../site/errors.ts'
+import { NO_ANSWER } from './context.ts'
 import type { RecordContext } from './context.ts'
+import { reasonOf, saidBy } from './site-reason.ts'
 
 /** What `collect` gives for a type it could read none of, past a page the site cannot serve. No status says that. */
 export const UNREADABLE = -1
 /** What `collect` gives for an index link that is no collection, such as Commerce API's `/jsonapi/current-store`. */
 export const SINGLE = -2
+/** What `collect` gives for a type whose first page did not come in time. */
+export const TIMED_OUT = -3
 
 /**
  * Reads a path, and up to twice more while the server fails. A 503 is not read again here, as the client has waited and
@@ -22,6 +26,23 @@ export const getSteady = async (client: SiteClient, path: string, headers: Recor
   let answer = await read()
   for (let attempt = 0; attempt < 2 && answer.status >= 500 && answer.status !== 503; attempt++) answer = await read()
   return answer
+}
+
+/**
+ * Reads the first page of a collection. One that does not come in time is noted as broken, as one that answers a 5xx is,
+ * and is not asked for again, as each try takes the whole time. The client has counted it as a failure by then, and
+ * has stopped if it is the site that fails.
+ *
+ * @returns The page, or nothing when it did not come in time. Without a list of broken collections that is an error.
+ */
+export const firstPage = async ({ client, broken }: Pick<RecordContext, 'client' | 'broken'>, langcode: string, href: string, path: string, headers: Record<string, string>, keep: string[]): Promise<SiteAnswer | undefined> => {
+  try {
+    return await getSteady(client, path, headers, keep)
+  } catch (err) {
+    if (!broken || !(err instanceof SiteError) || !err.timedOut) throw err
+    broken.push({ langcode, href, status: NO_ANSWER })
+    return undefined
+  }
 }
 
 /** Resources read by uuid, in the order Drupal lists a configuration type unsorted: by name, as config storage lists them. */
@@ -61,14 +82,15 @@ const faultOf = (resources: Resource[], next: string | undefined, seen: Set<stri
 }
 
 /**
- * Every resource of a type, page by page, as the given user reads it.
+ * Every resource of a type, page by page, as the given user reads it. The error that stops a recording does not repeat the
+ * site's words, as the names that it replaces are not read yet.
  *
  * @param context - The recording.
  * @param langcode - The language it is read in.
  * @param href - The type's collection.
  * @param headers - The reader's credentials, or none for a visitor.
  * @param omitted - Takes the ids Drupal reports as omitted, which it reads into a page and does not serve.
- * @returns The resources, or the status of a type that cannot be listed, `UNREADABLE` or `SINGLE`.
+ * @returns The resources, or the status of a type that cannot be listed, `UNREADABLE`, `SINGLE` or `TIMED_OUT`.
  */
 export const collect = async (context: Pick<RecordContext, 'client' | 'log' | 'pathOf' | 'broken'>, langcode: string, href: string, headers: Record<string, string>, omitted: Set<string>): Promise<Resource[] | number> => {
   const { client, log, pathOf } = context
@@ -84,7 +106,8 @@ export const collect = async (context: Pick<RecordContext, 'client' | 'log' | 'p
   while (next) {
     seen.add(next)
     // A server's failure is tried again; one that stays, or a later page refused, would leave a type half read.
-    const page = await getSteady(client, next, headers, ['content-language'])
+    const page = first ? await firstPage(context, langcode, href, next, headers, ['content-language']) : await getSteady(client, next, headers, ['content-language'])
+    if (!page) return TIMED_OUT
     checkLanguage(page, next, langcode, headers)
     // Drupal Canvas replaces the config entity query with one that cannot take JSON:API's offset, so a type past one
     // page is read in order of its id. Nothing readable so far means nothing the crawl could read of the rest.
@@ -98,10 +121,10 @@ export const collect = async (context: Pick<RecordContext, 'client' | 'log' | 'p
     // A collection that fails from its first page on is broken by itself: the client stops when it is the site. A preset
     // is recorded from a site its author can repair, so there it stops the build.
     if (page.status >= 500 && first && context.broken) {
-      context.broken.push({ langcode, href, status: page.status })
+      context.broken.push({ langcode, href, status: page.status, body: page.body })
       return page.status
     }
-    if (page.status >= 500 || (!first && page.status !== 200)) throw new SiteError(`GET ${next} answered ${page.status}: the build would hold part of ${href}.`)
+    if (page.status >= 500 || (!first && page.status !== 200)) throw new SiteError(`GET ${next} answered ${page.status}: the build would hold part of ${href}.${context.broken ? '' : saidBy(reasonOf(page.body))} Name the type in \`skipTypes\` to leave it out.`)
     if (page.status !== 200) return page.status
     const document = page.body as Document
     if (!Array.isArray(document.data)) {

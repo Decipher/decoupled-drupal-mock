@@ -7,13 +7,40 @@ import { gunzipSync } from 'node:zlib'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { main } from '../src/cli'
 import { crawl } from '../src/crawl'
+import type * as deadline from '../src/site/deadline'
 import type { Recorded } from 'decoupled-drupal-mock'
-import { closeServers, lines, serve } from './serve'
+import { closeServers, lines, serve as listen } from './serve'
 import type { Answer, Seen } from './serve'
+
+/** The requests whose time has not begun, each as what begins it. */
+const waiting = vi.hoisted(() => new Set<() => void>())
+// A request's time begins when the server holds its answer back. From when it is sent, a busy machine could be too slow
+// with the other answers. `polite-client.test.ts` holds that it begins there.
+vi.mock('../src/site/deadline', async (original) => {
+  const real = await original<typeof deadline>()
+  const startDeadline: typeof real.startDeadline = (ms) => {
+    const over = new AbortController()
+    let begun: deadline.Deadline | undefined
+    const begin = (): void => {
+      waiting.delete(begin)
+      const { signal } = begun = real.startDeadline(ms)
+      signal.addEventListener('abort', () => { over.abort(signal.reason) })
+    }
+    waiting.add(begin)
+    return { signal: over.signal, met: () => { waiting.delete(begin); begun?.met() } }
+  }
+  return { ...real, startDeadline }
+})
+const serve: typeof listen = (answer) => listen((request) => {
+  const given = answer(request)
+  if (given?.hangs) for (const begin of waiting) begin()
+  return given
+})
 
 afterEach(() => {
   vi.restoreAllMocks()
   closeServers()
+  waiting.clear()
 })
 
 const never = (): never => { throw new Error('called') }
@@ -164,7 +191,7 @@ describe('a path the config skips', () => {
     expect(code).toBe(0)
     expect(lines(seen).filter((line) => /\/user\/1|jsonapi\/file/.test(line))).toEqual([])
     expect(out).toContain('  file--file: skipped by the config, left out')
-    expect(out).toContain('Not sent, as the config skips them:')
+    expect(out).toContain('Not sent, as what they ask for is left out:')
     expect(out).toContain('      1  GET     /es/user/{id}')
     expect(out).toContain('      1  GET     /user/{id}')
     expect(Object.keys(read(dump, 'recorded/routes.json.gz') as object).filter((key) => key.includes('user/1'))).toEqual([])
@@ -264,12 +291,14 @@ describe('a type the config skips', () => {
     expect(recorded['GET /canvas/content-api?requestUri=%2Fold']!.body).toEqual({ redirect: { url: '/a', statusCode: 301 } })
   })
 
-  it('is taken out of the requests file\'s answers too', async () => {
+  it('leaves out the requests that were answered with it, which are then no answer of the site', async () => {
     const { base } = await site(more)
     const requests = join(mkdtempSync(join(tmpdir(), 'polite-')), 'requests.txt')
-    writeFileSync(requests, '/jsonapi/shop\n/jsonapi/me\n/jsonapi/user/user/{user--user:0}\n')
-    const { dir } = await record({ baseUrl: base, skipTypes, requests })
-    expect(read(join(dir, 'oracle'), 'reads.json.gz')).toMatchObject([{ request: '/jsonapi/shop', body: { data: shared, included: [file('a')] } }])
+    writeFileSync(requests, '/jsonapi/shop\n/jsonapi/me\n/jsonapi/user/user/1\n/jsonapi/file/file/a\n')
+    const { dir, out } = await record({ baseUrl: base, skipTypes, requests })
+    expect(read(join(dir, 'oracle'), 'reads.json.gz')).toMatchObject([{ request: '/jsonapi/file/file/a' }])
+    expect(out).toContain('  2: its answer had something that is left out, or counted or filtered by it')
+    expect(out).toContain('  1: it asks for a type that is left out or a path the config skips, so it was not sent')
   })
 
   it('is left out by `author` as a collection alone, as the presets are recorded', async () => {
@@ -339,6 +368,94 @@ describe('collections that always answer 500', () => {
     const { base } = await failing((request) => (isBroken(request) ? error : undefined))
     const out = join(mkdtempSync(join(tmpdir(), 'polite-')), 'dump')
     await expect(crawl({ baseUrl: base, out, preset: 't', languages: { en: '' }, defaultLanguage: 'en', drupal: { core: '11', profile: 'x', modules: {} }, log: () => undefined })).rejects.toThrow('the build would hold part of /jsonapi/staged_a/staged_a')
+  })
+})
+
+describe('collections whose first page never comes', () => {
+  const strict = { stopOn503: true, stopAfterErrors: 3, stopAfterSlow: 0, askOnce: true, timeoutMs: 80 }
+  const types = ['slow_a--slow_a', 'slow_b--slow_b', 'slow_c--slow_c']
+  const isSlow = ({ url }: Seen): boolean => url.startsWith('/jsonapi/slow_')
+  const pageOf = (type: string): string => `GET /jsonapi/${type.replace('--', '/')}?page%5Blimit%5D=50`
+  /** A site with such collections next to each other in its index. */
+  const hanging = (slow: (request: Seen) => Answer | undefined, count = 3) => serve((request) => {
+    const answer = slow(request)
+    if (answer) return answer
+    if (request.url === '/jsonapi') return { headers: { 'cache-control': 'max-age=60, public' }, body: { links: Object.fromEntries(['node--page', ...types.slice(0, count), 'file--file'].map((type) => [type, { href: `/jsonapi/${type.replace('--', '/')}` }])) } }
+    if (request.url === '/session/token') return { headers: { 'cache-control': 'no-cache, private', 'content-type': 'text/plain' }, body: 'csrf' }
+    return small(request)
+  })
+  const heading = 'Collections the site failed to answer. They are left out, or taken as closed to visitors if the administrator read them:'
+
+  it.each(['before', 'half way'] as const)('are asked for once, left out and named by type where they hang %s', async (hangs) => {
+    const { base, seen } = await hanging((request) => (isSlow(request) ? { hangs, headers: { 'content-type': 'application/json' } } : undefined))
+    const { code, out, err, dump } = await record({ baseUrl: base, politeness: { ...strict, askOnce: false } })
+    expect(err).toEqual([])
+    expect(code).toBe(0)
+    expect(lines(seen).filter((line) => line.includes('slow_'))).toEqual(types.map(pageOf))
+    // The third in a row has the site checked, as a third 5xx does.
+    expect(lines(seen)[lines(seen).indexOf(pageOf(types[2]!)) + 1]).toBe('GET /session/token')
+    expect(out).toContain('  slow_a--slow_a: no answer in time, left out')
+    const at = out.indexOf(heading)
+    expect(out.slice(at + 1, at + 4)).toEqual(types.map((type) => `  ${type}: no answer in time in en`))
+    expect(existsSync(join(dump, 'resources/en/node--page.json.gz')) && existsSync(join(dump, 'resources/en/file--file.json.gz'))).toBe(true)
+    expect(types.filter((type) => existsSync(join(dump, `resources/en/${type}.json.gz`)))).toEqual([])
+  })
+
+  it('are taken as closed to a visitor where the administrator has an answer', async () => {
+    const { base } = await hanging((request) => (!isSlow(request) ? undefined : request.headers.authorization ? { body: { data: [{ type: types[0], id: 's', attributes: {} }] } } : request.url.endsWith('?page%5Blimit%5D=50') ? { hangs: 'before' } : { status: 403, body: {} }), 1)
+    const { code, out, err, dump } = await record({ baseUrl: base, politeness: strict, sanitize: { types: { 'slow_a--*': 'keep' } }, access: { level: 'administrator', token: 'given' } })
+    expect(err).toEqual([])
+    expect(code).toBe(0)
+    expect(out).toContain('  slow_a--slow_a: no answer in time in en')
+    expect((read(dump, 'access/en.json.gz') as Record<string, unknown>)['slow_a--slow_a']).toMatchObject({ forbidden: true })
+  })
+
+  it('can be the accounts, which are then closed to a visitor', async () => {
+    const { base } = await hanging((request) => (request.url === '/jsonapi' ? { body: { links: { 'node--page': { href: '/jsonapi/node/page' }, 'user--user': { href: '/jsonapi/user/user' } } } } : request.url === '/jsonapi/user/user?page%5Blimit%5D=50' && !request.headers.authorization ? { hangs: 'before' } : undefined))
+    const { code, out, err, dump } = await record({ baseUrl: base, politeness: strict, access: { level: 'administrator', token: 'given' } })
+    expect(err).toEqual([])
+    expect(code).toBe(0)
+    expect(out).toContain('  user--user: no answer in time in en')
+    expect((read(dump, 'access/en.json.gz') as Record<string, unknown>)['user--user']).toMatchObject({ forbidden: true })
+  })
+
+  it('are told from a site in trouble, which no longer answers what it had', async () => {
+    let troubled = false
+    const { base, seen } = await hanging((request) => {
+      troubled ||= isSlow(request)
+      return troubled ? { hangs: 'before' } : undefined
+    })
+    const { code, err, dump } = await record({ baseUrl: base, politeness: strict })
+    expect(code).toBe(2)
+    expect(err).toEqual([expect.stringMatching(/^Stopped by `politeness.stopAfterErrors`: 3 requests in a row failed, the last with no answer\. A request that had answered before then failed too, with no answer/)])
+    expect(lines(seen).slice(-4)).toEqual([...types.map(pageOf), 'GET /session/token'])
+    expect(existsSync(dump)).toBe(false)
+  })
+
+  it('stop the run when it is a later page that never comes, as part of the type is read', async () => {
+    const { base } = await hanging((request) => (request.url.includes('offset') && request.url.includes('slow_') ? { hangs: 'before' } : isSlow(request) ? { body: { data: [{ type: types[0], id: 's' }], links: { next: { href: '/jsonapi/slow_a/slow_a?page%5Boffset%5D=1' } } } } : undefined), 1)
+    expect(await record({ baseUrl: base, politeness: strict })).toMatchObject({ code: 2, err: [expect.stringMatching(/^GET \/jsonapi\/slow_a\/slow_a: no whole answer after 80 ms/)] })
+  })
+
+  it('stop the run when it is a new token that never comes, as that is no fault of the type', async () => {
+    let asked = 0
+    const { base } = await hanging((request) => (request.url === '/oauth/token' ? (asked++ ? { hangs: 'before' } : { body: { access_token: 'first', expires_in: 300 } }) : isSlow(request) ? { status: 401, body: {} } : undefined), 1)
+    const access = { level: 'administrator', tokenUrl: `${base}/oauth/token`, clientId: 'c', clientSecret: 's' }
+    expect(await record({ baseUrl: base, politeness: strict, sanitize: { types: { 'slow_a--*': 'keep' } }, access })).toMatchObject({ code: 2, err: [expect.stringMatching(/^POST \/oauth\/token: no whole answer after 80 ms/)] })
+    expect(asked).toBe(2)
+  })
+
+  it('stop the run when no answer came for another reason', async () => {
+    const { base } = await hanging(() => undefined, 1)
+    const real = globalThis.fetch
+    vi.spyOn(globalThis, 'fetch').mockImplementation((url, init) => (String(url).includes('slow_') ? Promise.reject(new TypeError('fetch failed')) : real(url, init)))
+    expect(await record({ baseUrl: base, politeness: strict })).toMatchObject({ code: 2, err: ['GET /jsonapi/slow_a/slow_a: fetch failed'] })
+  })
+
+  it('stop the build of a preset, as before', async () => {
+    const { base } = await hanging((request) => (isSlow(request) ? { hangs: 'before' } : undefined), 1)
+    const out = join(mkdtempSync(join(tmpdir(), 'polite-')), 'dump')
+    await expect(crawl({ baseUrl: base, out, preset: 't', languages: { en: '' }, defaultLanguage: 'en', drupal: { core: '11', profile: 'x', modules: {} }, politeness: { timeoutMs: 80 }, log: () => undefined })).rejects.toThrow(/slow_a: no whole answer after 80 ms/)
   })
 })
 

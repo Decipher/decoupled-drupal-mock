@@ -2,7 +2,7 @@
 
 `packages/build` records a Drupal site into a dump. This page is for changing that code. [Building a preset](building-a-preset.md) is for running it.
 
-`cli.ts` runs one of two commands. `author` records a preset and writes to its site: `yarn crawl` runs it. `record` only reads a site, and cannot reach the code that does anything else. An import rule keeps every module but those of `author` from importing what signs in, writes or runs drush, and a test in `cli.test.ts` follows each import from `commands/record.ts` to its end.
+`cli.ts` runs one of five commands. `author` records a preset and writes to its site: `yarn crawl` runs it. `setup` creates the client that `record` reads as an administrator with, and `teardown` removes it. `record` only reads a site, and cannot reach the code that does anything else. `check` works from the files of a snapshot and sends nothing. An import rule keeps every module but those of `author`, `setup` and `teardown` from importing what signs in, writes or runs drush, and a test in `cli.test.ts` follows each import from `commands/record.ts` to its end.
 
 Requests are sent from one file, `site/client.ts`. A client in read-only mode refuses anything but a GET, a HEAD or the token request before it leaves. It also refuses a request to another host, apart from the one for its token. Processes are started in `site/drush.ts`, and files are written under `write/`. ESLint refuses each of those anywhere else in the recorder, so there is one place to read for each.
 
@@ -10,44 +10,53 @@ Requests are sent from one file, `site/client.ts`. A client in read-only mode re
 
 The paths are under `packages/build/src`. The rules are in [`eslint.config.js`](../eslint.config.js). A boundary marked review is left to whoever reviews the change.
 
-| Module                   | What it owns                                                                            | What it must not do                                                                  | What holds it to that                           |
-| ------------------------ | --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ | ----------------------------------------------- |
-| `cli.ts`                 | Which command runs, and the exit code                                                   | Send a request, run a process or write a file                                        | The import rules, and the ban on `fetch`        |
-| `args.ts`                | The command line and the usage                                                          | Read a file or print                                                                 | Review                                          |
-| `exit.ts`                | Each exit code, and which failures have it                                              | Print, or stop the process                                                           | Review                                          |
-| `production.ts`          | Whether a host name may be production's, and how politely such a site is read           | Send a request or resolve a name                                                     | Review, and `production.test.ts`                |
-| `commands/record.ts`     | The `record` command, and the configs it refuses                                        | Import `authoring/`, `crawl.ts` or `site/drush.ts`, itself or through another module | `no-restricted-imports`, and `cli.test.ts`      |
-|                          |                                                                                         | Send anything but a GET, a HEAD or its token request                                 | `read-only.test.ts`                             |
-| `commands/author.ts`     | The `author` command: it asks drush its questions and starts the crawl                  | Send a request, run a process or write a file                                        | The import rules, and the ban on `fetch`        |
-| `commands/politeness.ts` | The politeness of `record` where the config says nothing, and the lines that explain it | Send a request or print                                                              | Review                                          |
-| `commands/shared.ts`     | What both commands do with a config, and printing the counts of a run                   | The same as `commands/record.ts`                                                     | `no-restricted-imports`, and `cli.test.ts`      |
-| `config/`                | The config's schema, its checks, its old keys and its environment references            | Send a request, run a process or write a file                                        | The import rules, and the ban on `fetch`        |
-|                          |                                                                                         | Print a value of the config                                                          | Review, and `cli.test.ts`                       |
-| `crawl.ts`               | One whole build of `author`: it joins `record/` to `authoring/`                         | Send a request, run a process or write a file                                        | The import rules, and the ban on `fetch`        |
-| `site/client.ts`         | Every HTTP request, what it cost, and renewing the token on a 401                       | Run a process or write a file                                                        | `no-restricted-imports`                         |
-|                          |                                                                                         | Decide what an answer means                                                          | Review                                          |
-| `site/gate.ts`           | Which requests may leave, following redirects, and answering a repeat from this run     | Send the request itself                                                              | The ban on `fetch`, and `polite-client.test.ts` |
-| `site/bounds.ts`         | Which URLs are on the site, and which of those the config skips                         | Send a request                                                                       | The ban on `fetch`                              |
-| `site/rules.ts`          | The cap on requests, and the signs of trouble a run stops at                            | Send a request or wait                                                               | The ban on `fetch`                              |
-| `site/meter.ts`          | The times, sizes and waits of a run, as lines to print                                  | Keep a query value or an answer                                                      | Review                                          |
-| `site/answers.ts`        | An answer held whole, and what tells one GET from another                               | Decide which answers are held                                                        | Review                                          |
-| `site/token.ts`          | The build's token, and how one is asked for                                             | Decide when to renew it, or send the request itself                                  | Review, and the ban on `fetch`                  |
-| `site/pace.ts`           | The delay between requests, and the waits and tries after a 429 or a 503                | Send a request itself                                                                | The ban on `fetch`                              |
-| `site/deadline.ts`       | The time a request gets until its answer is read whole                                  | Send a request                                                                       | The ban on `fetch`                              |
-| `site/ledger.ts`         | The count of what was sent, by method and path family                                   | Send a request, or keep a query value                                                | The ban on `fetch`, and `client.test.ts`        |
-| `site/errors.ts`         | The failures a site causes, and which of them stop a whole build                        | Name a query, a header or a body                                                     | Review                                          |
-| `site/drush.ts`          | Every process the recorder starts, which is always the site's drush                     | Send a request or write a file                                                       | `no-restricted-imports`, and the ban on `fetch` |
-| `record/`                | What is read from the site, and the order it is read in                                 | Import `authoring/` or `site/drush.ts`                                               | `no-restricted-imports`                         |
-|                          |                                                                                         | Send anything but a GET, after the request for its token                             | `read-only.test.ts`                             |
-| `authoring/`             | Everything that signs an account in or changes the site's content                       | Clear the site's `flood` table                                                       | Review                                          |
-| `write/snapshot.ts`      | Every file of the dump and its oracle, held in memory until the recording ends          | Send a request or run a process                                                      | `no-restricted-imports`, and the ban on `fetch` |
-|                          |                                                                                         | Decide what is recorded                                                              | Review                                          |
-| `write/partial.ts`       | Where new files wait, and undoing what a killed process left half done                  | Decide which files a build has                                                       | Review                                          |
-| `write/replace.ts`       | Putting a finished build in the place of the earlier one, and undoing a failure         | Decide which files a build has                                                       | Review                                          |
-| `accounts.ts`            | The PHP that creates the accounts and consumers, for `site/drush.ts` to run             | Run it                                                                               | `no-restricted-imports`                         |
-| `phantom.ts`             | Reading an entity that JSON:API refuses everyone, through drush                         | Run drush itself: it is given a function that does                                   | `no-restricted-imports`                         |
-| `negotiation.ts`         | The order the site detects its interface language in                                    | Run drush itself: it is given a function that does                                   | `no-restricted-imports`                         |
-| `composer.ts`            | The modules and patches the site's composer files name                                  | Write to them                                                                        | `no-restricted-imports`                         |
+| Module                     | What it owns                                                                            | What it must not do                                                                  | What holds it to that                           |
+| -------------------------- | --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ | ----------------------------------------------- |
+| `cli.ts`                   | Which command runs, and the exit code                                                   | Send a request, run a process or write a file                                        | The import rules, and the ban on `fetch`        |
+| `args.ts`                  | The command line and the usage                                                          | Read a file or print                                                                 | Review                                          |
+| `exit.ts`                  | Each exit code, and which failures have it                                              | Print, or stop the process                                                           | Review                                          |
+| `production.ts`            | Whether a host name may be production's, and how politely such a site is read           | Send a request or resolve a name                                                     | Review, and `production.test.ts`                |
+| `commands/record.ts`       | The `record` command, and the configs it refuses                                        | Import `authoring/`, `crawl.ts` or `site/drush.ts`, itself or through another module | `no-restricted-imports`, and `cli.test.ts`      |
+|                            |                                                                                         | Send anything but a GET, a HEAD or its token request                                 | `read-only.test.ts`                             |
+| `commands/check.ts`        | The `check` command: which files of a snapshot are looked at, and the counts it prints  | Send a request, write a file or print a value it finds                               | The import rules, and `check.test.ts`           |
+| `commands/author.ts`       | The `author` command: it asks drush its questions and starts the crawl                  | Send a request, run a process or write a file                                        | The import rules, and the ban on `fetch`        |
+| `commands/setup.ts`        | The `setup` command, and what `--print` writes                                          | Send a request, run a process or write a file                                        | The import rules, and the ban on `fetch`        |
+|                            |                                                                                         | Print the secret but once, or put one in the script                                  | `setup.test.ts`                                 |
+| `commands/teardown.ts`     | The `teardown` command                                                                  | The same as `commands/setup.ts`                                                      | The import rules, and the ban on `fetch`        |
+| `commands/setup-shared.ts` | What those two take from a config, and the sites they refuse                            | The same as `commands/setup.ts`                                                      | The import rules, and the ban on `fetch`        |
+| `commands/politeness.ts`   | The politeness of `record` where the config says nothing, and the lines that explain it | Send a request or print                                                              | Review                                          |
+| `commands/shared.ts`       | What `record` and `author` do with a config, and printing the counts of a run           | The same as `commands/record.ts`                                                     | `no-restricted-imports`, and `cli.test.ts`      |
+| `config/`                  | The config's schema, its checks, its old keys and its environment references            | Send a request, run a process or write a file                                        | The import rules, and the ban on `fetch`        |
+|                            |                                                                                         | Print a value of the config                                                          | Review, and `cli.test.ts`                       |
+| `crawl.ts`                 | One whole build of `author`: it joins `record/` to `authoring/`                         | Send a request, run a process or write a file                                        | The import rules, and the ban on `fetch`        |
+| `site/client.ts`           | Every HTTP request, what it cost, and renewing the token on a 401                       | Run a process or write a file                                                        | `no-restricted-imports`                         |
+|                            |                                                                                         | Decide what an answer means                                                          | Review                                          |
+| `site/gate.ts`             | Which requests may leave, following redirects, and answering a repeat from this run     | Send the request itself                                                              | The ban on `fetch`, and `polite-client.test.ts` |
+| `site/bounds.ts`           | Which URLs are on the site, and which of those the config skips                         | Send a request                                                                       | The ban on `fetch`                              |
+| `site/rules.ts`            | The cap on requests, and the signs of trouble a run stops at                            | Send a request or wait                                                               | The ban on `fetch`                              |
+| `site/meter.ts`            | The times, sizes and waits of a run, as lines to print                                  | Keep a query value or an answer                                                      | Review                                          |
+| `site/answers.ts`          | An answer held whole, and what tells one GET from another                               | Decide which answers are held                                                        | Review                                          |
+| `site/token.ts`            | The build's token, and how one is asked for                                             | Decide when to renew it, or send the request itself                                  | Review, and the ban on `fetch`                  |
+| `site/pace.ts`             | The delay between requests, and the waits and tries after a 429 or a 503                | Send a request itself                                                                | The ban on `fetch`                              |
+| `site/deadline.ts`         | The time a request gets until its answer is read whole                                  | Send a request                                                                       | The ban on `fetch`                              |
+| `site/ledger.ts`           | The count of what was sent, by method and path family                                   | Send a request, or keep a query value                                                | The ban on `fetch`, and `client.test.ts`        |
+| `site/errors.ts`           | The failures a site causes, and which of them stop a whole build                        | Name a query, a header or a body                                                     | Review                                          |
+| `site/drush.ts`            | Every process the recorder starts, which is always the site's drush                     | Send a request or write a file                                                       | `no-restricted-imports`, and the ban on `fetch` |
+| `record/`                  | What is read from the site, and the order it is read in                                 | Import `authoring/` or `site/drush.ts`                                               | `no-restricted-imports`                         |
+|                            |                                                                                         | Send anything but a GET, after the request for its token                             | `read-only.test.ts`                             |
+| `authoring/`               | Everything that signs an account in or changes the site's content                       | Clear the site's `flood` table                                                       | Review                                          |
+| `write/snapshot.ts`        | Every file of the dump and its oracle, held in memory until the recording ends          | Send a request or run a process                                                      | `no-restricted-imports`, and the ban on `fetch` |
+|                            |                                                                                         | Decide what is recorded                                                              | Review                                          |
+| `write/partial.ts`         | Where new files wait, and undoing what a killed process left half done                  | Decide which files a build has                                                       | Review                                          |
+| `write/replace.ts`         | Putting a finished build in the place of the earlier one, and undoing a failure         | Decide which files a build has                                                       | Review                                          |
+| `sanitize/`                | What a snapshot keeps of each type and field, and what replaces the rest                | Send a request, or read or write a file                                              | `no-restricted-imports`, and the ban on `fetch` |
+|                            |                                                                                         | Use the clock or a random number                                                     | `no-restricted-properties`, and review          |
+| `stable-keys.ts`           | The attributes that name an entity across installs of a site                            | Read a resource                                                                      | Review                                          |
+| `accounts.ts`              | The PHP that creates the accounts and consumers, for `site/drush.ts` to run             | Run it                                                                               | `no-restricted-imports`                         |
+| `read-client.ts`           | The PHP that creates and removes the client of `setup`                                  | Run it, or delete what `setup` did not create                                        | `no-restricted-imports`, and `setup.test.ts`    |
+| `phantom.ts`               | Reading an entity that JSON:API refuses everyone, through drush                         | Run drush itself: it is given a function that does                                   | `no-restricted-imports`                         |
+| `negotiation.ts`           | The order the site detects its interface language in                                    | Run drush itself: it is given a function that does                                   | `no-restricted-imports`                         |
+| `composer.ts`              | The modules and patches the site's composer files name                                  | Write to them                                                                        | `no-restricted-imports`                         |
 
 `overlay.ts`, `dump-diff.ts` and `rebuild-summary.ts` work on finished builds and are not part of the recorder. `overlay.ts` may write files, and `rebuild-summary.ts` may also run git and tar. The lint config exempts those two by name.
 
@@ -60,6 +69,31 @@ Nothing in the output folders changes while a site is read. `write/snapshot.ts` 
 A file can only be renamed on its own disk. Where an output folder is a mount, or a link to another disk, the new files go to `.ddm-partial` inside it. Both places are tried before the site is read. A process that is killed may leave either folder behind, with the earlier files in its `old`. The next run into that folder puts them back first and then removes it.
 
 `author` takes the manifest away before it asks the site anything, so a preset whose rebuild stopped does not pass for a finished one. `record` does not, and a run that fails leaves the earlier snapshot as it was.
+
+## The client `setup` creates
+
+`setup` runs one PHP script on the site through drush. The script checks everything first, then saves two things:
+
+- **A scope** that grants one role, for the client credentials grant only. The role is `administrator` unless `--role` names another.
+- **A confidential consumer** with that grant and that scope, which acts as an account that has the role. It is the first active one unless `--user` names another. Simple OAuth reads as an administrator only when the scope and the account both have the role.
+
+It doesn't create or change a role, an account or a key pair. The names of the two come from `access` in the config, or are `snapshot` when that has none. The secret is made on the site, so it is in no script and on no command line. `setup` prints it once.
+
+Both have a UUID made from their name. That is how `teardown` knows them. It deletes nothing else, and leaves a consumer or a scope of the same name that has another UUID. It refuses when another consumer uses the scope. Simple OAuth deletes the client's tokens with the consumer.
+
+A second `setup` changes nothing. It refuses when what it made has changed since, or when it is given another role or account. Run `teardown` first then.
+
+Both commands refuse a site that may be production, and no option allows it. `setup --print` writes the script for an operator to read and run on the site's host. It runs nothing, and says what to delete by hand afterwards.
+
+Drush is given the address in the config as `--uri`, as it would otherwise take the default site of a multisite. The script then refuses, before it reads or writes anything, unless Drupal chose that site by its full name:
+
+- Drush has to have taken the host of the address.
+- The host has to fit the site's `trusted_host_patterns`, where it has any.
+- The site's folder has to have the host as its name, or be mapped to it in `sites/sites.php`. A port and a path count too. Only `sites/default` can go without, when no other folder has a `settings.php`.
+
+This cannot tell two copies of one codebase apart. With one site, `--site-dir` decides which copy is changed.
+
+The PHP is not run by the tests here. After a change to it, run both commands on a throwaway site and compare its database before and after.
 
 ## Credentials
 
@@ -86,44 +120,57 @@ So after three failures in a row the client asks again for something the site ha
 
 The check is the one URL `askOnce` lets the client repeat.
 
-A collection whose first page answers a 5xx is left out by `record`, and named by type at the end. In `author` it still stops the build, and the preset names the type in `skipTypes`.
+A collection whose first page answers a 5xx is left out by `record`, and named by type at the end. So is one whose first page does not come within `timeoutMs`, which is asked for once, as each try takes that long. Both count towards the stops above. In `author` it still stops the build, and the preset names the type in `skipTypes`.
+
+Both print the reason that the site gives, from the first error of its answer. It is one line, cut at 200 characters, without mail addresses, paths and SQL. A sanitized recording takes out the names it replaces as well, so it prints the reason at the end, once it knows them:
+
+```text
+  thing--thing: 500 in en. The site says: Cannot query thing entities.
+```
+
+Drupal Canvas refuses any query of `staged_config_update` and `staged_language_config_override`, so they answer 500 on every site that has them. Both commands skip these, whatever `skipTypes` has, and print a line for each. The mock answers them with an empty list.
 
 ## Failures
 
-A failure exits with the code of its class, and `exit.ts` is the one place that maps them. A `ConfigError` is a mistake the operator can put right. A `SiteError` is what the site did. When a check decides not to go on, throw a `GuardError`. The client's own refusals exit as one does, a run that met its cap among them. Anything else counts as a bug, prints its stack and exits with 70.
+A failure exits with the code of its class, and `exit.ts` is the one place that maps them. A `ConfigError` is a mistake the operator can put right. A `SiteError` is what the site did. A `StrictError` is what a check found when `--strict` was given. When a guard decides not to go on, throw a `GuardError`. The client's own refusals exit as one does, a run that met its cap among them. Anything else counts as a bug, prints its stack and exits with 70.
 
 ## Inside `record/` and `authoring/`
 
-| File                          | What it owns                                                                       |
-| ----------------------------- | ---------------------------------------------------------------------------------- |
-| `record/index.ts`             | The order the parts run in                                                         |
-| `record/manifest.ts`          | The manifest, which makes a recording a finished build                             |
-| `record/context.ts`           | What the parts share, and the first requests of a build                            |
-| `record/reader.ts`            | Whether the build's token reads the index, and whether it read more than a visitor |
-| `record/indexes.ts`           | Each language's JSON:API index                                                     |
-| `record/collections.ts`       | Every type an index links, and which types are left out                            |
-| `record/pages.ts`             | One collection, read to its last page, and the second try of a page that failed    |
-| `record/tail.ts`              | The last page of each collection, which `authoring/left-behind.ts` reads again     |
-| `record/access.ts`            | What a visitor or an account may read of each type                                 |
-| `record/filters.ts`           | What Drupal answers a filter on each field                                         |
-| `record/hidden-fields.ts`     | What Drupal answers a filter or a sort by a field the reader cannot see            |
-| `record/failing-probes.ts`    | Which filters need not be tried, as the site failed at one like them               |
-| `record/base-fields.ts`       | The base fields core gives each content entity type                                |
-| `record/routes.ts`            | Router lookups, menus, views and the paths in `routes`                             |
-| `record/canvas.ts`            | Canvas Headless's routes                                                           |
-| `record/requests.ts`          | The oracle's reads                                                                 |
-| `record/files.ts`             | The public files the content names                                                 |
-| `record/exclude.ts`           | Taking excluded resources out of an answer                                         |
-| `record/skip-types.ts`        | Which paths lead to a type in `skipTypes`, and taking such a type out of an answer |
-| `record/cache.ts`             | The cache headers kept with an answer                                              |
-| `authoring/sessions.ts`       | Signing accounts in and out                                                        |
-| `authoring/flood.ts`          | Stopping the build when flood control has blocked a login                          |
-| `authoring/account-access.ts` | Reading the site again as each account in `accountAccess`                          |
-| `authoring/canvas-preview.ts` | The token Canvas drafts are read with                                              |
-| `authoring/write-scripts.ts`  | Running the write scripts, and deleting what they created                          |
-| `authoring/left-behind.ts`    | Naming the types that the write scripts left with more or fewer resources          |
-| `authoring/identities.ts`     | The `identities.json` file, and whether the site has the password grant            |
-| `authoring/options.ts`        | The options these files take                                                       |
+| File                          | What it owns                                                                         |
+| ----------------------------- | ------------------------------------------------------------------------------------ |
+| `record/index.ts`             | The order the parts run in                                                           |
+| `record/manifest.ts`          | The manifest, which makes a recording a finished build                               |
+| `record/context.ts`           | What the parts share, and the first requests of a build                              |
+| `record/reader.ts`            | Whether the build's token reads the index, and whether it read more than a visitor   |
+| `record/indexes.ts`           | Each language's JSON:API index                                                       |
+| `record/collections.ts`       | Every type an index links, and which types are left out                              |
+| `record/pages.ts`             | One collection, read to its last page, and the second try of a page that failed      |
+| `record/tail.ts`              | The last page of each collection, which `authoring/left-behind.ts` reads again       |
+| `record/access.ts`            | What a visitor or an account may read of each type                                   |
+| `record/filters.ts`           | What Drupal answers a filter on each field                                           |
+| `record/hidden-fields.ts`     | What Drupal answers a filter or a sort by a field the reader cannot see              |
+| `record/failing-probes.ts`    | Which filters need not be tried, as the site failed at one like them                 |
+| `record/base-fields.ts`       | The base fields core gives each content entity type                                  |
+| `record/routes.ts`            | Router lookups, menus, views and the paths in `routes`                               |
+| `record/canvas.ts`            | Canvas Headless's routes                                                             |
+| `record/requests.ts`          | The oracle's reads                                                                   |
+| `record/files.ts`             | The public files the content names                                                   |
+| `record/exclude.ts`           | Taking excluded resources out of an answer                                           |
+| `record/skip-types.ts`        | Which paths lead to a type that is left out, and taking such a type out of an answer |
+| `record/sanitize.ts`          | Deciding what is dropped, before a route is asked for                                |
+| `record/users.ts`             | Reading the accounts that are kept, each by its id                                   |
+| `record/clean.ts`             | Applying `sanitize/` to everything the snapshot holds                                |
+| `record/report.ts`            | Gathering the report of a sanitized snapshot                                         |
+| `record/plan.ts`              | What `--plan` prints                                                                 |
+| `record/cache.ts`             | The cache headers kept with an answer                                                |
+| `authoring/sessions.ts`       | Signing accounts in and out                                                          |
+| `authoring/flood.ts`          | Stopping the build when flood control has blocked a login                            |
+| `authoring/account-access.ts` | Reading the site again as each account in `accountAccess`                            |
+| `authoring/canvas-preview.ts` | The token Canvas drafts are read with                                                |
+| `authoring/write-scripts.ts`  | Running the write scripts, and deleting what they created                            |
+| `authoring/left-behind.ts`    | Naming the types that the write scripts left with more or fewer resources            |
+| `authoring/identities.ts`     | The `identities.json` file, and whether the site has the password grant              |
+| `authoring/options.ts`        | The options these files take                                                         |
 
 ## What `filters.json.gz` holds
 
@@ -196,11 +243,58 @@ The mock answers a 500 where it has the words. Where it has nothing, it filters 
 
 The rules were held against the recorded filters of the seven presets, which have 1,036 failures. A run by the rules would have caused 102 of them, from 8 to 25 on each site. Each failure that it records is one that the site had. In 29 the words were those of another failure, such as `'body' not found` for an invalid specifier.
 
+## Inside `sanitize/`
+
+`record` reads every type in every language before it asks for a route. Then `record/sanitize.ts` decides what is dropped, as nothing is asked for on account of a dropped resource. A type that is dropped by its name is never read.
+
+`record/users.ts` reads the accounts last, once it is known which kept resources there are to refer to one. It asks for each by its id, as the build and as a visitor, so a site with many accounts costs requests for its authors alone. A type of accounts that the site has renamed is only known by its fields, so that one is read as a list and then limited.
+
+`record/clean.ts` applies the rules to the whole recording, once everything but the files is read. `revise` of `write/snapshot.ts` hands it each JSON body the snapshot holds, the oracle's too. So a new kind of route needs nothing of its own, and a resource gets the same values wherever it is. `author` never sanitizes, and refuses a config with rules under `sanitize`. It takes the setting that turns sanitizing off, which changes nothing there. `config/profile.ts` reads that setting for both commands.
+
+It takes three passes. The first finds each resource, as a stable key and a field's storage type can come from any copy. The second takes out what is dropped and replaces the values. The third is the sweep, which looks for the replaced values in what is left.
+
+A replacement is made from the resource's type, its stable key and the field, and never from the original. `replaceValues` returns the originals with their replacements, so its result must not be printed or written. `sanitize/originals.ts` keeps them for the sweep and decides which are looked for. Nothing leaves it or the sweeper but a text with the replacements in it, and counts by place. A place is a type and a field, or a family of routes, as a path can have a name in it.
+
+No value of configuration is replaced for being the same as somebody's name. `admin` is an account, and it can also be a theme or a role. `isConfig` in `record/clean.ts` tells configuration from content by the probe of a type's filters. When that failed, a resource with `dependencies` is configuration.
+
+`cleanSnapshot` returns what it did as `Findings`, which has names and counts. `record/report.ts` makes the report from those, once the files are fetched. The report's texts pass through the sweeper's `mask`, in case the name of a type or a role holds an original. A new part of the report must name a field or a family of routes, and never a path or a value. `write/snapshot.ts` puts the report in place together with the snapshot. The report has no line in the manifest.
+
+| File                         | What it owns                                                                          |
+| ---------------------------- | ------------------------------------------------------------------------------------- |
+| `sanitize/names.ts`          | Matching a name to a pattern, and undoing the ways a module writes a field's name     |
+| `sanitize/policy.ts`         | The action of each type, and the rule a config has for a field                        |
+| `sanitize/defaults.ts`       | The built-in table                                                                    |
+| `sanitize/defaults-table.ts` | That table as Markdown, for [Sanitizing a snapshot](sanitization.md)                  |
+| `sanitize/keys.ts`           | The stable key of each resource, which its replacements are made from                 |
+| `sanitize/field-rules.ts`    | Which fields are replaced: by kind of resource, by name and by storage type           |
+| `sanitize/values.ts`         | The made-up values, and keeping the JSON shape of what they replace                   |
+| `sanitize/drops.ts`          | Which types and resources are left out, once their types are read                     |
+| `sanitize/accounts.ts`       | Which accounts the kept resources refer to, and which files lose their last reference |
+| `sanitize/document.ts`       | The resources of a body at any depth, and taking the dropped ones out                 |
+| `sanitize/config-values.ts`  | The secrets and addresses in a value of configuration                                 |
+| `sanitize/replace.ts`        | The values of one resource, and the list of what was replaced                         |
+| `sanitize/originals.ts`      | The values that were replaced, and which of them are looked for                       |
+| `sanitize/sweep.ts`          | Finding them in a text, and the counts of what became of each hit                     |
+| `sanitize/sweep-body.ts`     | Which strings of a body are searched, and the place a hit is counted under            |
+| `sanitize/requests.ts`       | Which recorded requests the snapshot can no longer answer as the site did             |
+| `sanitize/themed.ts`         | Knowing an HTML page of the site, and the fixed page in its place                     |
+| `sanitize/unused.ts`         | The rules of a config that matched nothing                                            |
+| `sanitize/personal.ts`       | Which kept fields look personal, and which replacements do not fit their field        |
+| `sanitize/looks.ts`          | Whether a text looks like an address or a telephone number                            |
+| `sanitize/kept-by-rule.ts`   | What the rules of the config keep, for the report                                     |
+| `sanitize/findings.ts`       | What the cleaning did in names and counts, and the lines a run prints of it           |
+| `sanitize/report.ts`         | The shape of the report, and the report as Markdown                                   |
+| `sanitize/shapes.ts`         | What `check` finds in a finished file by the shape of a value or by its key           |
+
 ## Recording another route
 
 Record it from `record/routes.ts`, or from a new file in `record/` when a module has several. Call it from `record/index.ts`. Use the `record` function in `record/routes.ts` rather than the client, as it takes excluded resources and skipped types out, and keeps the route's cache headers.
 
-Test it in `packages/build/test/crawl.test.ts`, which runs a whole crawl against a small fake Drupal over HTTP. Then add the route to the fake Drupal in `read-only.test.ts` and to its `FEATURES`. That test runs every reading feature and fails on any request that is not a read. Nothing needs a real site:
+Test it in `packages/build/test/crawl.test.ts`, which runs a whole crawl against a small fake Drupal over HTTP. Then add the route to the fake Drupal in `read-only.test.ts` and to its `FEATURES`. That test runs every reading feature and fails on any request that is not a read.
+
+`sanitize-planted.test.ts` records a site that has a personal value in every place, and reads each byte that was written. That site answers a path it does not know with such a value, so a new route is in the test as soon as it is recorded. Add the route to `planted-site.ts` where it takes a real answer to get that far. When a rule covers a new kind of value, plant one there.
+
+Nothing needs a real site:
 
 ```sh
 yarn vitest run packages/build

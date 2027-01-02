@@ -1,0 +1,81 @@
+/**
+ * The proof that a snapshot holds nothing the defaults should have taken out. It records a site with planted values and
+ * reads every byte that was written. The same site recorded as it is shows that each value would be there.
+ */
+
+import { createHash } from 'node:crypto'
+import { readdirSync, readFileSync } from 'node:fs'
+import { join, relative } from 'node:path'
+import { gunzipSync } from 'node:zlib'
+import { afterEach, describe, expect, it } from 'vitest'
+import { BY_RULE, KEPT, LEFT_OUT, mention, planted, PLACES, REPLACED, replaced, requests, routes } from './planted-site'
+import { recordSiteOf } from './sanitize-site'
+import { closeServers } from './serve'
+
+afterEach(closeServers)
+
+const GIVEN = ['config.json', 'requests.txt']
+
+/** Every file below a folder with its path and what it holds, unpacked where it is packed. What the test wrote is left out. */
+const written = (folder: string): Array<[string, string]> => readdirSync(folder, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile() && !GIVEN.includes(entry.name)).map((entry) => {
+  const path = join(entry.parentPath, entry.name)
+  const bytes = readFileSync(path)
+  return [relative(folder, path), (entry.name.endsWith('.gz') ? gunzipSync(bytes) : bytes).toString('utf8')]
+})
+
+/** Records the site, and gives what was written and printed. */
+const record = async (options: { visitor?: boolean, unsanitized?: boolean }, config: Record<string, unknown> = {}) => {
+  const { code, out, folder, report } = await recordSiteOf(planted, { routes, hiddenFields: true, ...config }, { requests, ...options })
+  expect(code, out.join('\n')).toBe(0)
+  const files = written(folder)
+  const everything = [...files.flat(), ...out].join('\n')
+  /** The values that none of it has, in any of the ways a file writes them. */
+  const lacks = (values: Iterable<string>): string[] => [...values].filter((value) => ![value, encodeURIComponent(value), value.replaceAll('/', '\\/')].some((form) => everything.includes(form)))
+  return { files, out, everything, lacks, report }
+}
+
+const taken = [...Object.values(REPLACED), ...Object.values(LEFT_OUT)]
+const mentions = PLACES.map(mention)
+
+describe('a site with planted values', () => {
+  it('has every one of them in a recording that is left as it was read', async () => {
+    const { lacks, files } = await record({ unsanitized: true })
+    expect(lacks([...taken, ...mentions, ...Object.values(KEPT), BY_RULE.value])).toEqual([])
+    expect(files.map(([file]) => file)).toEqual(expect.arrayContaining(['dump/access/en.json.gz', 'dump/recorded/routes.json.gz', 'dump/resources/es/node--page.json.gz', 'oracle/reads.json.gz']))
+  })
+
+  it('has none of them in any byte that is written with the defaults, or on the terminal', async () => {
+    const { files, out, everything, lacks } = await record({})
+    expect(files.map(([file]) => file)).toEqual(expect.arrayContaining(['dump.report/report.md', 'dump.report/report.json', 'dump/manifest.json', 'dump/recorded/routes.json.gz', 'oracle/reads.json.gz']))
+    expect(files.filter((file) => file.some((text) => /planted/i.test(text))).map(([file]) => file)).toEqual([])
+    expect(out.filter((line) => /planted/i.test(line))).toEqual([])
+    // A hash of a value could be looked up, so none is made of one.
+    const hashes = [...taken, ...mentions].flatMap((value) => ['sha256', 'sha1', 'md5'].map((name) => createHash(name).update(value).digest('hex')))
+    expect(hashes.filter((hash) => everything.includes(hash))).toEqual([])
+    // Each place is still there, and names the made-up account.
+    expect(lacks(PLACES.map(replaced))).toEqual([])
+  })
+
+  it('has none but the addresses in its texts when a visitor reads it, who is not told whose they are', async () => {
+    const { everything, lacks } = await record({ visitor: true })
+    expect(everything.match(/planted(?!\.[a-z]+(@|%40)site\.test)/gi)).toBeNull()
+    expect(lacks(taken)).toEqual(taken)
+    expect(lacks(PLACES.filter((place) => place !== 'refusal').map((place) => replaced(place).split(',')[0]!))).toEqual([])
+  })
+
+  it('is reported with the values that were kept, in counts and without one of them', async () => {
+    const { report, lacks } = await record({}, { languages: { en: '' }, sanitize: { fields: { [BY_RULE.field]: 'keep' } } })
+    expect(lacks([...Object.values(KEPT), BY_RULE.value])).toEqual([])
+    const { json, markdown } = report()!
+    expect(json.keptByRule).toEqual([{ field: BY_RULE.field, count: 1 }])
+    expect(json.personal).toEqual(expect.arrayContaining([
+      { field: 'node--page.field_notes', look: 'address', count: 1 }, { field: 'node--page.field_notes', look: 'telephone', count: 1 },
+      { field: 'node--page.field_first_name', look: 'name', count: 1 }, { field: BY_RULE.field, look: 'address', count: 1 },
+    ]))
+    // The page is in its type, in the view and in a request.
+    expect(json.sweep.hits).toMatchObject({ configuration: { 'user_role--user_role.label': 1 }, joined: { 'node--page.field_joined': 3 } })
+    expect(json.sweep.hits.file['file--file.uri']).toBeGreaterThan(0)
+    expect(json.sweep.hits.common['node--page.field_notes']).toBeGreaterThan(0)
+    for (const value of [...Object.values(KEPT), BY_RULE.value]) for (const written of [markdown, JSON.stringify(json)]) expect(written).not.toContain(value)
+  })
+})

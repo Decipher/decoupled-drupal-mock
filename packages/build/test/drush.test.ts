@@ -21,6 +21,10 @@ describe('running PHP through drush', () => {
     expect(drushRunner(at)("print 'a b';", TASK)).toBe(`2|php-eval|print 'a b';|${at.cwd}`)
   })
 
+  it('names the site before the command, as drush would otherwise choose one itself', () => {
+    expect(drushRunner({ ...site('echo "$#|$1|$2|$3"'), uri: 'http://b.test' })('print 1;', TASK)).toBe('3|--uri=http://b.test|php-eval|print 1;')
+  })
+
   it('returns the last line, after any notice before it', () => {
     expect(drushRunner(site('echo " [notice] first"; echo ok; echo'))('', TASK)).toBe('ok')
     expect(drushRunner(site(':'))('', TASK)).toBe('')

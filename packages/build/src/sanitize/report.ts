@@ -1,0 +1,140 @@
+// The contents report of a snapshot: what it holds and how it is written as Markdown. It has names and counts, and no
+// value of the site. It does not find anything out itself, which is the work of record/report.ts.
+import { hitsOf, OUTCOME_WORDS, reasonsOf, soughtLine, totalOf } from './findings.ts'
+import type { RequestsLeft } from './findings.ts'
+import { LOOKS } from './personal.ts'
+import type { PersonalField } from './personal.ts'
+import type { SweepCounts } from './sweep.ts'
+
+/** What became of one type. */
+export interface TypeReport {
+  type: string
+  action: string
+  /** What decided the action. */
+  why: string
+  /** How many resources were read, or none for a type that was not. */
+  read?: number
+  /** How many of them a visitor reads. */
+  visible?: number
+  kept: number
+  /** How many were left out of a type that stays, by the reason. */
+  left?: Record<string, number>
+  /** How many of the kept ones are unpublished. */
+  unpublished?: number
+}
+
+/** A field, and a number that belongs to it. */
+export interface FieldCount { field: string, count: number }
+
+/** The report, as `report.json` has it. */
+export interface Report {
+  tool: string
+  date: string
+  /** Who the site was read as. */
+  access: 'administrator' | 'visitor'
+  warnings: string[]
+  /** The requests that were sent, by method and family of paths. */
+  requests: Array<{ method: string, family: string, count: number }>
+  types: TypeReport[]
+  /** The types that no rule names and a visitor reads nothing of, with what keeps each. */
+  leftByDefault: Array<{ type: string, read: number, keepWith: string }>
+  replaced: Array<{ field: string, rule: string, resources: number, answers: number }>
+  /** The fields whose replacement is not valid for them. */
+  invalid: string[]
+  personal: PersonalField[]
+  /** The fields that a rule of the config keeps. */
+  keptByRule: FieldCount[]
+  /** The fields a visitor reads on no resource, by type. */
+  administratorOnly: Record<string, string[]>
+  /** The accounts by role, by their made-up names. */
+  accounts: Record<string, string[]>
+  sweep: SweepCounts
+  /** How many accounts that are not in the snapshot had their names and addresses looked for too. */
+  accountsSearched: number
+  /** The recorded routes and the requests file. */
+  recordings: { routesRewritten: number, routesLeft: number, referencesEmptied: number, pagesReplaced: number, requestsLeft: RequestsLeft }
+  files: { kept: number, bytes: number, left: Record<string, number> }
+  unusedRules: string[]
+  /** What the snapshot holds of resources that it does not have. */
+  outside: FieldCount[]
+  lacks: string[]
+}
+
+const cell = (text: string | number | undefined): string => String(text ?? '').replaceAll('|', '\\|')
+
+/** A table, or a line that says there is nothing. */
+const table = (heads: string[], rows: Array<Array<string | number | undefined>>, none: string): string[] => rows.length
+  ? [`| ${heads.join(' | ')} |`, `| ${heads.map(() => '---').join(' | ')} |`, ...rows.map((row) => `| ${row.map(cell).join(' | ')} |`)]
+  : [none]
+
+const list = (items: string[], none: string): string[] => items.length ? items.map((item) => `- ${item}`) : [none]
+
+const code = (text: string): string => `\`${text}\``
+
+const kilobytes = (bytes: number): string => `${(bytes / 1000).toFixed(1)} kB`
+
+const leftText = (left: Record<string, number> = {}): string => Object.entries(left).filter(([, count]) => count).map(([reason, count]) => `${count} ${reason}`).join(', ')
+
+const typeSections = ({ types, leftByDefault, administratorOnly }: Report): string[][] => [
+  ['## Types', 'What was read of each type and what is in the snapshot. A resource counts once, in however many languages it is.',
+    ...table(['Type', 'Action', 'Why', 'Read', 'A visitor reads', 'Kept', 'Left out', 'Unpublished and kept'], types.map(({ type, action, why, read, visible, kept, left, unpublished }) => [code(type), action, why, read ?? 'not read', visible, kept, leftText(left), unpublished]), 'No type was read.')],
+  ['## Types left out by default', 'No rule names these types, and a visitor reads nothing of them. The setting beside each keeps it.',
+    ...table(['Type', 'Read', 'Setting that keeps it'], leftByDefault.map(({ type, read, keepWith }) => [code(type), read, code(keepWith)]), 'None.')],
+  ['## Fields only an administrator reads', 'A visitor reads these fields on no resource. They are in the files.',
+    ...table(['Type', 'Fields'], Object.entries(administratorOnly).map(([type, fields]) => [code(type), fields.map(code).join(', ')]), 'None.')],
+]
+
+const fieldSections = ({ replaced, invalid, personal, keptByRule, accounts }: Report): string[][] => [
+  ['## Read these: fields that were kept and look personal', 'The tool cannot tell what a text means. It counts the resources with a field that looks personal, by its name or by a value.',
+    ...table(['Field', 'Why it looks personal', 'Resources'], personal.map(({ field, look, count }) => [code(field), LOOKS[look], count]), 'None.')],
+  ['## Fields kept by a rule of the config', 'These have the values of the site.',
+    ...table(['Field', 'Resources'], keptByRule.map(({ field, count }) => [code(field), count]), 'None.')],
+  ['## Replaced values',
+    ...table(['Field', 'Rule', 'In resources', 'In recorded answers'], replaced.map(({ field, rule, resources, answers }) => [code(field), rule, resources, answers]), 'None.')],
+  ['## Replacements that are not valid for their field', 'These fields had a link, a date or a choice from a list, and now have the word `redacted`. A frontend that reads one can fail on it.',
+    ...list(invalid.map(code), 'None.')],
+  ['## Accounts by role', 'A test can sign in as one of these.',
+    ...table(['Role', 'Accounts'], Object.entries(accounts).map(([role, names]) => [code(role), names.join(', ')]), 'No account to sign in as was kept.')],
+]
+
+const sweepSection = ({ sweep, accountsSearched }: Report): string[] => ['## The search for replaced values', `${soughtLine(sweep)}.`, ...(accountsSearched ? [`Accounts that are not in the snapshot and whose names and addresses were looked for too: ${accountsSearched}.`] : []), ...hitsOf(sweep).flatMap(([outcome, places]) => [
+  '', `### ${OUTCOME_WORDS[outcome]}: ${totalOf(sweep.hits[outcome])}`, '', ...table(['Place', 'Hits'], places.map(([place, count]) => [place.includes('.') ? code(place) : place, count]), 'None.'),
+])]
+
+const recordingSections = ({ recordings: { routesRewritten, routesLeft, referencesEmptied, pagesReplaced, requestsLeft }, files, unusedRules, requests, outside, lacks }: Report): string[][] => [
+  ['## Recorded answers',
+    `- Routes rewritten, as they had something that is left out: ${routesRewritten}`,
+    `- Routes left out, as they were about that alone: ${routesLeft}`,
+    `- References to something left out, which were emptied: ${referencesEmptied}`,
+    `- HTML pages replaced by a fixed one: ${pagesReplaced}`,
+    `- Recorded requests left out: ${totalOf(requestsLeft)}`,
+    ...reasonsOf(requestsLeft).map(([reason, count]) => `  - ${count}: ${reason}`)],
+  ['## Files', `Bundled: ${files.kept}, ${kilobytes(files.bytes)} in all. The tool cannot see what is in a picture.`, ...list(Object.entries(files.left).map(([reason, count]) => `Left out: ${count}, ${reason}`), 'None was left out.')],
+  ['## Rules that matched nothing', ...list(unusedRules.map(code), 'None.')],
+  ['## References to what is not in the snapshot', 'A snapshot has the UUIDs and the internal ids of drafts that published content points at, and of anything else the reader could not read. These fields have such references. The ones to configuration are not listed.',
+    ...table(['Field', 'References'], outside.map(({ field, count }) => [code(field), count]), 'None.')],
+  ['## What the snapshot lacks', ...list(lacks, 'Nothing that is known.')],
+  ['## Requests sent', ...table(['Method', 'Family', 'Requests'], requests.map(({ method, family, count }) => [method, family, count]), 'None.')],
+]
+
+/**
+ * The report as Markdown.
+ *
+ * @param report - The report.
+ */
+export const markdownOf = (report: Report): string => {
+  const { tool, date, access, warnings } = report
+  const sections = [
+    ['# What this snapshot holds', `Made by ${tool} on ${date}, reading as ${access === 'administrator' ? 'an administrator' : 'a visitor'}.`, 'This report has names and counts, and no value from the site. A snapshot is a copy of the site\'s data, and whoever shares it is responsible for it.'],
+    ['## Warnings', ...list(warnings, 'None.')],
+    ...fieldSections(report).slice(0, 1),
+    ...typeSections(report),
+    ...fieldSections(report).slice(1),
+    sweepSection(report),
+    ...recordingSections(report),
+  ]
+  // A line before a table or a list needs a blank one after it.
+  const isBlock = (line: string): boolean => /^(\||- | {2}- )/.test(line)
+  const spaced = (lines: string[]): string => lines.flatMap((line, index) => index && line && lines[index - 1] && !(isBlock(line) && isBlock(lines[index - 1]!)) ? ['', line] : [line]).join('\n')
+  return `${sections.map(spaced).join('\n\n')}\n`
+}

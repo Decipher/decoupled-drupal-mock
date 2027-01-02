@@ -1,0 +1,216 @@
+# Sanitizing a snapshot
+
+The `record` command leaves out what a visitor cannot read and replaces personal values before it writes a snapshot. It does so at both access levels. The rules for fields are applied to every resource, in the site's own types and in each recorded answer. The run prints what it left out and how many values it replaced in each field.
+
+A value that was replaced is then looked for in the rest of the snapshot. That finds an author's name in a body or in the title of a menu link. It cannot find a person who has no account and no field, so read a snapshot before you share it.
+
+## Before a recording
+
+`--plan` prints what `record` would do and writes nothing. It asks the site for its index and tries the token. A type whose action depends on what a visitor reads is shown as decided after reading.
+
+```sh
+node --experimental-strip-types packages/build/src/cli.ts record snapshot.json --plan
+```
+
+## The report
+
+`record` writes a report beside the snapshot. For an `out` of `dump` that is `dump.report/report.md`, and `report.json` holds the same. The report is not part of the snapshot, and it holds names and counts without a value from the site.
+
+Start with the fields that were kept and look personal. The tool goes by the name of a field, and by an email address or a telephone number in its text. It does not know what a text means, so a story about a person is not in the list.
+
+| Section of the report                     | What to do with it                                                           |
+| ----------------------------------------- | ---------------------------------------------------------------------------- |
+| Types left out by default                 | Copy the setting beside a type to keep it                                    |
+| Fields only an administrator reads        | Check that whoever gets the snapshot may read them                           |
+| Fields kept by a rule of the config       | Check that each is meant to be shared                                        |
+| Replacements that are not valid           | Expect `redacted` in a link, a date or metatags, or set a rule for the field |
+| Accounts by role                          | Pick an account that a test signs in as                                      |
+| The search for replaced values            | Look at what was left in configuration, file names and longer words          |
+| References to what is not in the snapshot | Know that the ids of drafts are in the files                                 |
+
+A recording that takes the place of an earlier one takes the place of its report too.
+
+## Checking a finished snapshot
+
+`check` looks through the files of a snapshot for values that look personal or secret. It works from the files alone, without a config or access to the site. So it also works on a snapshot that somebody gave you.
+
+```sh
+node --experimental-strip-types packages/build/src/cli.ts check dump --strict
+```
+
+It prints how many it found by file, type and field, and never a value:
+
+- An email address outside `example.com`. The made-up ones are there, so a real one there is not counted either.
+- A value under a key that names a secret, as [Configuration](#configuration) lists them.
+- What looks like a telephone number.
+- An IP address outside the ranges for documentation.
+
+With `--strict` it exits with 3 when it finds any, so a pipeline can stop before a snapshot is published. It exits with 1 for a folder that lacks its manifest or a file.
+
+It does not know the rules the snapshot was made with. So it counts the values of a field that a rule keeps, and it cannot know a name that was missed. The recorded requests are checked too when they are in `<snapshot>.oracle` or in `oracle` beside the snapshot. Of a public file only the text is read, and only for addresses.
+
+Most files of a snapshot are gzipped and end in `.gz`, such as the resources, the recorded routes and the recorded requests. A plain `grep` finds nothing in them, whatever they hold. `check` unzips them, and to look for a name or a secret that you know, use `zgrep`:
+
+```sh
+find ./dump* -name '*.gz' -exec zgrep -il 'a name' {} +
+```
+
+## Accounts
+
+An account is kept when a kept resource refers to it through a relationship. Its name becomes `user-<uid>` and its address `user-<uid>@example.com`. Its picture is not fetched, and the router is not asked for its path.
+
+| Setting under `sanitize.users` | What it does                                                                       |
+| ------------------------------ | ---------------------------------------------------------------------------------- |
+| `keep`                         | `"referenced"` is the default. `"all"` keeps every account and `"none"` keeps none |
+| `named`                        | The internal ids of accounts to keep besides, such as an editor's                  |
+| `anonymise`                    | `false` keeps the real names and addresses, for a site of test accounts            |
+
+What accounts say of each other does not keep one. A reference to an account that is not kept is emptied.
+
+A visitor may read an account without its internal id. Then the name is made from the UUID, unless a reference has the id.
+
+A page can thank somebody whose account is not kept, such as the author of a draft. So `record` also reads the accounts that left out content refers to. Their names and addresses are [looked for](#the-search-for-replaced-values) and get the same made-up ones, and nothing else of them is used.
+
+An account that no content refers to is not read, so its name stays in a text. `"keep": "all"` reads every account. None is read when `skipTypes` or a `drop` rule names their type.
+
+## Configuration
+
+In a configuration entity, the value of a key that names a secret becomes `<redacted>`. Such a key has one of these words in it: `pass`, `password`, `secret`, `token`, `api_key`, `private_key`, `credential` or `dsn`. A value that is an email address becomes `redacted@example.com`. Nothing else in configuration is replaced, apart from the fields the rules know by name.
+
+An address inside a longer text stays, and so does one that is itself a key. The search for replaced values takes out the ones that were also the whole of some field.
+
+## The search for replaced values
+
+Each value a rule replaced is looked for in every body, in the recorded routes and in their paths. Its replacement takes its place, so a title that names an author has the made-up name that the author's account has. The search holds the values in memory, and only counts leave it.
+
+- **An address** is replaced wherever it is.
+- **A name** is replaced when it is a whole word. In a link it is found in its encoded form, and in markup too. A name that is one word of letters is only found in the case it was written in.
+- **Any other value** needs a space, a digit or a web address in it, as one word can be a choice from a list. It is not looked for when several resources hold it, unless it is a secret of the configuration.
+- **A number** is replaced with a zero, in a text and where it stands alone.
+
+Some of the values are ordinary words. An account called `editor` would lose that word from every sentence. So these are not looked for:
+
+- A value of fewer than six characters.
+- A name that is the word for a role, such as `author` or `administrator`.
+- A name of one word that the site's own configuration, types or fields use too.
+- A value that is the same as a whole value of configuration, such as the label of a block.
+- A date, a UUID, a town or a postcode, and anything from a metatag.
+
+The report says how many accounts were looked for that are not in the snapshot.
+
+The run counts how often the names among them still stand, by type and field. It also counts the names that were looked for and that stay:
+
+- **In configuration.** Only addresses and secrets are taken out there.
+- **In the path or the name of a file.** The mock finds the file by it, so changing it would lose the image. Rename the file on the site, or leave its type out.
+- **Inside a longer word**, or with its words joined as in `sam-planted.html`.
+
+A field or a property that a rule of the config keeps is not searched.
+
+## Recorded requests
+
+The requests file is evidence of what Drupal answered, and a sanitized snapshot cannot give every one of those answers. So `record` leaves a request out of the recordings for any of these reasons:
+
+- Its answer had a resource that is left out, or is a page that counts such resources or links to them.
+- It is a page with others before it, and its type lost a resource. The resources after that one move up a place.
+- Its query goes through a relationship that was emptied.
+- Its query filters or sorts by a field with a replaced value. Drupal answered in the order of the real ones.
+- Its URL has a value that was replaced.
+- It asks for a type that is left out, so it was not sent.
+
+A request whose answer only had values replaced stays, with the same replacements as the resources. The run counts the requests left out, by reason. A route is different: the mock has to answer a view or a menu, so a recorded route is rewritten and stays.
+
+A type in `skipTypes` counts as left out here too.
+
+## HTML pages
+
+A site answers some paths with a page of its theme, such as a 404. The snapshot keeps the status and the headers of that answer. A short fixed page takes the place of the body, so none of the site's markup or inline settings is in the files.
+
+## Rules
+
+The config changes what happens to a type or a field:
+
+```json
+{
+  "sanitize": {
+    "users": { "named": [12] },
+    "types": {
+      "node--press_release": "drop",
+      "acme_ledger--*": "keep"
+    },
+    "fields": {
+      "node--office.field_email": "keep",
+      "node--person.field_phone": "fake",
+      "*.field_notes": "redact"
+    }
+  }
+}
+```
+
+Each resource type gets one of four actions:
+
+| Action      | What a snapshot keeps                           |
+| ----------- | ----------------------------------------------- |
+| `keep`      | What was read, all of it                        |
+| `permitted` | What a visitor reads, and unpublished resources |
+| `seen`      | What a visitor reads                            |
+| `drop`      | Nothing                                         |
+
+A rule that matches nothing on the site is named at the end of the run, as it can be a misspelt one. A rule for a field of a type that has no resources is not, as nothing tells what fields it has. A type that is never read cannot be turned on. A rule to keep one stops the run before it sends a request.
+
+With `--strict` a rule that matched nothing stops the run too, with exit code 3 and before a file is written. So does a replaced value that is left in configuration, in the path of a file or inside a longer word.
+
+### Turning it off
+
+A demo site has nobody's data in it, and its snapshot can hold everything that was read. That takes both of these keys, with no rule beside them:
+
+```json
+{
+  "sanitize": { "profile": "off", "acknowledge": "unsanitized" }
+}
+```
+
+The run warns that the snapshot is a full copy of what the reader could read. Its manifest has `"sanitized": false` under `snapshot.sanitize`, and `check` says so too. There is no report. `"sanitize": false` is refused, and so is one of the keys without the other.
+
+### The built-in rules
+
+A rule in the config comes first and this table is next. A type that is in neither takes the fallback. That is `drop` when a visitor reads nothing of the type, unless all of it is unpublished. Otherwise it is `permitted`.
+
+An unpublished resource is kept so that a frontend can be built for the people who edit it. For now the mock shows one to any account that signs in, and the files hold it for whoever opens them. A resource that is published and hidden from visitors is left out.
+
+What is dropped is in no collection and no recorded answer, and a relationship to it is emptied. References to an entity that nobody could read are left as Drupal wrote them.
+
+A site can rename its types, so the table also names fields. They are used for a type whose name is not in the table. A row marked unverified comes from reading source code, and no live site has confirmed it.
+
+<!-- defaults:start -->
+
+| Types                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | Default      | Known by these fields when renamed                                        | Basis                                                        |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------ | ------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| `consumer--consumer`, `oauth2_scope--oauth2_scope`, `oauth2_token_type--oauth2_token_type`, `oauth2_token--*`, `action--action`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | Never read   | Not known                                                                 | What the recorder skips today                                |
+| `user--user`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | `keep`       | `preferred_langcode`, `preferred_admin_langcode`, or `display_name` alone | Every preset                                                 |
+| `user_role--user_role`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | `keep`       | Not known                                                                 | Every preset. The mock reads roles to sign an account in     |
+| `base_field_override--base_field_override`, `block--block`, `block_content_type--block_content_type`, `configurable_language--configurable_language`, `date_format--date_format`, `editor--editor`, `entity_form_display--entity_form_display`, `entity_form_mode--entity_form_mode`, `entity_view_display--entity_view_display`, `entity_view_mode--entity_view_mode`, `field_config--field_config`, `field_storage_config--field_storage_config`, `filter_format--filter_format`, `image_style--image_style`, `language_content_settings--language_content_settings`, `media_type--media_type`, `menu--menu`, `node_type--node_type`, `responsive_image_style--responsive_image_style`, `taxonomy_vocabulary--taxonomy_vocabulary`, `view--view`, `workflow--workflow` | `keep`       | Not known                                                                 | The Umami preset                                             |
+| `component--component`, `content_template--content_template`, `pattern--pattern`, `page_variant--page_variant`, `js_component--js_component`, `asset_library--asset_library`, `brand_kit--brand_kit`, `folder--folder`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | `keep`       | Not known                                                                 | The Haven preset                                             |
+| `file--file`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | `seen`       | Not known                                                                 | Every preset                                                 |
+| `comment--*`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | `seen`       | `thread`, `field_name`, `entity_type`                                     | The Open Social preset                                       |
+| `easy_email--*`, `easy_email_override--*`, `symfony_mailer_lite_transport--*`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | `drop`       | `recipient_address`, `body_html`                                          | The Haven preset. Sent mail, and how mail is sent            |
+| `search_api_server--*`, `eca--*`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | `drop`       | Not known                                                                 | The Haven preset. Servers and automation                     |
+| `contact_message--*`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | `drop`       | `contact_form`, `mail`                                                    | Drupal core's source. Unverified                             |
+| `webform_submission--*`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | `drop`       | `webform_id`, `in_draft`                                                  | Webform's source. Unverified                                 |
+| `commerce_order--*`, `order--*`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | `drop`       | `order_items`, `order_number`                                             | The source of Commerce and Commerce API. Unverified          |
+| `commerce_order_item--*`, `order-item--*`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | `drop`       | `purchased_entity`, `unit_price`, `quantity`                              | The source of Commerce and Commerce API. Unverified          |
+| `commerce_payment--*`, `commerce_payment_method--*`, `commerce_payment_gateway--*`, `payment`, `payment--*`, `payment-method--*`, `payment-gateway`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | `drop`       | `payment_gateway`, `remote_id`                                            | The source of Commerce and Commerce API. Unverified          |
+| `profile--*`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | `drop`       | `profile_type`, `is_default`                                              | The Open Social preset. A Commerce customer is a profile too |
+| `key--*`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | `drop`       | `key_type`, `key_provider`                                                | Key's source. Unverified                                     |
+| `event_enrollment--*`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | `drop`       | `field_event`, `field_account`                                            | The Open Social preset. Who goes to an event                 |
+| `message--*`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | `drop`       | `template`, `arguments`                                                   | The Open Social preset. Notices that name people             |
+| `activity--*`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | The fallback | `field_activity_output_text`                                              | The Open Social preset. Its text names people                |
+| `group_content--*-group_membership`, `group_relationship--*-group_membership`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | The fallback | `plugin_id`, `gid`, `group_roles`                                         | The Open Social preset. Its label is the name of an account  |
+| Everything else                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | The fallback |                                                                           |                                                              |
+
+<!-- defaults:end -->
+
+The table is made from `packages/build/src/sanitize/defaults.ts`, and a test fails when the two differ. After a change there, write it again:
+
+```sh
+yarn vitest run packages/build/test/sanitize-defaults.test.ts -u
+```

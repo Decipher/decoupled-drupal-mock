@@ -6,6 +6,7 @@
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import type { Resource } from 'decoupled-drupal-mock'
 import { afterEach, describe, expect, it } from 'vitest'
 import { readAccounts } from '../src/authoring/account-access'
 import { previewAs } from '../src/authoring/canvas-preview'
@@ -24,14 +25,14 @@ import type { Answer, Seen } from './serve'
 afterEach(closeServers)
 
 const ids = Array.from({ length: 9 }, (_, index) => `0000000${index}-0000-4000-8000-000000000000`)
-const item = (type: string, index: number, attributes: Record<string, unknown> = {}) => ({ type, id: ids[index]!, attributes })
+const item = (type: string, index: number, attributes: Record<string, unknown> = {}, relationships: Resource['relationships'] = {}) => ({ type, id: ids[index]!, attributes, relationships })
 const failure = (status: number, detail: string): Answer => ({ status, body: { errors: [{ status: String(status), detail }] } })
 const list = (data: unknown[], next?: string, omitted?: string): Answer => ({ body: { data, links: next ? { next: { href: next } } : {}, ...(omitted ? { meta: { omitted: { links: { 'item--1': { href: omitted } } } } } : {}) } })
 const OFFSET = 'array_slice(): Argument #2 ($offset) must be of type int, string given'
 
 /** What each type of the site has. A type is read at its path below a language's `/jsonapi`. */
 const TYPES: Record<string, unknown[]> = {
-  'node--page': [item('node--page', 1, { drupal_internal__nid: 1, title: 'a', path: { alias: '/about' } }), item('node--page', 2, { drupal_internal__nid: 2, title: 'b' })],
+  'node--page': [item('node--page', 1, { drupal_internal__nid: 1, title: 'a', path: { alias: '/about' } }, { uid: { data: { type: 'user--user', id: ids[1]! } } }), item('node--page', 2, { drupal_internal__nid: 2, title: 'b' })],
   'taxonomy_term--tags': [item('taxonomy_term--tags', 1, { drupal_internal__tid: 7 })],
   'canvas_page--canvas_page': [item('canvas_page--canvas_page', 1, { drupal_internal__id: 3, path: { alias: '/canvas' } })],
   'menu--menu': [item('menu--menu', 1, { drupal_internal__id: 'main' })],
@@ -54,6 +55,7 @@ const filterOn = (field: string, admin: boolean): Answer => {
 const typeAnswer = (type: string, prefix: string, rest: string, query: URLSearchParams, admin: boolean, reads: { blocks: number }): Answer => {
   const path = `${prefix}/jsonapi/${type.replace('--', '/')}`
   const all = TYPES[type]!
+  if (type === 'user--user' && rest === ids[1]) return { body: { data: TYPES[type]![0] } }
   if (rest) return failure(403, 'The current user is not allowed to GET the selected resource. It is a draft.')
   if (type === 'node--gone') return failure(404, 'Gone.')
   const field = [...query.keys()].map((name) => /^filter\[(.+?)\]$/.exec(name)?.[1]).find(Boolean)
@@ -131,6 +133,7 @@ const everything = (baseUrl: string): Required<Omit<RecordOptions, 'auth'>> => {
     oracle: ['/session/token', '/jsonapi/node/page/{node--page:1}?include=uid', '/jsonapi/node/page?sort=title'],
     politeness: { delayMs: 40, userAgent: 'recorder/1' },
     hiddenFields: true,
+    sanitize: { types: { 'node--page': 'keep' }, users: { named: [9] }, fields: { 'node--page.title': 'fake' } },
     skipTypes: ['node--order'],
     routes: ['/jsonapi/carts?include=items', '/old'],
     exclude: ({ attributes }) => (attributes as { name?: string } | undefined)?.name === 'builder',
@@ -169,6 +172,8 @@ const FEATURES: Record<string, RegExp> = {
   'a filter on a hidden field': /^GET \/en\/jsonapi\/user\/user\?filter%5Bmail%5D=decoupled_drupal_mock$/,
   'a wide filter on a hidden field': /^GET \/en\/jsonapi\/user\/user\?filter%5Bdecoupled_drupal_mock%5D%5Bcondition%5D%5Bpath%5D=mail&/,
   'a sort by a hidden field': /^GET \/en\/jsonapi\/user\/user\?sort=mail$/,
+  'an account': /^GET \/en\/jsonapi\/user\/user\/[\w-]+$/,
+  'an account the config names': /^GET \/en\/jsonapi\/user\/user\?filter%5Bdrupal_internal__uid%5D=9$/,
   'an index link to one resource': /^GET \/en\/jsonapi\/current-store$/,
   'a router lookup': /^GET \/router\/translate-path\?path=%2Fabout$/,
   'a router lookup under a prefix': /^GET \/es\/router\/translate-path\?path=/,

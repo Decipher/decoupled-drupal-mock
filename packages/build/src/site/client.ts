@@ -149,7 +149,8 @@ const createDispatch = (base: string, { mode, delayMs, sleep, now = Date.now, ti
     const lost = (Failure: typeof SiteError) => (err: unknown): never => {
       deadline.met()
       over(undefined, 0)
-      throw new Failure(unanswered(nameOf(method, url), err).message)
+      // The token's own request says nothing of the route it was asked for.
+      throw Object.assign(new Failure(unanswered(nameOf(method, url), err).message), deadline.signal.aborted && !request.own ? { timedOut: true } : {})
     }
     const answer = await fetch(url, { ...init, headers, signal: deadline.signal }).catch(lost(SiteError))
     if (mode === 'authoring') {

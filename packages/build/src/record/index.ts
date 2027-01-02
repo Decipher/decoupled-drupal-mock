@@ -7,7 +7,7 @@
 import type { SiteAnswer } from '../site/client.ts'
 import { openCanvas, recordCanvas } from './canvas.ts'
 import type { CanvasPreview, CanvasSite } from './canvas.ts'
-import { recordCollections } from './collections.ts'
+import { recordCollections, writeLearned } from './collections.ts'
 import type { LanguageReading, RecordContext } from './context.ts'
 import { recordFiles } from './files.ts'
 import { linksOf, readIndexes } from './indexes.ts'
@@ -30,7 +30,10 @@ const openLanguage = (context: RecordContext, langcode: string, prefix: string, 
   context.log(`${langcode}: the index`)
   const links = linksOf(index, langcode, lang, context.pathOf)
   context.snapshot.write(`index/${langcode}.json`, index.body)
-  return context.languages[langcode] = { langcode, lang, links, resources: {}, listed: {}, tails: {}, phantom: {}, access: {}, filters: {}, hidden: { types: {}, requests: {} } }
+  const reading: LanguageReading = { langcode, lang, links, resources: {}, listed: {}, tails: {}, phantom: {}, access: {}, filters: {}, hidden: { types: {}, requests: {} } }
+  context.languages[langcode] = reading
+  context.skips.leaveOut(Object.keys(links).filter((type) => context.sanitizer?.leavesOut(type)))
+  return reading
 }
 
 /**
@@ -44,12 +47,15 @@ export const recordSite = async (context: RecordContext, hooks: RecordHooks = {}
   // Every language's index before anything else.
   const indexes = await readIndexes(context.client, options.languages)
   let canvas: CanvasSite | undefined
-  for (const [langcode, prefix] of Object.entries(options.languages)) {
+  const readTypes = async ([langcode, prefix]: [string, string]): Promise<LanguageReading> => {
     const reading = openLanguage(context, langcode, prefix, indexes[langcode]!)
     await recordCollections(context, reading)
+    return reading
+  }
+  const readRoutes = async (reading: LanguageReading): Promise<void> => {
     // The default language also answers unprefixed, with the same index.
-    if (langcode === options.defaultLanguage && reading.lang) await record(context, '/jsonapi')
-    const paths = await recordRouter(context, reading)
+    if (reading.langcode === options.defaultLanguage && reading.lang) await record(context, '/jsonapi')
+    const paths = await recordRouter(context, reading, context.sanitizer?.hidesPath)
     // Canvas Headless resolves a path itself, so its content API is recorded for every path the router was asked.
     canvas ??= await openCanvas(context, hooks.canvasPreview)
     await recordCanvas(context, canvas, paths, reading.resources, hooks.canvasPreview)
@@ -57,10 +63,29 @@ export const recordSite = async (context: RecordContext, hooks: RecordHooks = {}
     await recordViews(context, reading)
     await record(context, `${reading.lang}/jsonapi/decoupled/settings`)
   }
+  const languages = Object.entries(options.languages)
+  if (context.sanitizer) {
+    // What is dropped is known once each type is read in every language, and no route is asked for on its account. The
+    // accounts are read last, as they are kept for what refers to them.
+    const readings: LanguageReading[] = []
+    for (const language of languages) readings.push(await readTypes(language))
+    await context.sanitizer.judge(context)
+    for (const reading of readings) writeLearned(context, reading)
+    for (const reading of readings) await readRoutes(reading)
+  } else {
+    for (const language of languages) {
+      const reading = await readTypes(language)
+      writeLearned(context, reading)
+      await readRoutes(reading)
+    }
+  }
   for (const path of options.routes || []) await record(context, path)
   await hooks.readAccounts?.()
   await recordRequests(context, hooks.cookieFor)
   // After the requests, as one that is refused records its path among the routes.
   context.snapshot.write('recorded/routes.json.gz', context.recorded)
-  await recordFiles(context)
+  // Before the files are fetched, and the last thing done to what was read before it is written.
+  const cleaned = context.sanitizer?.finish(context)
+  context.findings = cleaned?.findings
+  context.files = await recordFiles(context, cleaned?.unusedFiles)
 }

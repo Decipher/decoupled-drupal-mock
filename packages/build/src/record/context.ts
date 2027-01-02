@@ -8,6 +8,10 @@ import type { Access, Manifest, Recorded, Resource, TypeFilters } from 'decouple
 import { relinker } from 'decoupled-drupal-mock'
 import { createClient } from '../site/client.ts'
 import type { ClientOptions, Politeness, SiteClient } from '../site/client.ts'
+import { DEFAULTS, NEVER_READ } from '../sanitize/defaults.ts'
+import type { Findings } from '../sanitize/findings.ts'
+import { createPolicy } from '../sanitize/policy.ts'
+import type { SanitizeRules } from '../sanitize/policy.ts'
 import type { BuildAccess } from '../site/token.ts'
 import { createSnapshot } from '../write/snapshot.ts'
 import type { SnapshotWriter } from '../write/snapshot.ts'
@@ -15,10 +19,13 @@ import { readCachePairs } from './cache.ts'
 import type { Exclusion } from './exclude.ts'
 import { createFailingProbes } from './failing-probes.ts'
 import type { FailingProbes } from './failing-probes.ts'
+import type { FileCounts } from './files.ts'
 import type { HiddenReading } from './hidden-fields.ts'
 import { indexOrder, indexPath } from './indexes.ts'
 import type { IndexLinks } from './indexes.ts'
-import { NO_SKIPS, typeSkips } from './skip-types.ts'
+import { createSanitizer } from './sanitize.ts'
+import type { Sanitizer } from './sanitize.ts'
+import { NO_SKIPS, skippedTypes, typeSkips } from './skip-types.ts'
 import type { TypeSkips } from './skip-types.ts'
 import type { Tail } from './tail.ts'
 
@@ -43,6 +50,11 @@ export interface RecordOptions {
    * it records what a visitor may read.
    */
   auth?: BuildAccess
+  /**
+   * What a snapshot keeps and replaces, over the built-in rules. The `record` command always gives it. Without it nothing
+   * is sanitized, and a build of a preset ignores it.
+   */
+  sanitize?: SanitizeRules
   /** How the site is spared: the wait between requests, when to stop and what never to ask for. */
   politeness?: Politeness
   /**
@@ -77,8 +89,11 @@ export interface RecordOptions {
   log?: (line: string) => void
 }
 
-/** A collection that answered its first page with a 5xx. */
-export interface BrokenCollection { langcode: string, href: string, status: number }
+/** What stands for the status of a page that did not come in the time a request gets. */
+export const NO_ANSWER = 'no answer in time'
+
+/** A collection that answered its first page with a 5xx, or did not answer it in time. The body can give the reason. */
+export interface BrokenCollection { langcode: string, href: string, status: number | typeof NO_ANSWER, body?: unknown }
 
 /** One language of the site, as it is read. */
 export interface LanguageReading {
@@ -99,6 +114,8 @@ export interface LanguageReading {
   access: Record<string, Access>
   /** What Drupal answers a filter on each field, per type. A path is the same in every language, so only the default one is asked. */
   filters: Record<string, TypeFilters>
+  /** The types that no answer to a filter told whether they are configuration, as when it failed. */
+  unsure?: Set<string>
   /** What Drupal answers a filter on the fields a reader cannot see, in the default language alone. */
   hidden: HiddenReading
 }
@@ -119,8 +136,14 @@ export interface RecordContext {
   /** The cache headers the site sends, which each recorded route's are kept apart from. */
   cache: Manifest['cache']
   exclusion: Exclusion
-  /** What is left out of a type in `skipTypes`, beside its collection. */
+  /** What is left out of the types that are never read and those in `skipTypes`, beside their collections. */
   skips: TypeSkips
+  /** Sanitizes the recording. None for one that is written as it was read. */
+  sanitizer: Sanitizer | undefined
+  /** What sanitizing did, once it is done. */
+  findings?: Findings | undefined
+  /** What became of the site's public files, once they are fetched. */
+  files?: FileCounts | undefined
   /** The collections that are left out as they fail. Without a list, one that fails stops the build. */
   broken: BrokenCollection[] | undefined
   /** What is known of the filters that the site fails at. None for a build of a preset, which asks them all. */
@@ -154,26 +177,35 @@ export interface ClientSetup extends Pick<ClientOptions, 'mode' | 'sleep' | 'now
   started?: (client: SiteClient) => void
 }
 
+/** The client a recording asks the site with. It has sent nothing yet. */
+export const openClient = (options: RecordOptions, { started, ...setup }: ClientSetup): SiteClient => {
+  const client = createClient(options.baseUrl.replace(/\/+$/, ''), { ...options.politeness, ...setup, access: options.auth, prefixes: Object.values(options.languages) })
+  started?.(client)
+  return client
+}
+
 /**
  * Starts a recording: checks where it is to be written, then asks the site for a token and for its cache headers. An
  * earlier build there stays as it is until this one is finished.
  *
- * @param options - What to record, and where from.
+ * @param given - What to record, and where from.
  * @param setup - What its client may send, and what a caller replaces of it.
  */
-export const createContext = async (options: RecordOptions, { started, ...setup }: ClientSetup): Promise<RecordContext> => {
+export const createContext = async (given: RecordOptions, setup: ClientSetup): Promise<RecordContext> => {
+  const options = { ...given, skipTypes: skippedTypes(given.skipTypes) }
   const base = options.baseUrl.replace(/\/+$/, '')
   const origin = (options.origin || PLACEHOLDER).replace(/\/+$/, '')
   const pathOf = pathsOn(base)
-  const client = createClient(base, { ...options.politeness, ...setup, access: options.auth, prefixes: Object.values(options.languages) })
-  started?.(client)
+  const readOnly = setup.mode === 'read-only'
+  // A rule with a mistake stops the recording before it asks the site anything.
+  const sanitizer = readOnly && options.sanitize ? createSanitizer(createPolicy(options.sanitize, DEFAULTS)) : undefined
+  const client = openClient(options, setup)
   const log = options.log || ((line: string) => console.log(line))
   // Every form the origin is written in, as a link or encoded in a query value.
   const snapshot = createSnapshot({ out: options.out, oracleOut: options.oracleOut, relink: relinker(base, origin), log })
-  const readOnly = setup.mode === 'read-only'
   const languages: RecordContext['languages'] = {}
-  // A preset is recorded with the resources of these types that an answer carries, so only `record` drops them.
-  const skips = readOnly ? typeSkips(options.skipTypes ?? [], options, languages, pathOf) : NO_SKIPS
+  // A preset is recorded with the resources of these types that an answer carries, so only `record` drops them everywhere.
+  const skips = readOnly ? typeSkips([...NEVER_READ, ...options.skipTypes], options, languages, pathOf) : NO_SKIPS
   client.leaveOut(skips.leads)
   await client.requestToken()
   return {
@@ -189,6 +221,7 @@ export const createContext = async (options: RecordOptions, { started, ...setup 
     cache: await readCachePairs(client, indexPath(indexOrder(options.languages)[0]![1])),
     exclusion: { exclude: options.exclude, ids: new Set() },
     skips,
+    sanitizer,
     broken: readOnly ? [] : undefined,
     failing: readOnly ? createFailingProbes(log) : undefined,
     recorded: {},
