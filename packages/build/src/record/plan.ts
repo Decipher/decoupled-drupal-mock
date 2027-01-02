@@ -12,7 +12,8 @@ import { sanitizedWith } from '../sanitize/report.ts'
 import { MOST_REQUESTS } from './gaps.ts'
 import type { ClientSetup, GivenOptions, RecordOptions } from './context.ts'
 import { openClient, pathsOn } from './context.ts'
-import { linksOf, readIndexes } from './indexes.ts'
+import { limitOf, limitText } from './limits.ts'
+import { linksOf, notAType, readIndexes } from './indexes.ts'
 import { settleLanguages } from './languages.ts'
 import { checkToken } from './reader.ts'
 import { whyOf } from './report.ts'
@@ -27,6 +28,12 @@ const typeLine = (policy: Policy, skipTypes: string[], type: string): string => 
   return `  ${type}: ${decision.action ? `${decision.action}, ${whyOf(decision)}` : 'decided after reading'}`
 }
 
+/** How much is read of a type, where the config limits it. */
+const limitPart = (limits: GivenOptions['limits'], type: string): string => {
+  const limit = limitOf(limits, type)
+  return limit ? `, the ${limitText(limit)} at most` : ''
+}
+
 /** What becomes of unpublished content, as far as the config and the module list tell. */
 const unpublishedLines = ({ unpublished, unpublishedWithNodeAccess }: Policy, { drupal: { modules }, modulesUnknown }: GivenOptions): string[] => {
   if (unpublished === 'drop') return ['Unpublished content: left out, unless it is published in another language or a rule keeps its type.']
@@ -35,7 +42,7 @@ const unpublishedLines = ({ unpublished, unpublishedWithNodeAccess }: Policy, { 
   return [
     `Unpublished content: that of nodes, media, content blocks and terms is kept, with the rules for who reads it${added.length ? ` and what the config adds to them for ${added.join(', ')}` : ''}. That of any other type is left out, unless a rule keeps the type.`,
     ...(found.length ? [`Unpublished nodes: ${unpublishedWithNodeAccess === 'keep' ? 'kept' : 'left out unless a rule keeps their type'}. The module list names ${found.join(', ')}, which decides who reads a node.`] : []),
-    ...(modulesUnknown ? ['Unpublished nodes: the config names no module, so nothing tells whether the site has one that decides who reads a node.'] : []),
+    ...(modulesUnknown ? ['Unpublished nodes: the config names no module with its version, so nothing tells whether the site has one that decides who reads a node.'] : []),
   ]
 }
 
@@ -84,8 +91,9 @@ export const planOf = async (given: GivenOptions, setup: ClientSetup, warnings: 
   const { languages } = options
   const indexes = await readIndexes(client, languages)
   if (auth) await checkToken({ client, options, authorized: client.authorized })
-  const links = Object.entries(languages).flatMap(([langcode, prefix]) => Object.keys(linksOf(indexes[langcode]!, langcode, prefix ? `/${prefix}` : '', pathOf)))
-  const types = [...new Set(links)].filter((type) => type !== 'self').sort()
+  const links = Object.entries(languages).map(([langcode, prefix]) => linksOf(indexes[langcode]!, langcode, prefix ? `/${prefix}` : '', pathOf))
+  const types = [...new Set(links.flatMap((link) => Object.keys(link.types)))].sort()
+  const others = [...new Set(links.flatMap((link) => link.others))].sort()
   const read = types.filter((type) => !skipTypes.some((pattern) => matches(pattern, type)) && !(policy && decideType(policy, type).action === 'drop'))
   return [
     'This is a plan. Nothing but the index was read, and nothing is written.',
@@ -106,7 +114,8 @@ export const planOf = async (given: GivenOptions, setup: ClientSetup, warnings: 
     ...(policy?.unreferenced === 'drop' ? ['Parts of content that nothing kept refers to: left out.'] : []),
     ...(policy?.unreferencedRevisions === 'drop' ? ['Parts of content at another revision than the one that is referred to: left out.'] : []),
     `Types: ${types.length}`,
-    ...types.map((type) => policy ? typeLine(policy, skipTypes, type) : `  ${type}`),
+    ...types.map((type) => `${policy ? typeLine(policy, skipTypes, type) : `  ${type}`}${read.includes(type) ? limitPart(given.limits, type) : ''}`),
+    ...(others.length ? [`Other links of the index: ${others.length}`, ...others.map(notAType)] : []),
     'Requests it would send:',
     ...familyLines(options, read.length),
     ...(warnings.length ? ['Warnings:', ...warnings.map((warning) => `  ${warning}`)] : []),

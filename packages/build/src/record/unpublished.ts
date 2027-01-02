@@ -9,6 +9,7 @@ import { ANY_UNPUBLISHED, canBeUnpublished, entityOf, isGoverned, isUnpublished,
 import type { ReadingRules } from '../sanitize/unpublished.ts'
 import type { LanguageReading, RecordContext } from './context.ts'
 import { isConfigType } from './hidden-fields.ts'
+import { counted } from './progress.ts'
 import { record, resourceLookups } from './routes.ts'
 
 /** What a visitor may read of a type, with who else reads what is unpublished. The engine's own type has no word for it yet. */
@@ -86,7 +87,7 @@ export const recordDraftLookups = async (context: RecordContext, reading: Langua
   const drafts = Object.fromEntries(copiesIn(context, reading))
   const lookups = resourceLookups(drafts, reading, context.options.defaultLanguage)
   if (lookups.length) context.log(`${reading.langcode}: ${lookups.length} router lookups with the token, for the paths of unpublished resources`)
-  for (const path of lookups) await record(context, path, context.authorized(), AS_ADMINISTRATOR)
+  for (const path of counted(context.progress, `${reading.langcode} router lookups with the token`, lookups)) await record(context, path, context.authorized(), AS_ADMINISTRATOR)
 }
 
 /** Records how the site refuses a visitor one unpublished resource of each type. The mock then refuses the others so. */

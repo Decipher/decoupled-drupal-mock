@@ -20,6 +20,8 @@ export interface BuildToken {
   current: (init: RequestInit | undefined) => RequestInit | undefined
   /** Whether a new token can be asked for. */
   renewable: boolean
+  /** How many seconds the token in use was given for, where the site said. */
+  lifetime: () => number | undefined
   /** Asks for a token and puts it in use. Without credentials it does nothing. */
   request: () => Promise<void>
 }
@@ -27,18 +29,21 @@ export interface BuildToken {
 /** Sends the token request. */
 type PostToken = (url: string, init: RequestInit) => Promise<Response>
 
+/** What the site gives for credentials: a token, and the seconds it lasts. */
+interface Granted { token: string, seconds: number | undefined }
+
 /** Asks the site for a token. */
-const grant = async (post: PostToken, { tokenUrl, clientId, clientSecret, scope }: Credentials): Promise<string> => {
+const grant = async (post: PostToken, { tokenUrl, clientId, clientSecret, scope }: Credentials): Promise<Granted> => {
   const response = await post(tokenUrl, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ grant_type: 'client_credentials', client_id: clientId, client_secret: clientSecret, ...(scope ? { scope } : {}) }) })
   if (response.status >= 300 && response.status < 400) throw new SiteError(`The token request failed: the token URL answered ${response.status}, a redirect. Set it to the URL it leads to.`)
   // An error page is no JSON. Its body is left out, as it could be anything.
-  const granted = await response.json().catch(() => undefined) as { access_token?: string, error?: string, error_description?: string } | null | undefined
+  const granted = await response.json().catch(() => undefined) as { access_token?: string, expires_in?: unknown, error?: string, error_description?: string } | null | undefined
   if (!granted) {
     const { origin, pathname } = new URL(tokenUrl)
     throw new SiteError(`The token request failed: ${origin}${pathname} answered ${response.status} with no JSON object. Check that it is the site's token URL.`)
   }
   if (!granted.access_token) throw new SiteError(`The token request failed: ${granted.error_description || granted.error || response.status}.`)
-  return granted.access_token
+  return { token: granted.access_token, seconds: typeof granted.expires_in === 'number' ? granted.expires_in : undefined }
 }
 
 /**
@@ -52,6 +57,7 @@ export const createBuildToken = (access: BuildAccess | undefined, post: PostToke
   let header = access && 'token' in access ? `Bearer ${access.token}` : undefined
   // A caller may keep the headers it was given past a renewal, so an earlier token is known as the build's too.
   const known = new Set(header ? [header] : [])
+  let lifetime: number | undefined
   const sent = (init: RequestInit | undefined): string | null => new Headers(init?.headers).get('authorization')
   return {
     authorized: () => (header ? { authorization: header } : {}),
@@ -63,9 +69,12 @@ export const createBuildToken = (access: BuildAccess | undefined, post: PostToke
       return { ...init, headers }
     },
     renewable: !!credentials,
+    lifetime: () => lifetime,
     request: async () => {
       if (!credentials) return
-      header = `Bearer ${await grant(post, credentials)}`
+      const { token, seconds } = await grant(post, credentials)
+      header = `Bearer ${token}`
+      lifetime = seconds
       known.add(header)
     },
   }

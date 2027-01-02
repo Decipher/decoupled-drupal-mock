@@ -14,6 +14,7 @@ import { countChange, countChoices } from '../sanitize/findings.ts'
 import type { Findings, RequestsLeft } from '../sanitize/findings.ts'
 import { keptByRule } from '../sanitize/kept-by-rule.ts'
 import { idOf, stableKeys } from '../sanitize/keys.ts'
+import { matches } from '../sanitize/names.ts'
 import { omissionsOf, withoutOmissions } from '../sanitize/omissions.ts'
 import { createOriginals, vocabularyOf } from '../sanitize/originals.ts'
 import { losesForm, personalFields } from '../sanitize/personal.ts'
@@ -121,7 +122,7 @@ const typesAsked = (recording: Recording, relations: Relations): ((request: Requ
 /** Decides on a request by its query and its URL, once all that is replaced is known. */
 const requestJudge = (recording: Recording, resources: Resource[], isDropped: CleanRules['isDropped'], replaced: string[], sweeper: Sweeper) => {
   const relations = relationsOf(resources)
-  const rules = { relations, emptied: emptiedRelations(resources, isDropped), replaced: replacedPaths(replaced) }
+  const rules = { relations, emptied: emptiedRelations(resources, isDropped), replaced: replacedPaths(replaced), isSkipped: (type: string) => (recording.options.skipTypes ?? []).some((pattern) => matches(pattern, type)) }
   const typesOf = typesAsked(recording, relations)
   return (request: Request): Reason | undefined =>
     judgeQuery(request.request.split('?')[1] ?? '', typesOf(request), rules) ?? (sweeper.holds(request.request) ? 'named' : undefined)

@@ -13,6 +13,8 @@ import type { CommandIo } from './shared.ts'
 
 const READS = 'reads.json.gz'
 const LEFT_OUT = 'Sanitizing leaves out a request whose answer it takes something from'
+/** The mock gives such a list the links of the language that was asked for, so it is no mistake of the mock. */
+const OTHER_LANGUAGE = 'An empty list with its links in another language, as Drupal was seen to answer'
 
 /** Loads the snapshot as `serve` does. The mock's message can name a file, and the name of a file can be a person's. */
 const load = (path: string, { folder, files }: Finished): Dump => {
@@ -56,11 +58,12 @@ export const verifyCommand = (path: string, io: Pick<CommandIo, 'stdout'>): void
   const dump = load(path, opened)
   // The links of the recorded answers have the origin of the manifest. With `jsonapi.debug` on, the site named what it omits.
   const mock = createDrupal(dump, { baseUrl: dump.manifest.origin, jsonapi: { debug: !!dump.manifest.drupal.jsonapiDebug } })
-  const { matched, withoutBody, withoutOmitted, mismatches } = replay(mock, reads)
+  const { matched, withoutBody, inOtherLanguage, withoutOmitted, mismatches } = replay(mock, reads, dump.manifest)
   const lines = [
     `Recorded requests: ${reads.length}`,
     `Answered as the site did: ${matched}`,
     ...(withoutBody ? [`  ${withoutBody} of them by the status and headers alone, as the answer is a page or a text`] : []),
+    ...(inOtherLanguage ? [`${OTHER_LANGUAGE}: ${inOtherLanguage}`] : []),
     ...(withoutOmitted ? [`Compared without the list of what the site omits, as the mock does not give one: ${withoutOmitted}`] : []),
     ...(mismatches.length ? [`Not answered as the site did: ${mismatches.length}`, ...countKinds(mismatches.map(({ kind }) => kind))] : []),
     ...mismatches.flatMap(({ read, detail }) => [nameOf(read), `  ${detail}`]),

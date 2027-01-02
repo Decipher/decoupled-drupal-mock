@@ -27,24 +27,23 @@ interface FoundGaps { order: string[], after: Record<string, number> }
 
 /** What the search found in one language. */
 export interface GapReading {
-  /** The gaps of each type in the default order, and in the order of its id where that is known. */
-  types: Record<string, { listed: FoundGaps, byId?: FoundGaps | undefined }>
+  /** The gaps of each type in the default order, and in the order of its id, or why those are not known. */
+  types: Record<string, { listed: FoundGaps, byId: FoundGaps | string }>
   /** The types whose gaps could not be placed. */
   unplaced: string[]
-  /** The types whose gaps were found in the default order alone. One that keeps no resource needs no other. */
-  notById: string[]
   requests: number
 }
 
 /** The most resources Drupal puts on a page. */
-const PAGE = 50
+export const PAGE = 50
 /** The most requests for the gaps of one list. A type with more gaps than that takes is recorded without any. */
 export const MOST_REQUESTS = 200
 
 /** A page of a list as it was read: where it starts, the ids on it, those it names as omitted, and where the next one starts. */
 export interface ReadPage { offset: number, ids: string[], omitted: string[], next: number | undefined }
 
-const offsetIn = (path: string): number => Number((parseQuery(path.split('?')[1] ?? '').page as { offset?: string } | undefined)?.offset ?? 0)
+/** Where the page of a path starts. */
+export const offsetIn = (path: string): number => Number((parseQuery(path.split('?')[1] ?? '').page as { offset?: string } | undefined)?.offset ?? 0)
 
 /**
  * Watches a list being read page by page.
@@ -130,7 +129,7 @@ const isSought = ({ options, omissions }: RecordContext, pages: ReadPage[]): boo
 }
 
 /** How many places nobody gets a resource for. */
-const missingIn = ({ after }: FoundGaps): number => Object.values(after).reduce((sum, count) => sum + count, 0)
+const missingIn = (after: Record<string, number>): number => Object.values(after).reduce((sum, count) => sum + count, 0)
 
 /** Asks for a part of a list. It gives nothing for an answer that does not come in time. */
 type AskPart = (sort: string, offset: number, limit: number) => Promise<SiteAnswer | undefined>
@@ -161,10 +160,10 @@ const placeGaps = async (part: AskPart, sort: string, pages: ReadPage[]): Promis
 
 /** The ids of a revision, which every resource of a type with revisions has beside its own. */
 const REVISION_KEYS = ['drupal_internal__vid', 'drupal_internal__revision_id']
-const valueAt = ({ attributes }: Resource, key: string): unknown => (attributes as Record<string, unknown> | undefined)?.[key]
+export const valueAt = ({ attributes }: Resource, key: string): unknown => (attributes as Record<string, unknown> | undefined)?.[key]
 
 /** The attribute that has the numeric id of a type's resources, or nothing where they do not tell which one that is. */
-const idKeyOf = (resources: Resource[]): string | undefined => {
+export const idKeyOf = (resources: Resource[]): string | undefined => {
   const keys = Object.keys(resources[0]?.attributes ?? {}).filter((key) => key.startsWith('drupal_internal__') && !REVISION_KEYS.includes(key) && resources.every((resource) => typeof valueAt(resource, key) === 'number'))
   return keys.length === 1 ? keys[0] : undefined
 }
@@ -200,12 +199,12 @@ const placeById = async (part: AskPart, listed: FoundGaps, resources: Resource[]
   if (!listed.order.length) return listed
   const key = idKeyOf(resources)
   if (!key) return 'no resource of it shows which number is its id'
-  const missing = missingIn(listed)
+  const missing = missingIn(listed.after)
   const pages = await pagesById(part, key, listed, listed.order.length + missing)
   if (!pages) return 'Drupal refuses that order'
   const byId = await placeGaps(part, `sort=${key}&`, pages)
   // The two orders are of the same places, so another number of them means that the list changed.
-  if (missingIn(byId) !== missing) throw new UnplacedError()
+  if (missingIn(byId.after) !== missing) throw new UnplacedError()
   return byId
 }
 
@@ -231,14 +230,7 @@ export const findGaps = async (context: RecordContext, reading: LanguageReading,
   }
   try {
     const listed = await placeGaps(part, '', pages)
-    const count = missingIn(listed)
-    if (!count) return
-    const byId = await placeById(part, listed, resources)
-    found.types[type] = { listed, byId: typeof byId === 'string' ? undefined : byId }
-    log(`  ${type}: ${count} of its resources may not be seen by this reader, and their places are kept`)
-    if (typeof byId !== 'string') return
-    found.notById.push(type)
-    log(`  ${type}: their places by id are not kept, as ${byId}`)
+    if (missingIn(listed.after)) found.types[type] = { listed, byId: await placeById(part, listed, resources) }
   } catch (err) {
     if (!(err instanceof UnplacedError)) throw err
     // One order without the other would have the mock count the places in some lists and not in others.
@@ -276,11 +268,17 @@ export const accessWithGaps = (reading: LanguageReading): Record<string, ListedA
     const kept = new Set((reading.resources[type] ?? []).map(({ id }) => id))
     const gaps = placed(listed, kept)
     // Where no resource stays, all of the places are at the start in any order, so the one by id is known too.
-    const gapsById = byId ? placed(byId, kept) : kept.size ? undefined : gaps
+    const gapsById = typeof byId !== 'string' ? placed(byId, kept) : kept.size ? undefined : gaps
     access[type] = { ...access[type], gaps, ...(gapsById ? { gapsById } : {}) }
   }
   return access
 }
+
+/** The types whose gaps are in the snapshot: how many places, and why the ones by id are not there, where they are not. */
+export const keptGaps = ({ gaps: { types } }: LanguageReading, access: Record<string, ListedAccess>): Array<{ type: string, count: number, lacksById?: string }> => Object.entries(types).flatMap(([type, { byId }]) => {
+  const { gaps, gapsById } = access[type] ?? {}
+  return gaps ? [{ type, count: missingIn(gaps), ...(typeof byId === 'string' && !gapsById ? { lacksById: byId } : {}) }] : []
+})
 
 /** The line that says how many of a run's requests looked for gaps, or none where none did. */
 export const gapCount = (languages: RecordContext['languages']): string[] => {

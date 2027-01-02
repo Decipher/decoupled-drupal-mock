@@ -14,7 +14,7 @@ const userAgent = (): string => `decoupled-drupal-mock-snapshot/${version()}`
  *
  * @param config - The config, whose own settings win.
  */
-export const politenessOf = ({ baseUrl, politeness }: Config): Politeness => ({ userAgent: userAgent(), ...(mayBeProduction(baseUrl) ? PRODUCTION_POLITENESS : {}), ...politeness })
+export const politenessOf = ({ baseUrl, politeness }: Pick<Config, 'baseUrl' | 'politeness'>): Politeness => ({ userAgent: userAgent(), ...(mayBeProduction(baseUrl) ? PRODUCTION_POLITENESS : {}), ...politeness })
 
 /**
  * What the rules of a recording mean for whoever runs it.

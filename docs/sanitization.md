@@ -21,6 +21,7 @@ Start with the fields that were kept and look personal. The tool goes by the nam
 | Section of the report                     | What to do with it                                                                                              |
 | ----------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
 | Types left out by default                 | Copy the setting beside a type to keep it                                                                       |
+| Limited types                             | Know which lists of the mock are shorter than the site's                                                        |
 | Unpublished content                       | Check that whoever gets the snapshot may read it, and what the rules can't tell                                 |
 | Parts that nothing refers to              | Check them for a text that was removed or not published yet, or [leave them out](#parts-that-nothing-refers-to) |
 | Fields only an administrator reads        | Check that whoever gets the snapshot may read them                                                              |
@@ -61,7 +62,18 @@ A recording that takes the place of an earlier one takes the place of its report
 
 `policy` is a hash of the rules, those of the config and the built-in ones together. Snapshots with the same hash were made by the same rules. `anonymise` is there as `false` when the accounts have their real names and addresses, and `hashNames` when the public files have their real names. `unpublished` and `unpublishedWithNodeAccess` are the settings for [unpublished content](#unpublished-content), with the alternatives that the config adds. `unpublished` is `kept` in a snapshot that isn't sanitized, which has no rules for it. `unreferenced` and `unreferencedRevisions` are there when they leave [parts](#parts-that-nothing-refers-to) out. A preset has no such block.
 
-`files` is the [mode](#public-files) the public files were kept in. When the config limits them, `limits` has the limits under `files`.
+`files` is the [mode](#public-files) the public files were kept in. When the config limits them, `limits` has the limits under `files`. Each [limited type](#limits-on-a-type) that the site has more of is there too:
+
+```json
+{
+  "limits": {
+    "node--article": { "newest": 500, "kept": 498 },
+    "taxonomy_term--tags": { "newest": 50, "order": "first", "kept": 50, "of": 73 }
+  }
+}
+```
+
+`kept` is how many the snapshot has, after what is left out. `of` is how many the reader could list, and is only there when the pages that were read tell. `order` is there when the site didn't sort the type by its creation time.
 
 `lacks` names what only the site's own drush tells, which `record` doesn't run:
 
@@ -142,6 +154,33 @@ The new name takes the place of the old one everywhere. That includes the URLs o
 - **A frontend with the path of a file in its own code gets a 404.** Take the path from JSON:API instead.
 
 `"sanitize": { "files": { "hashNames": false } }` keeps the real names.
+
+## Limits on a type
+
+`limits` in the config sets how much is read of a type with a lot of content:
+
+```json
+{
+  "limits": { "node--article": { "newest": 500 }, "comment--*": { "first": 100 } }
+}
+```
+
+- **`newest`** reads the resources that were created last. A type that the site doesn't sort by `created`, such as a taxonomy term, is read as with `first`. The log and the report say so.
+- **`first`** reads in the order that the site lists the type in.
+
+An exact name goes before a pattern, and a longer pattern before a shorter one. Drafts count towards the limit for an administrator, so fewer can be in the snapshot.
+
+The mock then has fewer resources than the site:
+
+- **Counts and pages differ.** A list ends where the limit was.
+- **A reference can lead to nothing.** It stays, and the mock has no resource for it. The report counts these.
+- **Some routes are missing.** A view that lists a resource past the limit is left out whole.
+- **A part of content can be alone.** Paragraphs are a type of their own. Those of a page that was not read are kept, and are among the [parts that nothing refers to](#parts-that-nothing-refers-to).
+- **A type can be left out whole.** That happens when a visitor reads none of the resources within the limit. A rule in `sanitize.types` keeps it.
+
+A limit doesn't hold for accounts, which are read by their ids, unless `sanitize.users.keep` is `all`.
+
+How large a site the tool can record has not been measured.
 
 ## Accounts
 
@@ -232,7 +271,9 @@ The requests file is evidence of what Drupal answered, and a sanitized snapshot 
 
 A request whose answer only had values replaced stays, with the same replacements as the resources. The run counts the requests left out, by reason. A route is different: the mock has to answer a view or a menu, so a recorded route is rewritten and stays.
 
-A type in `skipTypes` counts as left out here too.
+A request that goes by resources past a [limit](#limits-on-a-type) is left out as well. That includes a list of a limited type with a next page.
+
+A type in `skipTypes` counts as left out here too, and so does a query that goes by a field of one, such as `filter[field_note.title]`. The references to such a type stay. So a filter by the `id` or the `meta` of one stays too, as the mock answers it like the site.
 
 ## HTML pages
 

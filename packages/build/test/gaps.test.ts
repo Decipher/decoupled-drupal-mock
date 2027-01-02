@@ -305,19 +305,31 @@ describe('a gap after a resource that is left out', () => {
     const files = [file('a', 'private'), hidden, file('b', 'private'), hidden, hidden]
     const known = files.map((one, index) => ({ ...one, resource: { ...one.resource, attributes: { ...one.resource.attributes, drupal_internal__fid: 9 - index } } }))
     for (const rows of [files, known]) {
-      const { gaps, gapsById, resources, report } = await run({ types: { 'file--file': rows }, pages: ['file--file'] })
+      const { gaps, gapsById, resources, report, out } = await run({ types: { 'file--file': rows }, pages: ['file--file'] })
       expect(resources('file--file') ?? []).toEqual([])
       expect(gaps('en', 'file--file')).toEqual({ '': 3 })
       expect(gapsById('en', 'file--file')).toEqual({ '': 3 })
       expect(report()!.json.lacks.join()).not.toContain('in the lists by id')
+      // The log says what the snapshot has, and not what was known before the files were left out.
+      expect(out).toContain('  file--file: 3 of its resources may not be seen by this reader, and their places are kept')
+      expect(out.join()).not.toContain('their places by id are not kept')
     }
+  })
+
+  it('is told of in the log of each language, once it is known what is left out', async () => {
+    const site = siteOf('oxo', { types: { [TYPE]: rowsOf('oxo'), 'acme--note': rowsOf('oxo', 'acme--note') }, pages: [TYPE, 'acme--note'] })
+    const { out } = await run(site, { languages: { en: '', es: 'es' }, sanitize: { types: { 'acme--note': 'keep' } } })
+    const lines = out.filter((line) => line.includes('their places'))
+    expect(lines).toEqual(['en', 'es'].flatMap(() => [TYPE, 'acme--note'].flatMap((type) => [`  ${type}: 1 of its resources may not be seen by this reader, and their places are kept`, `  ${type}: their places by id are not kept, as no resource of it shows which number is its id`])))
+    expect(out.indexOf(lines[0]!)).toBeGreaterThan(out.findIndex((line) => line.startsWith('Types left out')))
   })
 
   it('goes where its type is left out', async () => {
     const mail = rowsOf('oxo', 'acme--mail').map(({ resource, ...rest }) => ({ ...rest, resource: { ...resource, attributes: { recipient_address: 'a', body_html: 'b' } } }))
-    const { access, parts } = await run({ types: { 'acme--mail': mail }, pages: ['acme--mail'] })
+    const { access, parts, out } = await run({ types: { 'acme--mail': mail }, pages: ['acme--mail'] })
     expect(parts()).not.toEqual([])
     expect(access()).toEqual({})
+    expect(out.join()).not.toContain('their places')
   })
 })
 

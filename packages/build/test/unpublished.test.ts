@@ -243,7 +243,12 @@ describe('a plan', () => {
   })
 
   it('names a node access module before anything is read, or says that there is no list to look in', async () => {
-    expect((await planned(withModules()))[1]).toBe('Unpublished nodes: the config names no module, so nothing tells whether the site has one that decides who reads a node.')
+    const unknown = 'Unpublished nodes: the config names no module with its version, so nothing tells whether the site has one that decides who reads a node.'
+    expect((await planned(withModules()))[1]).toBe(unknown)
+    // The ones that `init` found by looking at the site are no whole list.
+    const found = { drupal: { core: '11.5.1', modules: { decoupled_router: 'unknown' } } }
+    expect((await planned(found))[1]).toBe(unknown)
+    expect(await planned({ drupal: { ...found.drupal, modules: { decoupled_router: 'unknown', pathauto: '1.0.0' } } })).not.toContain(unknown)
     expect((await planned(withModules('group')))[1]).toBe('Unpublished nodes: left out unless a rule keeps their type. The module list names group, which decides who reads a node.')
     expect((await planned({ ...withModules('group'), sanitize: { unpublishedWithNodeAccess: 'keep' } }))[1]).toBe('Unpublished nodes: kept. The module list names group, which decides who reads a node.')
   })

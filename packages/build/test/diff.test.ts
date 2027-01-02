@@ -107,6 +107,38 @@ describe('an article that an editor published', () => {
   })
 })
 
+describe('the links of the index that are no type', () => {
+  const at = (path: string, ...rel: string[]) => ({ href: `https://drupal.invalid${path}`, ...(rel.length ? { meta: { linkParams: { rel } } } : {}) })
+  const withLinks = (links: Files, manifest: Files = {}) => finished({ 'index/en.json': { links: { self: at('/jsonapi'), ...index('node--article').links, ...links } } }, manifest)
+  const none = { added: [], removed: [], changed: [] }
+
+  it('are a change of the shape under a heading of their own, by name alone', async () => {
+    const from = withLinks({ 'log-out': at('/user/logout'), 'menu_items--old': at('/jsonapi/menu_items/old', 'menu_items'), help: at('/help') })
+    const to = withLinks({ 'log-out': at('/leave'), 'menu_items--main': at('/jsonapi/menu_items/main', 'menu_items'), help: at('/help'), currency: at('/jsonapi/currencies') })
+    const { shape } = await found(from, to)
+    expect(shape).toMatchObject({ changed: true, types: { en: { added: ['currency'], removed: [], moved: [] } }, links: { en: { added: ['menu_items--main'], removed: ['menu_items--old'], changed: ['log-out'] } } })
+    const { code, text } = await runOn('diff', from, to, '--shape', '--exit-code')
+    expect(code).toBe(1)
+    expect(text).toContain('### Resource types\n\n- en: added `currency`\n\n### Other links of the index\n\n- en: added `menu_items--main`\n- en: removed `menu_items--old`\n- en: changed `log-out`')
+    expect(text).not.toMatch(/logout|leave/)
+  })
+
+  it('are no change where they are the same', async () => {
+    const links = { 'log-out': at('/user/logout') }
+    expect((await found(withLinks(links), withLinks(links))).shape).toMatchObject({ changed: false, types: {}, links: {} })
+  })
+
+  it('are told by a relation that is new on the same address too', async () => {
+    expect((await found(withLinks({ help: at('/help') }), withLinks({ help: at('/help', 'about') }))).shape.links).toEqual({ en: { ...none, changed: ['help'] } })
+  })
+
+  it('are told from types below an origin with a path', async () => {
+    const manifest = { origin: 'https://drupal.invalid/site' }
+    const { shape } = await found(withLinks({}, manifest), withLinks({ 'node--page': at('/site/es/jsonapi/node/page'), 'log-out': at('/site/user/logout') }, manifest))
+    expect(shape).toMatchObject({ types: { en: { added: ['node--page'] } }, links: { en: { ...none, added: ['log-out'] } } })
+  })
+})
+
 describe('a change of the shape', () => {
   it('fails --exit-code with 1, and names the type and the fields that an update renamed', async () => {
     const from = finished({ [ARTICLES]: [article(1, { field_summary: 'a' }), article(2, { field_summary: null })] })
@@ -330,6 +362,12 @@ describe('snapshots that were not made alike', () => {
     const limits = { limits: { 'node--article': { newest: 2 } } }
     expect((await found(made(limits), made(limits))).unlike).toEqual([])
     expect(first((await runOn('diff', made(limits), made(limits))).text)).toEqual(['Limited to some of their resources, so the ones that came or went are counted and not named: `node--article`.'])
+  })
+
+  it('does not take how many resources a limited type has for a limit', async () => {
+    const limited = (kept: number, more: Files = {}) => made({ limits: { 'node--article': { newest: 5, kept, of: kept + 9, ...more } } })
+    expect((await found(limited(4), limited(5))).unlike).toEqual([])
+    expect((await found(limited(5), limited(5, { order: 'first' }))).unlike).toEqual([{ what: 'limits', from: { 'node--article': { newest: 5 } }, to: { 'node--article': { newest: 5, order: 'first' } } }])
   })
 })
 

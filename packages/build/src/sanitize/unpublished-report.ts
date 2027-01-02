@@ -54,7 +54,7 @@ const nodeAccessWarnings = ({ setting, types, leftWhole, nodeAccess: { modules, 
   return [
     ...(modules.length && setting !== 'drop' && beside === 'drop' && (left || !keepsNodes) ? [`${start} a snapshot cannot hold its rules. Unpublished nodes left out: ${left}${others}. Set \`sanitize.unpublishedWithNodeAccess\` to \`keep\` to keep them with the built-in rules.`] : []),
     ...(modules.length && keepsNodes ? [`${start} the snapshot has the built-in rules for the unpublished ones that it holds. The site can refuse a node that the mock shows, and the other way around.`] : []),
-    ...(!checked && keepsNodes ? ['The config names no module, so nothing tells whether the site has one that decides who reads a node, such as Group. The rules for unpublished nodes can then differ from the site\'s. Set `composerDir`, or list the modules in `drupal.modules`.'] : []),
+    ...(!checked && keepsNodes ? ['The config names no module with its version, so nothing tells whether the site has one that decides who reads a node, such as Group. The rules for unpublished nodes can then differ from the site\'s. Set `composerDir`, or list the modules in `drupal.modules`.'] : []),
   ]
 }
 

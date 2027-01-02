@@ -32,6 +32,18 @@ export interface TypeReport {
   unpublished?: number
 }
 
+/** A type that has more resources than were read of it. */
+export interface LimitReport {
+  type: string
+  /** The limit, such as `newest 500`. */
+  rule: string
+  /** Set where the site did not sort the type by its creation time. */
+  order?: 'first'
+  kept: number
+  /** How many the reader gets, where the pages that were read tell. */
+  of?: number
+}
+
 /** What became of the public files, in counts and in bytes. */
 export interface FilesReport {
   /** The `files.mode` of the config. */
@@ -61,6 +73,8 @@ export interface Report {
   /** The requests that were sent, by method and family of paths. */
   requests: Array<{ method: string, family: string, count: number }>
   types: TypeReport[]
+  /** The types that were read as far as a limit and have more. */
+  limits: LimitReport[]
   /** The types that no rule names and a visitor reads nothing of, with what keeps each. */
   leftByDefault: Array<{ type: string, read: number, keepWith: string }>
   replaced: Array<{ field: string, rule: string, resources: number, answers: number }>
@@ -86,7 +100,7 @@ export interface Report {
   /** How many accounts that are not in the snapshot had their names and addresses looked for too. */
   accountsSearched: number
   /** The recorded routes and the requests file. */
-  recordings: { routesRewritten: number, routesLeft: number, referencesEmptied: number, pagesReplaced: number, requestsLeft: RequestsLeft }
+  recordings: { routesRewritten: number, routesLeft: number, routesPastLimit: number, referencesEmptied: number, pagesReplaced: number, requestsLeft: RequestsLeft }
   files: FilesReport
   unusedRules: string[]
   /** What the snapshot holds of resources that it does not have. */
@@ -113,6 +127,10 @@ const leftText = (left: Record<string, number> = {}): string => Object.entries(l
 const linksLine = (left: Report['administratorLinks']): string => left.length
   ? `Resources that lost links a visitor does not get: ${left.reduce((sum, { resources }) => sum + resources, 0)}. By type: ${left.map(({ type, resources, links }) => `${code(type)} ${resources} (${links.map(code).join(', ')})`).join(', ')}.`
   : 'No resource lost a link that a visitor does not get.'
+
+/** The section on the limited types, where there are any. */
+const limitSections = ({ limits }: Report): string[][] => limits.length ? [['## Limited types', 'Collections of these types in the mock hold fewer resources than the site\'s, so their counts and pages differ. The rest was not read. A kept resource can refer to one that was not read, and a part of content that nothing refers to can belong to one.',
+  ...table(['Type', 'Limit', 'Read in', 'Kept', 'On the site'], limits.map(({ type, rule, order, kept, of }) => [code(type), rule, order ? 'the order of the site, as it does not sort the type by its creation time' : rule.startsWith('newest') ? 'the newest first' : 'the order of the site', kept, of ?? 'more']), 'None.')]] : []
 
 const typeSections = ({ types, leftByDefault, administratorOnly, administratorLinks, unpublished, unreferenced }: Report): string[][] => [
   ['## Types', 'What was read of each type and what is in the snapshot. A resource counts once, in however many languages it is.',
@@ -152,10 +170,11 @@ const fileLines = ({ placeholders, left, renamed }: FilesReport): string[] => [
   ...Object.entries(left).map(([reason, count]) => `Left out: ${count}, ${reason}`),
 ]
 
-const recordingSections = ({ recordings: { routesRewritten, routesLeft, referencesEmptied, pagesReplaced, requestsLeft }, files, unusedRules, requests, outside, lacks }: Report): string[][] => [
+const recordingSections = ({ recordings: { routesRewritten, routesLeft, routesPastLimit, referencesEmptied, pagesReplaced, requestsLeft }, files, unusedRules, requests, outside, lacks }: Report): string[][] => [
   ['## Recorded answers',
     `- Routes rewritten, as they had something that is left out: ${routesRewritten}`,
     `- Routes left out, as they were about that alone: ${routesLeft}`,
+    ...(routesPastLimit ? [`- Routes left out, as their answers have resources past a limit: ${routesPastLimit}`] : []),
     `- References to something left out, which were emptied: ${referencesEmptied}`,
     `- HTML pages replaced by a fixed one: ${pagesReplaced}`,
     `- Recorded requests left out: ${totalOf(requestsLeft)}`,
@@ -179,6 +198,7 @@ export const markdownOf = (report: Report): string => {
     ['# What this snapshot holds', `Made by ${tool} on ${date}, reading as ${access === 'administrator' ? 'an administrator' : 'a visitor'}. The snapshot is ${sanitizedWith(profile)}.`, 'This report has names and counts, and no value from the site. A snapshot is a copy of the site\'s data, and whoever shares it is responsible for it.'],
     ['## Warnings', ...list(warnings, 'None.')],
     ...fieldSections(report).slice(0, 1),
+    ...limitSections(report),
     ...typeSections(report),
     ...fieldSections(report).slice(1),
     sweepSection(report),

@@ -22,7 +22,7 @@ import { totalOf } from '../sanitize/findings.ts'
 import type { SanitizeRules } from '../sanitize/policy.ts'
 import { skippedTable, totalsOf } from '../site/ledger.ts'
 import { noticesOf, politenessOf } from './politeness.ts'
-import { loadConfig, optionsOf, withLedger } from './shared.ts'
+import { loadConfig, optionsOf, UNKNOWN, withLedger } from './shared.ts'
 import type { CommandIo, Environment } from './shared.ts'
 
 const AUTHOR = 'The `author` command does that. `record` only reads the site.'
@@ -117,8 +117,8 @@ export const recordCommand = async (path: string, env: Environment, io: CommandI
     refuseAuthoring(written)
   }), io)
   const { sanitize = {}, ...given } = optionsOf(config, io.stdout)
-  // A list from a lock file always has something, so an empty one was written by hand.
-  const modulesUnknown = !config.composerDir && !Object.keys(given.drupal.modules).length
+  // `init` writes the modules that it found by looking at the site as `unknown`, and there can be others.
+  const modulesUnknown = !config.composerDir && Object.values(given.drupal.modules).every((version) => version === UNKNOWN)
   const options = { hiddenFields: true, ...given, ...(modulesUnknown ? { modulesUnknown } : {}), ...(off ? {} : { sanitize }) }
   const kept = keptWarnings(sanitize)
   const warnings = [...(mayBeProduction(config.baseUrl) ? ['The site may be production. Record a copy of it where there is one.'] : []), ...(off ? [UNSANITIZED] : kept)]
@@ -132,7 +132,7 @@ export const recordCommand = async (path: string, env: Environment, io: CommandI
   }
   let context: RecordContext | undefined
   await withLedger(io, async (setup) => {
-    context = await createContext(options, { ...setup, mode: 'read-only' })
+    context = await createContext(options, { ...setup, mode: 'read-only' }, io.progress)
     if (context.hasToken) await checkToken(context)
     await recordSite(context)
     if (flags.has('--strict')) refuseFindings(context)

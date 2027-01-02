@@ -89,7 +89,7 @@ describe('the shipped schema and the validator', () => {
 
   it('refuse a number below the least the schema takes', () => {
     const least = values(schema).filter(({ item }) => item.minimum !== undefined)
-    expect(least.map(({ path }) => path)).toEqual(['delayMs', 'maxRequests', 'stopAfterErrors', 'stopAfterSlow', 'slowMs', 'timeoutMs'].map((key) => `politeness.${key}`).concat('sanitize.users.named[0]', 'files.maxFileBytes', 'files.maxTotalBytes'))
+    expect(least.map(({ path }) => path)).toEqual(['delayMs', 'maxRequests', 'stopAfterErrors', 'stopAfterSlow', 'slowMs', 'timeoutMs'].map((key) => `politeness.${key}`).concat('sanitize.users.named[0]', 'files.maxFileBytes', 'files.maxTotalBytes', 'limits.any.newest', 'limits.any.first'))
     expect(validate({ ...base, politeness: { delayMs: 0 } }, schema)).toEqual([])
     expect(validate({ ...base, politeness: { delayMs: -1 } }, schema)).toEqual(['`politeness.delayMs` must be 0 or more.'])
   })
@@ -136,7 +136,7 @@ describe('the shipped schema and the validator', () => {
     // The compiler refuses this list when an option is added to the config's type and not here.
     const read: Record<keyof Config, boolean> = {
       baseUrl: true, out: true, preset: true, languages: true, defaultLanguage: true, drupal: true, origin: true, auth: true,
-      skipTypes: true, politeness: true, routes: true, identities: true, accountAccess: true, canvasPreview: true, oracleOut: true,
+      skipTypes: true, limits: true, politeness: true, routes: true, identities: true, accountAccess: true, canvasPreview: true, oracleOut: true,
       oracleFile: true, writesFile: true, composerDir: true, patched: true, drush: true, excludeUsers: true, allowProduction: true, allowHttpCredentials: true, hiddenFields: true, sanitize: true, files: true,
       oracle: false, exclude: false, phantomData: false, negotiation: false, log: false, modulesUnknown: false,
     }
@@ -178,7 +178,7 @@ describe('what a problem says', () => {
   })
 
   it('suggests nothing far off, and no key the config has already', () => {
-    expect(validate({ ...base, replay: {}, limits: {}, names: 'q' }, schema)).toEqual(['replay', 'limits', 'names'].map((key) => `\`${key}\` is not a known key.`))
+    expect(validate({ ...base, replay: {}, bounds: {}, names: 'q' }, schema)).toEqual(['replay', 'bounds', 'names'].map((key) => `\`${key}\` is not a known key.`))
   })
 
   it('knows no key by what every object inherits', () => {

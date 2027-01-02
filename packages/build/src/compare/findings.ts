@@ -35,6 +35,8 @@ export interface Shape {
    * among those added or removed that the snapshot has in its index alone.
    */
   types: Record<string, { added: string[], removed: string[], moved: string[], leftOut: string[] }>
+  /** The links of the index that a module added and that lead to no type, by language. */
+  links: Record<string, { added: string[], removed: string[], changed: string[] }>
   /** By type. */
   fields: Record<string, FieldChanges>
   references: ReferenceChange[]
@@ -84,7 +86,7 @@ export type Unlike =
   | { what: 'unknown', from: 'recorded' | null, to: 'recorded' | null }
   | { what: 'policy' } & Change<Pick<SnapshotBlock['sanitize'], 'sanitized' | 'policy'>>
   | { what: 'access' } & Change<SnapshotBlock['access']>
-  | { what: 'limits' } & Change<SnapshotBlock['limits']>
+  | { what: 'limits' } & Change<object>
   | { what: 'files' } & Change<SnapshotBlock['files']>
 
 export interface Findings {

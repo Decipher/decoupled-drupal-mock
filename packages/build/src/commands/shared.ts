@@ -11,6 +11,7 @@ import { readJson } from '../config/json.ts'
 import { checkValues } from '../config/values.ts'
 import { ConfigError } from '../exit.ts'
 import type { ClientSetup, GivenOptions, RecordOptions } from '../record/context.ts'
+import type { Progress } from '../record/progress.ts'
 import type { SiteClient } from '../site/client.ts'
 import { tableOf } from '../site/ledger.ts'
 
@@ -22,6 +23,8 @@ export interface CommandIo {
   stderr: (line: string) => void
   /** Waits between requests. A test gives its own, so it need not wait. */
   sleep?: ClientSetup['sleep'] | undefined
+  /** Prints how far a recording is. A caller without it gets the other lines alone. */
+  progress?: Progress | undefined
 }
 
 export type Environment = Record<string, string | undefined>
@@ -46,8 +49,8 @@ export const loadConfig = (path: string, env: Environment, io: CommandIo, check?
   return read.config
 }
 
-/** The install profile of a config that names none. No visitor can read it, and the mock does nothing with it. */
-const UNKNOWN_PROFILE = 'unknown'
+/** The install profile of a config that names none, and the version of a module that is known by name alone. No visitor can read either. */
+export const UNKNOWN = 'unknown'
 
 /** The versions a config states by hand, which the mock cannot do without. */
 const statedIn = ({ core, modules }: Partial<RecordOptions['drupal']>): Pick<RecordOptions['drupal'], 'core' | 'modules'> => {
@@ -61,8 +64,8 @@ const statedIn = ({ core, modules }: Partial<RecordOptions['drupal']>): Pick<Rec
 }
 
 /** What the site really runs, from its own lock file, so a preset cannot misstate it. Patches are applied by composer. */
-const drupalOf = ({ drupal: given, composerDir, patched }: Config): RecordOptions['drupal'] => {
-  const drupal = { ...given, profile: given?.profile ?? UNKNOWN_PROFILE }
+export const drupalOf = ({ drupal: given, composerDir, patched }: Pick<Config, 'drupal' | 'composerDir' | 'patched'>): RecordOptions['drupal'] => {
+  const drupal = { ...given, profile: given?.profile ?? UNKNOWN }
   if (!composerDir) {
     if (patched) throw new ConfigError('`patched` reads the patches from composer: set `composerDir` too.')
     return { ...drupal, ...statedIn(drupal) }

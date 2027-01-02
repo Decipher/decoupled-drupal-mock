@@ -17,6 +17,8 @@ const GIVE = 'Give each langcode and its URL prefix as `languages`, and one of t
 
 /** What the site says of its languages. */
 interface Listed {
+  /** Whether the site has a list of languages that this reader may not read. */
+  hidden: boolean
   /** The language it answers in where no prefix asks for one. */
   main: string
   /** Its languages, but for the ones Drupal locks, which are for content without a language. */
@@ -55,18 +57,17 @@ const readList = async ({ client, pathOf }: Pick<Asked, 'client' | 'pathOf'>, fi
 }
 
 /** Asks for the list, and reads the default language from the answer, whatever that is. */
-const askList = async ({ client, pathOf, log }: Asked): Promise<Listed> => {
+const askList = async ({ client, pathOf }: Pick<Asked, 'client' | 'pathOf'>): Promise<Listed> => {
   const answer = await client.get(LIST, {}, [LANGUAGE])
   checkIndex(LIST, answer)
   const main = answer.headers[LANGUAGE]
   if (!main) throw new ConfigError(`${LIST} does not say which language it is in, so the languages of the site are not known. ${GIVE}`)
-  if (answer.status === 404) return { main, langcodes: [main], prefix: undefined }
+  if (answer.status === 404) return { main, langcodes: [main], prefix: undefined, hidden: false }
   let rows = await readList({ client, pathOf }, answer, {})
   if (!rows.length && 'authorization' in client.authorized()) rows = await readList({ client, pathOf }, await client.get(LIST, client.authorized()), client.authorized())
   const langcodes = rows.map(attributesOf).flatMap(({ drupal_internal__id: langcode, locked }) => langcode && !locked ? [langcode] : [])
-  if (!langcodes.length) log(`The site has a list of languages that this reader may not read, so only ${main} is recorded. Name the others in \`languages\`, with it.`)
   const link = (rows[0]?.links as { self?: { href: string } } | undefined)?.self
-  return { main, langcodes: langcodes.length ? langcodes : [main], prefix: link && /^(?:\/([^/]+))?\/jsonapi\//.exec(pathOf(link.href))?.[1] }
+  return { main, langcodes: langcodes.length ? langcodes : [main], prefix: link && /^(?:\/([^/]+))?\/jsonapi\//.exec(pathOf(link.href))?.[1], hidden: !langcodes.length }
 }
 
 /** Whether the index under a langcode answers in that language, as it does where the prefix is the langcode. */
@@ -75,17 +76,38 @@ const isPrefix = async (client: SiteClient, langcode: string): Promise<boolean> 
   return status === 200 && headers[LANGUAGE] === langcode
 }
 
-/** The prefix of each language, with the default one first. */
-const prefixesOf = async (client: SiteClient, { main, langcodes, prefix }: Listed, defaultLanguage: string): Promise<Record<string, string>> => {
+/** The prefix of each language, with the default one first. One whose prefix is not known goes to `unplaced`. */
+const prefixesOf = async (client: SiteClient, { main, langcodes, prefix }: Listed, defaultLanguage: string, unplaced: (langcode: string) => void): Promise<Record<string, string>> => {
   const languages: Record<string, string> = {}
   for (const langcode of new Set([defaultLanguage, ...langcodes.toSorted()])) {
     if (langcode === main && prefix) languages[langcode] = prefix
     else if (await isPrefix(client, langcode)) languages[langcode] = langcode
     // What answers without a prefix is the language of the site itself.
     else if (langcode === main) languages[langcode] = ''
-    else throw new ConfigError(`${indexPath(langcode)} does not answer in ${langcode}, so the prefix of that language is not known. ${GIVE}`)
+    else unplaced(langcode)
   }
   return languages
+}
+
+/** What a site tells of its languages, for whoever can be asked for the rest. */
+export interface Learned extends Pick<RecordOptions, 'languages' | 'defaultLanguage'> {
+  /** The languages that it lists and whose prefix is not their langcode. */
+  unplaced: string[]
+  /** Whether it has a list that this reader may not read. */
+  hidden: boolean
+}
+
+/**
+ * Learns what a site tells of its languages, and leaves out what it does not.
+ *
+ * @param asked - What the site is asked with.
+ * @throws {ConfigError} When no answer names a language.
+ */
+export const learnLanguages = async (asked: Pick<Asked, 'client' | 'pathOf'>): Promise<Learned> => {
+  const listed = await askList(asked)
+  const unplaced: string[] = []
+  const languages = await prefixesOf(asked.client, listed, listed.main, (langcode) => { unplaced.push(langcode) })
+  return { languages, defaultLanguage: listed.main, unplaced, hidden: listed.hidden }
 }
 
 /**
@@ -101,12 +123,15 @@ export const settleLanguages = async (asked: Asked, { languages: given, defaultL
   const known = named ?? (names.length === 1 ? names[0] : undefined)
   if (given && known) return { ...options, languages: given, defaultLanguage: known }
   const listed = await askList(asked)
+  if (listed.hidden) asked.log(`The site has a list of languages that this reader may not read, so only ${listed.main} is recorded. Name the others in \`languages\`, with it.`)
   if (given) {
     if (!Object.hasOwn(given, listed.main)) throw new ConfigError(`The site answers in ${listed.main}, which \`languages\` does not have. Add it there, or give \`defaultLanguage\`.`)
     return { ...options, languages: given, defaultLanguage: listed.main }
   }
   const defaultLanguage = known ?? listed.main
-  const languages = await prefixesOf(asked.client, listed, defaultLanguage)
+  const languages = await prefixesOf(asked.client, listed, defaultLanguage, (langcode) => {
+    throw new ConfigError(`${indexPath(langcode)} does not answer in ${langcode}, so the prefix of that language is not known. ${GIVE}`)
+  })
   asked.client.addPrefixes(Object.values(languages))
   asked.log(`Languages, as the site has them: ${Object.entries(languages).map(([langcode, prefix]) => `${langcode} (${prefix ? `/${prefix}` : 'no prefix'})`).join(', ')}. The default is ${defaultLanguage}.`)
   return { ...options, languages, defaultLanguage }

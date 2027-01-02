@@ -19,6 +19,7 @@ An update changes the shape of an API, and an editor changes its content. `diff`
 | Drupal, its profile, its modules and their patches                |                                                            |
 | The languages and their prefixes                                  |                                                            |
 | The resource types of the index, and the ones that moved          | The resources that were added, removed or changed          |
+| The other links of the index, which a module added                |                                                            |
 | The fields of each type, and the ones that hold another kind      | Which fields differ, and in how many resources             |
 | What the references of a field have in their meta                 |                                                            |
 | The rules for what a visitor or an account may read               | Which resources those rules allow                          |
@@ -30,6 +31,7 @@ Some of these need a closer look:
 
 - **Fields:** a type is compared when both snapshots have a resource of it. A field without a value has no kind, and neither has an empty list, as PHP writes an empty map as one. A relationship is a reference or a list of references.
 - **References:** a module can add a property to references, and JSON:API then writes it into the `meta` of each. It is shape when every reference of a field has the key in one snapshot and none has it in the other. The key is then left out where resources and recorded answers are compared. When only some references gained it, it is content.
+- **Other links of the index:** a module can add a link to `/jsonapi` that leads to no type. It is named when it is new or gone, or when anything in it differs, without its address. One that looks like a type's is still listed as a type.
 - **Visitor access:** publishing an article gives a visitor one more resource, which is content. It is shape when a field is gone from every resource, when the type can't be listed any more, or when a resource can't be read that is published as before.
 - **Router and Canvas lookups:** each asks for one page, so its status can follow that page. It is content when a resource came or went, was published or got another path. When nothing of that happened it is shape, and so is a lookup that starts to fail with a 5xx. `record` also asks Canvas for a path that no site has, for one that it refuses and with a token that it doesn't know. Those ask for no page, so their status is always shape.
 
@@ -57,7 +59,7 @@ A difference can come from how a snapshot was made and not from the site. So `di
 
 - The access level.
 - The sanitization policy. A field that is replaced in one of them alone shows as changed.
-- The limits.
+- The limits. How many resources a limited type has is no difference.
 - The mode of the public files.
 
 A type that is new in the index can be one that the new snapshot leaves out. `diff` says so when the manifest does:
@@ -113,6 +115,7 @@ Every list is whole, where the Markdown cuts a long one of the content. `from` i
 | `shape.drupal`                | `core` and `profile` as `{ from, to }` when they changed, `modules` and the modules in `patches`                                                                             |
 | `shape.languages`             | `added`, `removed`, `prefixes` and `default`                                                                                                                                 |
 | `shape.types`                 | By language, the types that were `added`, `removed` or `moved`. `leftOut` has the added or removed ones that a snapshot has in its index alone                               |
+| `shape.links`                 | By language, the links of the index to something else than a type that were `added`, `removed` or `changed`                                                                  |
 | `shape.fields`                | By type, the fields that were `added` or `removed`, and `kinds` with the kinds of each side                                                                                  |
 | `shape.references`            | `{ key, change, everywhere, fields }` for each key that references `gained` or `lost` in their `meta`. `everywhere` is when that is every field with references              |
 | `shape.access`                | The types under `visitor`, by language, and the ids of `accounts`                                                                                                            |
@@ -150,9 +153,19 @@ It counts the mismatches by their kind, then prints each request with the first 
 
 | Exit code | When                                                                     |
 | --------- | ------------------------------------------------------------------------ |
-| 0         | No answer of the mock differs                                            |
+| 0         | No answer differs, or only the empty lists described below do            |
 | 1         | There is no whole snapshot in the folder, or it has no recorded requests |
 | 3         | At least one is answered in another way                                  |
+
+One difference is counted apart, and doesn't give exit code 3 by itself:
+
+```text
+An empty list with its links in another language, as Drupal was seen to answer: 6
+```
+
+This was seen in recordings of a site with two languages. Lists that were asked for under `/es` and had nothing in them came with links under `/en`. Drupal may keep an empty list in its cache without the language, but nobody has tried that on a cleared cache. The mock gives the links under the prefix that was asked for.
+
+A request is counted there when the recorded list is empty and everything but the prefix in its top-level `links` is as the mock has it. The prefix has to be that of another language in the snapshot. A request with any further difference is a mismatch.
 
 These are the rules that this repository holds its presets to:
 

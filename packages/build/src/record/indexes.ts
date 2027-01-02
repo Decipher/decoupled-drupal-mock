@@ -4,12 +4,14 @@
 
 import type { Document } from 'decoupled-drupal-mock'
 import { ConfigError } from '../exit.ts'
+import { splitLinks } from '../index-links.ts'
+import type { IndexLinks } from '../index-links.ts'
 import { SKIPPED } from '../site/client.ts'
 import type { SiteAnswer, SiteClient } from '../site/client.ts'
 import { SiteError } from '../site/errors.ts'
 
-/** What an index links, by type. */
-export type IndexLinks = Record<string, { href: string } | null>
+/** The links of an index: the ones to resource types, and the names of the ones a module added for something else. */
+export interface SplitLinks { types: IndexLinks, others: string[] }
 
 /** The path of the index under a language's prefix. */
 export const indexPath = (prefix: string): string => `${prefix ? `/${prefix}` : ''}/jsonapi`
@@ -47,28 +49,31 @@ export const readIndexes = async (client: SiteClient, languages: Record<string, 
   return indexes
 }
 
+/** The line that names a link of the index which is not followed, in the plan and in the log. */
+export const notAType = (name: string): string => `  ${name}: not a type, not read`
+
 /**
- * The types an index links.
+ * The types an index links, and the names of its other links.
  *
  * @param index - The index, as the site answered it.
  * @param langcode - The language it was asked in.
  * @param lang - That language's prefix with its slash, or nothing.
  * @param pathOf - Gives a link as a path on the site.
- * @returns The links.
- * @throws {SiteError} When the answer is no index, or links another language.
+ * @returns The links, without the one to the index itself.
+ * @throws {SiteError} When the answer is no index, or links a type in another language.
  */
-export const linksOf = (index: SiteAnswer, langcode: string, lang: string, pathOf: (href: string) => string): IndexLinks => {
+export const linksOf = (index: SiteAnswer, langcode: string, lang: string, pathOf: (href: string) => string): SplitLinks => {
   if (index.status !== 200) throw new SiteError(`${lang}/jsonapi answered ${index.status}.`)
   // An installer or a login page also answers 200, and an empty dump would look like a build.
   if (!(index.body as Document | undefined)?.links) throw new SiteError(`${lang}/jsonapi is not a JSON:API index: is Drupal installed, with JSON:API on?`)
-  const links = ((index.body as Document).links || {}) as IndexLinks
+  const { types, others } = splitLinks((index.body as Document).links!, pathOf)
   // Following such a link would record one language as another.
   if (lang) {
-    for (const [type, link] of Object.entries(links)) {
-      if (type === 'self' || !link?.href) continue
+    for (const [type, link] of Object.entries(types)) {
+      if (!link?.href) continue
       const path = pathOf(link.href)
       if (!path.startsWith(`${lang}/`)) throw new SiteError(`${lang}/jsonapi links ${type} to ${path}, outside ${langcode}. Rebuild Drupal's caches and build again.`)
     }
   }
-  return links
+  return { types, others: Object.keys(others).sort() }
 }

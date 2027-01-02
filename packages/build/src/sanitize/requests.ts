@@ -10,6 +10,7 @@ export const REASONS = {
   replaced: 'it filters or sorts by a field with a replaced value',
   named: 'its URL has a value that was replaced',
   skipped: 'it asks for a type that is left out or a path the config skips, so it was not sent',
+  limited: 'it goes by resources past a limit, which were not read',
 } as const
 export type Reason = keyof typeof REASONS
 
@@ -23,6 +24,8 @@ export interface QueryRules {
   emptied: ReadonlySet<string>
   /** The path of each replaced value, by type. */
   replaced: ReadonlyMap<string, ReadonlySet<string>>
+  /** Whether the config skips a type. The references to one stay, and the snapshot has no resource of it. */
+  isSkipped: (type: string) => boolean
 }
 
 /** Finds the types each relationship of some resources leads to. */
@@ -82,16 +85,19 @@ export const askedPaths = (search: string): string[] => {
 
 const overlap = (one: string, other: string): boolean => one === other || one.startsWith(`${other}.`) || other.startsWith(`${one}.`)
 
-/** Follows one path from a type, through its relationships. */
-const judgePath = (path: string[], types: Iterable<string>, rules: QueryRules): Reason | undefined => {
+/** Follows one path from a type, through its relationships. `reached` is set for the types that one leads to. */
+const judgePath = (path: string[], types: Iterable<string>, rules: QueryRules, reached = false): Reason | undefined => {
   const [field, ...rest] = path
   if (field === undefined) return undefined
   const [entity, only] = field.split(':')
-  if (entity === 'entity') return judgePath(rest, only ? [...types].filter((type) => type.split('--')[0] === only) : types, rules)
+  if (entity === 'entity') return judgePath(rest, only ? [...types].filter((type) => type.split('--')[0] === only) : types, rules, reached)
   for (const type of types) {
+    if (reached && rules.isSkipped(type)) return 'dropped'
     if (rules.emptied.has(`${type}.${field}`)) return 'dropped'
     if ([...rules.replaced.get(type) ?? []].some((replaced) => overlap(replaced, path.join('.')))) return 'replaced'
-    const reason = judgePath(rest, rules.relations.get(type)?.get(field) ?? [], rules)
+    // The id and the meta of a target are in the reference itself. Anything else is read of the target.
+    const targets = rest[0] === 'id' || rest[0] === 'meta' ? [] : rules.relations.get(type)?.get(field) ?? []
+    const reason = judgePath(rest, targets, rules, true)
     if (reason) return reason
   }
   return undefined
@@ -99,7 +105,7 @@ const judgePath = (path: string[], types: Iterable<string>, rules: QueryRules): 
 
 /**
  * Finds why the query of a request cannot be answered as the site did: it goes by a field with a replaced value, or
- * through a relationship that lost a reference.
+ * through a relationship that lost a reference or leads to a type that was not read.
  *
  * @param search - The query, without its `?`.
  * @param types - The types it asks for.
@@ -114,7 +120,37 @@ export const judgeQuery = (search: string, types: Iterable<string>, rules: Query
 }
 
 /** Where the collections of a language are: the path of each type, and the language's prefix with its slash. */
-export interface Collections { lang: string, paths: Record<string, string> }
+export interface Collections { lang: string, isDefault: boolean, paths: Record<string, string> }
+
+/** What a path below a collection is of: its type, and the resource and the relationship it names. */
+export interface Place { lang: string, type: string, id?: string | undefined, field?: string | undefined }
+
+/** Finds the collection of one language that a path is, or is below. A slash at its end says nothing, as in the mock. */
+const placeIn = (pathname: string, { lang, paths }: Collections, startOf: (path: string) => string): Place | undefined => {
+  for (const [type, path] of Object.entries(paths)) {
+    const start = startOf(path)
+    if (pathname !== start && !pathname.startsWith(`${start}/`)) continue
+    const [id, field] = pathname.slice(start.length).split('/').filter(Boolean)
+    return { lang, type, id, field }
+  }
+  return undefined
+}
+
+/**
+ * Finds the collection that a path is, or is below. The default language answers without its prefix too, where no
+ * language has the path as it is.
+ *
+ * @param pathname - The path of a request.
+ * @param collections - The collections of each language.
+ */
+export const placeOf = (pathname: string, collections: Collections[]): Place | undefined => {
+  for (const one of collections) {
+    const place = placeIn(pathname, one, (path) => path)
+    if (place) return place
+  }
+  const main = collections.find(({ isDefault }) => isDefault)
+  return main && placeIn(pathname, main, (path) => path.startsWith(`${main.lang}/`) ? path.slice(main.lang.length) : path)
+}
 
 /**
  * The types a request asks for. A path below a resource asks for what its relationship leads to. For any other path the
@@ -126,14 +162,8 @@ export interface Collections { lang: string, paths: Record<string, string> }
  * @param relations - The relationships of the site.
  */
 export const askedTypes = (pathname: string, body: unknown, collections: Collections[], relations: Relations): string[] => {
-  for (const { lang, paths } of collections) {
-    for (const [type, path] of Object.entries(paths)) {
-      const below = [path, path.startsWith(`${lang}/`) ? path.slice(lang.length) : path].filter((start) => pathname === start || pathname.startsWith(`${start}/`)).map((start) => pathname.slice(start.length))[0]
-      if (below === undefined) continue
-      const [, , field] = below.split('/')
-      return field === undefined ? [type] : [...relations.get(type)?.get(field) ?? []]
-    }
-  }
+  const place = placeOf(pathname, collections)
+  if (place) return place.field === undefined ? [place.type] : [...relations.get(place.type)?.get(place.field) ?? []]
   const types = listedTypes(body)
   return types.length ? [...new Set(types)] : [...relations.keys()]
 }

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import type { Resource } from 'decoupled-drupal-mock'
-import { askedPaths, askedTypes, heldDropped, judgeQuery, relationsOf } from '../src/sanitize/requests'
+import { askedPaths, askedTypes, heldDropped, judgeQuery, placeOf, relationsOf } from '../src/sanitize/requests'
 import { closeServers } from './serve'
 import { recordSiteOf, resource, row } from './sanitize-site'
 import type { Row, Site } from './sanitize-site'
@@ -10,11 +10,11 @@ afterEach(closeServers)
 const to = (type: string, id: string) => ({ data: { type, id } })
 const resources: Resource[] = [
   resource('node--page', 'a', {}, { uid: to('user--user', 'sam'), tags: { data: [{ type: 'taxonomy_term--tags', id: 't' }] }, none: { data: null } }),
-  resource('taxonomy_term--tags', 't', {}, { uid: to('user--user', 'sam') }),
+  resource('taxonomy_term--tags', 't', {}, { uid: to('user--user', 'sam'), parent: { data: [{ type: 'node--page', id: 'a' }] } }),
   resource('user--user', 'sam'),
 ]
 const relations = relationsOf(resources)
-const rules = { relations, emptied: new Set(['node--page.owner']), replaced: new Map([['user--user', new Set(['name', 'mail'])], ['node--page', new Set(['settings.token'])]]) }
+const rules = { relations, emptied: new Set(['node--page.owner']), replaced: new Map([['user--user', new Set(['name', 'mail'])], ['node--page', new Set(['settings.token'])]]), isSkipped: (type: string) => type === 'taxonomy_term--tags' }
 
 describe('the paths a query goes by', () => {
   it.each([
@@ -34,9 +34,15 @@ describe('a query', () => {
     ['sort=name.value', 'user--user', 'replaced'],
     ['filter[uid.name]=x', 'node--page', 'replaced'],
     ['filter[uid.entity:user.name]=x', 'node--page', 'replaced'],
-    ['filter[tags.0.entity.uid.mail]=x', 'node--page', 'replaced'],
+    ['filter[parent.0.entity.uid.mail]=x', 'taxonomy_term--tags', 'replaced'],
+    ['filter[tags.0.entity.uid.mail]=x', 'node--page', 'dropped'],
     ['filter[settings]=x', 'node--page', 'replaced'],
     ['filter[owner.id]=x', 'node--page', 'dropped'],
+    ['filter[tags.name]=x', 'node--page', 'dropped'],
+    ['filter[tags.0.entity:taxonomy_term.id]=x', 'node--page', 'dropped'],
+    ['filter[tags.0.meta.drupal_internal__target_id]=1&filter[tags.id]=t', 'node--page', undefined],
+    // One that asks for the type itself goes by nothing that leads to it.
+    ['sort=name', 'taxonomy_term--tags', undefined],
     ['filter[uid.entity:node.name]=x', 'node--page', undefined],
     ['filter[settings.other]=x', 'node--page', undefined],
     ['sort=names', 'user--user', undefined],
@@ -45,16 +51,32 @@ describe('a query', () => {
 })
 
 describe('the types a request asks for', () => {
-  const collections = [{ lang: '/es', paths: { 'node--page': '/es/jsonapi/node/page', 'user--user': '/es/people' } }]
+  const collections = [{ lang: '/es', isDefault: true, paths: { 'node--page': '/es/jsonapi/node/page', 'user--user': '/es/people' } }]
   it.each([
     ['/es/jsonapi/node/page', {}, ['node--page']],
     ['/jsonapi/node/page', {}, ['node--page']],
     ['/es/people/sam', {}, ['user--user']],
+    ['/es/jsonapi/node/page/', {}, ['node--page']],
+    ['/es/jsonapi/node/page/a/', {}, ['node--page']],
     ['/es/jsonapi/node/page/a/tags', {}, ['taxonomy_term--tags']],
     ['/es/jsonapi/node/page/a/nothing', {}, []],
     ['/mine', { data: [resource('user--user', 'sam'), resource('user--user', 'pat')] }, ['user--user']],
     ['/mine', 'text', ['node--page', 'taxonomy_term--tags', 'user--user']],
   ])('of %s are told by its path, or by its answer', (path, body, types) => { expect(askedTypes(path, body, collections, relations)).toEqual(types) })
+
+  const PATH = '/jsonapi/node/page'
+  const at = (lang: string, isDefault: boolean) => ({ lang, isDefault, paths: { 'node--page': `${lang}${PATH}` } })
+  it.each([
+    ['is of the default one, which has no prefix', [at('/es', false), at('', true)], ''],
+    ['is of the default one, which has a prefix too', [at('/es', false), at('/en', true)], '/en'],
+    ['is of the one without a prefix, though another is the default', [at('/en', true), at('', false)], ''],
+    ['is of none where the default one lacks the type', [at('/es', false), { ...at('', true), paths: {} }], undefined],
+  ])('without the prefix of a language %s, in any order', (_, languages, lang) => {
+    for (const order of [languages, [...languages].reverse()]) {
+      expect(placeOf(PATH, order)?.lang).toBe(lang)
+      expect(placeOf(`/es${PATH}/a`, order)).toEqual(languages[0]!.lang === '/es' ? { lang: '/es', type: 'node--page', id: 'a', field: undefined } : undefined)
+    }
+  })
 })
 
 describe('an answer', () => {

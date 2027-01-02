@@ -123,6 +123,8 @@ describe('the command line', () => {
     [['--help=no'], 'The option --help takes no value.'],
     [['record', '--version=hush'], 'The option --version takes no value.'],
     [['author'], '`author` needs a config.'],
+    [['init', '--plan'], '`init` does not take the option --plan.'],
+    [['init', 'a', 'b'], '`init` takes one config, and 2 were given.'],
     [['check'], '`check` needs a snapshot.'],
     [['check', 'a', 'b'], '`check` takes one snapshot, and 2 were given.'],
     [['check', 'a', '--plan'], '`check` does not take the option --plan.'],
@@ -483,8 +485,8 @@ describe('the record command', () => {
     expect(names.filter((name) => /^(site|record|write|authoring|overlay)\b/.test(name))).toEqual(['site/errors.ts'])
   })
 
-  it('reaches no module that signs in, writes to the site or runs drush', () => {
-    const names = reachedBy('commands/record.ts')
+  it.each(['record', 'init'])('reaches from `%s` no module that signs in, writes to the site or runs drush', (command) => {
+    const names = reachedBy(`commands/${command}.ts`)
     expect(names).toEqual(expect.arrayContaining(['site/client.ts', 'record/index.ts', 'config/index.ts']))
     const banned = ['cli.ts', 'crawl.ts', 'commands/author.ts', 'commands/setup.ts', 'commands/setup-shared.ts', 'commands/teardown.ts', 'site/drush.ts', ...readdirSync(join(src, 'authoring')).map((file) => `authoring/${file}`)]
     expect(names.filter((name) => banned.includes(name))).toEqual([])

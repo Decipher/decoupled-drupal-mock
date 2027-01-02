@@ -21,6 +21,7 @@ import { cleanSnapshot } from './clean.ts'
 import type { CleanRules } from './clean.ts'
 import type { LanguageReading, RecordContext } from './context.ts'
 import { configOf } from './hidden-fields.ts'
+import { unusedLimits } from './limits.ts'
 import { resourceAt } from './omissions.ts'
 import { readUsers } from './users.ts'
 import type { AccountsKept } from './users.ts'
@@ -106,6 +107,7 @@ const settleAccounts = (readings: LanguageReading[], isDropped: (target: Resourc
 /** Cleans a recording and logs what that did. */
 const cleanAndLog = (context: RecordContext, rules: CleanRules): ReturnType<typeof cleanSnapshot> => {
   const cleaned = cleanSnapshot(context, rules)
+  cleaned.findings.unusedRules.push(...unusedLimits(context))
   for (const line of cleaningLines(cleaned.findings)) context.log(cleaned.findings.mask(line))
   return cleaned
 }
@@ -119,7 +121,7 @@ export const createSanitizer = (policy: Policy): Sanitizer => {
   let drops = noDrops()
   const decisionOf = (type: string): TypeDecision => drops.decisions.get(type) ?? decideType(policy, type)
   const leavesOut: Sanitizer['leavesOut'] = (type) => decisionOf(type).action === 'drop'
-  const left: RequestsLeft = { dropped: 0, replaced: 0, named: 0, skipped: 0 }
+  const left: RequestsLeft = { dropped: 0, replaced: 0, named: 0, skipped: 0, limited: 0 }
   /** The accounts that are kept. None until that is known, and where all of them are. */
   let users: AccountsKept | undefined
   let moderation: string[] = []

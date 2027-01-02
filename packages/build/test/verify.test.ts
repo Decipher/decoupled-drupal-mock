@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
 import { replay } from '../src/compare/replay'
 import type { RecordedRead } from '../src/compare/answers'
-import { finished, runOn } from './finished'
+import { finished, MANIFEST, runOn } from './finished'
 import type { Files } from './finished'
 import { omitted, recordSiteOf, resource, row } from './sanitize-site'
 import type { Site } from './sanitize-site'
@@ -103,7 +103,7 @@ describe('where two answers first differ', () => {
     const { matched, mismatches } = replay({
       handle: () => { if (mock instanceof Error) throw mock; return { status: 200, headers: {}, body: undefined, ...mock } },
       tokenFor: (name) => { if (name !== 'ann') throw new Error('hush'); return { access: 'given' } },
-    }, [{ request: '/x', status: 200, headers: {}, body: undefined, ...site }])
+    }, [{ request: '/x', status: 200, headers: {}, body: undefined, ...site }], MANIFEST)
     return matched ? 'match' : `${mismatches[0]!.kind} | ${mismatches[0]!.detail}`
   }
   const page = (title: unknown) => ({ data: [{ type: 'node--page', id: 'a', attributes: { title } }] })
@@ -146,7 +146,7 @@ describe('where two answers first differ', () => {
 
   it('asks as the account of a request, and as a visitor without one', () => {
     const asked: unknown[] = []
-    replay({ handle: (...given) => { asked.push(given); return { status: 200, headers: {}, body: '' } }, tokenFor: () => ({ access: 'given' }) }, [read('/a', 200, ''), read('/b', 200, '', { as: 'ann' })])
+    replay({ handle: (...given) => { asked.push(given); return { status: 200, headers: {}, body: '' } }, tokenFor: () => ({ access: 'given' }) }, [read('/a', 200, ''), read('/b', 200, '', { as: 'ann' })], MANIFEST)
     expect(asked).toEqual([['GET', '/a', {}], ['GET', '/b', { authorization: 'Bearer given' }]])
   })
 })

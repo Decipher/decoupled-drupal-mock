@@ -23,6 +23,8 @@ import type { UnpublishedReport } from '../sanitize/unpublished-report.ts'
 import { version } from '../version.ts'
 import { fieldNames } from './access.ts'
 import type { LanguageReading, RecordContext } from './context.ts'
+import { accessWithGaps, keptGaps } from './gaps.ts'
+import { limitReports } from './limits.ts'
 import { NOTHING_ADDED, readMore } from './reader.ts'
 import { whySkipped } from './skip-types.ts'
 import { rolesWithoutAccount, unpublishedReportOf } from './unpublished-report.ts'
@@ -61,7 +63,7 @@ export const typesOf = ({ languages, options }: RecordContext, policy: Policy, {
       ...(count && action !== 'drop' ? { left: { 'published and hidden from visitors': count.hidden, unpublished: count.drafts, ...(count.uncovered ? { 'unpublished, and no rule covers the type': count.uncovered } : {}), ...(count.nodeAccess ? { 'unpublished, beside a node access module': count.nodeAccess } : {}), ...(count.unread ? { 'named by Drupal and read by nobody': count.unread } : {}), ...(count.private ? { 'private files': count.private } : {}), ...(count.unreferenced ? { 'that nothing refers to': count.unreferenced } : {}), ...(count.revisions ? { 'at a revision that nothing refers to': count.revisions } : {}) }, unpublished: count.unpublished - count.drafts - count.uncovered - count.nodeAccess } : {}),
     }
   })
-  const rest = new Set(Object.values(languages).flatMap(({ links }) => Object.keys(links)).filter((type) => type !== 'self' && !decisions.has(type)))
+  const rest = new Set(Object.values(languages).flatMap(({ links }) => Object.keys(links)).filter((type) => !decisions.has(type)))
   return [...read, ...[...rest].map((type) => emptyType(policy, options.skipTypes ?? [], type))].sort((a, b) => a.type < b.type ? -1 : 1)
 }
 
@@ -168,8 +170,7 @@ const lacksOf = ({ languages, options, broken = [], hasToken, omissions }: Recor
   const unread = types.filter(({ read, action }) => read === 0 && action !== 'drop').map(({ type }) => type)
   const failed = [...new Set(broken.map(({ langcode, href }) => Object.entries(languages[langcode]!.links).find(([, link]) => link?.href === href)![0]))]
   const unplaced = [...new Set(readings.flatMap(({ gaps }) => gaps.unplaced))]
-  // A type that keeps no resource has its places in both orders.
-  const notById = [...new Set(readings.flatMap(({ gaps, resources }) => gaps.notById.filter((type) => resources[type]?.length)))]
+  const notById = [...new Set(readings.flatMap((reading) => keptGaps(reading, accessWithGaps(reading)).filter(({ lacksById }) => lacksById).map(({ type }) => type)))]
   return [
     ...(readings.length > 1 && !options.negotiation ? ['The order the site detects its language in. The mock goes by the prefix of the URL.'] : []),
     ...(options.drupal.jsonapiDebug || omissions?.named() ? [] : ['The names of what JSON:API omits. No answer had one, so nothing tells whether the site has `jsonapi.debug` on.']),
@@ -214,6 +215,7 @@ export const reportOf = (context: RecordContext, { warnings, date }: ReportSetup
     warnings: [...warnings, ...warningsOf(context, policy, drops, findings, unpublished)],
     requests: requestsOf(context),
     types,
+    limits: limitReports(context),
     leftByDefault: types.filter(({ type, action }) => action === 'drop' && drops.decisions.get(type)?.by === 'fallback').map(({ type, read = 0 }) => ({ type, read, keepWith: settingOf(type) })),
     replaced: [...findings.replaced].sort(([a], [b]) => a < b ? -1 : 1).map(([field, { by, rule, own, repeated }]) => ({ field, rule: ruleText({ by, rule }), resources: own, answers: repeated })),
     choices: [...findings.choices].sort(([a], [b]) => a < b ? -1 : 1).map(([field, choice]) => ({ field, rule: ruleText(choice), count: choice.ids.size })),
@@ -228,7 +230,7 @@ export const reportOf = (context: RecordContext, { warnings, date }: ReportSetup
     rolesWithoutAccount: rolesWithoutAccount(context, findings.accounts),
     sweep: findings.sweep,
     accountsSearched: findings.accountsSearched,
-    recordings: { routesRewritten: findings.routes.rewritten, routesLeft: findings.routes.left, referencesEmptied: findings.taken.reference, pagesReplaced: findings.pages, requestsLeft: findings.requests },
+    recordings: { routesRewritten: findings.routes.rewritten, routesLeft: findings.routes.left, routesPastLimit: context.pastLimits.routes, referencesEmptied: findings.taken.reference, pagesReplaced: findings.pages, requestsLeft: findings.requests },
     files: { ...files, ...(findings.fileNames ? { renamed: findings.fileNames } : {}) },
     unusedRules: findings.unusedRules,
     outside: fieldCounts(findings.outside),
