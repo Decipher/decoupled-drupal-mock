@@ -78,6 +78,15 @@ lint:private:
     - yarn lint:private
     - section_end "private-refs"
 
+# A page for users says snapshot and record. The words the project used before must not come back.
+lint:words:
+  extends: .node
+  stage: lint
+  script:
+    - section_start "words" "Checking the pages for old words"
+    - yarn lint:words
+    - section_end "words"
+
 lint:knip:
   extends: .node
   stage: lint
@@ -114,14 +123,16 @@ lint:yaml:
   script:
     - section_start "yamllint" "Linting YAML"
     - pip install --quiet yamllint
-    - yamllint .gitlab-ci.yml .github/workflows/
+    - yamllint .gitlab-ci.yml .github/workflows/ examples/ci/
     - section_end "yamllint"
     - section_start "actionlint" "Linting GitHub workflows"
     - apt-get update -qq && apt-get install -y -qq curl > /dev/null
     - curl -sSLo actionlint.tar.gz "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
     - echo "${ACTIONLINT_SHA256}  actionlint.tar.gz" | sha256sum -c -
     - tar -xzf actionlint.tar.gz actionlint
+    # The recipe is a workflow too, but not where actionlint looks for one.
     - ./actionlint -color
+    - ./actionlint -color examples/ci/github-actions.yml
     - section_end "actionlint"
 
 lint:commit:
@@ -325,6 +336,18 @@ test:pack:
     # Every other package is a preset, whose command serves it.
     - 'port=3010; for tarball in /tmp/pack/decoupled-drupal-mock-[a-z]*.tgz; do name=$(basename "$tarball" | sed "s/-[0-9].*//"); if [ "$name" = decoupled-drupal-mock-snapshot ]; then continue; fi; (npx --yes -p /tmp/pack/decoupled-drupal-mock-1*.tgz -p "$tarball" "$name" --port "$port" &); PORT="$port" node -e "const until = Date.now() + 60000; const probe = () => fetch(\"http://127.0.0.1:\" + process.env.PORT + \"/jsonapi\").then((response) => process.exit(response.ok ? 0 : 1), () => (Date.now() < until ? setTimeout(probe, 500) : process.exit(1))); probe()" || { echo "$name did not answer on port $port"; exit 1; }; echo "$name answered on port $port"; port=$((port + 1)); done'
     - section_end "pack"
+
+# The commands of the recipes in examples/ci, run on the tool that is built here. The site they record is a mock that
+# the script starts on loopback, and nothing is installed from a registry or published. So a renamed option fails here.
+test:recipes:
+  extends: .node
+  stage: test
+  needs: []
+  script:
+    - section_start "recipes" "Running the commands of the CI recipes"
+    - yarn workspace decoupled-drupal-mock-snapshot build
+    - yarn test:recipes
+    - section_end "recipes"
 
 test:e2e:
   extends: .node

@@ -35,7 +35,7 @@ const imports = (paths, patterns = [AUTHORING]) => ({ 'no-restricted-imports': [
 export default tseslint.config(
   { ignores: ['**/dist/**', '**/node_modules/**', 'presets/*/dump/**', '.yarn/**', 'examples/**/*.cjs', 'examples/cypress/cypress/**', 'examples/nextjs/**', 'examples/extensions/**'] },
   js.configs.recommended,
-  { languageOptions: { globals: { URL: 'readonly', Buffer: 'readonly', process: 'readonly', console: 'readonly', fetch: 'readonly', Request: 'readonly', Response: 'readonly', URLSearchParams: 'readonly', Intl: 'readonly', setInterval: 'readonly' } } },
+  { languageOptions: { globals: { URL: 'readonly', Buffer: 'readonly', process: 'readonly', console: 'readonly', fetch: 'readonly', Request: 'readonly', Response: 'readonly', URLSearchParams: 'readonly', Intl: 'readonly', setInterval: 'readonly', setTimeout: 'readonly' } } },
   ...tseslint.configs.strict,
   jsdoc.configs['flat/recommended-typescript'],
   {

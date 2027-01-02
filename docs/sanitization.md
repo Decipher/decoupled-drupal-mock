@@ -2,19 +2,34 @@
 
 The `record` command leaves out what a visitor cannot read and replaces personal values before it writes a snapshot. It does so at both access levels. The rules for fields are applied to every resource, in the site's own types and in each recorded answer. The run prints what it left out and how many values it replaced in each field.
 
-A value that was replaced is then looked for in the rest of the snapshot. That finds an author's name in a body or in the title of a menu link. It cannot find a person who has no account and no field, so read a snapshot before you share it.
+A value that was replaced is then looked for in the rest of the snapshot. That finds an author's name in a body or in the title of a menu link. It cannot find a person who has no account and no field, so read the report before you share a snapshot.
+
+Built by a human using an AI assistant. Much of the code and documentation was written with an AI coding assistant, directed and reviewed by its maintainer. The mock's answers are checked against answers recorded from a real Drupal. See [AI use](ai-use.md).
+
+The sanitization rules were written the same way. They are a best effort: read the report before you share a snapshot.
+
+## What sanitizing does not do
+
+- **A snapshot is a copy of the site's data.** Whoever makes it and whoever shares it is responsible for it.
+- **The defaults are a best effort.** Read [the report](#the-report) before you share a snapshot.
+- **The tool can't tell what a text or a picture means.** A story about a person in a body stays, and so does a face in a photo.
+- **Made-up values can be traced back.** The snapshot keeps the ids of the site, so someone who has the database can look up who `user-12` is.
+- **The files hold [unpublished content](#unpublished-content)** for anyone who opens them, when the config keeps it. For now the mock also shows it to every account that signs in.
+- **The mock doesn't know the rules of a node access module,** such as Group. What it shows of a draft proves nothing about who may read that draft on your site.
+
+Record a staging copy where there is one, and read it as a visitor when that is enough for your frontend.
 
 ## Before a recording
 
 `--plan` prints what `record` would do and writes nothing. It asks the site for its index and tries the token. A type whose action depends on what a visitor reads is shown as decided after reading.
 
 ```sh
-npx decoupled-drupal-mock-snapshot@alpha record snapshot.json --plan
+npx decoupled-drupal-mock-snapshot@alpha record --plan
 ```
 
 ## The report
 
-`record` writes a report beside the snapshot. For an `out` of `dump` that is `dump.report/report.md`, and `report.json` holds the same. The report is not part of the snapshot, and it holds names and counts without a value from the site.
+`record` writes a report beside the snapshot. For an `out` of `snapshot` that is `snapshot.report/report.md`, and `report.json` holds the same. The report is not part of the snapshot, and it holds names and counts without a value from the site.
 
 Start with the fields that were kept and look personal. The tool goes by the name of a field, and by an email address or a telephone number in its text. It does not know what a text means, so a story about a person is not in the list.
 
@@ -86,7 +101,7 @@ A recording that takes the place of an earlier one takes the place of its report
 `check` looks through the files of a snapshot for values that look personal or secret. It works from the files alone, without a config or access to the site. So it also works on a snapshot that somebody gave you.
 
 ```sh
-npx decoupled-drupal-mock-snapshot@alpha check dump --strict
+npx decoupled-drupal-mock-snapshot@alpha check ./snapshot --strict
 ```
 
 It prints how many it found by file, type and field, and never a value:
@@ -113,7 +128,7 @@ It does not know the rules the snapshot was made with. So it counts the values o
 Most files of a snapshot are gzipped and end in `.gz`, such as the resources, the recorded routes and the recorded requests. A plain `grep` finds nothing in them, whatever they hold. `check` unzips them, and to look for a name or a secret that you know, use `zgrep`:
 
 ```sh
-find ./dump* -name '*.gz' -exec zgrep -il 'a name' {} +
+find ./snapshot* -name '*.gz' -exec zgrep -il 'a name' {} +
 ```
 
 ## Public files

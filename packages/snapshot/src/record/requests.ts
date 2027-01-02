@@ -57,7 +57,7 @@ export const recordRequests = async (context: RecordContext, cookieFor?: (name: 
     const resolved = resolvedLine(request, resourceId)
     if (as && !cookies.has(as)) {
       // Asked as a visitor, the answer would be recorded as the account's.
-      if (!cookieFor) throw new ConfigError(`The oracle asks as ${as}, and this recording signs no account in.`)
+      if (!cookieFor) throw new ConfigError(`The requests file asks as ${as}, and this recording signs no account in.`)
       cookies.set(as, await cookieFor(as))
     }
     // Drupal names the language it answered in, and how long a cache may keep the answer, which the oracle holds the
@@ -102,5 +102,5 @@ export const logRequests = ({ options, snapshot, log }: Pick<RecordContext, 'opt
     if (file === READS) count = (body as unknown[]).length
     return body
   })
-  log(`${count} oracle entries`)
+  log(`Recorded requests: ${count}`)
 }

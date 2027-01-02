@@ -1,0 +1,13 @@
+{
+  "name": "client-staging",
+  "site": "${SNAPSHOT_SITE_URL}",
+  "out": "snapshot",
+  "drupal": { "core": "11.5.1", "modules": { "decoupled_router": "2.0.6" } },
+  "access": {
+    "level": "administrator",
+    "tokenUrl": "${SNAPSHOT_SITE_URL}/oauth/token",
+    "clientId": "snapshot",
+    "clientSecret": "${SNAPSHOT_CLIENT_SECRET}",
+    "scope": "snapshot"
+  }
+}

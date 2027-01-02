@@ -92,8 +92,8 @@ export interface SiteClient {
   summary: () => string[]
 }
 
-const RENEWED = 'A new token was refused too. Check the consumer, its user and its scope on the site, and build again.'
-const GIVEN = 'The token was given to the build, which cannot renew it. Give one that outlasts the build, or a client id and secret to ask with, and build again.'
+const RENEWED = 'A new token was refused too. Check the consumer, its user and its scope on the site, and record again.'
+const GIVEN = 'The token was given to the recording, which cannot renew it. Give one that outlasts the recording, or a client id and secret to ask with, and record again.'
 
 /** A request that got no answer, or lost it half way, with the cause Node keeps apart from its message. */
 const unanswered = (request: string, err: unknown): SiteError => {

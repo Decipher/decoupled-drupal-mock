@@ -1,0 +1,100 @@
+---
+# Records a Drupal site on a schedule and publishes the snapshot as a private package on GitHub Packages.
+#
+# Before you copy it to `.github/workflows/snapshot.yml`:
+#   - Commit the `snapshot.config.json` that `decoupled-drupal-mock-snapshot init` wrote, with `out` set to `snapshot`.
+#     Write `${SNAPSHOT_SITE_URL}` in place of the address in its `site` and `tokenUrl`.
+#   - Set SNAPSHOT_PACKAGE below. GitHub Packages needs the owner of this repository as its scope, in lower case.
+#   - Add an environment named `snapshot` to the repository, limited to the default branch, with two secrets.
+#       SNAPSHOT_SITE_URL       the address of the staging site
+#       SNAPSHOT_CLIENT_SECRET  the secret of the OAuth client, for a config that reads as an administrator
+#
+# The runner must reach the staging site, github.com and the npm registry. Name a runner inside your network in
+# `runs-on` when the site isn't public.
+#
+# Keep the repository private. The package gets the visibility of the repository, and the job summary has the comparison.
+name: Snapshot
+
+on:
+  schedule:
+    - cron: '0 3 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  snapshot:
+    runs-on: ubuntu-latest
+    environment: snapshot
+    env:
+      TOOL_VERSION: '1.0.0-alpha.7'
+      SNAPSHOT_PACKAGE: '@acme/site-snapshot'
+      REGISTRY: 'https://npm.pkg.github.com'
+      GITLEAKS_VERSION: '8.30.1'
+      GITLEAKS_SHA256: '551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Record the site
+        run: npx --yes "decoupled-drupal-mock-snapshot@$TOOL_VERSION" record snapshot.config.json
+        env:
+          SNAPSHOT_SITE_URL: ${{ secrets.SNAPSHOT_SITE_URL }}
+          SNAPSHOT_CLIENT_SECRET: ${{ secrets.SNAPSHOT_CLIENT_SECRET }}
+
+      - name: Stop when a value looks personal or secret
+        run: npx --yes "decoupled-drupal-mock-snapshot@$TOOL_VERSION" check snapshot --strict
+
+      # The scanner can't read a gzipped file, so it gets an unpacked copy.
+      # This is the scanner for a runner on x64.
+      - name: Look for credentials
+        run: |
+          curl -sSfLo gitleaks.tar.gz "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "$GITLEAKS_SHA256  gitleaks.tar.gz" | sha256sum -c -
+          tar -xzf gitleaks.tar.gz gitleaks
+          cp -r snapshot unpacked
+          find unpacked -name '*.json.gz' -exec gunzip {} +
+          ./gitleaks detect --no-git --source unpacked --no-banner --redact
+
+      # The first run finds none, and any other failure stops the job.
+      - name: Get the last published snapshot
+        run: |
+          npm config set "${REGISTRY#*:}/:_authToken" "$GITHUB_TOKEN"
+          npm config set "${SNAPSHOT_PACKAGE%%/*}:registry" "$REGISTRY"
+          npm view "$SNAPSHOT_PACKAGE" version > last-version.txt 2> last-error.txt || { cat last-error.txt; grep -q E404 last-error.txt; }
+          if [ -s last-version.txt ]; then
+            mkdir previous
+            tar -xzf "$(npm pack "$SNAPSHOT_PACKAGE" --silent)" -C previous --strip-components=1
+          fi
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
+      # The comparison names pages by their titles.
+      - name: Say what changed since then
+        run: |
+          echo "No earlier snapshot to compare with." > snapshot-diff.md
+          if [ -d previous ]; then
+            npx --yes "decoupled-drupal-mock-snapshot@$TOOL_VERSION" diff previous/dump snapshot > snapshot-diff.md
+          fi
+          cat snapshot-diff.md >> "$GITHUB_STEP_SUMMARY"
+
+      # The version has the date and the number of the run, such as 2027.304.17 for 4 March.
+      - name: Pack the snapshot
+        run: npx --yes "decoupled-drupal-mock-snapshot@$TOOL_VERSION" pack snapshot --name "$SNAPSHOT_PACKAGE" --version "$(date -u +%Y.%-m%d).$GITHUB_RUN_NUMBER" --registry "$REGISTRY"
+
+      # The step before this one wrote the token to the npm config of the runner.
+      - name: Publish it
+        run: npm publish ./snapshot.package
+
+      - name: Keep the report and the comparison
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: snapshot-report
+          path: |
+            snapshot-diff.md
+            snapshot.report/

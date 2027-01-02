@@ -3,13 +3,13 @@
 [![npm](https://img.shields.io/npm/v/decoupled-drupal-mock-snapshot/alpha)](https://www.npmjs.com/package/decoupled-drupal-mock-snapshot)
 [![Licence: GPL-2.0-or-later](https://img.shields.io/badge/licence-GPL--2.0--or--later-blue.svg)](#licence)
 
-**Built by a human using an AI assistant.** Much of the code and documentation in this project was written with an AI coding assistant, directed and reviewed by its maintainer. The mock's answers are checked against answers recorded from a real Drupal.
+Built by a human using an AI assistant. Much of the code and documentation was written with an AI coding assistant, directed and reviewed by its maintainer. The mock's answers are checked against answers recorded from a real Drupal. See [AI use](https://github.com/Decipher/decoupled-drupal-mock/blob/1.0.x/docs/ai-use.md).
 
-The rules that sanitize a snapshot were written the same way and are a best effort, so read the report before you share one.
+The sanitization rules were written the same way. They are a best effort: read the report before you share a snapshot.
 
 Record your Drupal site into a snapshot, then build and test a frontend on it without the site. [decoupled-drupal-mock](https://www.npmjs.com/package/decoupled-drupal-mock) serves the snapshot and answers as your Drupal did.
 
-Recording only reads the site. Personal values are replaced before a file is written.
+Recording only reads the site. Personal values that the tool knows are left out or replaced before a file is written.
 
 ## Try it
 
@@ -56,10 +56,11 @@ It needs Node 20 or later, and a Drupal with JSON:API enabled.
 
 ## Learn more
 
+- [Recording your own site](https://github.com/Decipher/decoupled-drupal-mock/blob/1.0.x/docs/snapshot-guide.md), from the first recording to serving it
 - [Writing a config](https://github.com/Decipher/decoupled-drupal-mock/blob/1.0.x/docs/init.md)
 - [What is left out and replaced](https://github.com/Decipher/decoupled-drupal-mock/blob/1.0.x/docs/sanitization.md), and the report of a recording
-- [Packing a snapshot](https://github.com/Decipher/decoupled-drupal-mock/blob/1.0.x/docs/packing.md) to hand it on
-- [Comparing snapshots](https://github.com/Decipher/decoupled-drupal-mock/blob/1.0.x/docs/comparing.md)
+- [Handing on a snapshot](https://github.com/Decipher/decoupled-drupal-mock/blob/1.0.x/docs/handing-on.md), with pipelines for GitLab and GitHub
+- [Checking a Drupal update](https://github.com/Decipher/decoupled-drupal-mock/blob/1.0.x/docs/drupal-updates.md) for changes to your API
 
 ## Licence
 

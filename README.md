@@ -4,9 +4,9 @@
 [![Coverage](https://codecov.io/gh/Decipher/decoupled-drupal-mock/branch/1.0.x/graph/badge.svg)](https://codecov.io/gh/Decipher/decoupled-drupal-mock/branch/1.0.x)
 [![npm](https://img.shields.io/npm/v/decoupled-drupal-mock/alpha)](https://www.npmjs.com/package/decoupled-drupal-mock)
 
-**Built by a human using an AI assistant.** Much of the code and documentation in this repository was written with an AI coding assistant, directed and reviewed by its maintainer. The mock's answers are checked against answers recorded from a real Drupal. See [AI use](CONTRIBUTING.md#ai-use).
+Built by a human using an AI assistant. Much of the code and documentation was written with an AI coding assistant, directed and reviewed by its maintainer. The mock's answers are checked against answers recorded from a real Drupal. See [AI use](docs/ai-use.md).
 
-This package answers requests to Drupal's decoupled APIs without a running Drupal site. It covers JSON:API, Decoupled Router, menus through JSON:API Menu Items, Simple OAuth and Canvas Headless's content API, with answers from a preset: a recording of a real Drupal site. Your tests can call the mock directly, or run it as an HTTP server for a frontend.
+This package answers requests to Drupal's decoupled APIs without a running Drupal site. It covers JSON:API, Decoupled Router, menus through JSON:API Menu Items, Simple OAuth and Canvas Headless's content API, with answers from a snapshot: a recording of a real Drupal site. Use one of the presets, or record a site of your own. Your tests can call the mock directly, or run it as an HTTP server for a frontend.
 
 It was built for [Druxt](https://druxtjs.org), the decoupled Drupal and Nuxt framework, and works with any client of Drupal's JSON:API.
 
@@ -120,27 +120,27 @@ The engine and its presets are published to npm as prereleases, under the `alpha
 npm install --save-dev decoupled-drupal-mock@alpha decoupled-drupal-mock-umami@alpha
 ```
 
-With Yarn, `yarn add --dev decoupled-drupal-mock@alpha decoupled-drupal-mock-umami@alpha`. Install the engine and a preset at the same version. The preset needs an engine that reads its dump. The preset's default export reads it with `loadDump`, which refuses a dump format the engine cannot read with an error that says so. An alpha can change between releases, so pin the version you test against.
+With Yarn, `yarn add --dev decoupled-drupal-mock@alpha decoupled-drupal-mock-umami@alpha`. Install the engine and a preset at the same version. The preset's default export reads its snapshot with `loadDump`, which stops with an error when the engine is too old to read that format. An alpha can change between releases, so pin the version you test against.
 
 ## Terms
 
-- **Preset:** a packaged recording of one Drupal site, such as `decoupled-drupal-mock-umami`. A preset can be named by its package, by its short name (`umami`) or by its build directory.
-- **Dump:** the files in a preset that the mock serves. They hold every resource the build recorded, with what a visitor and each recorded account may read of it.
-- **Oracle:** real requests with the answers a real Drupal gave them, kept beside the dump. The mock's tests compare its answers with these.
-- **Extension:** answers you write by hand, for what the preset does not have. A **scenario** is a set of them, with a name, that a test turns on.
+- **Snapshot:** a recording of one Drupal site at one time, as a folder of files that the mock serves. It holds every resource that was recorded, with what a visitor and each recorded account may read of it.
+- **Preset:** a snapshot of a stock site that this project publishes as a package, such as `decoupled-drupal-mock-umami`. Name one by its package or by its short name, `umami`. Where a command or a function takes a preset, it takes the folder of a snapshot too.
+- **Recorded requests:** real requests with the answers a real Drupal gave them, kept beside a snapshot. Comparing the mock's answers with these shows whether it answers as the site did.
+- **Extension:** answers you write by hand, for what the snapshot does not have. A **scenario** is a set of them, with a name, that a test turns on.
 
 ## Packages
 
-- `decoupled-drupal-mock`, the engine. `createDrupal(dump, { baseUrl })` serves the JSON:API index, individual and related resources, and collections with Drupal's filter, sort, page, sparse fieldset and include rules, under each language prefix. Anonymous requests see only what Drupal shows a visitor, with the same resources left out. A signed-in request sees what its account may read, where the build recorded that, and everything otherwise. Router lookups, menus and views are answered from what the build recorded, under each language prefix too. Every answer has the site's cache headers and a `content-language` header.
+- `decoupled-drupal-mock`, the engine. `createDrupal(dump, { baseUrl })` serves the JSON:API index, individual and related resources, and collections with Drupal's filter, sort, page, sparse fieldset and include rules, under each language prefix. Anonymous requests see only what Drupal shows a visitor, with the same resources left out. A signed-in request sees what its account may read, where that was recorded, and everything otherwise. Router lookups, menus and views are answered from the recording, under each language prefix too. Every answer has the site's cache headers and a `content-language` header.
 - `decoupled-drupal-mock-umami`, `-dashi`, `-haven`, `-mercury`, `-commerce`, `-localgov` and `-opensocial`, the [presets](#presets). Each README has its accounts, and [`docs/presets/`](docs/presets) has the detail, such as how to follow a Canvas draft preview.
-- `decoupled-drupal-mock-snapshot`, which records a site of your own for the engine to serve, and compares two recordings. It needs Node 20. `npx decoupled-drupal-mock-snapshot@alpha init` [asks about the site](docs/init.md) and writes a config.
+- `decoupled-drupal-mock-snapshot`, which [records a site of your own](#recording-your-own-site) into a snapshot. It needs Node 20.
 
-The engine runs on Node, including under a test runner's jsdom environment, and its root entry also runs in a browser or a service worker. `loadDump` and the server need Node, so read the dump there and pass the object to `createDrupal` in the page. `drupal.fetch` and `createMock().fetch` build a `Request` and a `Response`, which Node provides from version 18. On Node 16, and in Jest's jsdom environment on any Node, use the axios entry point or a fetch polyfill.
+The engine runs on Node, including under a test runner's jsdom environment, and its root entry also runs in a browser or a service worker. `loadDump` and the server need Node, so read the snapshot there and pass the object to `createDrupal` in the page. `drupal.fetch` and `createMock().fetch` build a `Request` and a `Response`, which Node provides from version 18. On Node 16, and in Jest's jsdom environment on any Node, use the axios entry point or a fetch polyfill.
 
 | Entry point                             | What it holds                                                                         |
 | --------------------------------------- | ------------------------------------------------------------------------------------- |
 | `decoupled-drupal-mock`                 | `createDrupal`, `createMock`, `relinker` and the types                                |
-| `decoupled-drupal-mock/node`            | `loadDump`, to read a build directory                                                 |
+| `decoupled-drupal-mock/node`            | `loadDump`, to read a snapshot's folder                                               |
 | `decoupled-drupal-mock/serve`           | `listen`, the HTTP server                                                             |
 | `decoupled-drupal-mock/msw`             | `handlers`, for msw                                                                   |
 | `decoupled-drupal-mock/axios`           | `axiosAdapter` and `axiosVerbs`                                                       |
@@ -255,11 +255,24 @@ A visitor's read from the Umami preset says `max-age=300, public`, so a browser 
 
 ## Fidelity
 
-Each preset includes an oracle: a list of real client requests, with the answers a real Drupal gave. It covers reads as well as writes and sign-in, errors included. The fidelity tests send each request to the engine and compare its answer with Drupal's. For Drupal's themed HTML pages they compare the status and headers, not the markup. All 182 of the Umami preset's read entries match, of which 15 are 404s, 9 are 400s, 3 are 403s and 1 is a 500, and so do all 57 write steps. The other presets each have an oracle of their own. The oracle covers Umami's request list, not every request a client could make.
+Each preset is checked against recorded requests: a list of real client requests, with the answers a real Drupal gave. It covers reads as well as writes and sign-in, errors included. The fidelity tests send each request to the engine and compare its answer with Drupal's. For Drupal's themed HTML pages they compare the status and headers, not the markup. All 182 of the Umami preset's recorded reads match, of which 15 are 404s, 9 are 400s, 3 are 403s and 1 is a 500, and so do all 57 write steps. The other presets each have a list of their own. A list covers the requests that are in it, not every request a client could make.
 
-## Building a preset
+## Recording your own site
 
-A preset can be recorded from any Drupal with JSON:API enabled, including your own site. See [Building a preset](docs/building-a-preset.md). [Writing a config](docs/init.md) shows the questions that `npx decoupled-drupal-mock-snapshot@alpha init` asks for it. [Comparing snapshots](docs/comparing.md) says what changed between two recordings, and whether the mock answers as the site did. [Packing a snapshot](docs/packing.md) makes a package of one, for others to install.
+Record any Drupal that has JSON:API enabled, then build and test its frontend without the site:
+
+```sh
+npx decoupled-drupal-mock-snapshot@alpha init
+```
+
+It asks about the site, writes a config and can start the recording. Recording only reads the site, and personal values that the tool knows are left out or replaced before a file is written.
+
+- [Recording your own site](docs/snapshot-guide.md) goes from the first recording to serving it. [Writing a config](docs/init.md) explains the questions.
+- [Sanitizing a snapshot](docs/sanitization.md) says what is left out and replaced, and what the tool can't find.
+- [Checking a Drupal update](docs/drupal-updates.md) shows what an update changed in your API. [Comparing snapshots](docs/comparing.md) has the details.
+- [Handing on a snapshot](docs/handing-on.md) compares the ways to share one, with pipelines for GitLab and GitHub. [Packing a snapshot](docs/packing.md) makes a package of it.
+
+The presets themselves are made as [Recording a preset](docs/preset-guide.md) describes.
 
 ## Development
 

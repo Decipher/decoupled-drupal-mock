@@ -61,7 +61,7 @@ describe('the reason a site gives', () => {
 
   it('is in the error that stops a build, with the way on', async () => {
     const { base } = await siteWith(['thing--thing'], { '/jsonapi/thing/thing': failure('Cannot query thing entities.') })
-    await expect(author(base)).rejects.toThrow('GET /jsonapi/thing/thing?page%5Blimit%5D=50 answered 500: the build would hold part of /jsonapi/thing/thing. The site says: Cannot query thing entities. Name the type in `skipTypes` to leave it out.')
+    await expect(author(base)).rejects.toThrow('GET /jsonapi/thing/thing?page%5Blimit%5D=50 answered 500: the snapshot would hold part of /jsonapi/thing/thing. The site says: Cannot query thing entities. Name the type in `skipTypes` to leave it out.')
   })
 
   it.each([

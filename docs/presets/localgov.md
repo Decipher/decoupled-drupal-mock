@@ -57,13 +57,13 @@ An alert banner says which pages it shows on in its `visibility` field, so the f
 
 - **A visitor's filter on paragraphs, alert banners, facets, addresses and areas.** The list is empty, as it is on the site. No module there says that a visitor may filter those types, and JSON:API then gives nothing. Include them from the page that holds them, or read the whole list.
 - **Search.** The site's search pages use Search API, which JSON:API doesn't serve here.
-- **View modes.** The build leaves out `entity_view_mode--entity_view_mode`, which the site answers with a 500. Two of its view modes have no UUID.
-- **Mail and search server settings.** The build leaves their types out.
+- **View modes.** The recording leaves out `entity_view_mode--entity_view_mode`, which the site answers with a 500. Two of its view modes have no UUID.
+- **Mail and search server settings.** The recording leaves their types out.
 - **The files `pembrokeshire.json`, `loch-lomond.json` and `brecon.json`.** The demo's content names them, and its module doesn't include them. They answer 404 on the site too. The areas themselves are in `geo_entity--area`.
 
 ## Accounts and OAuth clients
 
-The build added these accounts to the site, and the mock signs them in. Each password, and each client's secret, is the same as its name.
+The recording added these accounts to the site, and the mock signs them in. Each password, and each client's secret, is the same as its name.
 
 | Account  | Role                                                                                                                  |
 | -------- | --------------------------------------------------------------------------------------------------------------------- |
@@ -89,7 +89,7 @@ A visitor doesn't see the pages that aren't published: 10 venues and 3 services 
 
 The rest of the demo's content is LocalGov's own, with its organisations' names and public phone numbers.
 
-## Rebuilding it
+## Recording it again
 
 `site.sh` stands up the site. LocalGov's demo doesn't install on SQLite, so give it an empty MySQL or MariaDB database. The script refuses one that isn't empty.
 
@@ -102,10 +102,10 @@ git fetch origin
 yarn rebuild:summary origin/1.0.x
 ```
 
-The last step prints what the rebuild changed, as for the Umami preset.
+The last step prints what changed, as for the Umami preset.
 
 ## Published files and evidence
 
-`dump/` is what the mock loads, and what this package publishes. `dump/manifest.json` names the Drupal core version the build came from, the hash of every file, and the hash of every recording the tests replay.
+`dump/` is what the mock loads, and what this package publishes. `dump/manifest.json` names the Drupal core version of the site, the hash of every file, and the hash of every recording the tests replay.
 
-The rest is evidence, kept in the repository and not published. `oracle.txt` lists the requests the build sends to a real Drupal, and `oracle/` stores Drupal's answers, which the engine's tests check against.
+The rest is evidence, kept in the repository and not published. `oracle.txt` lists the requests that a recording sends to a real Drupal, and `oracle/` stores Drupal's answers, which the engine's tests check against.

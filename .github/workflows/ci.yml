@@ -74,8 +74,10 @@ jobs:
       - run: yarn workspace example-nextjs test
       - run: yarn workspace example-cypress cypress install
       - run: yarn workspace example-cypress test
-      # The snapshot tool on the oldest Node it says it runs on.
       - run: yarn workspace decoupled-drupal-mock-snapshot build
+      # The commands of the recipes in examples/ci, against a mock on loopback.
+      - run: yarn test:recipes
+      # The snapshot tool on the oldest Node it says it runs on.
       - uses: actions/setup-node@v4
         with:
           node-version: 20

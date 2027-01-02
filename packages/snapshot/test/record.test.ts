@@ -107,7 +107,7 @@ describe('a collection whose pages link in a circle', () => {
       const loops = second && asked.filter((one) => one === path).length <= times
       return answer({ data: [resource('node--page', second ? 'b' : 'a')], links: !second || loops ? { next: { href: '/jsonapi/node/page?page%5Boffset%5D=1' } } : {} })
     }
-    const context = { client: { get, asksOnce } as unknown as SiteClient, log: (line: string) => lines.push(line), pathOf: (href: string) => href, broken: undefined }
+    const context = { client: { get, asksOnce } as unknown as SiteClient, log: (line: string) => lines.push(line), pathOf: (href: string) => href, broken: undefined, options: { baseUrl: 'http://site.test' } }
     const found = await collect(context, 'en', '/jsonapi/node/page', {}, new Set()).catch((err: unknown) => (err as Error).message)
     return { found, lines, asked }
   }
@@ -121,7 +121,7 @@ describe('a collection whose pages link in a circle', () => {
 
   it('stops the recording when it stays so, and at once where each URL is asked for once', async () => {
     const stays = await read(99, false)
-    expect(stays.found).toMatch(/a page links back to one that was read.*Build again once the site has settled/)
+    expect(stays.found).toMatch(/a page links back to one that was read.*Record again once the site has settled/)
     expect(stays.asked).toHaveLength(6)
     const once = await read(99, true)
     expect(once.found).toMatch(/a page links back to one that was read.*`politeness.askOnce` rules out/)
@@ -289,7 +289,7 @@ describe('a recording with no hooks', () => {
 
   it('stops at an oracle line that names an account, rather than ask as a visitor', async () => {
     const { context } = await start({ oracle: ['@editor /jsonapi'] })
-    await expect(recordRequests(context)).rejects.toThrow('The oracle asks as editor, and this recording signs no account in.')
+    await expect(recordRequests(context)).rejects.toThrow('The requests file asks as editor, and this recording signs no account in.')
   })
 
   it('stops at a line that reads from the answer of a step, as there is none', async () => {

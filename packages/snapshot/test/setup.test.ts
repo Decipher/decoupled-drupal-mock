@@ -119,6 +119,45 @@ describe('the account `setup` reads as', () => {
   })
 })
 
+describe('an account with a preferred language', () => {
+  const script = setupScript(names, { role: 'administrator', user: 'reader' })
+  const refusal = script.split('\n').find((line) => line.includes('prefers the language')) ?? ''
+
+  it('is looked for only where a site of several languages detects one by the account', () => {
+    expect(script).toContain('$language = $account->getPreferredLangcode(FALSE);')
+    expect(script).toContain("$by_account = array_filter(\\Drupal::config('language.types')->get('negotiation') ?: [], static fn (array $type): bool => isset($type['enabled']['language-user']));")
+    expect(refusal).toContain('if ($language && $by_account && \\Drupal::languageManager()->isMultilingual()) return $refuse(\'mistake\', ')
+  })
+
+  it('is refused before anything is saved, and after the account was found to be fit', () => {
+    expect(refusal).not.toBe('')
+    expect(script.indexOf(refusal)).toBeLessThan(script.indexOf('->create('))
+    expect(script.indexOf(refusal)).toBeLessThan(script.indexOf('->save()'))
+    expect(script.indexOf(refusal)).toBeGreaterThan(script.indexOf('lacks the role'))
+  })
+
+  it('is told what to change, in a command with its own id', () => {
+    expect(refusal).toContain('Nothing was changed.')
+    expect(refusal).toContain('->set("preferred_langcode", "")->save();')
+    expect(refusal).toContain("str_replace('<uid>', (string) $account->id(), ")
+  })
+
+  it('is told to run it on the site of the config, as drush takes the default one of a multisite', () => {
+    const refusalFor = (baseUrl: string): string => setupScript({ ...names, baseUrl }, { role: 'administrator', user: 'reader' })
+    expect(refusal).toContain(String.raw`vendor/bin/drush --uri=\'http://site.test\' php:eval `)
+    expect(refusalFor("https://b.site.test:8443/it's/")).toContain(String.raw`vendor/bin/drush --uri=\'https://b.site.test:8443/it%27s\' php:eval `)
+  })
+
+  it('exits 1 with what the script says, and creates nothing', async () => {
+    const message = 'The account reader prefers the language en.'
+    expect(await run('setup', config, [DIR, USER], { refused: 'mistake', message })).toMatchObject({ code: 1, err: [message], out: [expect.stringMatching(/^`setup` writes/)] })
+  })
+
+  it('is refused by the script of --print too', async () => {
+    expect((await run('setup', config, ['--print', USER])).out[0]).toContain(refusal)
+  })
+})
+
 describe('setup --print', () => {
   it('prints a PHP file with the command to run it, and runs nothing', async () => {
     const { code, out, err, sites } = await run('setup', config, ['--print', USER])

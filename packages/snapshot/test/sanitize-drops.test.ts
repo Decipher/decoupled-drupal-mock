@@ -92,9 +92,9 @@ describe('a sanitized administrator recording', () => {
     expect(reads().map(({ request }) => request)).toEqual(['/jsonapi/node/news'])
     expect(out).toContain('Recorded requests left out, as the snapshot no longer answers them as the site did: 2')
     // The number is the one that is written, and not the one that was asked.
-    expect(out.filter((line) => line.endsWith('oracle entries'))).toEqual(['1 oracle entries'])
-    expect((await recordSiteOf(site, {}, { requests: ['/jsonapi/alone'] })).out).toContain('0 oracle entries')
-    expect((await recordSiteOf(site)).out.join()).not.toContain('oracle entries')
+    expect(out.filter((line) => line.startsWith('Recorded requests: '))).toEqual(['Recorded requests: 1'])
+    expect((await recordSiteOf(site, {}, { requests: ['/jsonapi/alone'] })).out).toContain('Recorded requests: 0')
+    expect((await recordSiteOf(site)).out.join()).not.toContain('Recorded requests: ')
   })
 
   it('asks for nothing on account of what is dropped', async () => {

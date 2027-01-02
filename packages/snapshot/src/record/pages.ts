@@ -4,10 +4,12 @@
  */
 
 import type { Document, Resource } from 'decoupled-drupal-mock'
+import { takeOff } from '../preferred-language.ts'
+import { uriOf } from '../read-client.ts'
 import type { SendOptions, SiteAnswer, SiteClient } from '../site/client.ts'
 import { SiteError } from '../site/errors.ts'
 import { NO_ANSWER } from './context.ts'
-import type { RecordContext } from './context.ts'
+import type { RecordContext, RecordOptions } from './context.ts'
 import { nameOf } from './places.ts'
 import { reasonOf, saidBy } from './site-reason.ts'
 
@@ -84,12 +86,12 @@ const afterPage = (first: string[], resources: Resource[]): Resource[] => {
  * prefix, as Umami does, would answer the build in that language under every prefix. A visitor has no language of its
  * own, so one read in another language means the site detects it before the URL.
  */
-const checkLanguage = (page: SiteAnswer, path: string, langcode: string, headers: Record<string, string>): void => {
+const checkLanguage = (page: SiteAnswer, path: string, langcode: string, headers: Record<string, string>, { baseUrl }: Pick<RecordOptions, 'baseUrl'>): void => {
   const answered = page.headers['content-language']
   // An account is read for what it may read, whatever language it reads it in.
   if (page.status !== 200 || !answered || answered === langcode || headers.cookie) return
-  const advice = headers.authorization ? 'Give the account the build reads as no preferred language' : 'Put URL detection first in the site\'s language detection'
-  throw new SiteError(`GET ${path} answered the build in ${answered}, not ${langcode}. ${advice}, and build again.`)
+  const advice = headers.authorization ? `The likely cause is the preferred language of the account that the recording reads as. Take it off with \`${takeOff(uriOf(baseUrl))}\` on the site, where \`<uid>\` is the id of the account` : 'Put URL detection first in the site\'s language detection'
+  throw new SiteError(`GET ${path} answered in ${answered}, not ${langcode}. ${advice}, and record again.`)
 }
 
 /** The ids of what a page omits. */
@@ -136,7 +138,7 @@ const faultOf = (resources: Resource[], next: string | undefined, seen: Set<stri
  * @param reach - How much of it is read. All of it by default.
  * @returns The resources, or the status of a type that cannot be listed, `UNREADABLE`, `SINGLE` or `TIMED_OUT`.
  */
-export const collect = async (context: Pick<RecordContext, 'client' | 'log' | 'pathOf' | 'broken'>, langcode: string, href: string, headers: Record<string, string>, omitted: Set<string>, reach: Reach = { sort: '', enough: () => false }): Promise<Resource[] | number> => {
+export const collect = async (context: Pick<RecordContext, 'client' | 'log' | 'pathOf' | 'broken'> & { options: Pick<RecordOptions, 'baseUrl'> }, langcode: string, href: string, headers: Record<string, string>, omitted: Set<string>, reach: Reach = { sort: '', enough: () => false }): Promise<Resource[] | number> => {
   const { client, log, pathOf } = context
   const collection = pathOf(href)
   const start = `${collection}?${reach.sort}page%5Blimit%5D=50`
@@ -152,7 +154,7 @@ export const collect = async (context: Pick<RecordContext, 'client' | 'log' | 'p
     // A server's failure is tried again; one that stays, or a later page refused, would leave a type half read.
     const page = first ? await firstPage(context, langcode, href, next, headers, ['content-language']) : await getSteady(client, next, headers, ['content-language'])
     if (!page) return TIMED_OUT
-    checkLanguage(page, next, langcode, headers)
+    checkLanguage(page, next, langcode, headers, context.options)
     // Drupal Canvas replaces the config entity query with one that cannot take JSON:API's offset, so a type past one
     // page is read in order of its id. Nothing readable so far means nothing the crawl could read of the rest.
     if (page.status >= 500 && !first && !byId && /array_slice/.test(JSON.stringify(page.body))) {
@@ -168,11 +170,11 @@ export const collect = async (context: Pick<RecordContext, 'client' | 'log' | 'p
       context.broken.push({ langcode, href, status: page.status, body: page.body })
       return page.status
     }
-    if (page.status >= 500 || (!first && page.status !== 200)) throw new SiteError(`GET ${next} answered ${page.status}: the build would hold part of ${href}.${context.broken ? '' : saidBy(reasonOf(page.body))} Name the type in \`skipTypes\` to leave it out.`)
+    if (page.status >= 500 || (!first && page.status !== 200)) throw new SiteError(`GET ${next} answered ${page.status}: the snapshot would hold part of ${href}.${context.broken ? '' : saidBy(reasonOf(page.body))} Name the type in \`skipTypes\` to leave it out.`)
     if (page.status !== 200) return page.status
     const document = page.body as Document
     if (!Array.isArray(document.data)) {
-      if (!first) throw new SiteError(`GET ${next} answered no list: the build would hold part of ${href}.`)
+      if (!first) throw new SiteError(`GET ${next} answered no list: the snapshot would hold part of ${href}.`)
       return SINGLE
     }
     first = false
@@ -188,8 +190,8 @@ export const collect = async (context: Pick<RecordContext, 'client' | 'log' | 'p
     const fault = faultOf(resources, next, seen)
     if (fault) {
       const found = `${collection}: ${fault}`
-      if (client.asksOnce) throw new SiteError(`${found}, so the build would leave others out. They would have to be read again, which \`politeness.askOnce\` rules out. Set it to false, or name the type in \`skipTypes\`.`)
-      if (reads === 3) throw new SiteError(`${found}, so the build would leave others out. Build again once the site has settled.`)
+      if (client.asksOnce) throw new SiteError(`${found}, so the snapshot would lack others. They would have to be read again, which \`politeness.askOnce\` rules out. Set it to false, or name the type in \`skipTypes\`.`)
+      if (reads === 3) throw new SiteError(`${found}, so the snapshot would lack others. Record again once the site has settled.`)
       log(`  ${found}, so it is read again`)
       reads++
       resources.length = 0

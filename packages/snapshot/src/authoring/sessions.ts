@@ -23,10 +23,10 @@ export const passwordOf = (identities: Identities | undefined, name: string): st
  */
 export const checkAccounts = ({ oracle, identities, accountAccess, canvasPreview, auth }: Pick<RecordOptions, 'oracle' | 'auth'> & AuthoringOptions): void => {
   for (const [as] of (oracle || []).map(askedAs)) {
-    if (as && passwordOf(identities, as) === undefined) throw new ConfigError(`The oracle asks as ${as}, which has no password in identities.`)
+    if (as && passwordOf(identities, as) === undefined) throw new ConfigError(`The requests file asks as ${as}, which has no password in identities.`)
   }
   for (const name of accountAccess || []) {
-    if (!auth) throw new ConfigError(`accountAccess names ${name}, and a build without auth has no administrator's reading to hold an account's against.`)
+    if (!auth) throw new ConfigError(`accountAccess names ${name}, and a recording without \`access\` has no administrator's reading to hold an account's against.`)
     if (passwordOf(identities, name) === undefined) throw new ConfigError(`accountAccess names ${name}, which has no password in identities.`)
   }
   if (canvasPreview && passwordOf(identities, canvasPreview.account) === undefined) throw new ConfigError(`canvasPreview names ${canvasPreview.account}, which has no password in identities.`)

@@ -416,7 +416,7 @@ describe('collections that always answer 500', () => {
   it('stop the build of a preset, as before', async () => {
     const { base } = await failing((request) => (isBroken(request) ? error : undefined))
     const out = join(mkdtempSync(join(tmpdir(), 'polite-')), 'dump')
-    await expect(crawl({ baseUrl: base, out, preset: 't', languages: { en: '' }, defaultLanguage: 'en', drupal: { core: '11', profile: 'x', modules: {} }, log: () => undefined })).rejects.toThrow('the build would hold part of /jsonapi/staged_a/staged_a')
+    await expect(crawl({ baseUrl: base, out, preset: 't', languages: { en: '' }, defaultLanguage: 'en', drupal: { core: '11', profile: 'x', modules: {} }, log: () => undefined })).rejects.toThrow('the snapshot would hold part of /jsonapi/staged_a/staged_a')
   })
 })
 

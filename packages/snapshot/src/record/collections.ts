@@ -178,7 +178,7 @@ const readType = async (context: RecordContext, client: SiteClient, reading: Lan
     return limit ? await readLimited(context, client, langcode, href, limit, omitted) : { collected: await collect({ ...context, client }, langcode, href, context.authorized(), omitted) }
   } catch (err) {
     // A token Drupal goes on refusing would leave out every type read after it.
-    throw err instanceof TokenRefusedError ? new TokenRefusedError(`GET ${href}`, err.advice, `the build would leave ${type} out`) : err
+    throw err instanceof TokenRefusedError ? new TokenRefusedError(`GET ${href}`, err.advice, `the snapshot would lack ${type}`) : err
   }
 }
 

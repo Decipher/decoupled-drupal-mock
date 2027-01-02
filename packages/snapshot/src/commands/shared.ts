@@ -74,7 +74,7 @@ export const drupalOf = ({ drupal: given, composerDir, patched }: Pick<Config, '
   const json = readJson(`${composerDir}/composer.json`) as ComposerJson
   // The point of reading the lock is that the version is not stated by hand, so a lock without core stops the build.
   const core = packages.find((item) => item.name === 'drupal/core' || item.name === 'drupal/core-recommended')?.version
-  if (!core) throw new ConfigError(`${composerDir}/composer.lock names no drupal/core: the build will not state the core version by hand.`)
+  if (!core) throw new ConfigError(`${composerDir}/composer.lock names no drupal/core, and the core version is read from there.`)
   return { ...drupal, core, modules: drupalModules(packages), ...(patched ? { patches: composerPatches(composerDir, json) } : {}) }
 }
 

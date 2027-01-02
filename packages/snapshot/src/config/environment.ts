@@ -29,7 +29,7 @@ export const fromEnvironment = <T>(value: T, env: Record<string, string | undefi
     return item
   }
   const expanded = expand(value) as T
-  if (malformed.size) throw new ConfigError(`The build configuration has ${[...malformed].sort().join(', ')}: a reference is \${NAME}, in capitals, digits and underscores.`)
-  if (missing.size) throw new ConfigError(`The build configuration reads ${[...missing].sort().join(', ')} from the environment: set ${missing.size === 1 ? 'it' : 'them'}.`)
+  if (malformed.size) throw new ConfigError(`The config has ${[...malformed].sort().join(', ')}: a reference is \${NAME}, in capitals, digits and underscores.`)
+  if (missing.size) throw new ConfigError(`The config reads ${[...missing].sort().join(', ')} from the environment: set ${missing.size === 1 ? 'it' : 'them'}.`)
   return expanded
 }

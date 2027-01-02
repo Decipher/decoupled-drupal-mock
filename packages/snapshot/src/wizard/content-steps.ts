@@ -29,10 +29,16 @@ const personalTypes = (types: string[], policy: Policy): Personal[] => types.fla
 
 const wordsOf = (answer: string): string[] => [...new Set(answer.split(/[\s,]+/).filter(Boolean))]
 
+/**
+ * Who the mock shows unpublished content to, in the words of `docs/sanitization.md`. Both change once the engine applies
+ * the rules that a snapshot has for it: the mock then shows it to the accounts whose permissions allow it.
+ */
+export const SHOWN_FOR_NOW = 'For now the mock also shows it to every account that signs in.'
+
 /** Asks what to do with drafts, which only an administrator reads. */
 const askUnpublished = async ({ io, questions, draft }: Session): Promise<SanitizeRules> => {
   if (!draft.access) return {}
-  io.stdout('Unpublished content can be kept. The mock shows it to the accounts whose permissions allow it, and the files of the snapshot hold it for anyone who opens them.')
+  io.stdout(`Unpublished content can be kept. The files of the snapshot hold it for anyone who opens them. ${SHOWN_FOR_NOW}`)
   const kept = await questions.confirm('Keep unpublished content?', true) && await questions.confirm('Whoever gets the files can read every draft in them. Keep it?', false)
   io.stdout(`Unpublished content is ${kept ? 'kept' : 'left out'}.`)
   return kept ? {} : { unpublished: 'drop' }

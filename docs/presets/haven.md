@@ -42,7 +42,7 @@ The baseline is the site as released modules answer it, and `dump/manifest.json`
 
 Everything the Umami preset answers, from JSON:API, Decoupled Router, JSON:API Menu Items, JSON:API Views and Decoupled Settings, in English. The one exception is `page[offset]` on a configuration type, which answers Drupal's 500 because Canvas refuses it, as [below](#how-it-differs-from-drupal-cms-as-installed) says. Blog posts, projects and the person profile are nodes, shown through Canvas content templates, and the blog and projects views answer at `/jsonapi/views/blog/latest` and `/jsonapi/views/projects/featured`. A Canvas page is a `canvas_page--canvas_page` resource, and its system path, such as `/page/3`, resolves through the router. The header and footer every page shares are Haven's Canvas page variant, `page_variant--page_variant`.
 
-Canvas Headless's content API answers for every path the build asked the router about:
+Canvas Headless's content API answers for every path that the recording asked the router about:
 
 | Request                                         | Answer                                                                                                  |
 | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
@@ -52,7 +52,7 @@ Canvas Headless's content API answers for every path the build asked the router 
 | `/canvas/content-api/entity?type=&id=`          | Every Canvas page and node a visitor may see, in its full view mode                                     |
 | `/canvas/api/v0/site-data`                      | The site's branding and JSON:API prefix                                                                 |
 
-A query on the content API that the build did not record, such as `requestUri=/home?page=1`, answers as an unknown path. Haven's privacy policy page is unpublished, so the content API answers it 403, as Drupal does. A blog post's or a project's path holds the month the site was built, such as `/blog/2026-11/what-reefs-are-telling-us`, so it changes with a rebuild in another month.
+A query on the content API that was not recorded, such as `requestUri=/home?page=1`, answers as an unknown path. Haven's privacy policy page is unpublished, so the content API answers it 403, as Drupal does. A blog post's or a project's path holds the month the site was built, such as `/blog/2026-11/what-reefs-are-telling-us`, so it changes when the site is set up again in another month.
 
 ## Draft preview
 
@@ -67,11 +67,11 @@ An assertion is single-use and lives 60 seconds. A renewal, minted with `renewal
 
 The cookie steps run on a server, such as a frontend's draft route. The mock's CORS answer allows any origin but no credentials, so a browser on another origin cannot send the cookie. With `--cors-credentials` it can, from a loopback origin. With `--cors-origin`, only the origins it names can, so list a loopback origin too if the frontend uses one: see [Running a frontend against the mock](https://github.com/Decipher/decoupled-drupal-mock/blob/1.0.x/README.md#running-a-frontend-against-the-mock).
 
-The assertion's claims are a real one's, with the issuer, audience and renewal URL the build recorded. Its signature is random bytes of an RS256 signature's length. Canvas's SDK reads the claims without checking the signature, as a frontend does. A client that checks it cannot use the mock's.
+The assertion's claims are a real one's, with the issuer, audience and renewal URL that were recorded. Its signature is random bytes of an RS256 signature's length. Canvas's SDK reads the claims without checking the signature, as a frontend does. A client that checks it cannot use the mock's.
 
 ## Accounts and OAuth clients
 
-The build added these to the site, and the mock signs them in. Each password, and each client's secret, is the same as its name.
+The recording added these to the site, and the mock signs them in. Each password, and each client's secret, is the same as its name.
 
 | Account  | Role                                                                                                                  |
 | -------- | --------------------------------------------------------------------------------------------------------------------- |
@@ -93,15 +93,15 @@ Released Drupal CMS packages need these changes to run Canvas Headless. `site.sh
 - **SEO Checklist and Checklist API are uninstalled.** With them installed, every request with a Canvas preview token answers 500.
 - **`staged_config_update` and `staged_language_config_override` are not recorded.** Canvas refuses any query of these configuration types, so Drupal answers them 500. `build.json` lists them in `skipTypes`, and the mock answers them as an empty collection.
 
-Canvas 1.14.1 also refuses JSON:API's `page[offset]` on a configuration type. Any `page[offset]`, `0` included, answers Drupal's 500, so a client can't follow `links.next` past the first page of components. The mock answers it the same way for each type the build read. The build reads such a type by id instead and keeps it in Drupal's order, so the dump still holds every component. A type in `skipTypes` answers an empty collection instead, as the list above says.
+Canvas 1.14.1 also refuses JSON:API's `page[offset]` on a configuration type. Any `page[offset]`, `0` included, answers Drupal's 500, so a client can't follow `links.next` past the first page of components. The mock answers it the same way for each type that was read. The recorder reads such a type by id instead and keeps it in Drupal's order, so the snapshot still holds every component. A type in `skipTypes` answers an empty collection instead, as the list above says.
 
 ## A site with more
 
-The preset is the stock site only. A site with a contrib module or a patch the preset lacks records the difference as an overlay of its own, from a build of that site: see [Overlays](https://github.com/Decipher/decoupled-drupal-mock/blob/1.0.x/docs/overlays.md).
+The preset is the stock site only. A site with a contrib module or a patch the preset lacks records the difference as an overlay of its own, from a recording of that site: see [Overlays](https://github.com/Decipher/decoupled-drupal-mock/blob/1.0.x/docs/overlays.md).
 
-## Rebuilding it
+## Recording it again
 
-`site.sh` stands up the site from `drupal/cms` at the release `build.json` names, with the site template it names under `site`. It installs Haven, then applies the recipe and the content in `packages/snapshot/drupal-cms/`, which every Drupal CMS preset shares. Every module the recipe installs is pinned to a release in its `composer.json`. The site's address and directory come from the environment, and so does the build client's secret:
+`site.sh` stands up the site from `drupal/cms` at the release `build.json` names, with the site template it names under `site`. It installs Haven, then applies the recipe and the content in `packages/snapshot/drupal-cms/`, which every Drupal CMS preset shares. Every module the recipe installs is pinned to a release in its `composer.json`. The site's address and directory come from the environment, and so does the secret of the client that reads it:
 
 ```sh
 export DECOUPLED_DRUPAL_MOCK_CLIENT_SECRET=$(openssl rand -hex 24)
@@ -111,10 +111,10 @@ git fetch origin
 yarn rebuild:summary origin/1.0.x
 ```
 
-The last step prints what the rebuild changed, as for the Umami preset. Canvas Headless is experimental and its API may change without a deprecation path, so expect a rebuild with each Canvas release.
+The last step prints what changed, as for the Umami preset. Canvas Headless is experimental and its API may change without a deprecation path, so expect a new recording with each Canvas release.
 
 ## Published files and evidence
 
-`dump/` is what the mock loads, and what this package publishes. `dump/manifest.json` names the Drupal core version the build came from, the hash of every file, and the hash of every recording the tests replay.
+`dump/` is what the mock loads, and what this package publishes. `dump/manifest.json` names the Drupal core version of the site, the hash of every file, and the hash of every recording the tests replay.
 
-The rest is evidence, kept in the repository and not published. `oracle.txt` lists the requests the build sends to a real Drupal, and `oracle/` stores Drupal's answers, which the engine's tests check against.
+The rest is evidence, kept in the repository and not published. `oracle.txt` lists the requests that a recording sends to a real Drupal, and `oracle/` stores Drupal's answers, which the engine's tests check against.

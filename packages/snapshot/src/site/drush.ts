@@ -28,7 +28,7 @@ const TRACE = /\s*#\d+ (?:\/|[A-Za-z]:\\|\[internal function\]|\{main\}).*/g
 
 /** Fails with a clear message when what drush printed is Drush 15's notice. */
 const refuseDrush15 = (printed: string): void => {
-  if (RENAMED.test(printed)) throw new SiteError('The site has Drush 15, which this tool does not support yet. Require drush/drush:^13 in the site, and build again.')
+  if (RENAMED.test(printed)) throw new SiteError('The site has Drush 15, which this tool does not support yet. Require drush/drush:^13 in the site, and record again.')
 }
 
 /** How a process that failed ended: its exit status, the signal that stopped it, or why it never ran. */

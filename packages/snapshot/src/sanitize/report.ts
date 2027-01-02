@@ -1,5 +1,6 @@
 // The contents report of a snapshot: what it holds and how it is written as Markdown. It has names and counts, and no
 // value of the site. It does not find anything out itself, which is the work of record/report.ts.
+import { AI_USE_LINE, SANITIZATION } from '../ai-use.ts'
 import { hitsOf, nameLines, OUTCOME_WORDS, reasonsOf, soughtLine, totalOf } from './findings.ts'
 import type { RequestsLeft } from './findings.ts'
 import { LOOKS } from './personal.ts'
@@ -195,7 +196,7 @@ const recordingSections = ({ recordings: { routesRewritten, routesLeft, routesPa
 export const markdownOf = (report: Report): string => {
   const { tool, date, access, profile, warnings } = report
   const sections = [
-    ['# What this snapshot holds', `Made by ${tool} on ${date}, reading as ${access === 'administrator' ? 'an administrator' : 'a visitor'}. The snapshot is ${sanitizedWith(profile)}.`, 'This report has names and counts, and no value from the site. A snapshot is a copy of the site\'s data, and whoever shares it is responsible for it.'],
+    ['# What this snapshot holds', `Made by ${tool} on ${date}, reading as ${access === 'administrator' ? 'an administrator' : 'a visitor'}. The snapshot is ${sanitizedWith(profile)}.`, AI_USE_LINE, SANITIZATION, 'This report has names and counts, and no value from the site. A snapshot is a copy of the site\'s data, and whoever shares it is responsible for it.'],
     ['## Warnings', ...list(warnings, 'None.')],
     ...fieldSections(report).slice(0, 1),
     ...limitSections(report),

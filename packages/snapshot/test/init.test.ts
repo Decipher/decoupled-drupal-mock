@@ -4,10 +4,12 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFil
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { AI_USE_PAGE, SANITIZATION, STATEMENT } from '../src/ai-use'
 import { main } from '../src/cli'
 import { readConfig } from '../src/config/index'
 import * as production from '../src/production'
 import { commandLine } from '../src/version'
+import { SHOWN_FOR_NOW } from '../src/wizard/content-steps'
 import { row, serveSite } from './sanitize-site'
 import { scripted } from './scripted'
 import { closeServers, lines, serve } from './serve'
@@ -60,7 +62,7 @@ describe('return through every question', () => {
     expect(text).toContain('This is a plan. Nothing but the index was read, and nothing is written.\n')
     expect(text).toContain('Read as: a visitor')
     // The first screen has the statements, and no output has an escape sequence.
-    expect(text).toContain('Built by a human using an AI assistant.')
+    expect(text).toContain(`\n${STATEMENT}\n${SANITIZATION}\n  ${AI_USE_PAGE}\n`)
     expect(text).toContain('Whoever makes it and whoever shares it is responsible for it.')
     expect(text).toContain('docs/sanitization.md')
     expect(text).not.toContain('\u001b')
@@ -387,6 +389,11 @@ describe('an administrator\'s access', () => {
     expect(left.config).toMatchObject({ sanitize: { unpublished: 'drop' } })
     const kept = await init(base, { ...admin, 'read every draft': 'yes' })
     expect(kept.text).toContain('Unpublished content is kept.')
+    // The engine does not apply the rules yet, so the wizard says what the page on sanitizing says.
+    expect(kept.text).toContain(`Unpublished content can be kept. The files of the snapshot hold it for anyone who opens them. ${SHOWN_FOR_NOW}`)
+    expect(kept.text).not.toContain('permissions allow')
+    const page = readFileSync(join(import.meta.dirname, '../../../docs/sanitization.md'), 'utf8')
+    expect(page.split('\n').find((line) => line.startsWith('- **The files hold [unpublished content]'))).toMatch(new RegExp(`${SHOWN_FOR_NOW}$`))
     expect(kept.config).not.toHaveProperty('sanitize')
   })
 })

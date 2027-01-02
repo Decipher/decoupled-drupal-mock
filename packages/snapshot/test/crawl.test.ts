@@ -300,7 +300,7 @@ describe('the crawl', () => {
       if (path === '/jsonapi') return { body: { links: { currency: { href: '/jsonapi/currencies' } } } }
       if (path === `/jsonapi/currencies${LIMIT}`) return { body: { data: [{ type: 'currency', id: 'usd' }], links: { next: { href: '/jsonapi/currencies?page%5Boffset%5D=50' } } } }
       return path === '/jsonapi/currencies?page%5Boffset%5D=50' ? { body: { data: { type: 'currency', id: 'eur' } } } : undefined
-    })).rejects.toThrow('answered no list: the build would hold part of /jsonapi/currencies.')
+    })).rejects.toThrow('answered no list: the snapshot would hold part of /jsonapi/currencies.')
   })
 
   it('keeps the place of content omitted for every user, whose data nothing gives', async () => {
@@ -686,7 +686,7 @@ describe('what each account may read', () => {
     const nothing = () => { throw new Error('asked') }
     await expect(build(nothing, { identities: { accounts: [{ name: 'ann' }], consumers: [] }, accountAccess })).rejects.toThrow('accountAccess names ann, which has no password in identities.')
     await expect(build(nothing, { accountAccess })).rejects.toThrow('accountAccess names ann, which has no password in identities.')
-    await expect(build(community(), { identities, accountAccess: ['nobody'] })).rejects.toThrow('accountAccess names nobody, which is no user in the dump.')
+    await expect(build(community(), { identities, accountAccess: ['nobody'] })).rejects.toThrow('accountAccess names nobody, which is no user in the snapshot.')
   })
 
   it('stops the build when an account cannot sign in, or could not be signed out after', async () => {
@@ -752,7 +752,7 @@ describe('what each account may read', () => {
   })
 
   it('stops a build that reads as a visitor, which has nothing to hold it against', async () => {
-    await expect(build(community(), { identities, accountAccess, auth: undefined as never })).rejects.toThrow('accountAccess names ann, and a build without auth')
+    await expect(build(community(), { identities, accountAccess, auth: undefined as never })).rejects.toThrow('accountAccess names ann, and a recording without `access`')
   })
 
   it('is held to by the oracle, which asks as an account when a line names one', async () => {
@@ -763,7 +763,7 @@ describe('what each account may read', () => {
     expect(entries[1]!.body.data).toHaveLength(3)
     // Only a visitor's refusal is kept as the path's.
     expect((read(out, 'recorded/routes.json.gz') as Record<string, Recorded>)['GET /jsonapi/post/post/own']!.status).toBe(403)
-    await expect(build(community(), { identities, accountAccess, oracleOut, oracle: ['@bob /jsonapi'] })).rejects.toThrow('The oracle asks as bob, which has no password in identities.')
+    await expect(build(community(), { identities, accountAccess, oracleOut, oracle: ['@bob /jsonapi'] })).rejects.toThrow('The requests file asks as bob, which has no password in identities.')
   })
 })
 
@@ -843,7 +843,7 @@ describe('a site that gets in the way', () => {
       if (path === `/jsonapi/node/page${LIMIT}`) return { status: 401, body: { errors: [{ status: '401' }] } }
       return undefined
     }
-    await expect(build(routes)).rejects.toThrow('answered 401 with the build\'s token: the build would leave node--page out.')
+    await expect(build(routes)).rejects.toThrow('answered 401 with the recording\'s token: the snapshot would lack node--page.')
   })
 
   it('leaves no recording of an earlier build behind', async () => {
@@ -1131,12 +1131,12 @@ describe('a language with a prefix', () => {
   })
 
   it('fails the build when Drupal answers the build\'s account in another language, rather than record one as the other', async () => {
-    await expect(build(preferring('en'), { languages: { en: '', es: 'es' } })).rejects.toThrow(/\/es\/jsonapi\/field_config\/field_config\?page%5Blimit%5D=50 answered the build in en, not es/)
+    await expect(build(preferring('en'), { languages: { en: '', es: 'es' } })).rejects.toThrow(/\/es\/jsonapi\/field_config\/field_config\?page%5Blimit%5D=50 answered in en, not es\. The likely cause is the preferred language of the account that the recording reads as\. Take it off with `vendor\/bin\/drush --uri='http:\/\/127\.0\.0\.1:\d+' php:eval '.*load\(<uid>\)->set\("preferred_langcode", ""\)->save\(\);'` on the site, where `<uid>` is the id of the account, and record again\.$/)
   })
 
   it('says what to change when Drupal answers a visitor\'s read in another language', async () => {
     // A site that detects a visitor's language before the URL, such as from the browser, answers /es in English.
     const browser = (path: string, admin: boolean) => (admin ? preferring(undefined)(path, true) : preferring('en')(path, true))
-    await expect(build(browser, { languages: { en: '', es: 'es' } })).rejects.toThrow(/answered the build in en, not es\. Put URL detection first in the site's language detection, and build again\./)
+    await expect(build(browser, { languages: { en: '', es: 'es' } })).rejects.toThrow(/answered in en, not es\. Put URL detection first in the site's language detection, and record again\./)
   })
 })

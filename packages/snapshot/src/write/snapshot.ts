@@ -90,7 +90,7 @@ const earlierFiles = (out: string): string[] => {
     ...(existsSync(unfinished) ? readFileSync(unfinished, 'utf8').split('\n').filter(Boolean) : []),
   ]
   const outside = listed.find((file) => !isBelow(out, file))
-  if (outside !== undefined) throw new ConfigError(`The earlier build in ${out} lists the file ${outside}, which is not in that folder. A new build removes what the earlier one lists, so it stopped before it changed anything. Check the folder's ${MANIFEST} and ${UNFINISHED}, or give another \`out\`.`)
+  if (outside !== undefined) throw new ConfigError(`The earlier snapshot in ${out} lists the file ${outside}, which is not in that folder. A new recording removes what the earlier one lists, so it stopped before it changed anything. Check the folder's ${MANIFEST} and ${UNFINISHED}, or give another \`out\`.`)
   return listed
 }
 
