@@ -5,6 +5,7 @@
  */
 
 import type { Document, Resource, TypeFilters } from 'decoupled-drupal-mock'
+import { looksConfig } from '../sanitize/document.ts'
 import { fieldNames, isNotNull } from './access.ts'
 import { baseFieldsOf } from './base-fields.ts'
 import type { FieldKind } from './base-fields.ts'
@@ -49,9 +50,6 @@ export const configOf = ({ languages, options }: Pick<RecordContext, 'languages'
   const { filters = {}, unsure } = languages[options.defaultLanguage] ?? {}
   return unsure?.has(type) || !filters[type] ? undefined : !!filters[type].config
 }
-
-/** Whether a resource looks like configuration. What configuration has and content seldom has is its dependencies. */
-export const looksConfig = ({ attributes }: Resource): boolean => Object.hasOwn(attributes ?? {}, 'dependencies')
 
 /** Whether a type is configuration: as its filters told, or by its dependencies where they told nothing. */
 export const isConfigType = (context: RecordContext, type: string, resources: Resource[]): boolean => configOf(context, type) ?? resources.some(looksConfig)

@@ -69,9 +69,9 @@ export default tseslint.config(
       // Limits measured on the code as it was when they were set. They only go down: split the code that passes one.
       // The longest file was overlay.ts at 286 lines.
       'max-lines': ['error', 290],
-      // The longest function was `collect` in record/pages.ts at 62 lines, leaving out dump-diff.ts below.
+      // The longest function was `collect` in record/pages.ts at 62 lines.
       'max-lines-per-function': ['error', 65],
-      // The most complex was the same function at 34, leaving out dump-diff.ts below.
+      // The most complex was the same function at 34.
       complexity: ['error', 35],
     },
   },
@@ -114,11 +114,5 @@ export default tseslint.config(
     // started from, keeps them in a temporary directory, and writes its summary to a file.
     files: ['packages/build/src/rebuild-summary.ts'],
     rules: imports(HTTP),
-  },
-  {
-    // `summarise` was one function of 142 lines with a complexity of 85 when the limits were set. They only go down, and
-    // this block goes when the function is split.
-    files: ['packages/build/src/dump-diff.ts'],
-    rules: { 'max-lines-per-function': ['error', 135], complexity: ['error', 78] },
   },
 )

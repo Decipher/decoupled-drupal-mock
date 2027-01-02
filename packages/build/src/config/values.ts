@@ -1,7 +1,7 @@
 // Checks the values of a config that its schema cannot, before a request is made of them.
 // No message holds a value, as each may hold a secret.
 import { ConfigError } from '../exit.ts'
-import { isOwnNetwork } from '../production.ts'
+import { isOwnNetwork } from '../own-network.ts'
 import type { GivenOptions } from '../record/context.ts'
 import { createBounds, plain } from '../site/bounds.ts'
 import type { Config } from './index.ts'

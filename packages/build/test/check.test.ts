@@ -140,6 +140,23 @@ describe('the check command', () => {
     expect(await check(snapshot({ 'index/en.json': {} }), '--strict')).toEqual({ code: 0, out: ['Files checked: 2', NOTHING], err: [] })
   })
 
+  it('names the hosts of links to an earlier local address, and does not fail for them with --strict', async () => {
+    const link = '<a href="http://127.0.0.1:8123/planted?a=planted">planted</a> https://www.example.org/planted'
+    const activity = (id: string) => resource('activity--activity', id, { field_text: { value: link, processed: link } })
+    const dump = snapshot({
+      'resources/en/activity--activity.json.gz': [activity('a'), activity('b')],
+      'resources/en/search_server--search_server.json.gz': [resource('search_server--search_server', 's', { dependencies: {}, url: 'http://localhost:8983' })],
+      'recorded/routes.json.gz': { 'GET /planted': { status: 200, body: { data: activity('a') } } },
+    }, {}, { origin: 'https://drupal.invalid' })
+    const { code, out, err } = await check(dump, '--strict')
+    expect({ code, err }).toEqual({ code: 0, err: [] })
+    expect(out).toEqual([
+      'Files checked: 4', 'Links in content to a local or private address, which nobody else can open: 2', '  127.0.0.1:8123: 2',
+      'Correct these links on the site and record it again. They do not count for `--strict`.', 'Links in content to other websites: 2, to 1 host', NOTHING,
+    ])
+    expect(out.join()).not.toMatch(/planted/)
+  })
+
   it('checks a file that the manifest does not list, and gives no name that has an address', async () => {
     const dump = snapshot({})
     writeFileSync(join(dump, 'sam@planted.test.json'), '{"password": "planted"}')
@@ -152,11 +169,9 @@ describe('the check command', () => {
   it('finds the recorded requests beside the snapshot by what the manifest lists, and says when they are not there', async () => {
     const requests = { 'reads.json.gz': [{ request: '/x', body: 'sam@planted.test' }] }
     for (const beside of ['dump.oracle', 'oracle']) expect((await check(snapshot({}, requests, {}, beside))).out).toContain('  reads.json.gz other routes: 1')
-    const absent = await check(snapshot({}, requests, {}, 'elsewhere'))
-    expect(absent).toMatchObject({ code: 0, err: ['Not checked, as they are not beside the snapshot: reads.json.gz'] })
     const others = snapshot({}, requests)
     writeFileSync(join(`${others}.oracle`, 'reads.json.gz'), gzipSync('[]'))
-    expect((await check(others)).err).toEqual(absent.err)
+    expect(await check(others)).toMatchObject({ code: 0, err: [expect.stringMatching(/^Not checked: the recorded requests\. No reads\.json\.gz /)] })
   })
 
   it('exits 1 for a folder that holds no whole snapshot', async () => {
@@ -187,7 +202,9 @@ describe('the check command', () => {
     const dump = snapshot({}, {}, { oracle: { 'sam@planted.test.json': 'x', 'sam%40planted.test': 'x', folder: 'x' } })
     mkdirSync(join(`${dump}.oracle`, 'folder'), { recursive: true })
     const { code, out, err } = await check(dump)
-    expect({ code, err }).toEqual({ code: 0, err: ['Not checked, as they are not beside the snapshot: a file with an address in its name, a file with an address in its name, folder'] })
+    expect(code).toBe(0)
+    expect(err.map((line) => /No (.*) with the hash/.exec(line)![1])).toEqual(['a file with an address in its name', 'a file with an address in its name', 'folder'])
+    expect(err.join()).not.toMatch(/planted/)
     // The manifest has the address too, and only its place is given.
     expect(out.join()).not.toMatch(/planted/)
   })

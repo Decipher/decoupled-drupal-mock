@@ -2,7 +2,7 @@
 import type { Resource, ResourceIdentifier } from 'decoupled-drupal-mock'
 import { STABLE_KEYS } from '../stable-keys.ts'
 
-/** A comment's own id. The overlay tooling does not know comments, so it is not in its list. */
+/** The ones of the list, and a comment's own id. Another key here would change what a site's values are replaced by. */
 const KEYS = [...STABLE_KEYS, 'drupal_internal__cid']
 
 /** A resource, or a reference to one, as one string. */

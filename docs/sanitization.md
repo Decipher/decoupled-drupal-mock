@@ -86,7 +86,17 @@ It prints how many it found by file, type and field, and never a value:
 
 With `--strict` it exits with 3 when it finds any, so a pipeline can stop before a snapshot is published. It exits with 1 for a folder that lacks its manifest or a file.
 
-It does not know the rules the snapshot was made with. So it counts the values of a field that a rule keeps, and it cannot know a name that was missed. The recorded requests are checked too when they are in `<snapshot>.oracle` or in `oracle` beside the snapshot. Of a public file only the text is read, and only for addresses.
+It also counts the links in content that lead to another address than the site's own:
+
+- **A local or private address,** such as `127.0.0.1:8080` or a name under `.test`. Nobody else can open one. A site that was built at such an address and moved later often has them in its texts. `check` gives each host with its count.
+- **A file of this site at another address.** The path is that of a public file in the snapshot, so the host is most likely an earlier address of the site. `check` gives each host here too.
+- **Any other website.** That is ordinary content, so there is one count for all of them.
+
+These are no reason for `--strict` to fail. A link counts once when Drupal repeats it, as it does in the `processed` value of a text and in a language that a text has no translation for. An address in configuration or in a consumer is a setting, and does not count.
+
+`record` replaces the address in `site` wherever it is in a text, so links to it work in the mock and are not counted. It does not know an earlier address. When the site had an earlier public address, links to its pages count as links to another website.
+
+It does not know the rules the snapshot was made with. So it counts the values of a field that a rule keeps, and it cannot know a name that was missed. The recorded requests are checked too when they are [next to the snapshot](comparing.md#finding-the-recorded-requests). Of a public file only the text is read, and only for addresses.
 
 Most files of a snapshot are gzipped and end in `.gz`, such as the resources, the recorded routes and the recorded requests. A plain `grep` finds nothing in them, whatever they hold. `check` unzips them, and to look for a name or a secret that you know, use `zgrep`:
 

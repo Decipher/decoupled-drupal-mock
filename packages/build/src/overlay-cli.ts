@@ -1,7 +1,8 @@
 #!/usr/bin/env -S node --experimental-strip-types
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
-import { alignTo, diffBuilds, dropOverlayWrites, publishOverlayRecording, realignOverlay, writeOverlay } from './overlay.ts'
+import { alignTo } from './compare/align.ts'
+import { diffBuilds, dropOverlayWrites, publishOverlayRecording, realignOverlay, writeOverlay } from './overlay.ts'
 
 const USAGE = `Usage:
   decoupled-drupal-mock-overlay <baseline> <variant build> <name> <overlays directory>
