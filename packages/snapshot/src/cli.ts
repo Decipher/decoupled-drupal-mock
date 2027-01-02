@@ -1,4 +1,4 @@
-#!/usr/bin/env -S node --experimental-strip-types
+#!/usr/bin/env node
 // The command: reads the command line, runs the command it names and gives the exit code.
 // It must not start a process or send a request itself.
 import { existsSync, realpathSync } from 'node:fs'
@@ -9,6 +9,7 @@ import type { AuthorIo } from './commands/author.ts'
 import { checkCommand } from './commands/check.ts'
 import { diffCommand } from './commands/diff.ts'
 import { initCommand } from './commands/init.ts'
+import { packCommand } from './commands/pack.ts'
 import { allowClosed, printer } from './commands/progress.ts'
 import type { InitIo } from './commands/init.ts'
 import { recordCommand } from './commands/record.ts'
@@ -34,13 +35,14 @@ const run = async (argv: string[], env: Environment, io: Io): Promise<void> => {
   else if (asked.command === 'check') checkCommand(asked.config, io, asked.options.has('--strict'))
   else if (asked.command === 'diff') diffCommand(asked.snapshots, io, asked.options)
   else if (asked.command === 'verify') verifyCommand(asked.config, io)
+  else if (asked.command === 'pack') packCommand(asked.config, io, asked.options)
   else if (asked.command === 'setup') setupCommand(asked.config, env, io, asked.options)
   else if (asked.command === 'teardown') teardownCommand(asked.config, env, io, asked.options)
   else await authorCommand(asked.config, env, io, asked.options.has('--allow-production-writes'))
 }
 
 /**
- * Runs the command. `config/schema.json` lists the keys of a config, and each `${NAME}` in it is read from the
+ * Runs the command. `schema.json` at the root of the package lists the keys of a config, and each `${NAME}` in it is read from the
  * environment. A config with a problem stops the command before it asks the site anything, and so does an account it
  * reads as without a password. What the files it names hold may be found out later.
  *

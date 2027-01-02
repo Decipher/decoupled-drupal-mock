@@ -10,10 +10,11 @@
     "examples/*"
   ],
   "scripts": {
-    "build": "yarn workspaces foreach -A -pt run build",
+    "build": "yarn workspaces foreach -A -p --topological-dev run build",
     "crawl": "node --experimental-strip-types packages/snapshot/src/cli.ts author",
     "overlay": "node --experimental-strip-types packages/snapshot/src/overlay-cli.ts",
     "dump:diff": "node --experimental-strip-types packages/snapshot/src/cli.ts diff",
+    "presets:files": "node --experimental-strip-types packages/snapshot/src/preset-files.ts",
     "rebuild:summary": "node --experimental-strip-types packages/snapshot/src/rebuild-summary.ts",
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json --noEmit",

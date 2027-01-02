@@ -8,7 +8,7 @@ const REPLACED = 'Personal values are replaced in the fields the rules know, and
 /** Said by the usage and by `record` as it starts. */
 export const SANITIZED = `${PROFILE} ${REPLACED}`
 
-export const USAGE = `Usage: decoupled-drupal-mock-crawl <command> [options]
+export const USAGE = `Usage: decoupled-drupal-mock-snapshot <command> [options]
 
 Commands:
   init [config]    Asks about a site, writes the config for \`record\` and can start it. It needs a terminal, and only
@@ -25,6 +25,8 @@ Commands:
   verify <snapshot>
                    Sends the recorded requests of a snapshot to the mock, and prints where its answers differ from the
                    site's. It exits with 3 when one does. It sends the site nothing.
+  pack <snapshot>  Writes a package around a snapshot, which npm installs and the mock serves as it does a preset. It
+                   refuses a snapshot that is not sanitized. It publishes nothing and sends no request.
   setup [config]   Creates the client \`record\` reads as an administrator with: an OAuth scope that grants one role, and
                    a consumer. It runs the site's drush, and prints the client's secret once.
   teardown [config]
@@ -41,6 +43,16 @@ Options of diff:
   --shape          Prints the shape alone.
   --exit-code      Exits with 1 when the shape changed.
   --format=<name>  markdown, which is the default, or json.
+
+Options of pack:
+  --name=<@scope/name>  The name of the package. It is needed, and has to have a scope.
+  --version=<version>   Its version. It is the day the snapshot was recorded on by default, as 2027.3.4.
+  --out=<folder>        Where it is written. It is <snapshot>.package by default, and must be new or empty.
+  --registry=<url>      The registry \`npm publish\` sends it to, which must not be the public one. Without this the
+                        package is private, and npm refuses to publish it.
+  --with-recordings     Adds the recorded requests, which \`verify\` replays.
+  --with-report         Adds the report of the recording.
+  --allow-unsanitized   Packs a snapshot that is not sanitized.
 
 Options of author:
   --allow-production-writes  Writes to a site that may be production. No config key does this.
@@ -72,22 +84,37 @@ export class UsageError extends ConfigError {}
 /** The options a command was given, each with its value. One that takes none has an empty value. */
 export type Options = ReadonlyMap<string, string>
 
-type Command = 'init' | 'record' | 'check' | 'diff' | 'verify' | 'author' | 'setup' | 'teardown'
+type Command = 'init' | 'record' | 'check' | 'diff' | 'verify' | 'pack' | 'author' | 'setup' | 'teardown'
 
-/** What a command line asks for. The config of `check` and `verify` is the folder of a snapshot. */
+/** What a command line asks for. The config of `check`, `verify` and `pack` is the folder of a snapshot. */
 export type Asked =
   | { command: 'help' }
   | { command: 'version' }
   | { command: Exclude<Command, 'diff'>, config: string, options: Options }
   | { command: 'diff', snapshots: [string, string], options: Options }
 
-/** The options of each command, besides the two that all have, and whether each takes a value. A list has the values it may have. */
-const OPTIONS: Record<Command, Record<string, boolean | string[]>> = {
+/** A value that can stand apart from its option, as it starts in a way that no path does here. */
+interface Shaped { starts: RegExp, as: string }
+
+/** Whether an option takes a value. A list has the values it may have. */
+type Takes = boolean | string[] | Shaped
+
+/** The options of each command, besides the two that all have. The `--version` of `pack` is another one, and takes a value. */
+const OPTIONS: Record<Command, Record<string, Takes>> = {
   init: {},
   record: { '--plan': false, '--strict': false },
   check: { '--strict': false },
   diff: { '--shape': false, '--exit-code': false, '--format': ['markdown', 'json'] },
   verify: {},
+  pack: {
+    '--name': { starts: /^@/, as: '<@scope/name>' },
+    '--version': { starts: /^\d+\.\d/, as: '<version>' },
+    '--registry': { starts: /^https?:/, as: '<url>' },
+    '--out': true,
+    '--with-recordings': false,
+    '--with-report': false,
+    '--allow-unsanitized': false,
+  },
   author: { '--allow-production-writes': false },
   setup: { '--print': false, '--site-dir': true, '--role': true, '--user': true },
   teardown: { '--site-dir': true },
@@ -106,7 +133,7 @@ const isPath = (word: string, exists: (path: string) => boolean): boolean => /[.
 
 /** Reads the options. A message names one without its value, which may be a secret. */
 const readOptions = (words: string[], command: Command | undefined): Options => {
-  const known: Record<string, boolean | string[]> = { '--help': false, '--version': false, ...(command ? OPTIONS[command] : {}) }
+  const known: Record<string, Takes> = { '--help': false, '--version': false, ...(command ? OPTIONS[command] : {}) }
   const options = new Map(words.map((word) => {
     const [, name, value] = /^([^=]*)=?(.*)$/s.exec(word) as unknown as [string, string, string]
     return [name, value]
@@ -120,17 +147,20 @@ const readOptions = (words: string[], command: Command | undefined): Options => 
     const values = known[name]
     if (Array.isArray(values)) {
       if (!values.includes(value ?? '')) throw new UsageError(`The option ${name} needs a value: ${values.join(' or ')}.`)
-    } else if (values && !value) throw new UsageError(`The option ${name} needs a value, as ${name}=<value>.`)
+    } else if (values && !value) throw new UsageError(`The option ${name} needs a value, as ${name}=${typeof values === 'object' ? values.as : '<value>'}.`)
     // A switch with a value, such as `=false` or an empty one, would be taken for the switch being on.
     if (!values && value !== undefined) throw new UsageError(`The option ${name} takes no value.`)
   }
   return options
 }
 
-/** Joins `--format json` into one word. Only an option with a list of values can stand apart from its value, as any other word may be a path. */
+/** Joins `--format json` into one word. Only an option whose values can be told from a path can stand apart from its value. */
 const joined = (argv: string[]): string[] => {
-  const lists = Object.assign({}, ...Object.values(OPTIONS)) as Record<string, boolean | string[]>
-  const takes = (option: string | undefined, word: string | undefined): boolean => { const values = lists[option ?? '']; return Array.isArray(values) && word !== undefined && values.includes(word) }
+  const all = Object.assign({}, ...Object.values(OPTIONS)) as Record<string, Takes>
+  const takes = (option: string | undefined, word: string | undefined): boolean => {
+    const values = all[option ?? '']
+    return typeof values === 'object' && word !== undefined && (Array.isArray(values) ? values.includes(word) : values.starts.test(word))
+  }
   return argv.flatMap((word, at) => takes(argv[at - 1], word) ? [] : takes(word, argv[at + 1]) ? [`${word}=${argv[at + 1]}`] : [word])
 }
 
@@ -151,7 +181,7 @@ export const readArgs = (given: string[], exists: (path: string) => boolean, onT
   if (first !== undefined && !command) throw new UsageError(`Unknown command ${first}.`)
   const options = readOptions(argv.filter((word) => word.startsWith('-')), command)
   if (options.has('--help')) return { command: 'help' }
-  if (options.has('--version')) return { command: 'version' }
+  if (options.has('--version') && command !== 'pack') return { command: 'version' }
   if (!command) throw new UsageError('No command was given.')
   const paths = first === undefined || first === command ? rest : [first, ...rest]
   if (command === 'diff') {
@@ -159,7 +189,7 @@ export const readArgs = (given: string[], exists: (path: string) => boolean, onT
     if (paths.length > 2) throw new UsageError(`\`diff\` takes two snapshots, and ${paths.length} were given.`)
     return { command, snapshots: paths as [string, string], options }
   }
-  const what = command === 'check' || command === 'verify' ? 'snapshot' : 'config'
+  const what = command === 'check' || command === 'verify' || command === 'pack' ? 'snapshot' : 'config'
   if (paths.length > 1) throw new UsageError(`\`${command}\` takes one ${what}, and ${paths.length} were given.`)
   const config = paths[0] ?? (command === 'author' || what === 'snapshot' ? undefined : 'snapshot.config.json')
   if (!config) throw new UsageError(`\`${command}\` needs a ${what}.`)

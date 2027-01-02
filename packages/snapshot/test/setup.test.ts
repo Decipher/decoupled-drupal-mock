@@ -7,6 +7,7 @@ import { main } from '../src/cli'
 import { setupScript, teardownScript } from '../src/read-client'
 import type { DrushSite } from '../src/site/drush'
 import { SiteError } from '../src/site/errors'
+import { commandLine } from '../src/version'
 
 const SECRET = 'a1b2'.repeat(16)
 const client = { level: 'administrator', tokenUrl: 'http://site.test/oauth/token', clientId: 'reader', clientSecret: '${SNAPSHOT_CLIENT_SECRET}', scope: 'site:read' }
@@ -61,7 +62,7 @@ describe('the setup command', () => {
   it('says that a site with the client was not changed, and how to get another secret', async () => {
     const { code, out } = await run('setup', config, [DIR, USER], { created: [], account: 'reader', keys: true })
     expect(code).toBe(0)
-    expect(out.slice(1)).toEqual(['The site has the client reader already, acting as the account reader. Nothing was changed.', 'Its secret is not shown again. For a new one, run `teardown` and then `setup`.'])
+    expect(out.slice(1)).toEqual(['The site has the client reader already, acting as the account reader. Nothing was changed.', `Its secret is not shown again. For a new one, run \`${commandLine('teardown')}\` and then \`${commandLine('setup')}\`. Give both the same config and --site-dir as now. --user and --role are for \`setup\` only.`])
   })
 
   it('names the command for a key pair when the site has none, and creates none', async () => {
@@ -114,7 +115,7 @@ describe('the account `setup` reads as', () => {
   it('is never picked by the script, which looks for user 1 and warns', () => {
     const script = setupScript(names, { role: 'administrator', user: 'reader' })
     expect(script).not.toMatch(/getQuery|range\(/)
-    expect(script).toContain("if ((int) $account->id() === 1) $made['warning'] = \"The account $user_name is user 1, whom Drupal lets do anything by default. The client works, but another account with the role $role is safer. For one, run teardown, then setup with --user.\";")
+    expect(script).toContain(`if ((int) $account->id() === 1) $made['warning'] = "The account $user_name is user 1, whom Drupal lets do anything by default. The client works, but another account with the role $role is safer. For one, run \`${commandLine('teardown')}\`, then setup with --user.";`)
   })
 })
 

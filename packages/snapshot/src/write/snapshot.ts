@@ -13,7 +13,7 @@ import { readJson } from '../config/json.ts'
 import { ConfigError } from '../exit.ts'
 import { SiteError } from '../site/errors.ts'
 import { checkApart, clearPartials, isBelow, notePlacing, partialFor, recover } from './partial.ts'
-import { replaceFiles, UnrestoredError } from './replace.ts'
+import { replaceFiles, UNFINISHED, UnrestoredError } from './replace.ts'
 import type { Folder } from './replace.ts'
 
 export interface SnapshotOptions {
@@ -63,8 +63,6 @@ export interface SnapshotWriter {
 type Held = { body: unknown } | { bytes: Buffer }
 
 const MANIFEST = 'manifest.json'
-/** Lists the files of a build with no manifest, a file to a line, so that the next one can still remove them. */
-const UNFINISHED = '.unfinished'
 /** Every name an oracle recording has had. One this build does not make would be replayed against the wrong dump. */
 const ORACLE_FILES = ['reads.json.gz', 'writes.json.gz', 'graphql.json.gz']
 

@@ -5,9 +5,9 @@ import { alignTo } from './compare/align.ts'
 import { diffBuilds, dropOverlayWrites, publishOverlayRecording, realignOverlay, writeOverlay } from './overlay.ts'
 
 const USAGE = `Usage:
-  decoupled-drupal-mock-overlay <baseline> <variant build> <name> <overlays directory>
+  yarn overlay <baseline> <variant build> <name> <overlays directory>
     Writes the difference between the baseline, a build or a preset's dump, and a build of your site.
-  decoupled-drupal-mock-overlay realign <old baseline> <new baseline> <name> <overlays directory>
+  yarn overlay realign <old baseline> <new baseline> <name> <overlays directory>
     Moves an overlay made against the old baseline onto a rebuild of it.`
 
 /* c8 ignore start */

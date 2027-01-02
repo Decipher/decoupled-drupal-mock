@@ -7,6 +7,7 @@ import { setupScript, uriOf } from '../read-client.ts'
 import type { SetUp } from '../read-client.ts'
 import { runOnSite, targetOf } from './setup-shared.ts'
 import type { SetupIo, Target } from './setup-shared.ts'
+import { commandLine } from '../version.ts'
 import type { Environment } from './shared.ts'
 
 /** The role of `--role`, as Drupal's standard profile names it. */
@@ -60,5 +61,5 @@ export const setupCommand = (path: string, env: Environment, io: SetupIo, option
   if (!keys) io.stdout(`The site has no key pair, so it cannot give a token yet. ${KEYS.join(' ')}`)
   if (!target.configured) io.stdout(`Name the client in the config's \`access\`: clientId ${target.clientId}, scope ${target.scope}.`)
   if (secret) for (const line of ['The secret of the client is on the next line. It is shown once, as the site keeps only a hash of it.', secret]) io.stdout(line)
-  else io.stdout('Its secret is not shown again. For a new one, run `teardown` and then `setup`.')
+  else io.stdout(`Its secret is not shown again. For a new one, run \`${commandLine('teardown')}\` and then \`${commandLine('setup')}\`. Give both the same config and --site-dir as now. --user and --role are for \`setup\` only.`)
 }

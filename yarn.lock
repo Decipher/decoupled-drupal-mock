@@ -5954,17 +5954,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"decoupled-drupal-mock-build@workspace:packages/snapshot":
-  version: 0.0.0-use.local
-  resolution: "decoupled-drupal-mock-build@workspace:packages/snapshot"
-  dependencies:
-    decoupled-drupal-mock: "workspace:^"
-  bin:
-    decoupled-drupal-mock-crawl: ./src/cli.ts
-    decoupled-drupal-mock-overlay: ./src/overlay-cli.ts
-  languageName: unknown
-  linkType: soft
-
 "decoupled-drupal-mock-commerce@workspace:presets/commerce":
   version: 0.0.0-use.local
   resolution: "decoupled-drupal-mock-commerce@workspace:presets/commerce"
@@ -6025,6 +6014,19 @@ __metadata:
   languageName: unknown
   linkType: soft
 
+"decoupled-drupal-mock-snapshot@workspace:packages/snapshot":
+  version: 0.0.0-use.local
+  resolution: "decoupled-drupal-mock-snapshot@workspace:packages/snapshot"
+  dependencies:
+    decoupled-drupal-mock: "npm:^1.0.0-alpha.7"
+    typescript: "npm:^5.9.0"
+  peerDependencies:
+    decoupled-drupal-mock: ^1.0.0-alpha.7
+  bin:
+    decoupled-drupal-mock-snapshot: dist/cli.js
+  languageName: unknown
+  linkType: soft
+
 "decoupled-drupal-mock-umami@workspace:^, decoupled-drupal-mock-umami@workspace:presets/umami":
   version: 0.0.0-use.local
   resolution: "decoupled-drupal-mock-umami@workspace:presets/umami"
@@ -6061,7 +6063,7 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"decoupled-drupal-mock@workspace:^, decoupled-drupal-mock@workspace:packages/engine":
+"decoupled-drupal-mock@npm:^1.0.0-alpha.7, decoupled-drupal-mock@workspace:^, decoupled-drupal-mock@workspace:packages/engine":
   version: 0.0.0-use.local
   resolution: "decoupled-drupal-mock@workspace:packages/engine"
   dependencies:

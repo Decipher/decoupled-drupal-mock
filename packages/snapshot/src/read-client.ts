@@ -1,6 +1,7 @@
 // The PHP of the client a snapshot is read with, for `setup` and `teardown` to run through drush. It must not run it.
 // `setup --print` shows the script to an operator, so it is written to be read.
 import { createHash } from 'node:crypto'
+import { commandLine } from './version.ts'
 
 /** The client on the site: the consumer a token is asked for with, and the scope that token has. `baseUrl` is the site's address. */
 export interface ReadClient { baseUrl: string, clientId: string, scope: string }
@@ -125,11 +126,11 @@ ${FIND}
   $changed = [];
   if ($scope && ($scope->id() !== $scope_id || $scope->get('granularity_configuration') !== ['role' => $role] || !$scope->isGrantTypeEnabled('client_credentials'))) $changed[] = 'the scope';
   if ($consumer && (!$reads || $account->getAccountName() !== $user_name || $consumer->get('client_id')->value !== $client_id || !$consumer->get('confidential')->value || array_column($consumer->get('grant_types')->getValue(), 'value') !== ['client_credentials'] || array_column($consumer->get('scopes')->getValue(), 'scope_id') !== [$scope_id])) $changed[] = 'the consumer';
-  if ($changed) return $refuse('mistake', 'Setup created ' . implode(' and ', $changed) . ' before, with other options or changed since. Nothing was changed now. Run teardown, then setup again.');
+  if ($changed) return $refuse('mistake', 'Setup created ' . implode(' and ', $changed) . ' before, with other options or changed since. Nothing was changed now. Run \`${commandLine('teardown')}\`, then setup again.');
   if (!$reads) return $refuse('mistake', "The account $user_name is not there, is blocked or lacks the role $role. Name another with --user.");
 
   $made = ['created' => [], 'account' => $account->getAccountName()];
-  if ((int) $account->id() === 1) $made['warning'] = "The account $user_name is user 1, whom Drupal lets do anything by default. The client works, but another account with the role $role is safer. For one, run teardown, then setup with --user.";
+  if ((int) $account->id() === 1) $made['warning'] = "The account $user_name is user 1, whom Drupal lets do anything by default. The client works, but another account with the role $role is safer. For one, run \`${commandLine('teardown')}\`, then setup with --user.";
   $description = 'Reads the site for a snapshot. Created by the setup command of decoupled-drupal-mock-snapshot.';
   if (!$scope) {
     $scopes->create([

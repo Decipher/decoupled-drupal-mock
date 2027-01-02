@@ -13,6 +13,7 @@ import { uriOf } from '../read-client.ts'
 import type { ReadClient, Refusal } from '../read-client.ts'
 import type { Drush, DrushSite } from '../site/drush.ts'
 import { SiteError } from '../site/errors.ts'
+import { commandLine } from '../version.ts'
 import type { CommandIo, Environment } from './shared.ts'
 
 export interface SetupIo extends CommandIo {
@@ -60,7 +61,7 @@ export const targetOf = (path: string, env: Environment): Target => {
  *   would touch what `setup` did not create.
  */
 export const runOnSite = <T>(command: 'setup' | 'teardown', target: Target, options: Options, io: SetupIo, script: string): T => {
-  if (mayBeProduction(target.baseUrl)) throw new GuardError(`The site at \`site\` may be production, and \`${command}\` writes to it. Run it on a copy. ${BY_NAME} No option allows it. \`setup --print\` shows the script and what to remove by hand.`)
+  if (mayBeProduction(target.baseUrl)) throw new GuardError(`The site at \`site\` may be production, and \`${command}\` writes to it. Run it on a copy. ${BY_NAME} No option allows it. \`${commandLine('setup --print --user=<name>')}\` shows the script and what to remove by hand.`)
   const dir = options.get('--site-dir')
   if (!dir) throw new UsageError(`\`${command}\` needs --site-dir=<dir>, the Composer project of the site.`)
   const cwd = resolve(dir)

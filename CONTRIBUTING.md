@@ -27,7 +27,7 @@ The pipeline runs more, and each has a local command:
 | Check                                                                       | Locally                                                                                                   |
 | --------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
 | The coverage floor in `vitest.config.ts`, which `yarn test` does not apply  | `yarn test:coverage`                                                                                      |
-| The size budget in `.size-limit.json`                                       | `yarn size`, after a build                                                                                |
+| The size budget in `.size-limit.json`                                       | `yarn size`, after building both packages                                                                 |
 | Known vulnerabilities in production dependencies                            | `yarn lint:audit`                                                                                         |
 | Prose, in changed Markdown, every commit message and the description        | `yarn lint:prose:install` once, then `PROSE_BASE_SHA=$(git merge-base HEAD origin/1.0.x) yarn lint:prose` |
 | Links between the repository's files                                        | CI only (lychee `--offline`)                                                                              |
@@ -60,7 +60,7 @@ Check what a real Drupal answers first. To cover it with a recording, add the re
 
 ## Changes that affect users
 
-Add a changeset with `yarn changeset`. The engine and the presets are versioned together, so a changeset names each package it changes, and Changesets releases them all at one version. `packages/snapshot` and the examples are not published and need none.
+Add a changeset with `yarn changeset`. The engine, the snapshot tool and the presets are versioned together, so a changeset names each package it changes, and Changesets releases them all at one version. The examples are not published and need none.
 
 ## Releases
 
@@ -69,7 +69,7 @@ The maintainer cuts releases from `1.0.x`, in this order:
 1. `yarn changeset version` writes the versions and changelogs.
 2. `yarn install --mode=update-lockfile` brings `yarn.lock` up to date. Changesets doesn't, and each preset's peer range on the engine is in the lock file, so without this the pipeline's `yarn install --immutable` fails on the version commit.
 3. Commit the result.
-4. `yarn changeset publish` publishes the engine and every preset.
+4. `yarn changeset publish` publishes the engine, the snapshot tool and every preset.
 
 ## Licence
 

@@ -48,9 +48,15 @@ The build writes the dump to `out`, and its recordings beside it in `<out>.oracl
 
 ## Packaging it
 
-A preset in this repository is a package under `presets/`, with the dump in `dump/`. Copy `index.js`, `index.d.ts` and `bin.js` from `presets/umami`. They don't need changing, because each finds the dump beside it.
+A preset in this repository is a package under `presets/`, with the dump in `dump/`. Its `package.json`, `index.js`, `index.d.ts` and `bin.js` come from the template that `pack` writes a snapshot's package from. Start a new one with a `package.json` that has the preset's `version`, `description`, `keywords` and its range on the engine in `peerDependencies`, then run:
 
-`bin.js` is the preset's own command, so `npx <package> --port 3005` serves it with nothing installed first, and `npx <package> start --port 3005` runs it in the background. Give it as `bin`, which npm names after the package, and list it in `files`. Leave out a leading `./`, as npm removes a command with one when it publishes:
+```sh
+yarn presets:files
+```
+
+That writes the four files of every preset and keeps those keys as they are. To change anything else in them, change the template in `packages/snapshot/src/pack/template.ts`. `preset-files.test.ts` fails when a file of a preset is not as the template has it. The README is written by hand.
+
+`bin.js` is the preset's own command, so `npx <package> --port 3005` serves it with nothing installed first, and `npx <package> start --port 3005` runs it in the background. npm names it after the package. The template gives it without a leading `./`, as npm removes a command with one when it publishes:
 
 ```json
 {

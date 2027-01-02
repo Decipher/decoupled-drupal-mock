@@ -3,7 +3,7 @@
 `diff` says what changed between two snapshots of a site. It works from their files alone and doesn't ask the site anything.
 
 ```sh
-decoupled-drupal-mock-snapshot diff before after
+npx decoupled-drupal-mock-snapshot@alpha diff before after
 ```
 
 Record the site before a Drupal update and again after it, and `diff` answers what the update did to your API.
@@ -84,7 +84,7 @@ When a type is limited in either snapshot, the resources that came or went are c
 Together the first two make a check for a pipeline. The output names the type and the field that changed:
 
 ```sh
-decoupled-drupal-mock-snapshot diff published new --shape --exit-code
+npx decoupled-drupal-mock-snapshot@alpha diff published new --shape --exit-code
 ```
 
 A mistake in the command exits with 1 too, and so does a folder that has no whole snapshot in it. The reason is on standard error either way.
@@ -135,7 +135,7 @@ Every list is whole, where the Markdown cuts a long one of the content. `from` i
 `verify` says whether the mock answers your frontend as your Drupal did. It sends each recorded request of a snapshot to the mock and holds the answer against the one that the site gave.
 
 ```sh
-decoupled-drupal-mock-snapshot verify snapshot
+npx decoupled-drupal-mock-snapshot@alpha verify snapshot
 ```
 
 A snapshot has recorded requests when `requests` in its config names a file of them. `verify` works from the files alone, and doesn't ask the site anything.

@@ -156,8 +156,10 @@ uuid
 uuids
 vid
 vitest
+wafpickle
 webform
 webonyx
 yamllint
 zgrep
 zoneinfo
+wscript

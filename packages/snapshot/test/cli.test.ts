@@ -461,13 +461,13 @@ describe('the record command', () => {
   })
 
   const src = fileURLToPath(new URL('../src', import.meta.url))
-  /** Every module a command loads, itself or through another. A type is not loaded. */
+  /** Every module a command loads, itself or through another. A type is not loaded. The modules here name each other as `.ts`. */
   const reachedBy = (command: string, types = true): string[] => {
     const reached = new Set<string>()
     const follow = (file: string): void => {
       if (reached.has(file)) return
       reached.add(file)
-      for (const [, isType, next] of readFileSync(file, 'utf8').matchAll(/^(?:import|export)\b( type\b)?.*? from '(\.[^']+)'/gm)) if (types || !isType) follow(resolve(dirname(file), next!))
+      for (const [, isType, next] of readFileSync(file, 'utf8').matchAll(/^(?:import|export)\b( type\b)?.*? from '(\.[^']+\.ts)'/gm)) if (types || !isType) follow(resolve(dirname(file), next!))
     }
     follow(join(src, command))
     return [...reached].map((file) => file.slice(src.length + 1))
@@ -483,6 +483,12 @@ describe('the record command', () => {
     const names = reachedBy(`commands/${command}.ts`, false)
     expect(names).toContain('compare/folder.ts')
     expect(names.filter((name) => /^(site|record|write|authoring|overlay)\b/.test(name))).toEqual(['site/errors.ts'])
+  })
+
+  it('is not what `pack` runs either, which writes the folder of a package and nothing else', () => {
+    const names = reachedBy('commands/pack.ts', false)
+    expect(names).toContain('pack/contents.ts')
+    expect(names.filter((name) => /^(site|record|write|authoring|overlay|crawl)\b/.test(name)).sort()).toEqual(['site/errors.ts', 'write/package.ts', 'write/partial.ts', 'write/replace.ts'])
   })
 
   it.each(['record', 'init'])('reaches from `%s` no module that signs in, writes to the site or runs drush', (command) => {

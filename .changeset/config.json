@@ -5,6 +5,7 @@
   "fixed": [
     [
       "decoupled-drupal-mock",
+      "decoupled-drupal-mock-snapshot",
       "decoupled-drupal-mock-umami",
       "decoupled-drupal-mock-dashi",
       "decoupled-drupal-mock-haven",
@@ -18,5 +19,5 @@
   "access": "public",
   "baseBranch": "1.0.x",
   "updateInternalDependencies": "patch",
-  "ignore": ["decoupled-drupal-mock-build", "example-*"]
+  "ignore": ["example-*"]
 }

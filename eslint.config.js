@@ -110,6 +110,11 @@ export default tseslint.config(
     rules: imports([...HTTP, ...PROCESS]),
   },
   {
+    // Not the recorder. It writes the package files of the presets of this repository.
+    files: ['packages/snapshot/src/preset-files.ts'],
+    rules: imports([...HTTP, ...PROCESS]),
+  },
+  {
     // Not the recorder but a script for this repository's pipeline. It runs git and tar to get the recordings a change
     // started from, keeps them in a temporary directory, and writes its summary to a file.
     files: ['packages/snapshot/src/rebuild-summary.ts'],

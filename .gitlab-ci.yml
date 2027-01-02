@@ -100,6 +100,7 @@ lint:size:
   stage: lint
   script:
     - section_start "size" "Checking the published size"
+    - yarn workspace decoupled-drupal-mock-snapshot build
     - yarn size
     - section_end "size"
 
@@ -301,6 +302,7 @@ test:pack:
     - mkdir -p /tmp/pack /tmp/consumer
     # npm pack, as the strictest packer: it rewrites no `workspace:` range, so one left in a manifest shows here.
     - (cd packages/engine && npm pack --pack-destination /tmp/pack)
+    - (cd packages/snapshot && npm pack --pack-destination /tmp/pack)
     - for preset in presets/*/; do (cd "$preset" && npm pack --pack-destination /tmp/pack); done
     - for tarball in /tmp/pack/*.tgz; do if tar -xOzf "$tarball" package/package.json | grep -q '"workspace:'; then echo "$tarball has a workspace range"; exit 1; fi; done
     # The engine and a preset that npx installs side by side, from a directory with neither installed.
@@ -312,9 +314,16 @@ test:pack:
     - (npx decoupled-drupal-mock serve umami --port 3005 &)
     # Up to 30 seconds: the preset loads before the port opens.
     - 'node -e "const until = Date.now() + 30000; const probe = () => fetch(\"http://127.0.0.1:3005/jsonapi\").then((response) => process.exit(response.ok ? 0 : 1), () => (Date.now() < until ? setTimeout(probe, 500) : process.exit(1))); probe()"'
-    # Each preset's own command, from a directory with nothing installed, as `npx decoupled-drupal-mock-umami` runs it.
+    # The snapshot tool. `--plan` reads its config against the schema in the package, and the mock above is the site.
+    - |
+      printf '{ "name": "umami", "site": "http://127.0.0.1:3005", "out": "snapshot", "drupal": { "core": "11.5.1", "modules": {} } }' > snapshot.config.json
+    - npx decoupled-drupal-mock-snapshot record --plan
+    - npx decoupled-drupal-mock-snapshot verify "$CI_PROJECT_DIR/presets/umami/dump"
+    # Each command below runs from a directory with nothing installed, as `npx decoupled-drupal-mock-umami` does.
     - mkdir -p /tmp/empty && cd /tmp/empty
-    - 'port=3010; for tarball in /tmp/pack/decoupled-drupal-mock-[a-z]*.tgz; do name=$(basename "$tarball" | sed "s/-[0-9].*//"); (npx --yes -p /tmp/pack/decoupled-drupal-mock-1*.tgz -p "$tarball" "$name" --port "$port" &); PORT="$port" node -e "const until = Date.now() + 60000; const probe = () => fetch(\"http://127.0.0.1:\" + process.env.PORT + \"/jsonapi\").then((response) => process.exit(response.ok ? 0 : 1), () => (Date.now() < until ? setTimeout(probe, 500) : process.exit(1))); probe()" || { echo "$name did not answer on port $port"; exit 1; }; echo "$name answered on port $port"; port=$((port + 1)); done'
+    - npx --yes -p /tmp/pack/decoupled-drupal-mock-1*.tgz -p /tmp/pack/decoupled-drupal-mock-snapshot-*.tgz decoupled-drupal-mock-snapshot --help
+    # Every other package is a preset, whose command serves it.
+    - 'port=3010; for tarball in /tmp/pack/decoupled-drupal-mock-[a-z]*.tgz; do name=$(basename "$tarball" | sed "s/-[0-9].*//"); if [ "$name" = decoupled-drupal-mock-snapshot ]; then continue; fi; (npx --yes -p /tmp/pack/decoupled-drupal-mock-1*.tgz -p "$tarball" "$name" --port "$port" &); PORT="$port" node -e "const until = Date.now() + 60000; const probe = () => fetch(\"http://127.0.0.1:\" + process.env.PORT + \"/jsonapi\").then((response) => process.exit(response.ok ? 0 : 1), () => (Date.now() < until ? setTimeout(probe, 500) : process.exit(1))); probe()" || { echo "$name did not answer on port $port"; exit 1; }; echo "$name answered on port $port"; port=$((port + 1)); done'
     - section_end "pack"
 
 test:e2e:
