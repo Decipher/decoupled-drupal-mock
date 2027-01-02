@@ -36,7 +36,7 @@ const site: Site = {
   },
 }
 const ids = (list: Resource[] | undefined) => list?.map(({ id }) => id)
-const record = (users: Record<string, unknown> = {}, ...rest: Parameters<typeof recordSiteOf> extends [unknown, unknown?, ...infer Rest] ? Rest : never) => recordSiteOf(site, { sanitize: { users } }, ...rest)
+const record = (users: Record<string, unknown> = {}, ...rest: Parameters<typeof recordSiteOf> extends [unknown, unknown?, ...infer Rest] ? Rest : never) => recordSiteOf(site, { sanitize: { users, files: { hashNames: false } } }, ...rest)
 
 describe('the accounts of a snapshot', () => {
   it('are the ones a kept resource refers to, with names made from their ids', async () => {

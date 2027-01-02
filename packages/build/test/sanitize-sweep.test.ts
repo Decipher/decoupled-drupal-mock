@@ -188,8 +188,8 @@ describe('a recording with names in its text', () => {
     expect(out).toContain('  node--page.title: 2')
   })
 
-  it('keeps the file of a name, and the name of a role', async () => {
-    const { resources, files, out } = await recordSiteOf(site, config)
+  it('keeps the name of a role, and the name of a file where the config says so', async () => {
+    const { resources, files, out } = await recordSiteOf(site, { ...config, sanitize: { ...config.sanitize, files: { hashNames: false } } })
     expect(resources('file--file')![0]!.attributes).toEqual({ filename: 'greenhouse.jpg', uri: { value: 'public://greenhouse.jpg', url } })
     expect(files()).toEqual(['greenhouse.jpg'])
     expect(resources('user_role--user_role')![0]!.attributes).toMatchObject({ label: 'Friends of Sam Planted', note: 'Ask user-7@example.com' })

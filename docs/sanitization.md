@@ -18,17 +18,54 @@ node --experimental-strip-types packages/build/src/cli.ts record snapshot.json -
 
 Start with the fields that were kept and look personal. The tool goes by the name of a field, and by an email address or a telephone number in its text. It does not know what a text means, so a story about a person is not in the list.
 
-| Section of the report                     | What to do with it                                                           |
-| ----------------------------------------- | ---------------------------------------------------------------------------- |
-| Types left out by default                 | Copy the setting beside a type to keep it                                    |
-| Fields only an administrator reads        | Check that whoever gets the snapshot may read them                           |
-| Fields kept by a rule of the config       | Check that each is meant to be shared                                        |
-| Replacements that are not valid           | Expect `redacted` in a link, a date or metatags, or set a rule for the field |
-| Accounts by role                          | Pick an account that a test signs in as                                      |
-| The search for replaced values            | Look at what was left in configuration, file names and longer words          |
-| References to what is not in the snapshot | Know that the ids of drafts are in the files                                 |
+| Section of the report                     | What to do with it                                                                                              |
+| ----------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| Types left out by default                 | Copy the setting beside a type to keep it                                                                       |
+| Parts that nothing refers to              | Check them for a text that was removed or not published yet, or [leave them out](#parts-that-nothing-refers-to) |
+| Fields only an administrator reads        | Check that whoever gets the snapshot may read them                                                              |
+| Fields kept by a rule of the config       | Check that each is meant to be shared                                                                           |
+| Choices that were kept                    | Set a field to `null` if its choice says too much                                                               |
+| Replacements that are not valid           | Expect none. One that is listed is a mistake in the tool                                                        |
+| Accounts by role                          | Pick an account that a test signs in as                                                                         |
+| The search for replaced values            | Look at what was left in configuration, file names and longer words                                             |
+| References to what is not in the snapshot | Know that the ids of drafts are in the files                                                                    |
 
 A recording that takes the place of an earlier one takes the place of its report too.
+
+## The `snapshot` block of the manifest
+
+`manifest.json` has a `snapshot` block that tells whoever gets the snapshot how it was made. It names the types of the site. It never has the host name, a credential or a value.
+
+```json
+{
+  "snapshot": {
+    "tool": { "name": "decoupled-drupal-mock-build", "version": "1.0.0" },
+    "access": "administrator",
+    "readOnly": true,
+    "sanitize": {
+      "sanitized": true,
+      "profile": "default",
+      "policy": "5f0c…",
+      "unpublished": "kept",
+      "users": "referenced",
+      "types": { "node--page": "permitted", "user--user": "keep" }
+    },
+    "files": "bundle",
+    "limits": {},
+    "lacks": ["phantomConfig", "languageDetection"]
+  }
+}
+```
+
+`policy` is a hash of the rules, those of the config and the built-in ones together. Snapshots with the same hash were made by the same rules. `anonymise` is there as `false` when the accounts have their real names and addresses, and `hashNames` when the public files have their real names. `unreferenced` and `unreferencedRevisions` are there when they leave [parts](#parts-that-nothing-refers-to) out. A preset has no such block.
+
+`files` is the [mode](#public-files) the public files were kept in. When the config limits them, `limits` has the limits under `files`.
+
+`lacks` names what only the site's own drush tells, which `record` doesn't run:
+
+- `jsonapiDebug`: whether the site has `jsonapi.debug` on. It isn't listed when an answer named a resource that it omits, as Drupal only does that in debug mode. The manifest then has `jsonapiDebug` under `drupal`, as a preset's does. A Drupal release from before the fix for SA-CORE-2026-020 always names them, so there it proves nothing and the manifest doesn't have the key.
+- `phantomConfig`: the data of configuration that JSON:API gives to nobody, such as a block that is shown on no page.
+- `languageDetection`: the order the site detects its language in. The mock goes by the prefix of the URL.
 
 ## Checking a finished snapshot
 
@@ -55,6 +92,45 @@ Most files of a snapshot are gzipped and end in `.gz`, such as the resources, th
 find ./dump* -name '*.gz' -exec zgrep -il 'a name' {} +
 ```
 
+## Public files
+
+`files.mode` in the config decides what a snapshot has of the site's public files:
+
+| Mode          | What the snapshot has                            | What a frontend gets                       |
+| ------------- | ------------------------------------------------ | ------------------------------------------ |
+| `bundle`      | The bytes of each file. This is the default      | The pictures, offline too. It can be large |
+| `placeholder` | The path, the type and the dimensions of a file  | For now a 404. The mock can't draw one yet |
+| `none`        | Nothing but the resources that describe the file | A 404                                      |
+
+A picture is copied as it is, and nothing can tell who is in it. Use `placeholder` for a site whose pictures may not be shared.
+
+```json
+{
+  "files": { "mode": "bundle", "maxFileBytes": 5000000, "maxTotalBytes": 200000000 }
+}
+```
+
+A file over one of the limits gets a placeholder. There is no limit unless the config sets one. The placeholders are listed in `files.json.gz`, by the path of each file. That file also names the path below which the site serves its files. A snapshot without it has `/sites/default/files/` and no placeholder.
+
+A file is fetched last and without credentials, and only when a kept resource describes it. The report counts the files that were left out and why:
+
+- **Private files.** Their resources are left out too, unless a rule sets `file--file` to `keep`.
+- **Files on another host.** Their resources keep the URL, apart from the name of the file.
+- **Files the site refused.** `record` doesn't ask again with its token.
+
+The files of themes and modules are not recorded. The mock only serves files below `/sites/default/files/` for now, so the files of a site that has them elsewhere answer 404.
+
+### The names of the files
+
+A file is often named for a person, as `jane-smith-cv.pdf` is. So in a sanitized snapshot each public file has a hash and its extension for a name, such as `c1bca20eaaf0b3a3.pdf`. The hash is made from the entity of the file. It is the same in every run and in each mode.
+
+The new name takes the place of the old one everywhere. That includes the URLs of its image styles, a link in a text and a recorded request. A link to a public file that nothing in the recording describes gets the name `not-recorded`.
+
+- **Folders keep their names.** The report counts the ones that hold a replaced value, and doesn't print them.
+- **A frontend with the path of a file in its own code gets a 404.** Take the path from JSON:API instead.
+
+`"sanitize": { "files": { "hashNames": false } }` keeps the real names.
+
 ## Accounts
 
 An account is kept when a kept resource refers to it through a relationship. Its name becomes `user-<uid>` and its address `user-<uid>@example.com`. Its picture is not fetched, and the router is not asked for its path.
@@ -72,6 +148,31 @@ A visitor may read an account without its internal id. Then the name is made fro
 A page can thank somebody whose account is not kept, such as the author of a draft. So `record` also reads the accounts that left out content refers to. Their names and addresses are [looked for](#the-search-for-replaced-values) and get the same made-up ones, and nothing else of them is used.
 
 An account that no content refers to is not read, so its name stays in a text. `"keep": "all"` reads every account. None is read when `skipTypes` or a `drop` rule names their type.
+
+## Made-up values
+
+A value that a rule replaces gets one that is valid for its field, so a frontend that parses it goes on working. The site's field configuration tells the form of a field where the snapshot has it. Otherwise the value and its key do.
+
+| What the field held                              | What takes its place                                                         |
+| ------------------------------------------------ | ---------------------------------------------------------------------------- |
+| An email address                                 | An address at `example.com`                                                  |
+| A link                                           | The same scheme and a made-up path, on `example.com` where it has a host     |
+| A path or a fragment                             | A made-up one                                                                |
+| A telephone number                               | `555-0100`, `202-555-0100` or `+12025550100`, whichever is closest in length |
+| A date, with or without a time                   | The first day of 1970, written in the same way                               |
+| A number, or a string that is one                | Zero, with as many decimals                                                  |
+| A formatted text                                 | `Redacted.`, in the same text format                                         |
+| A UUID, an IP address or a color                 | A made-up one                                                                |
+| Metatags, a postal address or any other object   | Each part by its own form. The keys and the kinds of the tags stay           |
+| JSON in a string                                 | JSON with the values in it replaced                                          |
+| Any other text                                   | `redacted`, or the made-up name of the resource under `fake`                 |
+| A choice from a list                             | It stays                                                                     |
+| A boolean, or a code for a language or a country | It stays                                                                     |
+| A link to an entity or a route of the site       | It stays                                                                     |
+
+Dates are fixed and not shifted, as whoever knows one real date could work out the others.
+
+No made-up value is valid for a choice from a list, and the choice names nobody by itself. The report counts the fields where a rule left one. Only `null` takes it out, even where the rule is one of the config. Without the field configuration, as in a visitor's snapshot, a choice looks like any other word and becomes `redacted`.
 
 ## Configuration
 
@@ -101,7 +202,7 @@ The report says how many accounts were looked for that are not in the snapshot.
 The run counts how often the names among them still stand, by type and field. It also counts the names that were looked for and that stay:
 
 - **In configuration.** Only addresses and secrets are taken out there.
-- **In the path or the name of a file.** The mock finds the file by it, so changing it would lose the image. Rename the file on the site, or leave its type out.
+- **In the folder of a file.** The mock finds the file by it, so changing it would lose the image. Rename the folder on the site, or leave its type out. The name of a file counts here too when it is kept, as a private file's is.
 - **Inside a longer word**, or with its words joined as in `sam-planted.html`.
 
 A field or a property that a rule of the config keeps is not searched.
@@ -110,11 +211,11 @@ A field or a property that a rule of the config keeps is not searched.
 
 The requests file is evidence of what Drupal answered, and a sanitized snapshot cannot give every one of those answers. So `record` leaves a request out of the recordings for any of these reasons:
 
-- Its answer had a resource that is left out, or is a page that counts such resources or links to them.
+- Its answer had a resource that is left out or named one among what it omits, or is a page that counts such resources or links to them.
 - It is a page with others before it, and its type lost a resource. The resources after that one move up a place.
 - Its query goes through a relationship that was emptied.
 - Its query filters or sorts by a field with a replaced value. Drupal answered in the order of the real ones.
-- Its URL has a value that was replaced.
+- Its URL has a value that was replaced. The name of a file is no reason, as the new one takes its place there.
 - It asks for a type that is left out, so it was not sent.
 
 A request whose answer only had values replaced stays, with the same replacements as the resources. The run counts the requests left out, by reason. A route is different: the mock has to answer a view or a menu, so a recorded route is rewritten and stays.
@@ -157,7 +258,26 @@ Each resource type gets one of four actions:
 
 A rule that matches nothing on the site is named at the end of the run, as it can be a misspelt one. A rule for a field of a type that has no resources is not, as nothing tells what fields it has. A type that is never read cannot be turned on. A rule to keep one stops the run before it sends a request.
 
-With `--strict` a rule that matched nothing stops the run too, with exit code 3 and before a file is written. So does a replaced value that is left in configuration, in the path of a file or inside a longer word.
+With `--strict` a rule that matched nothing stops the run too, with exit code 3 and before a file is written. So does a replaced value that is left in configuration, in the folder of a file or inside a longer word.
+
+### Parts that nothing refers to
+
+A paragraph is a part of a page and has no page of its own. A site can still give a visitor one that was taken off its page. It also gives the latest saved revision of one, while the page refers to an earlier revision. So a snapshot can have a text that no page of the site shows.
+
+The report counts both by type, and warns when there are any. They stay unless the config leaves them out:
+
+```json
+{
+  "sanitize": { "unreferenced": "drop", "unreferencedRevisions": "drop" }
+}
+```
+
+- **`unreferenced`** is for a part that nothing kept refers to, or that only such a part refers to. No page loses anything without it.
+- **`unreferencedRevisions`** is for a part that is only referred to at another revision than the one the snapshot holds. The page loses that part, as the snapshot doesn't have the revision that the page shows.
+
+A type is one of parts when something refers to it at a revision, as Entity Reference Revisions does. So is one whose resources have a `parent_id` and a `parent_type`. A type with a `path` never is, so a page that nothing links to is not counted. A UUID in a field counts as a reference too, such as the one of an embedded part.
+
+A type that a rule sets to `keep` keeps all its parts. `--strict` doesn't stop at any of them, as a visitor can read them on the site.
 
 ### Turning it off
 
@@ -169,7 +289,7 @@ A demo site has nobody's data in it, and its snapshot can hold everything that w
 }
 ```
 
-The run warns that the snapshot is a full copy of what the reader could read. Its manifest has `"sanitized": false` under `snapshot.sanitize`, and `check` says so too. There is no report. `"sanitize": false` is refused, and so is one of the keys without the other.
+The run warns that the snapshot is a full copy of what the reader could read. [Its manifest](#the-snapshot-block-of-the-manifest) has `"sanitized": false` under `snapshot.sanitize`, and `check` says so too. There is no report. `"sanitize": false` is refused, and so is one of the keys without the other.
 
 ### The built-in rules
 
@@ -177,7 +297,11 @@ A rule in the config comes first and this table is next. A type that is in neith
 
 An unpublished resource is kept so that a frontend can be built for the people who edit it. For now the mock shows one to any account that signs in, and the files hold it for whoever opens them. A resource that is published and hidden from visitors is left out.
 
-What is dropped is in no collection and no recorded answer, and a relationship to it is emptied. References to an entity that nobody could read are left as Drupal wrote them.
+What is dropped is in no collection and no recorded answer, and a relationship to it is emptied. References to an entity that nobody could read are left as Drupal wrote them, unless Drupal named it.
+
+#### Resources that Drupal names and nobody could read
+
+A site with `jsonapi.debug` on names each resource that it omits from a list, by its UUID. When nobody could read it, nothing tells a draft from a hidden page or a block. So its type decides, and the UUID stays only when the type's action is `keep`. To have the drafts of a type named too, set the type to `keep`. The values that a recorded request filtered such a resource by go or stay with its UUID.
 
 A site can rename its types, so the table also names fields. They are used for a type whose name is not in the table. A row marked unverified comes from reading source code, and no live site has confirmed it.
 

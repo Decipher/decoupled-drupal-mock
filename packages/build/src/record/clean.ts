@@ -10,15 +10,17 @@ import { cleanBody, eachResource, isAboutDropped } from '../sanitize/document.ts
 import { pruneAccess } from '../sanitize/drops.ts'
 import type { Drops } from '../sanitize/drops.ts'
 import { storageTypes } from '../sanitize/field-rules.ts'
-import type { Findings, ReplacedField, RequestsLeft } from '../sanitize/findings.ts'
+import { countChange, countChoices } from '../sanitize/findings.ts'
+import type { Findings, RequestsLeft } from '../sanitize/findings.ts'
 import { keptByRule } from '../sanitize/kept-by-rule.ts'
 import { idOf, stableKeys } from '../sanitize/keys.ts'
+import { omissionsOf, withoutOmissions } from '../sanitize/omissions.ts'
 import { createOriginals, vocabularyOf } from '../sanitize/originals.ts'
 import { losesForm, personalFields } from '../sanitize/personal.ts'
 import { configFieldRule, decideType, fieldsOf } from '../sanitize/policy.ts'
 import type { Policy } from '../sanitize/policy.ts'
 import { replaceValues } from '../sanitize/replace.ts'
-import type { Change, Replacements } from '../sanitize/replace.ts'
+import type { Replacements } from '../sanitize/replace.ts'
 import { askedTypes, heldDropped, judgeQuery, relationsOf } from '../sanitize/requests.ts'
 import type { Reason, Relations } from '../sanitize/requests.ts'
 import { createSweeper } from '../sanitize/sweep.ts'
@@ -29,6 +31,9 @@ import { withoutTheme } from '../sanitize/themed.ts'
 import { unusedRules } from '../sanitize/unused.ts'
 import type { RecordContext } from './context.ts'
 import { HIDDEN_FIELDS } from './hidden-fields.ts'
+import { countNotRecorded, nameFiles } from './name-files.ts'
+import { collectionsOf } from './omissions.ts'
+import type { CleanedFiles } from './public-files.ts'
 
 /** The internal id of the account Drupal has for whoever is not signed in. */
 const ANONYMOUS = '0'
@@ -40,6 +45,8 @@ export interface CleanRules {
   decisions: Drops['decisions']
   /** Whether a resource is left out. */
   isDropped: (target: ResourceIdentifier) => boolean
+  /** Whether what Drupal names as omitted is left out, by the link to it. */
+  isNameDropped: (href: string) => boolean
   /** Whether a type that stays can have lost a resource. */
   loses: (type: string) => boolean
   /** Whether a resource is a configuration entity. */
@@ -51,7 +58,7 @@ export interface CleanRules {
 }
 
 /** What the cleaning reads of the recording. */
-type Recording = Pick<RecordContext, 'snapshot' | 'log' | 'options' | 'languages' | 'pathOf'>
+type Recording = Pick<RecordContext, 'snapshot' | 'log' | 'options' | 'languages' | 'pathOf' | 'publicPath'>
 
 /** Decides on the types that only an answer holds, such as a cart's. A visitor got that answer, so none is hidden. */
 const decideRest = ({ policy, decisions }: CleanRules, resources: Resource[]): void => {
@@ -105,8 +112,8 @@ const emptiedRelations = (resources: Resource[], isDropped: CleanRules['isDroppe
   Object.entries(relationships ?? {}).filter(([, { data }]) => [data ?? []].flat().some(isDropped)).map(([field]) => `${type}.${field}`)))
 
 /** The types that a request asks for. */
-const typesAsked = ({ languages, pathOf }: Recording, relations: Relations): ((request: Request) => string[]) => {
-  const collections = Object.values(languages).map(({ lang, links }) => ({ lang, paths: Object.fromEntries(Object.entries(links).flatMap(([type, link]) => type !== 'self' && link?.href ? [[type, pathOf(link.href).split('?')[0]!]] : [])) }))
+const typesAsked = (recording: Recording, relations: Relations): ((request: Request) => string[]) => {
+  const collections = collectionsOf(recording)
   return ({ request, body }) => askedTypes(request.split('?')[0]!, body, collections, relations)
 }
 
@@ -131,38 +138,32 @@ const readAll = (snapshot: Recording['snapshot']): Resource[] => {
 
 /** Takes out what is dropped and replaces what the rules name. It gives the originals and what it did. */
 const applyRules = (snapshot: Recording['snapshot'], rules: CleanRules, replacements: Replacements, typesOf: (request: Request) => string[]) => {
-  const { decisions, isDropped, left } = rules
+  const { decisions, isDropped, isNameDropped, left } = rules
   const { storageOf, kindOf } = replacements
   const originals = createOriginals()
   /** The files that a reference to was emptied, such as the picture of an account. */
   const emptied = new Set<string>()
   const replaced: Findings['replaced'] = new Map()
+  const choices: Findings['choices'] = new Map()
   const taken: Findings['taken'] = { resource: 0, reference: 0 }
   const routes: Findings['routes'] = { rewritten: 0, left: 0 }
   let pages = 0
 
-  const count = ({ type }: Resource, { by, rule, replacer, field, property, paths, original, replacement }: Change, own: boolean): void => {
-    const invalid = losesForm(field, storageOf?.(type, field), original, replacement)
-    for (const path of paths ?? [property ? `${field}.${property}` : field]) {
-      const counts: ReplacedField = replaced.get(`${type}.${path}`) ?? { by, rule, replacer, own: 0, repeated: 0 }
-      counts[own ? 'own' : 'repeated']++
-      if (invalid) counts.invalid = true
-      replaced.set(`${type}.${path}`, counts)
-    }
-  }
-  const clean = (body: unknown, own = false): unknown => cleanBody(body, { isDropped, dropped: (what) => { taken[what]++ }, change: (given) => {
-    const { resource, changes } = replaceValues(given, replacements)
+  const clean = (body: unknown, own = false): unknown => cleanBody(withoutOmissions(body, isNameDropped), { isDropped, dropped: (what) => { taken[what]++ }, change: (given) => {
+    const { resource, changes, choices: stay } = replaceValues(given, replacements)
     // The changes hold the originals, which only the sweep may have. The names of their fields are counted.
     originals.add(given, changes, kindOf(given.type) === 'user')
     for (const change of changes) {
-      count(given, change, own)
+      countChange(replaced, given, change, { own, invalid: losesForm(change, storageOf?.(given.type, change.field)) })
       for (const { type, id } of [given.relationships?.[change.field]?.data ?? []].flat()) if (type === 'file--file') emptied.add(id)
     }
+    countChoices(choices, given, stay)
     return resource
   } })
   const page = (): void => { pages++ }
   const cleanRoute = (answer: Recorded): Recorded => {
     const before = taken.resource + taken.reference
+    taken.reference += omissionsOf(answer.body).filter(isNameDropped).length
     const cleaned = clean(withoutTheme(answer, page)) as Recorded
     if (taken.resource + taken.reference > before) routes.rewritten++
     return cleaned
@@ -180,11 +181,11 @@ const applyRules = (snapshot: Recording['snapshot'], rules: CleanRules, replacem
       return Object.fromEntries(stay.map(([key, answer]) => [key, cleanRoute(answer)]))
     }
     // A route is rewritten, as the mock has to answer it. A request is evidence of what Drupal answered, so it goes.
-    if (file === 'reads.json.gz') return withRequests(body as Request[], (request) => isAboutDropped(request.body, isDropped) || heldDropped(request.body, isDropped, rules.loses, typesOf(request)) ? 'dropped' : undefined).map((request) => clean(withoutTheme(request, page)))
+    if (file === 'reads.json.gz') return withRequests(body as Request[], (request) => isAboutDropped(request.body, isDropped) || heldDropped(request.body, isDropped, rules.loses, typesOf(request)) || omissionsOf(request.body).some(isNameDropped) ? 'dropped' : undefined).map((request) => clean(withoutTheme(request, page)))
     const cleaned = clean(body, file.startsWith('resources/'))
     return Array.isArray(cleaned) && !cleaned.length ? undefined : cleaned
   })
-  return { originals, emptied, done: { replaced, taken, routes, pages } }
+  return { originals, emptied, done: { replaced, choices, taken, routes, pages } }
 }
 
 /** Puts the replacements in the place of the originals wherever they still are. It gives the resources as they are written, and the ones in the recorded routes. */
@@ -244,11 +245,12 @@ const countKept = (kept: Resource[]): Pick<Findings, 'kept' | 'outside'> => {
  *
  * @param recording - The recording, once all but its files is read.
  * @param rules - What is dropped, and what the values are replaced by.
- * @returns What it did, and the ids of the files that nothing refers to any more, as an account's picture. They are not
- *   fetched.
+ * @returns What it did, the paths the files have now, and the ids of the ones that nothing refers to any more, as an
+ *   account's picture. Those are not fetched.
  */
-export const cleanSnapshot = (recording: Recording, rules: CleanRules): { findings: Findings, unusedFiles: Set<string> } => {
+export const cleanSnapshot = (recording: Recording, rules: CleanRules): CleanedFiles & { findings: Findings } => {
   const { policy, decisions, isConfig, isDropped } = rules
+  const names = policy.files.hashNames ? nameFiles(recording, readAll(recording.snapshot)) : undefined
   const resources = readAll(recording.snapshot)
   decideRest(rules, resources)
   const kindOf: Replacements['kindOf'] = (type) => decisions.get(type)?.kind
@@ -258,11 +260,12 @@ export const cleanSnapshot = (recording: Recording, rules: CleanRules): { findin
   const { originals, emptied, done } = applyRules(recording.snapshot, rules, replacements, typesAsked(recording, relationsOf(resources)))
   // After the kept ones, so a name that two accounts have gets the made-up name of the one that is there.
   for (const account of accounts) originals.addLeftOut(account, replaceValues(account, replacements).changes)
-  const sweeper = createSweeper(originals.sorted(vocabularyOf(resources, isConfig)))
+  const sweeper = createSweeper(originals.sorted(vocabularyOf(resources, isConfig)), recording.publicPath)
   const sweeping: SweepRules = { sweeper, isConfig, keeps: (type, field, property) => configFieldRule(policy, type, field, property)?.action === 'keep' }
   // A visitor does not get these fields of an account, and an answer that goes by one still tells of it.
   const ofAccounts = policy.users.anonymise ? [...decisions.keys()].filter((type) => kindOf(type) === 'user').flatMap((type) => ['name', 'mail', 'init'].map((field) => `${type}.${field}`)) : []
-  const { kept, routed } = sweepAll(recording, rules, sweeping, () => requestJudge(recording, resources, isDropped, [...ofAccounts, ...done.replaced.keys(), ...Object.keys(sweeper.counts().hits.replaced)], sweeper))
+  const ofFiles = names ? ['file--file.filename', 'file--file.uri'] : []
+  const { kept, routed } = sweepAll(recording, rules, sweeping, () => requestJudge(recording, resources, isDropped, [...ofAccounts, ...ofFiles, ...done.replaced.keys(), ...Object.keys(sweeper.counts().hits.replaced)], sweeper))
   const findings: Findings = {
     ...done,
     ...countKept(kept),
@@ -274,7 +277,8 @@ export const cleanSnapshot = (recording: Recording, rules: CleanRules): { findin
     personal: personalFields(kept, isConfig, (field) => done.replaced.has(field)),
     keptByRule: keptByRule(kept, sweeping.keeps),
     accounts: accountsByRole(kept, replacements),
+    ...(names ? { fileNames: { files: names.count, unknown: countNotRecorded(recording.snapshot) } } : {}),
     mask: sweeper.mask,
   }
-  return { findings, unusedFiles: unusedFiles(emptied, [...kept, ...routed]) }
+  return { findings, unusedFiles: unusedFiles(emptied, [...kept, ...routed]), pathOf: names?.pathOf ?? ((path) => path) }
 }

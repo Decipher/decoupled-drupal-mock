@@ -56,6 +56,7 @@ The paths are under `packages/build/src`. The rules are in [`eslint.config.js`](
 | `read-client.ts`           | The PHP that creates and removes the client of `setup`                                  | Run it, or delete what `setup` did not create                                        | `no-restricted-imports`, and `setup.test.ts`    |
 | `phantom.ts`               | Reading an entity that JSON:API refuses everyone, through drush                         | Run drush itself: it is given a function that does                                   | `no-restricted-imports`                         |
 | `negotiation.ts`           | The order the site detects its interface language in                                    | Run drush itself: it is given a function that does                                   | `no-restricted-imports`                         |
+| `public-path.ts`           | Where Drupal has its public files                                                       | Hold anything else                                                                   | Review                                          |
 | `composer.ts`              | The modules and patches the site's composer files name                                  | Write to them                                                                        | `no-restricted-imports`                         |
 
 `overlay.ts`, `dump-diff.ts` and `rebuild-summary.ts` work on finished builds and are not part of the recorder. `overlay.ts` may write files, and `rebuild-summary.ts` may also run git and tar. The lint config exempts those two by name.
@@ -75,9 +76,11 @@ A file can only be renamed on its own disk. Where an output folder is a mount, o
 `setup` runs one PHP script on the site through drush. The script checks everything first, then saves two things:
 
 - **A scope** that grants one role, for the client credentials grant only. The role is `administrator` unless `--role` names another.
-- **A confidential consumer** with that grant and that scope, which acts as an account that has the role. It is the first active one unless `--user` names another. Simple OAuth reads as an administrator only when the scope and the account both have the role.
+- **A confidential consumer** with that grant and that scope, which acts as the account that `--user` names. That one has to have the role. Simple OAuth reads as an administrator only when the scope and the account both have the role.
 
-It doesn't create or change a role, an account or a key pair. The names of the two come from `access` in the config, or are `snapshot` when that has none. The secret is made on the site, so it is in no script and on no command line. `setup` prints it once.
+`setup` stops without `--user`, and so does `setup --print`. The first account with the role is usually user 1, whom Drupal lets do anything by default, so the command doesn't pick one. It takes user 1 when that is the one named, and prints a warning. `teardown` doesn't take an account, as it finds the client by its UUID.
+
+`setup` doesn't create or change a role, an account or a key pair. The names of the two come from `access` in the config, or are `snapshot` when that has none. The secret is made on the site, so it is in no script and on no command line. `setup` prints it once.
 
 Both have a UUID made from their name. That is how `teardown` knows them. It deletes nothing else, and leaves a consumer or a scope of the same name that has another UUID. It refuses when another consumer uses the scope. Simple OAuth deletes the client's tokens with the consumer.
 
@@ -130,6 +133,8 @@ Both print the reason that the site gives, from the first error of its answer. I
 
 Drupal Canvas refuses any query of `staged_config_update` and `staged_language_config_override`, so they answer 500 on every site that has them. Both commands skip these, whatever `skipTypes` has, and print a line for each. The mock answers them with an empty list.
 
+Once the rest of a language's types are read, `record` asks for a collection that failed once more, as a visitor and without a query. When that answers a 5xx too, it is recorded like any other route, as `GET /jsonapi/<type>/<bundle>`. A 503 and an answer that does not come in time are not. Neither is a collection that the administrator could read. A 5xx here has the site checked, and does not count towards the twelve.
+
 ## Failures
 
 A failure exits with the code of its class, and `exit.ts` is the one place that maps them. A `ConfigError` is a mistake the operator can put right. A `SiteError` is what the site did. A `StrictError` is what a check found when `--strict` was given. When a guard decides not to go on, throw a `GuardError`. The client's own refusals exit as one does, a run that met its cap among them. Anything else counts as a bug, prints its stack and exits with 70.
@@ -139,14 +144,19 @@ A failure exits with the code of its class, and `exit.ts` is the one place that 
 | File                          | What it owns                                                                         |
 | ----------------------------- | ------------------------------------------------------------------------------------ |
 | `record/index.ts`             | The order the parts run in                                                           |
-| `record/manifest.ts`          | The manifest, which makes a recording a finished build                               |
+| `record/manifest.ts`          | The manifest, and how it says the snapshot was made                                  |
 | `record/context.ts`           | What the parts share, and the first requests of a build                              |
 | `record/reader.ts`            | Whether the build's token reads the index, and whether it read more than a visitor   |
 | `record/indexes.ts`           | Each language's JSON:API index                                                       |
+| `record/languages.ts`         | The languages of the site, where the config does not name them                       |
 | `record/collections.ts`       | Every type an index links, and which types are left out                              |
 | `record/pages.ts`             | One collection, read to its last page, and the second try of a page that failed      |
 | `record/tail.ts`              | The last page of each collection, which `authoring/left-behind.ts` reads again       |
 | `record/access.ts`            | What a visitor or an account may read of each type                                   |
+| `record/omissions.ts`         | What Drupal says it omits, which resource that is, and that `jsonapi.debug` is on    |
+| `record/phantom-values.ts`    | The values of what Drupal omits, from the filters that matched it                    |
+| `record/gaps.ts`              | Where a list has places that the reader gets nothing for, when Drupal names none     |
+| `record/order.ts`             | The order of a type of configuration, as the site gives it to a visitor              |
 | `record/filters.ts`           | What Drupal answers a filter on each field                                           |
 | `record/hidden-fields.ts`     | What Drupal answers a filter or a sort by a field the reader cannot see              |
 | `record/failing-probes.ts`    | Which filters need not be tried, as the site failed at one like them                 |
@@ -154,12 +164,14 @@ A failure exits with the code of its class, and `exit.ts` is the one place that 
 | `record/routes.ts`            | Router lookups, menus, views and the paths in `routes`                               |
 | `record/canvas.ts`            | Canvas Headless's routes                                                             |
 | `record/requests.ts`          | The oracle's reads                                                                   |
-| `record/files.ts`             | The public files the content names                                                   |
+| `record/files.ts`             | The public files of a preset                                                         |
+| `record/public-files.ts`      | The public files of `record`: where the site serves them, and what is kept of each   |
 | `record/exclude.ts`           | Taking excluded resources out of an answer                                           |
 | `record/skip-types.ts`        | Which paths lead to a type that is left out, and taking such a type out of an answer |
 | `record/sanitize.ts`          | Deciding what is dropped, before a route is asked for                                |
 | `record/users.ts`             | Reading the accounts that are kept, each by its id                                   |
 | `record/clean.ts`             | Applying `sanitize/` to everything the snapshot holds                                |
+| `record/name-files.ts`        | Giving the public files their other names in all of it                               |
 | `record/report.ts`            | Gathering the report of a sanitized snapshot                                         |
 | `record/plan.ts`              | What `--plan` prints                                                                 |
 | `record/cache.ts`             | The cache headers kept with an answer                                                |
@@ -171,6 +183,115 @@ A failure exits with the code of its class, and `exit.ts` is the one place that 
 | `authoring/left-behind.ts`    | Naming the types that the write scripts left with more or fewer resources            |
 | `authoring/identities.ts`     | The `identities.json` file, and whether the site has the password grant              |
 | `authoring/options.ts`        | The options these files take                                                         |
+
+## Optional keys of a config
+
+`record` learns some of the config from the site. This is enough for a site whose Composer directory is at hand:
+
+```json
+{
+  "name": "my-site",
+  "site": "https://staging.example.org",
+  "out": "build/my-site",
+  "composerDir": "../my-site"
+}
+```
+
+- **`defaultLanguage`:** the `content-language` header of a visitor's answer at a path without a prefix. When `languages` names one language, that is the default.
+- **`languages`:** the resources of `configurable_language--configurable_language`, without the two locked ones. A 404 there means one language without a prefix, as the language module is off.
+- **Prefixes:** the default language has the prefix that the site links it under. Another one has its langcode, once the index below that prefix answers in the language. A site with other prefixes stops the run, and the config has to name them.
+- **`drupal.profile`:** no visitor can read it, so the manifest says `unknown`. The mock does nothing with it.
+
+When the reader may not list the languages, the default one is recorded alone and the run says so. The version of core and the modules cannot be read by a visitor either. A config with neither those nor `composerDir` stops the run before a request is sent.
+
+`author` needs all of these keys. `AUTHOR_NEEDS` in `config/index.ts` has them, as `config/schema.json` is for both commands.
+
+## What Drupal names and does not give
+
+With `jsonapi.debug` on, a list names the resources that it omits. `access/<langcode>.json.gz` has their ids under two keys of the type:
+
+- `omitted` has the ones that take a place in a visitor's page.
+- `phantom` has the ones that the build's own reader could not read either. Each also has a place among the resources of its type, without data. The mock answers 403 for it.
+
+A phantom has the values that a recorded request filtered by when Drupal named it in the answer. They are on its row as `attributes`, so the mock names it for the same filter. `record/phantom-values.ts` learns them from the requests file and from `routes`. It takes an `=` in the root group or in groups of AND, and nothing from an answer with `include`, as that also names what a relationship leads to. A learned value is sanitized like any other. One that a rule or the sweep replaces is taken back, as its request is left out too.
+
+A recording without a token has a visitor as its own reader, so there `phantom` can have a resource that an administrator reads. A preset recorded without a token has neither key.
+
+## The gaps Drupal does not name
+
+With `jsonapi.debug` off, a list doesn't say what it omits. Drupal still cuts a list of content into pages first, when it has no filter and the default order. Then it leaves out what the reader may not see, so a page of 50 can hold 49 resources. This is in `EntityResource::getCollection()` of Drupal 11.5.1, which also asks for one resource more than the page to know whether there is a next one.
+
+`record/gaps.ts` finds where such a page has its gaps. It asks for the start of the page with `page[offset]` and `page[limit]`, and halves the part that is short until each gap is placed. `access/<langcode>.json.gz` then has them for the type:
+
+```json
+{ "node--page": { "gaps": { "": 1, "<uuid>": 2 } } }
+```
+
+Each count is of the places directly after the resource with that UUID, and an empty key stands for the start of the list. When a resource is left out of the snapshot, the gaps after it go to the one before.
+
+- **Which lists:** those of a site that has not named an omission so far. A type with `omitted` or `phantom` has no `gaps`, and neither has configuration, which Drupal leaves out before it cuts the pages.
+- **Short last pages:** they prove nothing, so one request tells whether anything comes after their last resource. A release that always names its omissions is not asked.
+- **Cost:** up to six requests for a gap, and up to seven for the end of a last page that has one. They count towards `maxRequests` and wait like any other.
+- **Limit:** 200 requests for a type in one language. A type that needs more gets no `gaps`, and neither does one whose list changes meanwhile. The log and the report name it.
+
+Drupal cuts one more list in the same way: the one sorted by the type's own numeric id alone, such as `sort=drupal_internal__nid`. A resource can have another place in it. On the Umami site a node that was unpublished with a new revision went to the end of the default list, and kept its place by id. So a type with gaps has a second map, `gapsById`:
+
+```json
+{ "node--page": { "gaps": { "<uuid>": 2 }, "gapsById": { "": 1, "<uuid>": 1 } } }
+```
+
+Its keys are the resource with the next lower id, and an empty key for the places below the lowest one. It is of the rising order. The falling one has the same places backwards.
+
+- **Which id:** the one attribute that starts with `drupal_internal__` and has a number on every resource of the type, apart from the id of a revision (`drupal_internal__vid` or `drupal_internal__revision_id`). Where there is none or more than one, or Drupal refuses the sort with a 400 or 403, the type has `gaps` alone. The log and the report say so.
+- **No resource in the snapshot:** all the places are at the start, whatever the order. The type has the same count under the empty key of both maps, and no request is sent for the second one.
+- **Cost:** the whole list once more in pages of 50, then as many requests for a gap as above. A type without gaps in the default order has none by id, so it is not asked.
+- **Limit:** 200 requests of its own, besides the pages. When the search fails or needs more, the type gets neither map.
+
+A list with one resource that nobody sees answers as an empty one does, so nothing is written for it.
+
+At the administrator level these are the places that the administrator gets nothing for.
+
+The mock does not read either map yet, so its pages still leave these places out.
+
+## The order of query parameters
+
+Every URL that the recorder builds has its query parameters in one order: `sort`, `page[offset]`, `page[limit]`, `filter`. A `next` link of Drupal has the offset before the limit too. It keeps the other parameters, and the place of `page` among them, as the request had them. This is in `EntityResource::getPagerQueries()`.
+
+The cache of `dynamic_page_cache` in Drupal sorts the parameters before it looks an answer up, so it can give a request the links of an earlier one with another order. With one order, two recordings of a site do not differ by that. A new request of the recorder has to keep to it, and `test/parameter-order.test.ts` checks the ones a recording sends.
+
+A path in `routes` or in the `requests` file is sent as it is written. When it has the parameters of one of the recorder's own requests in another order, either can still get the links of the other.
+
+## The order of configuration
+
+Drupal can list the same configuration in two orders. A recording of the Umami site had its menus and formats in another order than the requests that came after it. `CachedStorage::readMultiple()` of Drupal 11.5.1 explains it: configuration found in the cache comes first, and what has to be loaded comes after. That is read from core's code and was not traced on the site.
+
+A visitor and an administrator can also get different orders every time. An Open Social site gives an administrator the group roles in the order of their ids, and a visitor in the order of their weights. The snapshot has one order for every reader, and `record/order.ts` takes the visitor's. What a visitor does not get keeps the place it had in the administrator's list. The log names each type whose two orders differ.
+
+For `record` it also compares the first page of such a list with the answer to `page[offset]=0`, which is asked of every type anyway. Where a visitor cannot read the whole list, it reads the list again as the administrator too. When the orders differ it reads on, up to two whole lists more, until two reads in a row agree. The snapshot has the last order. When no two agree, the log says so.
+
+Each read has a page size of its own, so neither Drupal's page cache nor `askOnce` answers it from an earlier one. A type that the site always lists in the same order costs a visitor's recording nothing. `author` doesn't read a list again, and goes by the first one of each reader.
+
+A type that refuses `page[offset]` is read in the order of its ids once it has more than one page. Its first page was read in the site's order and keeps it. The resources after it are put in the order of the names. An entity type can have another order than that, so the log says so.
+
+Content keeps the administrator's order, as its [gaps](#the-gaps-drupal-does-not-name) are counted in that. The log names a type of content that a visitor gets in another order.
+
+## Views with a query
+
+The mock answers a view from its recording, and a query only from a recording of that query. `record` asks for each display of each view without one. Where the answer links a next page, it follows the links for ten pages more at most, and the log says when a view has others. `author` records the first page alone.
+
+A client's own queries go in `routes`, each with the language prefix that the client uses:
+
+```json
+{
+  "routes": [
+    "/jsonapi/views/news/page_1?page=11",
+    "/jsonapi/views/news/page_1?views-argument[0]=7",
+    "/jsonapi/views/news/page_1?views-sort[sort_by]=title&include=uid"
+  ]
+}
+```
+
+The mock compares the parameters in any order, encoded or not. Any other query on the view is a 404. The file that `requests` names is no place for these, as its answers are kept beside the snapshot and the mock does not serve them.
 
 ## What `filters.json.gz` holds
 
@@ -251,7 +372,7 @@ The rules were held against the recorded filters of the seven presets, which hav
 
 `record/clean.ts` applies the rules to the whole recording, once everything but the files is read. `revise` of `write/snapshot.ts` hands it each JSON body the snapshot holds, the oracle's too. So a new kind of route needs nothing of its own, and a resource gets the same values wherever it is. `author` never sanitizes, and refuses a config with rules under `sanitize`. It takes the setting that turns sanitizing off, which changes nothing there. `config/profile.ts` reads that setting for both commands.
 
-It takes three passes. The first finds each resource, as a stable key and a field's storage type can come from any copy. The second takes out what is dropped and replaces the values. The third is the sweep, which looks for the replaced values in what is left.
+It takes four passes. The first gives the public files their other names, so the later ones only see those. The second finds each resource, as a stable key and a field's storage type can come from any copy. The third takes out what is dropped and replaces the values. The last is the sweep, which looks for the replaced values in what is left.
 
 A replacement is made from the resource's type, its stable key and the field, and never from the original. `replaceValues` returns the originals with their replacements, so its result must not be printed or written. `sanitize/originals.ts` keeps them for the sweep and decides which are looked for. Nothing leaves it or the sweeper but a text with the replacements in it, and counts by place. A place is a type and a field, or a family of routes, as a path can have a name in it.
 
@@ -263,6 +384,7 @@ No value of configuration is replaced for being the same as somebody's name. `ad
 | ---------------------------- | ------------------------------------------------------------------------------------- |
 | `sanitize/names.ts`          | Matching a name to a pattern, and undoing the ways a module writes a field's name     |
 | `sanitize/policy.ts`         | The action of each type, and the rule a config has for a field                        |
+| `sanitize/policy-hash.ts`    | The hash that tells the rules of one snapshot from those of another                   |
 | `sanitize/defaults.ts`       | The built-in table                                                                    |
 | `sanitize/defaults-table.ts` | That table as Markdown, for [Sanitizing a snapshot](sanitization.md)                  |
 | `sanitize/keys.ts`           | The stable key of each resource, which its replacements are made from                 |
@@ -271,9 +393,12 @@ No value of configuration is replaced for being the same as somebody's name. `ad
 | `sanitize/drops.ts`          | Which types and resources are left out, once their types are read                     |
 | `sanitize/accounts.ts`       | Which accounts the kept resources refer to, and which files lose their last reference |
 | `sanitize/document.ts`       | The resources of a body at any depth, and taking the dropped ones out                 |
+| `sanitize/omissions.ts`      | Finding the names of what an answer omits, and taking them out                        |
 | `sanitize/config-values.ts`  | The secrets and addresses in a value of configuration                                 |
 | `sanitize/replace.ts`        | The values of one resource, and the list of what was replaced                         |
 | `sanitize/originals.ts`      | The values that were replaced, and which of them are looked for                       |
+| `sanitize/file-names.ts`     | The name each public file gets, and finding the old one however it is written         |
+| `sanitize/forms.ts`          | The ways a value is written in a text: as it is, in HTML and in a URL                 |
 | `sanitize/sweep.ts`          | Finding them in a text, and the counts of what became of each hit                     |
 | `sanitize/sweep-body.ts`     | Which strings of a body are searched, and the place a hit is counted under            |
 | `sanitize/requests.ts`       | Which recorded requests the snapshot can no longer answer as the site did             |

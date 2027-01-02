@@ -11,6 +11,8 @@ import { recordCollections, writeLearned } from './collections.ts'
 import type { LanguageReading, RecordContext } from './context.ts'
 import { recordFiles } from './files.ts'
 import { linksOf, readIndexes } from './indexes.ts'
+import { filesOf, publicPathOf, recordPublicFiles } from './public-files.ts'
+import { keepUnchanged, learnValues } from './phantom-values.ts'
 import { recordRequests } from './requests.ts'
 import { record, recordMenus, recordRouter, recordViews } from './routes.ts'
 
@@ -30,7 +32,7 @@ const openLanguage = (context: RecordContext, langcode: string, prefix: string, 
   context.log(`${langcode}: the index`)
   const links = linksOf(index, langcode, lang, context.pathOf)
   context.snapshot.write(`index/${langcode}.json`, index.body)
-  const reading: LanguageReading = { langcode, lang, links, resources: {}, listed: {}, tails: {}, phantom: {}, access: {}, filters: {}, hidden: { types: {}, requests: {} } }
+  const reading: LanguageReading = { langcode, lang, links, resources: {}, listed: {}, tails: {}, phantom: {}, access: {}, filters: {}, hidden: { types: {}, requests: {} }, gaps: { types: {}, unplaced: [], notById: [], requests: 0 } }
   context.languages[langcode] = reading
   context.skips.leaveOut(Object.keys(links).filter((type) => context.sanitizer?.leavesOut(type)))
   return reading
@@ -69,6 +71,8 @@ export const recordSite = async (context: RecordContext, hooks: RecordHooks = {}
     // accounts are read last, as they are kept for what refers to them.
     const readings: LanguageReading[] = []
     for (const language of languages) readings.push(await readTypes(language))
+    // By every file that was read, as one that is dropped can still be named by a text.
+    context.publicPath = publicPathOf(filesOf(context), options)
     await context.sanitizer.judge(context)
     for (const reading of readings) writeLearned(context, reading)
     for (const reading of readings) await readRoutes(reading)
@@ -85,7 +89,11 @@ export const recordSite = async (context: RecordContext, hooks: RecordHooks = {}
   // After the requests, as one that is refused records its path among the routes.
   context.snapshot.write('recorded/routes.json.gz', context.recorded)
   // Before the files are fetched, and the last thing done to what was read before it is written.
+  const learned = context.readOnly ? learnValues(context) : undefined
   const cleaned = context.sanitizer?.finish(context)
+  if (learned) keepUnchanged(context, learned)
   context.findings = cleaned?.findings
-  context.files = await recordFiles(context, cleaned?.unusedFiles)
+  if (!context.readOnly) return recordFiles(context)
+  if (!context.sanitizer) context.publicPath = publicPathOf(filesOf(context), options)
+  context.files = await recordPublicFiles(context, cleaned)
 }

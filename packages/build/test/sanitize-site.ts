@@ -21,8 +21,15 @@ export interface Site {
   types: Record<string, Row[]>
   /** The types a filter may go into at any depth, as Drupal has it for configuration. */
   config?: string[]
-  /** Answers by path, before anything else. */
-  more?: Record<string, Answer>
+  /** The ids that a list of a type names as omitted, for every reader. Nobody gets the resources. */
+  omits?: Record<string, string[]>
+  /**
+   * The types whose lists are cut into pages before what the reader may not see is left out, without a word of it, as Drupal
+   * does with content. The default order is the one of `types`. A list sorted by an internal id is in the order of its values.
+   */
+  pages?: string[]
+  /** Answers by path, before anything else. A function is given whether the administrator asks. */
+  more?: Record<string, Answer | ((admin: boolean) => Answer)>
   /** The answer to any path that nothing else here answers. It is a 404 by default. */
   rest?: Answer
 }
@@ -31,10 +38,13 @@ export const resource = (type: string, id: string, attributes: Record<string, un
   ({ type, id, links: { self: { href: `/jsonapi/${type.replace('--', '/')}/${id}` } }, attributes, relationships }) as Resource
 export const row = (...given: Parameters<typeof resource>): Row => ({ resource: resource(...given) })
 
+/** What Drupal says of the resources it omits, given their paths. Its keys are other ones in every answer. */
+export const omitted = (...paths: string[]) => ({ omitted: { detail: 'Some resources have been omitted.', links: { help: { href: 'https://www.drupal.org/docs' }, ...Object.fromEntries(paths.map((href, index) => [`item--${index}`, { href, meta: { rel: 'item' } }])) } } })
+
 const failure = (status: number, detail: string): Answer => ({ status, body: { errors: [{ status: String(status), detail }] } })
 
 /** Answers a type's collection, or one resource of it. */
-const typeAnswer = ({ types, config = [] }: Site, type: string, id: string, query: URLSearchParams, reader: { admin: boolean, langcode: string }): Answer => {
+const typeAnswer = ({ types, config = [], omits, pages }: Site, type: string, id: string, query: URLSearchParams, reader: { admin: boolean, langcode: string }): Answer => {
   const rows = types[type]!.filter(({ onlyIn }) => !onlyIn || onlyIn === reader.langcode)
   const read = ({ resource, visitor }: Row): Resource[] => reader.admin || !visitor ? [resource] : visitor === 'none' ? [] : [visitor]
   if (id) {
@@ -46,7 +56,17 @@ const typeAnswer = ({ types, config = [] }: Site, type: string, id: string, quer
   const uid = query.get('filter[drupal_internal__uid]')
   if (uid && uid !== 'x') return reader.admin ? { body: { data: rows.flatMap(read).filter(({ attributes }) => String(attributes!.drupal_internal__uid) === uid) } } : failure(403, 'Not authorized.')
   if (query.has('filter[id.decoupled_drupal_mock]') && !config.includes(type)) return failure(400, 'Invalid.')
-  return { body: { data: [...query.keys()].some((key) => /^filter\[[^\]]+\]$/.test(key)) ? [] : rows.flatMap(read) } }
+  if ([...query.keys()].some((key) => /^filter\[[^\]]+\]$/.test(key))) return { body: { data: [] } }
+  if (pages?.includes(type)) {
+    const [offset, limit, sort] = [Number(query.get('page[offset]') ?? 0), Number(query.get('page[limit]') ?? 50), query.get('sort')]
+    const valueOf = ({ resource }: Row): number => (resource.attributes as Record<string, number>)[sort!.replace('-', '')]!
+    if (sort && rows.some((one) => valueOf(one) === undefined)) return failure(400, 'Invalid nested filtering. The field does not exist.')
+    const list = sort ? [...rows].sort((a, b) => (valueOf(a) - valueOf(b)) * (sort.startsWith('-') ? -1 : 1)) : rows
+    const next = `${reader.langcode === 'en' ? '' : `/${reader.langcode}`}/jsonapi/${type.replace('--', '/')}?${sort ? `sort=${sort}&` : ''}page%5Boffset%5D=${offset + limit}&page%5Blimit%5D=${limit}`
+    return { body: { data: list.slice(offset, offset + limit).flatMap(read), links: list.length > offset + limit ? { next: { href: next } } : {} } }
+  }
+  const named = omits?.[type]?.map((id) => `/jsonapi/${type.replace('--', '/')}/${id}`)
+  return { body: { data: rows.flatMap(read), ...(named ? { meta: omitted(...named) } : {}) } }
 }
 
 /** Every string of every file below a folder, those inside gzipped ones too. */
@@ -66,7 +86,7 @@ export const recordSiteOf = async (site: Site, config: Record<string, unknown> =
   const { base, seen } = await serve(({ url, headers }) => {
     const [, prefix = '', path = ''] = /^(\/es)?(\/.*)$/.exec(url)!
     const answer = site.more?.[url]
-    if (answer) return answer
+    if (answer) return typeof answer === 'function' ? answer(!!headers.authorization) : answer
     const { pathname, searchParams } = new URL(path, 'http://site.test')
     if (pathname === '/jsonapi') return { headers: { 'cache-control': 'max-age=60, public' }, body: { links: Object.fromEntries(Object.keys(site.types).map((type) => [type, { href: `${prefix}/jsonapi/${type.replace('--', '/')}` }])) } }
     const [, entity, bundle, id = ''] = /^\/jsonapi\/([^/]+)\/([^/]+)(?:\/([^/]+))?$/.exec(pathname) ?? []
@@ -92,6 +112,8 @@ export const recordSiteOf = async (site: Site, config: Record<string, unknown> =
     lines: () => lines(seen),
     seen,
     manifest: () => JSON.parse(readFileSync(join(dump, 'manifest.json'), 'utf8')) as Manifest,
+    /** A gzipped file of the snapshot, or nothing when it has none of that name. */
+    read: <T>(file: string) => read<T>(dump, file),
     /** The resources of a type, or nothing when the snapshot has no file for it. */
     resources: (type: string, langcode = 'en') => read<Resource[]>(dump, `resources/${langcode}/${type}.json.gz`),
     access: (langcode = 'en') => read<Record<string, Access>>(dump, `access/${langcode}.json.gz`) ?? {},
@@ -101,7 +123,13 @@ export const recordSiteOf = async (site: Site, config: Record<string, unknown> =
     /** Everything that was written or printed. */
     everything: () => [textOf(dump), textOf(`${dump}.report`), textOf(join(dir, 'oracle')), ...out].join('\n'),
     /** The report, as JSON and as Markdown, or nothing where there is none. */
-    report: () => existsSync(`${dump}.report`) ? { json: JSON.parse(readFileSync(`${dump}.report/report.json`, 'utf8')) as Report, markdown: readFileSync(`${dump}.report/report.md`, 'utf8') } : undefined,
+    report: () => {
+      if (!existsSync(`${dump}.report`)) return undefined
+      const json = JSON.parse(readFileSync(`${dump}.report/report.json`, 'utf8')) as Report
+      // No rule may make a value that its field cannot hold, whatever a test is about.
+      if (json.invalid.length) throw new Error(`Replacements that are not valid: ${json.invalid.join(', ')}`)
+      return { json, markdown: readFileSync(`${dump}.report/report.md`, 'utf8') }
+    },
     /** What is beside the config once the command is done. */
     beside: () => readdirSync(dir).sort(),
     files: () => existsSync(join(dump, 'files')) ? readdirSync(join(dump, 'files')) : [],

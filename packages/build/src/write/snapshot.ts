@@ -11,6 +11,7 @@ import { gzipSync } from 'node:zlib'
 import type { Manifest } from 'decoupled-drupal-mock'
 import { readJson } from '../config/json.ts'
 import { ConfigError } from '../exit.ts'
+import { SiteError } from '../site/errors.ts'
 import { checkApart, clearPartials, isBelow, notePlacing, partialFor, recover } from './partial.ts'
 import { replaceFiles, UnrestoredError } from './replace.ts'
 import type { Folder } from './replace.ts'
@@ -36,7 +37,7 @@ export interface SnapshotHashes {
 
 /** Until `finish`, everything is held in memory. A body must not change after it is given. */
 export interface SnapshotWriter {
-  /** Keeps a file of the dump as it is. */
+  /** Keeps a file of the dump as it is. It throws a `SiteError` for one that would be outside its folder, as `write` and `recordOracle` do. */
   writeBytes: (file: string, bytes: Buffer) => void
   /** Keeps a JSON file of the dump. It is written with its origin rewritten, gzipped where its name ends in `.gz`. */
   write: (file: string, body: unknown) => void
@@ -95,6 +96,15 @@ const earlierFiles = (out: string): string[] => {
   return listed
 }
 
+/**
+ * Holds the files of one folder, and refuses one that would be written outside it. A path can be made from what the site
+ * answers. The error does not name it, as the name of a file can be a person's.
+ */
+const holder = (root: string, files: Map<string, Held>) => (file: string, held: Held): void => {
+  if (!isBelow(root, file)) throw new SiteError('The site gave a name that leads out of the folder of the recording, so nothing was written.')
+  files.set(file, held)
+}
+
 /** Where a build's files go. The oracle is kept outside the dump: a consumer loads the dump, and only the engine's tests read the oracle. */
 const rootsOf = (options: Pick<SnapshotOptions, 'out' | 'oracleOut'>): { out: string, oracleOut: string, reportOut: string } => {
   const out = resolve(options.out)
@@ -138,10 +148,11 @@ export const createSnapshot = (options: SnapshotOptions): SnapshotWriter => {
   const dump = new Map<string, Held>()
   const oracle = new Map<string, Held>()
   const report = new Map<string, Buffer>()
+  const [toDump, toOracle] = [holder(out, dump), holder(oracleOut, oracle)]
 
-  const writeBytes: SnapshotWriter['writeBytes'] = (file, bytes) => { dump.set(file, { bytes }) }
-  const write: SnapshotWriter['write'] = (file, body) => { dump.set(file, { body }) }
-  const recordOracle: SnapshotWriter['recordOracle'] = (file, body) => { oracle.set(file, { body }) }
+  const writeBytes: SnapshotWriter['writeBytes'] = (file, bytes) => { toDump(file, { bytes }) }
+  const write: SnapshotWriter['write'] = (file, body) => { toDump(file, { body }) }
+  const recordOracle: SnapshotWriter['recordOracle'] = (file, body) => { toOracle(file, { body }) }
   const writeReport: SnapshotWriter['writeReport'] = (file, text) => { report.set(file, Buffer.from(text)) }
   const revise: SnapshotWriter['revise'] = (change) => {
     for (const files of [dump, oracle]) {

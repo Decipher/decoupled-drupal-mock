@@ -15,6 +15,8 @@ import { firstPage, getSteady, TIMED_OUT } from './pages.ts'
 export interface AccountsKept {
   /** All of them, with those that could not be read. */
   kept: ReadonlySet<string>
+  /** The ones that the config names, which stay whatever refers to them. */
+  named: ReadonlySet<string>
   /** Accounts that are not kept, read as a text can have the name or the address of one. They must not be written. */
   leftOut: Resource[]
 }
@@ -143,17 +145,18 @@ const readLeftOut = async ({ client, pathOf, authorized, log }: RecordContext, r
  *
  * @param context - The recording, once every other type is read and what is dropped is taken out.
  * @param request - Which accounts, and which types hold them.
- * @returns The accounts that are kept, and the ones that are only looked for.
+ * @returns The accounts that are kept.
  */
 export const readUsers = async (context: RecordContext, request: UserRequest): Promise<AccountsKept> => {
   const readings = Object.values(context.languages)
   const resources = readings.flatMap((reading) => Object.values(reading.resources).flat())
   const uids = mentionedAccounts(resources, request.isAccount)
-  const kept = new Set([...(request.referenced ? uids.keys() : []), ...await findNamed(context, readings, request, uids)])
+  const named = new Set(await findNamed(context, readings, request, uids))
+  const kept = new Set([...(request.referenced ? uids.keys() : []), ...named])
   // Drupal lists accounts by their UUID, and the mock lists them as the snapshot does.
   const ids = [...kept].sort()
   for (const type of request.types) for (const reading of readings) await readType(context, reading, type, ids)
   context.log(`Accounts kept: ${kept.size}${request.referenced ? ', which kept resources refer to or the config names' : ', which the config names'}`)
   const leftOut = await readLeftOut(context, readings, request.types, [...request.mentioned].filter((id) => !kept.has(id)).sort())
-  return { kept, leftOut }
+  return { kept, named, leftOut }
 }

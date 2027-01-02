@@ -1,14 +1,19 @@
 // The command line: which command it names, its options and the usage. It reads no file and prints nothing.
 import { ConfigError } from './exit.ts'
+import { sanitizedWith } from './sanitize/report.ts'
+
+const PROFILE = `The snapshot is ${sanitizedWith('default')}.`
+const REPLACED = 'Personal values are replaced in the fields the rules know, and are then looked for in the rest of it.'
 
 /** Said by the usage and by `record` as it starts. */
-export const SANITIZED = 'Personal values are replaced in the fields the rules know, and are then looked for in the rest of the snapshot.'
+export const SANITIZED = `${PROFILE} ${REPLACED}`
 
 export const USAGE = `Usage: decoupled-drupal-mock-crawl <command> [options]
 
 Commands:
   record [config]  Records a site and only reads it. The config is snapshot.config.json by default.
-                   ${SANITIZED}
+                   ${PROFILE}
+                   ${REPLACED}
   author <config>  Records a preset and writes to the site: it creates accounts and runs write scripts.
                    A config named without a command runs this one.
   check <snapshot> Looks for personal and secret values in the files of a finished snapshot, and prints counts. It
@@ -32,9 +37,10 @@ Options of setup and teardown, which take the config \`record\` does and refuse 
   --site-dir=<dir>  The Composer project of the site, with drush in it.
 
 Options of setup:
+  --user=<name>     The account to read as, which has to have the role. It is needed, with --print too. No account is
+                    picked for you, and it should not be user 1.
   --print           Prints the script and the drush command to run on the site's host yourself, and runs nothing.
   --role=<role>     The role to read as. It is administrator by default, and has to exist.
-  --user=<name>     The account to read as, which has to have the role. By default it is the first active one that does.
 
 Options:
   --help     Prints this.

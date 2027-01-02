@@ -55,14 +55,14 @@ describe('the report', () => {
   it('says what was replaced, what looks personal and what is left', async () => {
     const { json } = (await recordSiteOf(site, config)).report()!
     expect(json.replaced).toContainEqual({ field: 'user--user.name', rule: 'user.name', resources: 2, answers: 0 })
-    expect(json.invalid).toEqual(['user--user.field_site'])
+    expect(json.invalid).toEqual([])
     expect(json.personal).toEqual([{ field: 'node--page.body', look: 'address', count: 1 }])
     expect(json.administratorOnly['user--user']).toEqual(['drupal_internal__uid', 'field_site', 'mail', 'name', 'preferred_langcode', 'roles'])
     expect(json.accounts).toEqual({ editor: ['user-7'] })
     expect(json.sweep.hits.replaced).toEqual({ 'node--page.title': 2 })
-    expect(json.sweep.hits.file).toEqual({ 'file--file.uri': 2 })
+    expect(json.sweep.hits.file).toEqual({})
     expect(json.recordings).toMatchObject({ routesRewritten: 1, routesLeft: 0 })
-    expect(json.files).toEqual({ kept: 1, bytes: 5, left: { 'not one of the public files': 1, 'outside the public files': 1, 404: 1 } })
+    expect(json.files).toEqual({ mode: 'bundle', kept: 1, bytes: 5, placeholders: {}, left: { 'on another host': 1, 'outside the public files': 1, 404: 1 }, renamed: { files: 2, unknown: 2 } })
     expect(json.unusedRules).toEqual(['sanitize.fields.node--pages.title'])
     expect(json.outside).toEqual([{ field: 'node--page.field_unread', count: 1 }])
     expect(json.requests).toContainEqual({ method: 'GET', family: 'files', count: 2 })
@@ -75,6 +75,19 @@ describe('the report', () => {
       'The config keeps types that are left out by default, as they can hold private data: key--key', 'Kept fields that look personal: 2', 'The field storage was not read, so rules by the type of a field were not used',
     ])
     expect(json.accounts).toEqual({ editor: ['the account 7'] })
+  })
+
+  it('counts the choices from a list that a rule could not replace, and warns of a rule of the config', async () => {
+    const stored = (entity: string, field: string): Row => row('field_storage_config--field_storage_config', field, { entity_type: entity, field_name: field, field_storage_config_type: 'list_string' })
+    const chooser = { ...sam, resource: { ...sam.resource, attributes: { ...sam.resource.attributes, field_diet: 'planted-diet' } } }
+    const choosing: Site = { types: { 'node--page': [row('node--page', 'a', { field_mood: 'planted-mood' }, by)], 'user--user': [chooser], 'field_storage_config--field_storage_config': [stored('user', 'field_diet'), stored('node', 'field_mood')] } }
+    const { report, resources } = await recordSiteOf(choosing, { sanitize: { fields: { 'node--page.field_mood': 'redact' } } })
+    const { json, markdown } = report()!
+    expect(resources('user--user')![0]!.attributes!.field_diet).toBe('planted-diet')
+    expect(json.choices).toEqual([{ field: 'node--page.field_mood', rule: "the config's rule node--page.field_mood", count: 1 }, { field: 'user--user.field_diet', rule: 'user.*', count: 1 }])
+    expect(json.warnings).toContainEqual(expect.stringMatching(/^The config has a rule to replace these fields, .*: node--page\.field_mood\. Set them to `null`/))
+    expect(markdown).toContain('| `user--user.field_diet` | user.* | 1 |')
+    expect(markdown).not.toContain('planted')
   })
 
   it('names the fields that a rule of the config keeps', async () => {
@@ -154,7 +167,7 @@ describe('the report', () => {
     const { report } = await recordSiteOf({ types: {} }, { languages: { en: '' }, hiddenFields: true })
     const { json, markdown } = report()!
     expect(json.types).toEqual([])
-    expect(json.lacks).toHaveLength(1)
+    expect(json.lacks).toHaveLength(2)
     expect(markdown).toContain('No type was read.')
   })
 

@@ -2,7 +2,7 @@
 // It must not send a request or start a process.
 import { readFileSync } from 'node:fs'
 import type { Dump } from 'decoupled-drupal-mock'
-import type { RecordOptions } from '../record/context.ts'
+import type { GivenOptions, RecordOptions } from '../record/context.ts'
 import { fromEnvironment } from './environment.ts'
 import type { SanitizeConfig } from './profile.ts'
 import { renamed, withOldKeys } from './renames.ts'
@@ -35,22 +35,30 @@ export interface AuthoringConfig {
 export const AUTHORING_KEYS = Object.keys({ identities: 1, accountAccess: 1, canvasPreview: 1, writesFile: 1, drush: 1 } satisfies Record<keyof AuthoringConfig, 1>)
 
 /** The config as the commands use it: the options of a recording, and what a command turns into them. */
-export type Config = Omit<RecordOptions, 'sanitize'> & AuthoringConfig & { sanitize?: SanitizeConfig, allowProduction?: boolean, allowHttpCredentials?: boolean, oracleFile?: string, composerDir?: string, patched?: boolean, excludeUsers?: string[] }
+export type Config = Omit<GivenOptions, 'sanitize' | 'drupal'> & { drupal?: Partial<RecordOptions['drupal']> } & AuthoringConfig & { sanitize?: SanitizeConfig, allowProduction?: boolean, allowHttpCredentials?: boolean, oracleFile?: string, composerDir?: string, patched?: boolean, excludeUsers?: string[] }
 
 /** The schema of the config file, which an editor can use too. */
 export const schema = JSON.parse(readFileSync(new URL('./schema.json', import.meta.url), 'utf8')) as Schema
+
+/** What `author` takes no config without. `record` learns some of it from the site, and says itself what it cannot. */
+export const AUTHOR_NEEDS: Schema = {
+  required: ['languages', 'defaultLanguage', 'drupal'],
+  properties: { drupal: { required: ['profile'] } },
+  anyOf: [{ required: ['composerDir'] }, { properties: { drupal: { required: ['core', 'modules'] } } }],
+}
 
 /**
  * Reads a config, in full or not at all.
  *
  * @param value - The config, as parsed from JSON.
  * @param env - The environment its references are read from.
+ * @param needs - What a command asks for beyond the schema.
  * @returns The config and a notice for each old key, or every problem found.
  * @throws {ConfigError} When a reference to the environment cannot be read.
  */
-export const readConfig = (value: unknown, env: Record<string, string | undefined>): { config: Config, notices: string[] } | { problems: string[] } => {
+export const readConfig = (value: unknown, env: Record<string, string | undefined>, needs: Schema = {}): { config: Config, notices: string[] } | { problems: string[] } => {
   const given = fromEnvironment(value, env)
-  const problems = validate(given, schema)
+  const problems = [...validate(given, needs), ...validate(given, schema)]
   if (problems.length) return { problems }
   const valid = given as Record<string, unknown>
   return { config: withOldKeys(valid) as unknown as Config, notices: renamed(valid) }

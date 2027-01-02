@@ -71,7 +71,7 @@ describe('the crawl command', () => {
     expect(crawled).toEqual([{ ...base, baseUrl: 'http://named.test', skipTypes: ['node--order'], log: expect.any(Function) }])
     expect(sites).toEqual([])
     // The crawl's own lines go where the command's do.
-    expect(out).toEqual(['`preset` is now `name`. The old name still works.', WRITES, 'en: the index', 'built p from Drupal 11.0.0: 2 files'])
+    expect(out).toEqual(['`preset` is now `name`. The old name still works.', '`baseUrl` is now `site`. The old name still works.', WRITES, 'en: the index', 'built p from Drupal 11.0.0: 2 files'])
     expect(err).toEqual([])
   })
 
@@ -169,7 +169,7 @@ describe('a site that may be production', () => {
   it('is refused by `author` before it writes, whatever the config says', async () => {
     const { code, out, err, sites, crawled } = await run({ ...base, baseUrl, allowProduction: true, drush: site, identities: { accounts: [ann], consumers: [] } })
     expect(code).toBe(4)
-    expect(err).toEqual([expect.stringMatching(/may be production.*reads only the host name, and can be wrong.*--allow-production-writes on the command line/)])
+    expect(err).toEqual([expect.stringMatching(/The site at `site` may be production.*reads only the host name, and can be wrong.*--allow-production-writes on the command line/)])
     expect(out).not.toContain(WRITES)
     expect([sites, crawled]).toEqual([[], []])
   })
@@ -227,8 +227,8 @@ describe('a credential on an address without encryption', () => {
   }
 
   it.each([
-    ['a client', { baseUrl: http, auth: client(http) }, refusal('baseUrl', 'the token')],
-    ['a token', { baseUrl: http, preset: undefined, name: 'p', access: { level: 'administrator', token: 'hush' } }, refusal('baseUrl', 'the token')],
+    ['a client', { baseUrl: http, auth: client(http) }, refusal('site', 'the token')],
+    ['a token', { baseUrl: http, preset: undefined, name: 'p', access: { level: 'administrator', token: 'hush' } }, refusal('site', 'the token')],
     ['a client whose token URL is another', { baseUrl: 'https://staging.example.org', auth: client(http) }, refusal('access.tokenUrl', 'the client secret')],
   ])('is refused to %s before any request, and is not printed', async (_, config, message) => {
     for (const command of ['record', 'author'] as const) {
@@ -239,7 +239,7 @@ describe('a credential on an address without encryption', () => {
 
   it('is refused for the accounts and consumers of `author` too, before drush runs', async () => {
     const { code, err, sites } = await ask('author', { baseUrl: http, drush: site, identities: { accounts: [ann], consumers: [] } })
-    expect({ code, err, sites }).toEqual({ code: 1, err: [refusal('baseUrl', 'what signs in the accounts of `identities`')], sites: [] })
+    expect({ code, err, sites }).toEqual({ code: 1, err: [refusal('site', 'what signs in the accounts of `identities`')], sites: [] })
   })
 
   it('is sent when the config allows it, over https, and on the operator\'s own network', async () => {
@@ -296,7 +296,8 @@ describe('the exit codes', () => {
 
 describe('the record command', () => {
   const record = (config: unknown) => run(config, { words: (path) => ['record', path] })
-  const { preset, ...rest } = base
+  const { preset, baseUrl: site, ...unnamed } = base
+  const rest = { ...unnamed, site }
 
   it.each([
     ['identities', { accounts: [ann], consumers: [] }],
@@ -325,13 +326,13 @@ describe('the record command', () => {
   })
 
   it('says what is lost when the config turns the probe of hidden fields off', async () => {
-    const { out } = await record({ ...rest, name: preset, out: files({}), baseUrl: 'http://127.0.0.1:1', hiddenFields: false })
+    const { out } = await record({ ...rest, name: preset, out: files({}), site: 'http://127.0.0.1:1', hiddenFields: false })
     expect(out[1]).toMatch(/^With `hiddenFields` off, .*will say such a field does not exist/)
   })
 
   it('exits 2 at a site that does not answer, and says which request failed', async () => {
     const out = files({})
-    expect(await record({ ...rest, name: preset, out, baseUrl: 'http://127.0.0.1:1' })).toMatchObject({
+    expect(await record({ ...rest, name: preset, out, site: 'http://127.0.0.1:1' })).toMatchObject({
       code: 2,
       err: [expect.stringMatching(/^GET \/jsonapi: /)],
       out: [SANITIZED, 'Requests sent:', '      1  GET     /jsonapi', 'Requests in all: 1. Answers: no answer 1.', expect.stringMatching(/^ {2}Time: /), '  Size: 0 B in all, largest 0 B (GET /jsonapi), once decompressed', '  Waits: 0 between requests (0.0 s), 0 to send one again (0.0 s)', 'GET and HEAD requests: 1. Token requests: 0.'],
@@ -349,7 +350,7 @@ describe('the record command', () => {
         if (url.startsWith('/jsonapi/node/page?')) return { body: { data: [page('a', 'A'), page('b', 'B')].slice(0, headers.authorization ? 2 : visitor) } }
         return undefined
       })
-      const result = await record({ ...rest, name: preset, out: join(files({}), 'dump'), baseUrl, access: { level: 'administrator', ...access(baseUrl) } })
+      const result = await record({ ...rest, name: preset, out: join(files({}), 'dump'), site: baseUrl, access: { level: 'administrator', ...access(baseUrl) } })
       expect([...result.out, ...result.err].join('\n')).not.toMatch(/hush|granted/)
       return { ...result, seen: lines(seen) }
     }
@@ -397,9 +398,9 @@ describe('the record command', () => {
     })
 
     it.each([
-      [{ baseUrl: 'staging.example.org' }, '`baseUrl` must be a full address, such as https://staging.example.org.'],
-      [{ baseUrl: 'ftp://hush.test' }, '`baseUrl` must be a full address, such as https://staging.example.org.'],
-      [{ baseUrl: 'https://me:hush@site.test' }, '`baseUrl` holds a user name or a password, which this tool cannot send. Take them out of the address.'],
+      [{ site: 'staging.example.org' }, '`site` must be a full address, such as https://staging.example.org.'],
+      [{ site: 'ftp://hush.test' }, '`site` must be a full address, such as https://staging.example.org.'],
+      [{ site: 'https://me:hush@site.test' }, '`site` holds a user name or a password, which this tool cannot send. Take them out of the address.'],
       [{ access: { level: 'administrator', ...client('hush') } }, '`access.tokenUrl` must be a full address, such as https://staging.example.org.'],
       [{ access: { level: 'administrator', token: 'hush\nhush' } }, '`access.token` holds a space, a line break or another character no token has.'],
     ])('exits 1 for a value no request can be made of, and does not print it: %#', async (values, message) => {
@@ -427,11 +428,11 @@ describe('the record command', () => {
         return path === '/sites/default/files/a.png' ? { headers: { 'content-type': 'image/png' }, body: 'image' } : undefined
       })
       const dir = files({ 'requests.txt': '/jsonapi/node/page\n' })
-      const config = (clientSecret: string) => ({ ...rest, name: preset, out: join(dir, 'dump'), baseUrl, requests: join(dir, 'requests.txt'), access: { level: 'administrator', tokenUrl: `${baseUrl}/oauth/token`, clientId: 'build', clientSecret } })
+      const config = (clientSecret: string) => ({ ...rest, name: preset, out: join(dir, 'dump'), site: baseUrl, requests: join(dir, 'requests.txt'), access: { level: 'administrator', tokenUrl: `${baseUrl}/oauth/token`, clientId: 'build', clientSecret } })
       const first = await record(config('right'))
       expect(first.code, first.err.join()).toBe(0)
       const before = sums(dir)
-      expect(Object.keys(before)).toEqual(expect.arrayContaining(['dump/manifest.json', 'dump/files/a.png', 'dump.oracle/reads.json.gz']))
+      expect(Object.keys(before)).toEqual(expect.arrayContaining(['dump/manifest.json', expect.stringMatching(/^dump\/files\/\w+\.png$/) as string, 'dump.oracle/reads.json.gz']))
       second = true
       const result = await record(config(secret))
       expect(sums(dir)).toEqual(before)
@@ -512,13 +513,15 @@ describe('a config the command checks', () => {
   it('gives the crawl the same options for the new names as for the old, and only a config with old ones a notice', async () => {
     const oracleFile = join(files({ 'oracle.txt': '/jsonapi\n' }), 'oracle.txt')
     const old = await run({ ...base, auth, oracleFile })
-    const renamed = await run({ ...rest, name: 'p', access: { level: 'administrator', ...auth }, requests: oracleFile })
+    const { baseUrl: address, ...unnamed } = rest
+    const renamed = await run({ ...unnamed, site: address, name: 'p', access: { level: 'administrator', ...auth }, requests: oracleFile })
     expect(old.crawled).toEqual([{ ...base, auth, oracleFile, oracle: ['/jsonapi'], log: expect.any(Function) }])
     expect(renamed.crawled).toEqual([{ ...old.crawled[0], log: expect.any(Function) }])
     expect(old.out).toEqual([
       '`preset` is now `name`. The old name still works.',
       '`auth` is now `access`, with `"level": "administrator"`. The old name still works.',
       '`oracleFile` is now `requests`. The old name still works.',
+      '`baseUrl` is now `site`. The old name still works.',
       ...renamed.out,
     ])
     expect(renamed.out).toEqual([WRITES, 'en: the index', 'built p from Drupal 11.0.0: 2 files'])

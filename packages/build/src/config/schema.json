@@ -3,8 +3,36 @@
   "title": "Snapshot config",
   "description": "What to record from a Drupal site, and where to write it. `${NAME}` in a string is read from the environment.",
   "type": "object",
-  "required": ["baseUrl", "out", "languages", "defaultLanguage", "drupal"],
+  "required": ["out"],
   "allOf": [
+    {
+      "description": "The address of the site is missing. Give it as `site`, a string. An object there is the old name of `stock`.",
+      "oneOf": [
+        {
+          "required": ["site"],
+          "properties": {
+            "site": {
+              "not": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        {
+          "required": ["baseUrl"]
+        }
+      ]
+    },
+    {
+      "not": {
+        "required": ["stock", "site"],
+        "properties": {
+          "site": {
+            "type": "object"
+          }
+        }
+      }
+    },
     {
       "oneOf": [
         {
@@ -24,20 +52,6 @@
       "not": {
         "required": ["requests", "oracleFile"]
       }
-    },
-    {
-      "anyOf": [
-        {
-          "required": ["composerDir"]
-        },
-        {
-          "properties": {
-            "drupal": {
-              "required": ["core", "modules"]
-            }
-          }
-        }
-      ]
     }
   ],
   "additionalProperties": false,
@@ -50,9 +64,19 @@
       "description": "The name of the snapshot.",
       "type": "string"
     },
-    "baseUrl": {
+    "site": {
       "description": "The address of the site to record.",
-      "type": "string"
+      "anyOf": [
+        {
+          "description": "The old name of `stock`.",
+          "type": "object",
+          "deprecated": true
+        },
+        {
+          "description": "The address of the site to record, such as `https://staging.example.org`.",
+          "type": "string"
+        }
+      ]
     },
     "out": {
       "description": "The directory the snapshot is written to.",
@@ -63,20 +87,19 @@
       "type": "string"
     },
     "languages": {
-      "description": "Each langcode and its URL prefix. The prefix is empty for a language that has none.",
+      "description": "Each langcode and its URL prefix. The prefix is empty for a language that has none. `record` learns them from the site when this is left out, and `author` needs it.",
       "type": "object",
       "additionalProperties": {
         "type": "string"
       }
     },
     "defaultLanguage": {
-      "description": "The langcode of the default language.",
+      "description": "The langcode of the default language. `record` learns it from the site when this is left out, and `author` needs it.",
       "type": "string"
     },
     "drupal": {
-      "description": "What the site runs. `core` and `modules` are read from the lock file when `composerDir` is set.",
+      "description": "What the site runs. `core` and `modules` are read from the lock file when `composerDir` is set, and both are needed when it is not.",
       "type": "object",
-      "required": ["profile"],
       "additionalProperties": false,
       "properties": {
         "core": {
@@ -84,7 +107,7 @@
           "type": "string"
         },
         "profile": {
-          "description": "The install profile.",
+          "description": "The install profile. `author` needs it. `record` writes `unknown` for a config without it.",
           "type": "string"
         },
         "modules": {
@@ -297,6 +320,27 @@
             }
           }
         },
+        "files": {
+          "description": "What to do with the names of the public files.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "hashNames": {
+              "description": "Whether each public file gets a hash for its name, wherever that is written. It does unless this is false, as a file is often named for a person.",
+              "type": "boolean"
+            }
+          }
+        },
+        "unreferenced": {
+          "description": "What to do with a part of content, such as a paragraph, that nothing kept refers to. `keep` is the default. `drop` leaves it out, unless a rule keeps its type.",
+          "type": "string",
+          "enum": ["keep", "drop"]
+        },
+        "unreferencedRevisions": {
+          "description": "What to do with a part of content that is held at another revision than the one that is referred to. `keep` is the default. `drop` leaves it out and empties what refers to it, unless a rule keeps its type.",
+          "type": "string",
+          "enum": ["keep", "drop"]
+        },
         "types": {
           "description": "What to keep of each type or pattern, such as `node--*`. `keep` is all of it, `permitted` what a visitor reads and what is unpublished, `seen` only what a visitor reads and `drop` none of it.",
           "type": "object",
@@ -312,6 +356,28 @@
             "type": "string",
             "enum": ["fake", "redact", "null", "keep"]
           }
+        }
+      }
+    },
+    "files": {
+      "description": "What `record` keeps of the public files that the content names. `author` keeps the bytes of each and takes no notice of it.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mode": {
+          "description": "`bundle` keeps the bytes of each file, which is the default. `placeholder` keeps the path, the type and the size of the picture. `none` keeps nothing.",
+          "type": "string",
+          "enum": ["bundle", "placeholder", "none"]
+        },
+        "maxFileBytes": {
+          "description": "The most bytes that one bundled file may have. A larger one gets a placeholder. No limit by default.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "maxTotalBytes": {
+          "description": "The most bytes that all bundled files may have together. One that would pass it gets a placeholder. No limit by default.",
+          "type": "integer",
+          "minimum": 1
         }
       }
     },
@@ -338,7 +404,7 @@
       "type": "string"
     },
     "routes": {
-      "description": "Paths to record as a visitor gets them, each with its query string.",
+      "description": "Paths to record as a visitor gets them, each with its query string, such as `/jsonapi/views/news/page_1?include=uid`. The mock answers a query only where that query was recorded.",
       "type": "array",
       "items": {
         "type": "string"
@@ -476,7 +542,7 @@
       "description": "A file of write and sign-in scripts to run on the site and record.",
       "type": "string"
     },
-    "site": {
+    "stock": {
       "description": "The stock site a preset is built from. The site script of the preset reads it, and the recording does not.",
       "type": "object"
     },
@@ -512,6 +578,11 @@
     },
     "oracleFile": {
       "description": "The old name of `requests`.",
+      "type": "string",
+      "deprecated": true
+    },
+    "baseUrl": {
+      "description": "The old name of `site`.",
       "type": "string",
       "deprecated": true
     }

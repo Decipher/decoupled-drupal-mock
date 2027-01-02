@@ -6,7 +6,7 @@
 
 import type { Resource, ResourceIdentifier } from 'decoupled-drupal-mock'
 import { mentionedAccounts } from '../sanitize/accounts.ts'
-import { findDrops } from '../sanitize/drops.ts'
+import { addDrops, findDrops, noDrops } from '../sanitize/drops.ts'
 import type { Drops } from '../sanitize/drops.ts'
 import { idOf } from '../sanitize/keys.ts'
 import { decideType } from '../sanitize/policy.ts'
@@ -14,9 +14,12 @@ import type { Policy, TypeDecision } from '../sanitize/policy.ts'
 import { linesOf as cleaningLines } from '../sanitize/findings.ts'
 import type { RequestsLeft } from '../sanitize/findings.ts'
 import type { Reason } from '../sanitize/requests.ts'
+import { childTypes, leaveOutParts } from '../sanitize/unreferenced.ts'
 import { cleanSnapshot } from './clean.ts'
 import type { CleanRules } from './clean.ts'
 import type { LanguageReading, RecordContext } from './context.ts'
+import { configOf, looksConfig } from './hidden-fields.ts'
+import { resourceAt } from './omissions.ts'
 import { readUsers } from './users.ts'
 import type { AccountsKept } from './users.ts'
 
@@ -51,15 +54,6 @@ const reasonOf = ({ by, rule }: TypeDecision, read: number): string => {
   return `${by === 'fields' ? `its fields fit the built-in rule ${rule}` : 'a visitor reads none of it'}, and ${read} were read. A rule in \`sanitize.types\` can keep it`
 }
 
-/** Whether a type is configuration, as the probe of its filters told. Nothing for a type that was not asked about, or whose probe failed. */
-const configOf = ({ languages, options }: RecordContext, type: string): boolean | undefined => {
-  const { filters, unsure } = languages[options.defaultLanguage]!
-  return unsure?.has(type) || !filters[type] ? undefined : !!filters[type].config
-}
-
-/** Whether a resource looks like configuration. What configuration has and content has not is its dependencies. */
-const looksConfig = ({ attributes }: Resource): boolean => Object.hasOwn(attributes ?? {}, 'dependencies')
-
 /** The lines that name what is left out, with its counts. */
 const linesOf = ({ decisions, hidden }: Drops, readings: LanguageReading[]): string[] => {
   const left = [...decisions].filter(([, { action }]) => action === 'drop')
@@ -68,10 +62,26 @@ const linesOf = ({ decisions, hidden }: Drops, readings: LanguageReading[]): str
   return [
     `Types left out: ${left.length}`,
     ...left.map(([type, decision]) => `  ${type}: ${reasonOf(decision, readOf(type))}`),
-    `Resources left out of the types that stay, as a visitor does not read them: ${hidden.size}`,
+    `Resources left out of the types that stay, as a visitor does not read them or as they are private files: ${hidden.size}`,
     ...byType.map(([type, count]) => `  ${type}: ${count}`),
   ]
 }
+
+/**
+ * Whether what Drupal names as omitted is left out. One that nobody read goes by its type, as nothing else is known of it.
+ * So does one of a type whose lists did not name it. A link that leads to no type of the site says less still.
+ */
+const namesDropped = (context: RecordContext, isDropped: (target: ResourceIdentifier) => boolean, keepsAll: (type: string) => boolean): (href: string) => boolean => {
+  const at = resourceAt(context)
+  const read = new Set(resourcesOf(Object.values(context.languages)).map(idOf))
+  return (href) => {
+    const target = at(href)
+    return !target || isDropped(target) || !(keepsAll(target.type) || read.has(idOf(target)))
+  }
+}
+
+/** Every resource that is kept so far, in each language. */
+const resourcesOf = (readings: LanguageReading[]): Resource[] => readings.flatMap(({ resources }) => Object.values(resources).flat())
 
 /** Takes the dropped resources out of a language's reading, as the routes and the files are found by what is in it. */
 const prune = ({ resources }: LanguageReading, isDropped: (target: ResourceIdentifier) => boolean): void => {
@@ -80,6 +90,14 @@ const prune = ({ resources }: LanguageReading, isDropped: (target: ResourceIdent
     if (kept.length) resources[type] = kept
     else delete resources[type]
   }
+}
+
+/** Takes what is dropped out of the readings, and then the accounts that nothing is left to refer to. */
+const settleAccounts = (readings: LanguageReading[], isDropped: (target: ResourceIdentifier) => boolean, users: AccountsKept | undefined, isAccount: (type: string) => boolean): void => {
+  for (const reading of readings) prune(reading, isDropped)
+  if (!users) return
+  users.kept = new Set([...users.named, ...mentionedAccounts(resourcesOf(readings), isAccount).keys()])
+  for (const reading of readings) prune(reading, isDropped)
 }
 
 /** Cleans a recording and logs what that did. */
@@ -95,7 +113,7 @@ const cleanAndLog = (context: RecordContext, rules: CleanRules): ReturnType<type
  * @param policy - The rules.
  */
 export const createSanitizer = (policy: Policy): Sanitizer => {
-  let drops: Drops = { decisions: new Map(), hidden: new Set(), counts: new Map() }
+  let drops = noDrops()
   const decisionOf = (type: string): TypeDecision => drops.decisions.get(type) ?? decideType(policy, type)
   const leavesOut: Sanitizer['leavesOut'] = (type) => decisionOf(type).action === 'drop'
   const left: RequestsLeft = { dropped: 0, replaced: 0, named: 0, skipped: 0 }
@@ -109,6 +127,8 @@ export const createSanitizer = (policy: Policy): Sanitizer => {
   const judge: Sanitizer['judge'] = async (context) => {
     const { languages, options, skips, log } = context
     const readings = Object.values(languages)
+    // By all that was read, as what a part belongs to can be left out.
+    const children = childTypes(resourcesOf(readings))
     const isConfig = (type: string): boolean => configOf(context, type) ?? readings.some(({ resources }) => resources[type]?.some(looksConfig))
     drops = findDrops(policy, readings, isConfig)
     // The ones that were not read, as their names were enough.
@@ -116,18 +136,18 @@ export const createSanitizer = (policy: Policy): Sanitizer => {
     skips.leaveOut([...drops.decisions.keys()].filter(leavesOut))
     for (const line of linesOf(drops, readings)) log(line)
     // With what is dropped, as a page can thank the author of a draft. Names that stay need no search.
-    const mentioned = new Set(policy.users.anonymise ? mentionedAccounts(readings.flatMap(({ resources }) => Object.values(resources).flat()), isAccount).keys() : [])
+    const mentioned = new Set(policy.users.anonymise ? mentionedAccounts(resourcesOf(readings), isAccount).keys() : [])
     for (const reading of readings) prune(reading, isDropped)
-    if (policy.users.keep === 'all') return
-    // One that the site has renamed was read as a type like any other, as only its fields tell what it is.
-    const types = [...new Set(readings.flatMap(({ links }) => Object.keys(links)))].filter((type) => readsLater(type) && !drops.decisions.has(type) && !options.skipTypes?.includes(type))
-    const { keep, named } = policy.users
-    users = await readUsers(context, { types, isAccount, referenced: keep === 'referenced', named, mentioned })
-    const { decisions, hidden, counts } = findDrops(policy, readings, isConfig, new Set(types))
-    for (const [type, count] of counts) drops.counts.set(type, count)
-    for (const [type, decision] of decisions) drops.decisions.set(type, decision)
-    for (const id of hidden) drops.hidden.add(id)
-    for (const reading of readings) prune(reading, isDropped)
+    if (policy.users.keep !== 'all') {
+      // One that the site has renamed was read as a type like any other, as only its fields tell what it is.
+      const types = [...new Set(readings.flatMap(({ links }) => Object.keys(links)))].filter((type) => readsLater(type) && !drops.decisions.has(type) && !options.skipTypes?.includes(type))
+      users = await readUsers(context, { types, isAccount, referenced: policy.users.keep === 'referenced', named: policy.users.named, mentioned })
+      addDrops(drops, findDrops(policy, readings, isConfig, new Set(types)))
+      for (const reading of readings) prune(reading, isDropped)
+    }
+    for (const type of childTypes(resourcesOf(readings))) children.add(type)
+    const settle = (): void => { settleAccounts(readings, isDropped, policy.users.keep === 'referenced' ? users : undefined, isAccount) }
+    leaveOutParts({ policy, drops, children, kept: () => resourcesOf(readings), isWhole: (type) => decisionOf(type).action === 'keep', settle, log })
   }
 
   return {
@@ -141,6 +161,7 @@ export const createSanitizer = (policy: Policy): Sanitizer => {
       policy,
       decisions: drops.decisions,
       isDropped,
+      isNameDropped: namesDropped(context, isDropped, (type) => decisionOf(type).action === 'keep'),
       loses: (type) => (users !== undefined && isAccount(type)) || [...drops.hidden].some((id) => id.startsWith(`${type}:`)),
       leftOut: users?.leftOut ?? [],
       left,

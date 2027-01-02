@@ -7,9 +7,12 @@ import { DEFAULTS } from '../sanitize/defaults.ts'
 import { matches } from '../sanitize/names.ts'
 import { createPolicy, decideType } from '../sanitize/policy.ts'
 import type { Policy } from '../sanitize/policy.ts'
-import type { ClientSetup, RecordOptions } from './context.ts'
+import { sanitizedWith } from '../sanitize/report.ts'
+import { MOST_REQUESTS } from './gaps.ts'
+import type { ClientSetup, GivenOptions, RecordOptions } from './context.ts'
 import { openClient, pathsOn } from './context.ts'
 import { linksOf, readIndexes } from './indexes.ts'
+import { settleLanguages } from './languages.ts'
 import { checkToken } from './reader.ts'
 import { whyOf } from './report.ts'
 import { skippedTypes, whySkipped } from './skip-types.ts'
@@ -23,39 +26,50 @@ const typeLine = (policy: Policy, skipTypes: string[], type: string): string => 
   return `  ${type}: ${decision.action ? `${decision.action}, ${whyOf(decision)}` : 'decided after reading'}`
 }
 
+/** What becomes of the public files. */
+const filesLine = ({ files: { mode = 'bundle', maxFileBytes, maxTotalBytes } = {} }: RecordOptions): string => {
+  if (mode === 'none') return 'Files: none, as `files.mode` is `none`.'
+  if (mode === 'placeholder') return 'Files: a placeholder for each public file that kept content names, without its bytes.'
+  const limits = [...(maxFileBytes === undefined ? [] : [`over ${maxFileBytes} bytes`]), ...(maxTotalBytes === undefined ? [] : [`past ${maxTotalBytes} bytes in all`])]
+  return `Files: the public files that kept content names are bundled.${limits.length ? ` One ${limits.join(' or ')} gets a placeholder.` : ''}`
+}
+
 /** The families of requests a recording sends. */
-const familyLines = ({ languages, auth, hiddenFields, routes = [], oracle = [] }: RecordOptions, types: number): string[] => {
+const familyLines = ({ languages, auth, drupal, hiddenFields, routes = [], oracle = [], files }: RecordOptions, types: number): string[] => {
   const count = Object.keys(languages).length
   return [
     `  The collections of ${types} types in ${count === 1 ? 'one language' : `${count} languages`}, ${auth ? 'as the administrator and as a visitor' : 'as a visitor'}`,
+    ...(drupal.jsonapiDebug ? [] : [`  Parts of a list with resources that the reader may not see, where the site does not name them. How many cannot be told before, and it is ${MOST_REQUESTS} at most for a type in one language, and ${MOST_REQUESTS} more in the order of its id`]),
     '  Each account that is kept, by its id',
     `  A filter by each field of a type${hiddenFields ? ', and by the fields a reader cannot see' : ''}`,
     '  Decoupled Router, for each path of the content',
     '  The menus, the views and the decoupled settings, and the content API of Canvas Headless where the site has it',
     ...(routes.length ? [`  Paths of \`routes\`: ${routes.length}`] : []),
     ...(oracle.length ? [`  Lines of the requests file: ${oracle.length}`] : []),
-    '  The public files that the content names, without credentials',
+    ...((files?.mode ?? 'bundle') === 'bundle' ? ['  The public files that the content names, without credentials'] : []),
   ]
 }
 
 /**
  * Finds out what a recording would do.
  *
- * @param options - What it is to record.
+ * @param given - What it is to record.
  * @param setup - What its client may send.
  * @param warnings - What the command warns of.
  * @returns The plan, a line for each thing.
  */
-export const planOf = async (options: RecordOptions, setup: ClientSetup, warnings: string[]): Promise<string[]> => {
-  const { sanitize, languages, auth } = options
-  const skipTypes = skippedTypes(options.skipTypes)
+export const planOf = async (given: GivenOptions, setup: ClientSetup, warnings: string[]): Promise<string[]> => {
+  const { sanitize, auth } = given
+  const skipTypes = skippedTypes(given.skipTypes)
   // A rule with a mistake is refused before anything is sent, as it is by a recording.
   const policy = sanitize && createPolicy(sanitize, DEFAULTS)
-  const client = openClient(options, setup)
+  const client = openClient(given, setup)
   await client.requestToken()
+  const pathOf = pathsOn(given.baseUrl.replace(/\/+$/, ''))
+  const options = await settleLanguages({ client, pathOf, log: given.log ?? console.log }, given)
+  const { languages } = options
   const indexes = await readIndexes(client, languages)
   if (auth) await checkToken({ client, options, authorized: client.authorized })
-  const pathOf = pathsOn(options.baseUrl.replace(/\/+$/, ''))
   const links = Object.entries(languages).flatMap(([langcode, prefix]) => Object.keys(linksOf(indexes[langcode]!, langcode, prefix ? `/${prefix}` : '', pathOf)))
   const types = [...new Set(links)].filter((type) => type !== 'self').sort()
   const read = types.filter((type) => !skipTypes.some((pattern) => matches(pattern, type)) && !(policy && decideType(policy, type).action === 'drop'))
@@ -67,12 +81,16 @@ export const planOf = async (options: RecordOptions, setup: ClientSetup, warning
     `Snapshot: ${options.out}`,
     ...(policy
       ? [
+          `The snapshot would be ${sanitizedWith('default')}.`,
           `Report: ${options.out}.report`,
           `Accounts: ${USERS[policy.users.keep]}${policy.users.named.length ? `, and ${policy.users.named.length} that the config names` : ''}. ${policy.users.anonymise ? 'Their names and addresses are replaced.' : 'They keep their names and addresses.'}`,
           'Unpublished content: kept, in the types that are kept or decided after reading. The mock shows it to any account that signs in.',
         ]
       : ['Nothing is sanitized.']),
-    'Files: the public files that kept content names are bundled.',
+    filesLine(options),
+    ...(policy ? [policy.files.hashNames ? 'File names: a hash takes the place of each.' : 'File names: kept.'] : []),
+    ...(policy?.unreferenced === 'drop' ? ['Parts of content that nothing kept refers to: left out.'] : []),
+    ...(policy?.unreferencedRevisions === 'drop' ? ['Parts of content at another revision than the one that is referred to: left out.'] : []),
     `Types: ${types.length}`,
     ...types.map((type) => policy ? typeLine(policy, skipTypes, type) : `  ${type}`),
     'Requests it would send:',

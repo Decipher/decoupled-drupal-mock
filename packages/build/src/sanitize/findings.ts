@@ -1,7 +1,10 @@
 // What cleaning a snapshot did, in names and counts, and the lines a run prints of it. It holds no value of the site.
+import type { Resource } from 'decoupled-drupal-mock'
+import { NOT_RECORDED } from './file-names.ts'
 import { SHORTEST } from './originals.ts'
 import type { PersonalField } from './personal.ts'
 import type { FieldChoice } from './field-rules.ts'
+import type { Change, Choice } from './replace.ts'
 import { REASONS } from './requests.ts'
 import type { Reason } from './requests.ts'
 import type { Outcome, SweepCounts } from './sweep.ts'
@@ -15,7 +18,7 @@ export interface ReplacedField extends FieldChoice {
   own: number
   /** How many were where a recorded answer repeats them. */
   repeated: number
-  /** Set where a replacement is not valid for the field, such as `redacted` for a link. */
+  /** Set where a replacement is not valid for the field, which is a mistake in the rules. */
   invalid?: true
 }
 
@@ -23,6 +26,8 @@ export interface ReplacedField extends FieldChoice {
 export interface Findings {
   /** The fields with replaced values, by type and field. */
   replaced: Map<string, ReplacedField>
+  /** The fields that a rule was for and that keep a choice from a list or a code, with the resources that have each. */
+  choices: Map<string, Pick<FieldChoice, 'by' | 'rule'> & { ids: Set<string> }>
   /** What was taken out: copies of resources, and references to one that is left out. */
   taken: { resource: number, reference: number }
   /** How many recorded routes lost something, and how many were about something dropped alone and went. */
@@ -46,8 +51,28 @@ export interface Findings {
   outside: Map<string, number>
   /** The names of the accounts as they are now, by role. */
   accounts: Map<string, string[]>
+  /** How many public files got another name, and how many paths lead to one that nothing describes. None where they keep their names. */
+  fileNames?: { files: number, unknown: number }
   /** Takes the originals out of a text, for what is written about the snapshot. */
   mask: (text: string) => string
+}
+
+/** Counts one change of a resource, or each value that was replaced in one of configuration. */
+export const countChange = (counts: Findings['replaced'], { type }: Resource, { by, rule, replacer, field, property, paths }: Change, { own, invalid }: { own: boolean, invalid: boolean }): void => {
+  for (const path of paths ?? [property ? `${field}.${property}` : field]) {
+    const count: ReplacedField = counts.get(`${type}.${path}`) ?? { by, rule, replacer, own: 0, repeated: 0 }
+    count[own ? 'own' : 'repeated']++
+    if (invalid) count.invalid = true
+    counts.set(`${type}.${path}`, count)
+  }
+}
+
+/** Counts the fields of one resource that a rule was for and that keep their choice. */
+export const countChoices = (counts: Findings['choices'], { type, id }: Resource, choices: Choice[]): void => {
+  for (const { field, property, by, rule } of choices) {
+    const name = `${type}.${property ? `${field}.${property}` : field}`
+    counts.set(name, { by, rule, ids: (counts.get(name)?.ids ?? new Set<string>()).add(id) })
+  }
 }
 
 /** The sum of some counts. */
@@ -58,7 +83,7 @@ export const OUTCOME_WORDS: Record<Outcome, string> = {
   replaced: 'Replaced in the rest of the snapshot, where the sweep found them',
   common: 'Left, as names that are too short or too common to look for',
   configuration: 'Left in configuration, where a name can be the name of anything',
-  file: 'Left in the path or the name of a file, which the mock finds the file by',
+  file: 'Left in the folder or the name of a file, which the mock finds the file by',
   joined: 'Left inside a longer word',
 }
 
@@ -75,12 +100,18 @@ export const soughtLine = ({ values: { sought, short, common } }: SweepCounts): 
 /** The reasons that a recorded request was left out for, with their counts. */
 export const reasonsOf = (requests: RequestsLeft): Array<[string, number]> => (Object.keys(REASONS) as Reason[]).filter((reason) => requests[reason]).map((reason) => [REASONS[reason], requests[reason]])
 
+/** What became of the names of the public files. */
+export const nameLines = ({ files, unknown }: NonNullable<Findings['fileNames']>): string[] => [
+  `Names of public files replaced by a hash: ${files}. Their folders keep their names.`,
+  ...(unknown ? [`Links to a public file that the site did not describe, which is now \`${NOT_RECORDED}\`: ${unknown}`] : []),
+]
+
 /**
  * The lines a run prints of its cleaning.
  *
  * @param findings - What it did.
  */
-export const linesOf = ({ hasStorage, replaced, taken, pages, sweep, requests, unusedRules }: Findings): string[] => {
+export const linesOf = ({ hasStorage, replaced, taken, pages, sweep, requests, unusedRules, fileNames }: Findings): string[] => {
   const sum = (key: 'own' | 'repeated'): number => [...replaced.values()].reduce((total, field) => total + field[key], 0)
   const reasons = reasonsOf(requests)
   return [
@@ -89,6 +120,7 @@ export const linesOf = ({ hasStorage, replaced, taken, pages, sweep, requests, u
     `Values replaced: ${sum('own')} in resources, and ${sum('repeated')} where recorded answers repeat them`,
     ...[...replaced].sort(([a], [b]) => a < b ? -1 : 1).map(([name, { own, repeated }]) => `  ${name}: ${own} and ${repeated}`),
     ...(pages ? [`HTML pages of the site replaced by a fixed one: ${pages}`] : []),
+    ...(fileNames ? nameLines(fileNames) : []),
     soughtLine(sweep),
     ...hitsOf(sweep).flatMap(([outcome, places]) => [`${OUTCOME_WORDS[outcome]}: ${totalOf(sweep.hits[outcome])}`, ...places.map(([place, count]) => `  ${place}: ${count}`)]),
     ...(reasons.length ? [`Recorded requests left out, as the snapshot no longer answers them as the site did: ${totalOf(requests)}`, ...reasons.map(([reason, count]) => `  ${count}: ${reason}`)] : []),

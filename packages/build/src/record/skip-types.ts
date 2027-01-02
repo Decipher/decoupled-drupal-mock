@@ -5,6 +5,7 @@
 
 import type { Recorded, Resource } from 'decoupled-drupal-mock'
 import { matches } from '../sanitize/names.ts'
+import { withoutOmissions } from '../sanitize/omissions.ts'
 import { plain } from '../site/bounds.ts'
 import type { RecordContext, RecordOptions } from './context.ts'
 
@@ -99,8 +100,10 @@ export const typeSkips = (types: string[], { languages: prefixes, defaultLanguag
   const isLeftInCanvas = (component: unknown): boolean => isLeftOut(canvasTypeOf((component as { props?: CanvasEntity } | null)?.props))
 
   const strip: TypeSkips['strip'] = (entry) => {
-    const body = entry.body as { content?: unknown, entity?: CanvasEntity, route?: { entity?: CanvasEntity }, data?: Resource[] | Resource | null, included?: Resource[], meta?: { count?: number }, jsonapi?: { resourceName?: string } } | null
-    if (!body || typeof body !== 'object' || Array.isArray(body)) return entry
+    // Drupal names what it omits by its path, which is all there is to know the type by.
+    const body = withoutOmissions(entry.body, (href) => leads(pathOf(href))) as { content?: unknown, entity?: CanvasEntity, route?: { entity?: CanvasEntity }, data?: Resource[] | Resource | null, included?: Resource[], meta?: { count?: number }, jsonapi?: { resourceName?: string } } | null
+    if (!body || typeof body !== 'object') return entry
+    if (Array.isArray(body)) return { ...entry, body }
     // Decoupled Router names the type of the entity a path leads to, and gives its label.
     if (isLeftOut(String(body.jsonapi?.resourceName))) return undefined
     // Canvas Headless names it by its parts, for a path and at its entity endpoint.

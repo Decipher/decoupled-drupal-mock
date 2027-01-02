@@ -5,6 +5,7 @@ import { dirname, join } from 'node:path'
 import { gunzipSync } from 'node:zlib'
 import { describe, expect, it } from 'vitest'
 import { ConfigError } from '../src/exit'
+import { SiteError } from '../src/site/errors'
 import { createSnapshot, withdrawManifest } from '../src/write/snapshot'
 import type { SnapshotHashes, SnapshotWriter } from '../src/write/snapshot'
 import type { Manifest } from 'decoupled-drupal-mock'
@@ -32,6 +33,17 @@ const build = (out: string, files: string[], oracle: string[] = []): Manifest =>
 }
 
 describe('the snapshot writer', () => {
+  it.each(['../outside.txt', 'files/../../outside.txt', '/outside.txt', 'resources/en/a/../../../../outside.json.gz'])('keeps no file outside its folder, such as %s, and does not name it', (file) => {
+    const out = directory()
+    const { write, writeBytes, recordOracle, finish } = createSnapshot({ out, relink })
+    for (const keep of [() => { write(file, {}) }, () => { writeBytes(file, Buffer.from('x')) }, () => { recordOracle(file, {}) }]) {
+      expect(keep).toThrow(SiteError)
+      expect(keep).not.toThrow('outside.')
+    }
+    finish(manifestOf)
+    expect(Object.keys(contents(dirname(out))).filter((path) => path.includes('outside'))).toEqual([])
+  })
+
   it('writes JSON with its origin rewritten, gzipped by its name, and hashes what is on disk', () => {
     const out = directory()
     const { write, finish } = createSnapshot({ out, relink })

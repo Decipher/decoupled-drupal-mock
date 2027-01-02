@@ -20,7 +20,7 @@ A minimal `build.json`:
 
 ```json
 {
-  "baseUrl": "http://127.0.0.1:8906",
+  "site": "http://127.0.0.1:8906",
   "out": "build/my-site",
   "preset": "my-site",
   "languages": { "en": "" },
@@ -28,6 +28,8 @@ A minimal `build.json`:
   "drupal": { "core": "11.2", "profile": "standard", "modules": {} }
 }
 ```
+
+`site` is the address of the site to record. `baseUrl` is its old name and still works. The versions a preset's site script installs go under `stock`, which the build does not read. The presets here still have those under `site`, as an object, and the address under `baseUrl`.
 
 The build writes the dump to `out`, and its recordings beside it in `<out>.oracle/`. Pass the `out` directory to `serve`, `loadPreset` or `startMock` to use it.
 
@@ -108,7 +110,7 @@ Without `auth`, the build records what a visitor sees. When a visitor cannot rea
 ## Fixing a build that fails
 
 - **`skipTypes`:** skips types that the site lists in its index but answers with an error. The mock answers a skipped type as an empty collection.
-- **Configuration types with more than one page:** with Drupal Canvas installed, core's configuration entity query is replaced by one that refuses JSON:API's page offset. Any `page[offset]` answers 500. So the build reads such a type in order of its id after the first page. The build leaves the type out when a visitor can't read anything on its first page.
+- **Configuration types with more than one page:** with Drupal Canvas installed, core's configuration entity query is replaced by one that refuses JSON:API's page offset. Any `page[offset]` answers 500. So the build reads such a type in order of its id after the first page. What comes after that page is in the order of the names, which may not be the site's order. The log names the type. The build leaves the type out when a visitor can't read anything on its first page.
 
 ## Try it on Drupal CMS
 

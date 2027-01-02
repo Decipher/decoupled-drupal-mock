@@ -9,9 +9,10 @@ import { ConfigError, GuardError, StrictError } from '../exit.ts'
 import { BY_NAME, mayBeProduction } from '../production.ts'
 import { createContext } from '../record/context.ts'
 import type { RecordContext } from '../record/context.ts'
+import { gapCount } from '../record/gaps.ts'
 import { probeCount } from '../record/hidden-fields.ts'
 import { recordSite } from '../record/index.ts'
-import { finish } from '../record/manifest.ts'
+import { finish, madeBy } from '../record/manifest.ts'
 import { planOf } from '../record/plan.ts'
 import { checkToken, NOTHING_ADDED, readMore } from '../record/reader.ts'
 import { keepReport } from '../record/report.ts'
@@ -46,10 +47,11 @@ const UNSANITIZED = 'Nothing is sanitized: the snapshot is a full copy of what t
 /** Printed when the config turns the probe of hidden fields off. */
 const HIDDEN_FIELDS_OFF = 'With `hiddenFields` off, no filter or sort is tried by a field that a reader cannot see. The mock will say such a field does not exist, where Drupal may refuse it or answer an empty list.'
 
-/** What the config keeps of the accounts that it would not by default. */
-const accountWarnings = ({ keep, anonymise }: NonNullable<SanitizeRules['users']>): string[] => [
+/** What the config keeps of the accounts and the files that it would not by default. */
+const keptWarnings = ({ users: { keep, anonymise } = {}, files }: SanitizeRules): string[] => [
   ...(anonymise === false ? ['With `sanitize.users.anonymise` off, the snapshot has the real names and addresses of the accounts it keeps. Use it for a site of test accounts alone.'] : []),
   ...(keep === 'all' ? ['With `sanitize.users.keep` at `all`, the snapshot has every account of the site. By default it has the ones its content refers to.'] : []),
+  ...(files?.hashNames === false ? ['With `sanitize.files.hashNames` off, the public files keep their names, which can be the names of people.'] : []),
 ]
 
 /** Refuses a config with a key of the `author` command, before its references are read, as a reader may not have them. */
@@ -75,8 +77,8 @@ const refuseAccounts = (requests: string[] | undefined): void => {
 const guardProduction = (config: Config, io: CommandIo): Config => {
   const politeness = politenessOf(config)
   if (mayBeProduction(config.baseUrl)) {
-    if (config.auth && !config.allowProduction) throw new GuardError(`The site at \`baseUrl\` may be production, and this would read it as an administrator. Record a copy. ${BY_NAME} To go on, set \`"allowProduction": true\` in the config.`)
-    io.stderr(`The site at \`baseUrl\` may be production. It is read with a wait of ${politeness.delayMs} ms between requests, which \`politeness.delayMs\` sets. ${BY_NAME}`)
+    if (config.auth && !config.allowProduction) throw new GuardError(`The site at \`site\` may be production, and this would read it as an administrator. Record a copy. ${BY_NAME} To go on, set \`"allowProduction": true\` in the config.`)
+    io.stderr(`The site at \`site\` may be production. It is read with a wait of ${politeness.delayMs} ms between requests, which \`politeness.delayMs\` sets. ${BY_NAME}`)
   }
   for (const notice of noticesOf(politeness)) io.stdout(notice)
   return { ...config, politeness }
@@ -88,7 +90,7 @@ const refuseFindings = ({ findings }: RecordContext): void => {
   const { sweep: { hits }, unusedRules } = findings
   const found = [
     ...unusedRules.map((rule) => `\`${rule}\` matched nothing on the site.`),
-    ...([['configuration', 'in configuration'], ['file', 'in the path or the name of a file'], ['joined', 'inside a longer word']] as const)
+    ...([['configuration', 'in configuration'], ['file', 'in the folder or the name of a file'], ['joined', 'inside a longer word']] as const)
       .map(([outcome, where]) => [totalOf(hits[outcome]), where] as const).filter(([count]) => count).map(([count, where]) => `${count} replaced values are left ${where}.`),
   ]
   if (found.length) throw new StrictError([...found, 'No snapshot was written, as `--strict` was given.'].join('\n'))
@@ -113,9 +115,9 @@ export const recordCommand = async (path: string, env: Environment, io: CommandI
   }), io)
   const { sanitize = {}, ...given } = optionsOf(config, io.stdout)
   const options = { hiddenFields: true, ...given, ...(off ? {} : { sanitize }) }
-  const ofAccounts = accountWarnings(sanitize.users ?? {})
-  const warnings = [...(mayBeProduction(config.baseUrl) ? ['The site may be production. Record a copy of it where there is one.'] : []), ...(off ? [UNSANITIZED] : ofAccounts)]
-  for (const warning of ofAccounts) io.stderr(warning)
+  const kept = keptWarnings(sanitize)
+  const warnings = [...(mayBeProduction(config.baseUrl) ? ['The site may be production. Record a copy of it where there is one.'] : []), ...(off ? [UNSANITIZED] : kept)]
+  for (const warning of kept) io.stderr(warning)
   if (!options.hiddenFields) io.stdout(HIDDEN_FIELDS_OFF)
   refuseAccounts(options.oracle)
   if (flags.has('--plan')) {
@@ -129,13 +131,13 @@ export const recordCommand = async (path: string, env: Environment, io: CommandI
     await recordSite(context)
     if (flags.has('--strict')) refuseFindings(context)
     const summary = keepReport(context, { warnings, date: new Date() })
-    const manifest = finish(context, off ? { snapshot: { sanitize: { sanitized: false, profile: 'off' } } } : {})
+    const manifest = finish(context, madeBy(context))
     io.stdout(`recorded ${manifest.preset} from Drupal ${manifest.drupal.core}: ${Object.keys(manifest.files).length} files`)
     if (context.hasToken && !readMore(context)) io.stdout(NOTHING_ADDED)
     for (const line of summary) io.stdout(line)
   }, (client) => {
     // The client refuses every other request that is not a read, so what is left is for the token.
     const { reads, others } = totalsOf(client.ledger())
-    return [...(context ? brokenTable(context) : []), ...skippedTable(client.skipped()), ...(context ? [...probeCount(context.languages, options.defaultLanguage), ...context.failing?.lines() ?? []] : []), ...client.summary(), `GET and HEAD requests: ${reads}. Token requests: ${others}.`]
+    return [...(context ? brokenTable(context) : []), ...skippedTable(client.skipped()), ...(context ? [...probeCount(context.languages, context.options.defaultLanguage), ...context.failing?.lines() ?? [], ...gapCount(context.languages)] : []), ...client.summary(), `GET and HEAD requests: ${reads}. Token requests: ${others}.`]
   })
 }

@@ -7,6 +7,7 @@ import type { Resource } from 'decoupled-drupal-mock'
 import { NEVER_READ } from '../sanitize/defaults.ts'
 import { matches } from '../sanitize/names.ts'
 import { SKIPPED } from '../site/client.ts'
+import type { SiteAnswer } from '../site/client.ts'
 import { TokenRefusedError } from '../site/errors.ts'
 import { accessTo, unfilterable } from './access.ts'
 import type { VisitorRead } from './access.ts'
@@ -17,56 +18,99 @@ import { idOf, scrub } from './exclude.ts'
 import { ASK_ALL } from './failing-probes.ts'
 import { BELOW_ID, probeFilters } from './filters.ts'
 import type { Answer } from './filters.ts'
+import { accessWithGaps, findGaps, watchPages } from './gaps.ts'
 import { filtersFile, matchingFields, probeHidden } from './hidden-fields.ts'
-import { collect, getSteady, SINGLE, TIMED_OUT, UNREADABLE } from './pages.ts'
-import { record } from './routes.ts'
+import { keepOrder } from './order.ts'
+import { collect, getInTime, getSteady, SINGLE, TIMED_OUT, UNREADABLE } from './pages.ts'
+import { keyOf, record } from './routes.ts'
 import { cannotList } from './skip-types.ts'
 import { watchTail } from './tail.ts'
 
 /** Whether no build reads a type, such as Simple OAuth's tokens, which hold each token's identifier. */
 const isNeverRead = (type: string): boolean => NEVER_READ.some((pattern) => matches(pattern, type))
 
-/** Learns what a visitor may read of a type, and places among its resources the ones no user reads. */
-const readVisitor = async (context: RecordContext, reading: LanguageReading, type: string, href: string, full: Resource[], read?: VisitorRead): Promise<void> => {
-  const { options, hasToken, log } = context
-  const { access } = reading
-  if (!hasToken) {
-    // A build without a token read the type as a visitor, so its filter guard is learned from that read.
-    if (full.length && await unfilterable(context, href)) access[type] = { unfilterable: true }
-    return
-  }
-  // What a visitor may read of it.
-  const entry = await accessTo(context, reading.langcode, href, full, {}, read)
-  if (entry) access[type] = entry
-  const ids = [...reading.phantom[href]!]
-  if (!ids.length) return
-  access[type] = { ...access[type], phantom: ids }
-  // With its data in the dump, a phantom filters and sorts as Drupal's does, and is never served.
+/**
+ * Places among the resources of a type the ones that Drupal omitted for the build's own reader. With its data in the dump
+ * one filters and sorts as Drupal's does, and is never served.
+ */
+const placePhantoms = async ({ options, log, omissions, hasToken }: RecordContext, type: string, ids: string[], full: Resource[]): Promise<void> => {
+  let bare = 0
   for (const id of ids) {
     const attributes = await options.phantomData?.(type, id)
     // Without its data it still takes its place, and answers 403 by its id.
     full.push({ type, id, ...(attributes ? { attributes } : {}) })
-    if (!attributes) log(`  ${type}: ${id} is omitted for every user and has no data, so no filter finds it`)
+    if (attributes) continue
+    bare++
+    // Nothing is dropped yet when a snapshot is read, and this can be a draft. So `record` only gives their number.
+    if (!omissions) log(`  ${type}: ${id} is omitted for every user and has no data, so no filter finds it`)
   }
+  if (omissions && bare) log(`  ${type}: ${bare} omitted for ${hasToken ? 'every user' : 'this reader'}, and without data, so no filter finds ${bare === 1 ? 'it' : 'them'}`)
+}
+
+/**
+ * What a build without a token learns of a visitor's access from its own read, which was a visitor's. No other reader
+ * tells whether what Drupal omitted is refused to everyone, so to this snapshot it is.
+ */
+const readAsVisitor = async (context: RecordContext, reading: LanguageReading, type: string, href: string, full: Resource[]): Promise<void> => {
+  const { access } = reading
+  // Its filter guard is learned from that read.
+  if (full.length && await unfilterable(context, href)) access[type] = { unfilterable: true }
+  const named = [...reading.phantom[href]!]
+  // A preset without a token is recorded without them, as it was.
+  if (!context.omissions || !named.length) return
+  const read = new Set(full.map(({ id }) => id))
+  const phantom = named.filter((id) => !read.has(id))
+  access[type] = { ...access[type], omitted: named, ...(phantom.length ? { phantom } : {}) }
+  await placePhantoms(context, type, phantom, full)
+}
+
+/**
+ * Learns what a visitor may read of a type, and places among its resources the ones no user reads.
+ *
+ * @returns What a visitor got of it, in its order. None where the build's own read was a visitor's.
+ */
+const readVisitor = async (context: RecordContext, reading: LanguageReading, type: string, href: string, full: Resource[], read?: VisitorRead): Promise<Resource[]> => {
+  const { access } = reading
+  if (!context.hasToken) {
+    await readAsVisitor(context, reading, type, href, full)
+    return []
+  }
+  // What a visitor may read of it.
+  let seen: Resource[] = []
+  const entry = await accessTo(context, reading.langcode, href, full, {}, async (omitted) => {
+    const answer = await (read ? read(omitted) : collect(context, reading.langcode, href, {}, omitted))
+    if (typeof answer !== 'number') seen = answer
+    return answer
+  })
+  if (entry) access[type] = entry
+  const ids = [...reading.phantom[href]!]
+  if (!ids.length) return seen
+  access[type] = { ...access[type], phantom: ids }
+  await placePhantoms(context, type, ids, full)
+  return seen
 }
 
 /**
  * A type whose entity query refuses JSON:API's offset, as Drupal Canvas's config entity query does, is recorded
  * refusing one, so the engine fails a page past the first where Drupal does.
+ *
+ * @returns What a visitor got.
  */
-const recordOffset = async (context: RecordContext, type: string, href: string): Promise<void> => {
+const recordOffset = async (context: RecordContext, type: string, href: string): Promise<SiteAnswer> => {
   const { client, log } = context
   const offset = `${context.pathOf(href)}?page%5Boffset%5D=0`
   // A server's failure is tried again, as a collection's page is, so only one that stays is recorded.
   // That goes for a 503 too, which stops the build at any other request.
-  const refusal = apart(scrub(await getSteady(client, offset, {}, CACHED, { keepUnavailable: true }), context.exclusion), context.cache)
-  if (refusal.status < 500) return
+  const answer = await getSteady(client, offset, {}, CACHED, { keepUnavailable: true })
+  if (answer.status < 500) return answer
+  const refusal = apart(scrub(answer, context.exclusion), context.cache)
   // Only JSON:API's own error is recorded, as the engine points its via link at each request. Anything else, such
   // as a proxy's page, is not Drupal's answer.
   if (Array.isArray((refusal.body as { errors?: unknown } | null)?.errors)) {
     context.recorded[`GET ${offset}`] = refusal
     log(`  ${type}: refuses page[offset], answering ${refusal.status}`)
   } else log(`  ${type}: page[offset] answered ${refusal.status} without a JSON:API error, so nothing is recorded`)
+  return answer
 }
 
 /**
@@ -78,12 +122,14 @@ const recordOffset = async (context: RecordContext, type: string, href: string):
  * @param href - Its collection.
  * @param collected - What the build read of it.
  * @param visitorRead - Reads it as a visitor. The whole collection by default.
+ * @param byId - Whether it was read in the order of its ids, as the site refused an offset.
  */
-export const recordType = async (context: RecordContext, reading: LanguageReading, type: string, href: string, collected: Resource[], visitorRead?: VisitorRead): Promise<void> => {
+export const recordType = async (context: RecordContext, reading: LanguageReading, type: string, href: string, collected: Resource[], visitorRead?: VisitorRead, byId = false): Promise<void> => {
   const { options, exclusion, snapshot } = context
+  const ids = collected.map(({ id }) => id)
   const full = options.exclude ? collected.filter((resource) => !options.exclude!(resource)) : collected
   for (const resource of collected) if (!full.includes(resource)) exclusion.ids.add(idOf(resource))
-  await readVisitor(context, reading, type, href, full, visitorRead)
+  const seen = await readVisitor(context, reading, type, href, full, visitorRead)
   // A type a visitor may not list refuses every filter, which says nothing of its fields.
   if (reading.langcode === options.defaultLanguage) {
     const asked = new Map<string, Answer>()
@@ -94,12 +140,27 @@ export const recordType = async (context: RecordContext, reading: LanguageReadin
     if (below !== undefined && below !== 200 && below !== 400) (reading.unsure ??= new Set()).add(type)
     if (options.hiddenFields) await probeHidden(context, reading, type, href, full, asked, spared)
   }
+  const second = await recordOffset(context, type, href)
+  if (byId) context.log(`  ${type}: the site refuses an offset, so all after its first page is in the order of the names and not in the site's`)
+  await keepOrder(context, { type, href, build: ids, visitor: seen.map(({ id }) => id), second }, full)
   reading.listed[type] = full
-  if (full.length) {
-    reading.resources[type] = full
-    snapshot.write(`resources/${reading.langcode}/${type}.json.gz`, full)
+  if (!full.length) return
+  reading.resources[type] = full
+  snapshot.write(`resources/${reading.langcode}/${type}.json.gz`, full)
+}
+
+/**
+ * Records what a visitor gets from a collection that failed, once the rest is read. Its first page is asked for under
+ * another URL, so that a client that asks once sends it too. A site that is unavailable says nothing of the collection.
+ */
+const recordFailing = async ({ client, recorded, exclusion, cache, log }: RecordContext, type: string, path: string): Promise<void> => {
+  const answer = await getInTime(client, path, {}, CACHED)
+  if (!answer || answer.status < 500 || answer.status === 503) {
+    log(`  ${type}: its failure did not last, so it is not recorded`)
+    return
   }
-  await recordOffset(context, type, href)
+  recorded[keyOf(path)] = apart(scrub(answer, exclusion), cache)
+  log(`  ${type}: ${answer.status} is recorded as the answer of its collection`)
 }
 
 /**
@@ -113,11 +174,14 @@ export const recordCollections = async (context: RecordContext, reading: Languag
   const { langcode } = reading
   /** The index's links that answer one resource, recorded once every type is read, so what is excluded is known. */
   const singles: string[] = []
+  /** The collections that failed, each a type and its path. */
+  const failing: Array<[string, string]> = []
   for (const [type, link] of Object.entries(reading.links)) {
     const refused = cannotList(type)
     if (link && refused && langcode === options.defaultLanguage) log(`  ${type}: skipped, as ${refused}`)
     if (type === 'self' || !link || isNeverRead(type) || options.skipTypes?.includes(type) || context.sanitizer?.leavesOut(type) || context.sanitizer?.readsLater(type)) continue
-    const { client, tail } = watchTail(context.client)
+    const { client: watched, pages } = watchPages(context.client)
+    const { client, tail } = watchTail(watched)
     const collected = await collect({ ...context, client }, langcode, link.href, context.authorized(), reading.phantom[link.href] = new Set()).catch((err: unknown) => {
       // A token Drupal goes on refusing would leave out every type read after it.
       throw err instanceof TokenRefusedError ? new TokenRefusedError(`GET ${link.href}`, err.advice, `the build would leave ${type} out`) : err
@@ -130,18 +194,23 @@ export const recordCollections = async (context: RecordContext, reading: Languag
     if (typeof collected === 'number') {
       const why = collected === UNREADABLE ? 'nothing readable, and a second page the site cannot serve' : collected === SKIPPED ? 'skipped by the config' : collected === TIMED_OUT ? NO_ANSWER : collected
       log(`  ${type}: ${why}, left out`)
+      if (collected >= 500) failing.push([type, pathOf(link.href)])
       continue
     }
     const last = tail()
     if (last) reading.tails[type] = last
-    await recordType(context, reading, type, link.href, collected)
+    // The pages of a list that was read by id are none of the site's own order.
+    await recordType(context, reading, type, link.href, collected, undefined, collected.length > 0 && !pages().length)
+    if (!reading.phantom[link.href]!.size) await findGaps(context, reading, type, link.href, pages())
   }
   for (const path of singles) await record(context, path)
+  for (const [type, path] of failing) await recordFailing(context, type, path)
 }
 
 /** Writes what was learned of a language's types besides their resources, once the last of them is read. */
 export const writeLearned = ({ options, snapshot, log }: RecordContext, reading: LanguageReading): void => {
-  const { langcode, access, resources } = reading
+  const { langcode, resources } = reading
+  const access = accessWithGaps(reading)
   if (Object.keys(access).length) snapshot.write(`access/${langcode}.json.gz`, access)
   if (langcode === options.defaultLanguage) {
     snapshot.write('filters.json.gz', filtersFile(reading))

@@ -216,6 +216,14 @@ describe('a snapshot that `record` wrote', () => {
     expect(await check(join(dir, 'dump'), '--strict')).toMatchObject({ code: 0, err: [], out: expect.arrayContaining([NOTHING]) as string[] })
   })
 
+  it.each([[0, 'gets a hash for its name', {}], [3, 'keeps its name', { sanitize: { files: { hashNames: false } } }]])('exits %i with --strict when a file with an address in its name %s', async (exit, _, config) => {
+    const path = '2026-10/cv sam@planted.test.txt'
+    const url = `/sites/default/files/${path.replaceAll(' ', '%20')}`
+    const { code, folder } = await recordSiteOf({ types: { 'file--file': [row('file--file', 'f', { drupal_internal__fid: 1, filename: 'cv sam@planted.test.txt', uri: { value: `public://${path}`, url } })] }, more: { [url]: { body: 'plain' } } }, config)
+    expect(code).toBe(0)
+    expect((await check(join(folder, 'dump'), '--strict')).code).toBe(exit)
+  })
+
   it('fails the gate with an address in a field that a rule keeps, and names the type and the field', async () => {
     const { folder } = await recordSiteOf(site, { sanitize: { fields: { 'node--page.field_desk_email': 'keep' } } }, { requests })
     const { code, out } = await check(join(folder, 'dump'), '--strict')

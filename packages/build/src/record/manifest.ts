@@ -2,20 +2,129 @@
 
 import type { Manifest } from 'decoupled-drupal-mock'
 import { DUMP_FORMAT } from 'decoupled-drupal-mock'
+import { NEVER_READ } from '../sanitize/defaults.ts'
+import { matches } from '../sanitize/names.ts'
+import type { Action, UsersKept } from '../sanitize/policy.ts'
+import { policyHash } from '../sanitize/policy-hash.ts'
+import type { Profile } from '../sanitize/report.ts'
+import { tool } from '../version.ts'
 import type { RecordContext } from './context.ts'
+import { namesOnlyInDebug } from './omissions.ts'
+import type { FilesConfig, FilesMode } from './public-files.ts'
+import { typesOf } from './report.ts'
 
-/** What a manifest says of a snapshot that was not sanitized. The engine does not read it. */
-export interface SnapshotBlock { snapshot?: { sanitize: { sanitized: false, profile: 'off' } } }
+/**
+ * What only the site's own drush tells for sure: whether `jsonapi.debug` is on, the data of configuration that JSON:API
+ * gives to nobody, and the order the site detects its language in. The engine falls back as it does for an older dump.
+ */
+export type Lack = 'jsonapiDebug' | 'phantomConfig' | 'languageDetection'
+
+/** How a snapshot was made. It names the types of the site, and must hold no host, credential or value of it. */
+export interface SnapshotBlock {
+  /** The package that made it. */
+  tool: { name: string, version: string }
+  /** Who the site was read as. */
+  access: 'visitor' | 'administrator'
+  readOnly: true
+  sanitize: {
+    sanitized: boolean
+    profile: Profile
+    /** The hash of the rules, from `policyHash`. */
+    policy: string
+    /** What is done with unpublished resources. No setting changes it yet: a type that is `permitted` or `keep` has them. */
+    unpublished: 'kept'
+    /** Which accounts are kept. */
+    users: UsersKept
+    /** Set when a sanitized snapshot has the real names and addresses of its accounts. */
+    anonymise?: false
+    /** Set when a sanitized snapshot has the real names of its public files. */
+    hashNames?: false
+    /** Set when the parts of content that nothing refers to were left out, or those at another revision. */
+    unreferenced?: 'drop'
+    unreferencedRevisions?: 'drop'
+    /** The action of each type of the site. */
+    types: Record<string, Action>
+  }
+  /** What it has of the public files: their bytes, a placeholder for each, or nothing. */
+  files: FilesMode
+  /** The limits it was made with. The ones of the files are here when the config set one and the mode has a use for it. */
+  limits: { files?: Pick<FilesConfig, 'maxFileBytes' | 'maxTotalBytes'> }
+  /** What the snapshot lacks because of how the site was read. */
+  lacks: Lack[]
+}
+
+/** What a manifest has beside what the engine reads. A preset's has nothing. */
+export interface Made { snapshot?: SnapshotBlock, drupal?: Manifest['drupal'] }
+
+const byName = <T>(entries: Array<[string, T]>): Record<string, T> => Object.fromEntries(entries.sort(([a], [b]) => a < b ? -1 : 1))
+
+/** What became of the types where no rule was used: all is kept but what no recording reads and what the config skips. */
+const unsanitizedTypes = ({ languages, options }: RecordContext): SnapshotBlock['sanitize']['types'] => {
+  const left = [...NEVER_READ, ...options.skipTypes ?? []]
+  const types = new Set(Object.values(languages).flatMap(({ links }) => Object.keys(links)).filter((type) => type !== 'self'))
+  return byName([...types].map((type) => [type, left.some((pattern) => matches(pattern, type)) ? 'drop' : 'keep']))
+}
+
+const sanitizeOf = (context: RecordContext): SnapshotBlock['sanitize'] => {
+  const { sanitizer, findings } = context
+  if (!sanitizer || !findings) return { sanitized: false, profile: 'off', policy: policyHash(undefined), unpublished: 'kept', users: 'all', types: unsanitizedTypes(context) }
+  const { policy, drops } = sanitizer.decided()
+  return {
+    sanitized: true,
+    profile: 'default',
+    policy: policyHash(policy),
+    unpublished: 'kept',
+    users: policy.users.keep,
+    ...(policy.users.anonymise ? {} : { anonymise: false }),
+    ...(policy.files.hashNames ? {} : { hashNames: false }),
+    ...(policy.unreferenced === 'drop' ? { unreferenced: 'drop' } : {}),
+    ...(policy.unreferencedRevisions === 'drop' ? { unreferencedRevisions: 'drop' } : {}),
+    types: byName(typesOf(context, policy, drops, findings).map(({ type, action }) => [type, action])),
+  }
+}
+
+/** What was not learned. A site that names what it omits has `jsonapi.debug` on, or is of a release that always does. */
+const lacksOf = ({ options, omissions }: RecordContext): Lack[] => [
+  ...(options.drupal.jsonapiDebug || omissions?.named() ? [] : ['jsonapiDebug' as const]),
+  ...(options.phantomData ? [] : ['phantomConfig' as const]),
+  ...(options.negotiation ? [] : ['languageDetection' as const]),
+]
+
+const modeOf = ({ options: { files } }: RecordContext): FilesMode => files?.mode ?? 'bundle'
+
+/** The limits of the files, which only bundling goes by. */
+const limitsOf = (context: RecordContext): SnapshotBlock['limits'] => {
+  const { mode: _mode, ...limits } = context.options.files ?? {}
+  return modeOf(context) === 'bundle' && Object.keys(limits).length ? { files: limits } : {}
+}
+
+/**
+ * Tells how the `record` command made a snapshot.
+ *
+ * @param context - The recording, once it holds all it will.
+ */
+export const madeBy = (context: RecordContext): Made => ({
+  ...(context.omissions?.named() && namesOnlyInDebug(context.options.drupal.core) ? { drupal: { ...context.options.drupal, jsonapiDebug: true } } : {}),
+  snapshot: {
+    tool: tool(),
+    access: context.hasToken ? 'administrator' : 'visitor',
+    readOnly: true,
+    sanitize: sanitizeOf(context),
+    files: modeOf(context),
+    limits: limitsOf(context),
+    lacks: lacksOf(context),
+  },
+})
 
 /**
  * Writes the manifest, which makes what was recorded a finished build.
  *
  * @param context - The recording, once it holds all it will.
- * @param block - What the command adds.
+ * @param made - What the command adds.
  * @returns The manifest.
  */
-export const finish = ({ options, origin, cache, snapshot }: RecordContext, block: SnapshotBlock = {}): Manifest => {
-  return snapshot.finish(({ files, oracleFiles }): Manifest & SnapshotBlock => ({
+export const finish = ({ options, origin, cache, snapshot }: RecordContext, made: Made = {}): Manifest => {
+  return snapshot.finish(({ files, oracleFiles }): Manifest & Made => ({
     preset: options.preset,
     format: DUMP_FORMAT,
     drupal: options.drupal,
@@ -27,6 +136,6 @@ export const finish = ({ options, origin, cache, snapshot }: RecordContext, bloc
     files,
     ...(cache ? { cache } : {}),
     ...(Object.keys(oracleFiles).length ? { oracle: oracleFiles } : {}),
-    ...block,
+    ...made,
   }))
 }

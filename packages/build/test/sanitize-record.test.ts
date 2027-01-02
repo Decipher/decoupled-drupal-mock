@@ -1,6 +1,7 @@
 /** The `record` command and what it replaces, against a small Drupal whose personal values are all planted. */
 
 import { afterEach, describe, expect, it } from 'vitest'
+import { SANITIZED } from '../src/args'
 import { closeServers } from './serve'
 import { recordSiteOf, resource, row } from './sanitize-site'
 import type { Row, Site } from './sanitize-site'
@@ -53,7 +54,7 @@ describe('a sanitized recording', () => {
     const { out } = await recordSiteOf(site, config, { requests })
     expect(out).toContain('Values replaced: 14 in resources, and 6 where recorded answers repeat them')
     expect(out).toContain('  user--user.display_name: 2 and 2')
-    expect(out[0]).toBe('Personal values are replaced in the fields the rules know, and are then looked for in the rest of the snapshot.')
+    expect(out[0]).toBe(SANITIZED)
   })
 
   it('knows a field by its name alone where no field storage was read, and says so', async () => {

@@ -1,15 +1,22 @@
 // The contents report of a snapshot: what it holds and how it is written as Markdown. It has names and counts, and no
 // value of the site. It does not find anything out itself, which is the work of record/report.ts.
-import { hitsOf, OUTCOME_WORDS, reasonsOf, soughtLine, totalOf } from './findings.ts'
+import { hitsOf, nameLines, OUTCOME_WORDS, reasonsOf, soughtLine, totalOf } from './findings.ts'
 import type { RequestsLeft } from './findings.ts'
 import { LOOKS } from './personal.ts'
 import type { PersonalField } from './personal.ts'
+import type { Action } from './policy.ts'
 import type { SweepCounts } from './sweep.ts'
+
+/** The rules a snapshot was made by: the built-in ones with those of the config, or none. */
+export type Profile = 'default' | 'off'
+
+/** How a sanitized snapshot is spoken of, wherever it is. */
+export const sanitizedWith = (profile: Profile): string => `sanitized with the ${profile} profile`
 
 /** What became of one type. */
 export interface TypeReport {
   type: string
-  action: string
+  action: Action
   /** What decided the action. */
   why: string
   /** How many resources were read, or none for a type that was not. */
@@ -23,6 +30,21 @@ export interface TypeReport {
   unpublished?: number
 }
 
+/** What became of the public files, in counts and in bytes. */
+export interface FilesReport {
+  /** The `files.mode` of the config. */
+  mode: string
+  /** How many the snapshot has the bytes of, and how many bytes that is. */
+  kept: number
+  bytes: number
+  /** How many it has a placeholder for, by the reason, with the bytes that it does not have. */
+  placeholders: Record<string, { count: number, bytes: number }>
+  /** How many are left out, by the reason. */
+  left: Record<string, number>
+  /** How many got another name, and how many links lead to one that nothing describes. None where they keep their names. */
+  renamed?: { files: number, unknown: number }
+}
+
 /** A field, and a number that belongs to it. */
 export interface FieldCount { field: string, count: number }
 
@@ -32,6 +54,7 @@ export interface Report {
   date: string
   /** Who the site was read as. */
   access: 'administrator' | 'visitor'
+  profile: Profile
   warnings: string[]
   /** The requests that were sent, by method and family of paths. */
   requests: Array<{ method: string, family: string, count: number }>
@@ -39,8 +62,12 @@ export interface Report {
   /** The types that no rule names and a visitor reads nothing of, with what keeps each. */
   leftByDefault: Array<{ type: string, read: number, keepWith: string }>
   replaced: Array<{ field: string, rule: string, resources: number, answers: number }>
-  /** The fields whose replacement is not valid for them. */
+  /** The fields that a rule was for and that keep a choice from a list or a code. */
+  choices: Array<FieldCount & { rule: string }>
+  /** The fields whose replacement is not valid for them. None, unless the rules have a mistake. */
   invalid: string[]
+  /** The parts of content that nothing in the snapshot points at, by type: how many nothing refers to, and how many are held at another revision. */
+  unreferenced: Array<{ type: string, unreferenced: number, revisions: number }>
   personal: PersonalField[]
   /** The fields that a rule of the config keeps. */
   keptByRule: FieldCount[]
@@ -53,7 +80,7 @@ export interface Report {
   accountsSearched: number
   /** The recorded routes and the requests file. */
   recordings: { routesRewritten: number, routesLeft: number, referencesEmptied: number, pagesReplaced: number, requestsLeft: RequestsLeft }
-  files: { kept: number, bytes: number, left: Record<string, number> }
+  files: FilesReport
   unusedRules: string[]
   /** What the snapshot holds of resources that it does not have. */
   outside: FieldCount[]
@@ -75,23 +102,27 @@ const kilobytes = (bytes: number): string => `${(bytes / 1000).toFixed(1)} kB`
 
 const leftText = (left: Record<string, number> = {}): string => Object.entries(left).filter(([, count]) => count).map(([reason, count]) => `${count} ${reason}`).join(', ')
 
-const typeSections = ({ types, leftByDefault, administratorOnly }: Report): string[][] => [
+const typeSections = ({ types, leftByDefault, administratorOnly, unreferenced }: Report): string[][] => [
   ['## Types', 'What was read of each type and what is in the snapshot. A resource counts once, in however many languages it is.',
     ...table(['Type', 'Action', 'Why', 'Read', 'A visitor reads', 'Kept', 'Left out', 'Unpublished and kept'], types.map(({ type, action, why, read, visible, kept, left, unpublished }) => [code(type), action, why, read ?? 'not read', visible, kept, leftText(left), unpublished]), 'No type was read.')],
   ['## Types left out by default', 'No rule names these types, and a visitor reads nothing of them. The setting beside each keeps it.',
     ...table(['Type', 'Read', 'Setting that keeps it'], leftByDefault.map(({ type, read, keepWith }) => [code(type), read, code(keepWith)]), 'None.')],
+  ['## Parts that nothing refers to', 'A part of content, such as a paragraph, has no page of its own. Nothing in the snapshot refers to the first ones, so they may be removed from their page. The others are held at another revision than the one that is referred to, which can be an edit that is not published yet. The reader could read them all the same.',
+    ...table(['Type', 'Nothing refers to', 'At another revision'], unreferenced.map(({ type, unreferenced: alone, revisions }) => [code(type), alone, revisions]), 'None.')],
   ['## Fields only an administrator reads', 'A visitor reads these fields on no resource. They are in the files.',
     ...table(['Type', 'Fields'], Object.entries(administratorOnly).map(([type, fields]) => [code(type), fields.map(code).join(', ')]), 'None.')],
 ]
 
-const fieldSections = ({ replaced, invalid, personal, keptByRule, accounts }: Report): string[][] => [
+const fieldSections = ({ replaced, choices, invalid, personal, keptByRule, accounts }: Report): string[][] => [
   ['## Read these: fields that were kept and look personal', 'The tool cannot tell what a text means. It counts the resources with a field that looks personal, by its name or by a value.',
     ...table(['Field', 'Why it looks personal', 'Resources'], personal.map(({ field, look, count }) => [code(field), LOOKS[look], count]), 'None.')],
   ['## Fields kept by a rule of the config', 'These have the values of the site.',
     ...table(['Field', 'Resources'], keptByRule.map(({ field, count }) => [code(field), count]), 'None.')],
   ['## Replaced values',
     ...table(['Field', 'Rule', 'In resources', 'In recorded answers'], replaced.map(({ field, rule, resources, answers }) => [code(field), rule, resources, answers]), 'None.')],
-  ['## Replacements that are not valid for their field', 'These fields had a link, a date or a choice from a list, and now have the word `redacted`. A frontend that reads one can fail on it.',
+  ['## Choices that were kept', 'A rule was to replace these fields. They hold a choice from a list, a code or a reference, and no made-up value is valid there. So they have the values of the site. A rule of the config that sets one to `null` takes it out.',
+    ...table(['Field', 'Rule', 'Resources'], choices.map(({ field, rule, count }) => [code(field), rule, count]), 'None.')],
+  ['## Replacements that are not valid for their field', 'A made-up value has the form of the one it stands for, so this list is empty. A frontend can fail on a field that is in it, and the tool has a mistake.',
     ...list(invalid.map(code), 'None.')],
   ['## Accounts by role', 'A test can sign in as one of these.',
     ...table(['Role', 'Accounts'], Object.entries(accounts).map(([role, names]) => [code(role), names.join(', ')]), 'No account to sign in as was kept.')],
@@ -101,6 +132,12 @@ const sweepSection = ({ sweep, accountsSearched }: Report): string[] => ['## The
   '', `### ${OUTCOME_WORDS[outcome]}: ${totalOf(sweep.hits[outcome])}`, '', ...table(['Place', 'Hits'], places.map(([place, count]) => [place.includes('.') ? code(place) : place, count]), 'None.'),
 ])]
 
+const fileLines = ({ placeholders, left, renamed }: FilesReport): string[] => [
+  ...(renamed ? nameLines(renamed) : []),
+  ...Object.entries(placeholders).map(([reason, { count, bytes }]) => `With a placeholder in place of its bytes: ${count}, ${kilobytes(bytes)} in all, ${reason}`),
+  ...Object.entries(left).map(([reason, count]) => `Left out: ${count}, ${reason}`),
+]
+
 const recordingSections = ({ recordings: { routesRewritten, routesLeft, referencesEmptied, pagesReplaced, requestsLeft }, files, unusedRules, requests, outside, lacks }: Report): string[][] => [
   ['## Recorded answers',
     `- Routes rewritten, as they had something that is left out: ${routesRewritten}`,
@@ -109,7 +146,7 @@ const recordingSections = ({ recordings: { routesRewritten, routesLeft, referenc
     `- HTML pages replaced by a fixed one: ${pagesReplaced}`,
     `- Recorded requests left out: ${totalOf(requestsLeft)}`,
     ...reasonsOf(requestsLeft).map(([reason, count]) => `  - ${count}: ${reason}`)],
-  ['## Files', `Bundled: ${files.kept}, ${kilobytes(files.bytes)} in all. The tool cannot see what is in a picture.`, ...list(Object.entries(files.left).map(([reason, count]) => `Left out: ${count}, ${reason}`), 'None was left out.')],
+  ['## Files', `Bundled: ${files.kept}, ${kilobytes(files.bytes)} in all. The tool cannot see what is in a picture.`, ...list(fileLines(files), 'None was left out, and each has its own name.')],
   ['## Rules that matched nothing', ...list(unusedRules.map(code), 'None.')],
   ['## References to what is not in the snapshot', 'A snapshot has the UUIDs and the internal ids of drafts that published content points at, and of anything else the reader could not read. These fields have such references. The ones to configuration are not listed.',
     ...table(['Field', 'References'], outside.map(({ field, count }) => [code(field), count]), 'None.')],
@@ -123,9 +160,9 @@ const recordingSections = ({ recordings: { routesRewritten, routesLeft, referenc
  * @param report - The report.
  */
 export const markdownOf = (report: Report): string => {
-  const { tool, date, access, warnings } = report
+  const { tool, date, access, profile, warnings } = report
   const sections = [
-    ['# What this snapshot holds', `Made by ${tool} on ${date}, reading as ${access === 'administrator' ? 'an administrator' : 'a visitor'}.`, 'This report has names and counts, and no value from the site. A snapshot is a copy of the site\'s data, and whoever shares it is responsible for it.'],
+    ['# What this snapshot holds', `Made by ${tool} on ${date}, reading as ${access === 'administrator' ? 'an administrator' : 'a visitor'}. The snapshot is ${sanitizedWith(profile)}.`, 'This report has names and counts, and no value from the site. A snapshot is a copy of the site\'s data, and whoever shares it is responsible for it.'],
     ['## Warnings', ...list(warnings, 'None.')],
     ...fieldSections(report).slice(0, 1),
     ...typeSections(report),

@@ -2,6 +2,7 @@
 // It must not start a process or send a request itself.
 import { checkAccounts } from '../authoring/sessions.ts'
 import type { crawl, CrawlOptions } from '../crawl.ts'
+import { AUTHOR_NEEDS } from '../config/index.ts'
 import { readJson } from '../config/json.ts'
 import { OFF_SETTING, turnsOff } from '../config/profile.ts'
 import { ConfigError, GuardError } from '../exit.ts'
@@ -37,9 +38,9 @@ export const WRITES = '`author` will write to the site. Its write scripts change
  * @param allowProduction - Whether the command line allows writing to a site that may be production.
  */
 export const authorCommand = async (path: string, env: Environment, io: AuthorIo, allowProduction: boolean): Promise<void> => {
-  const config = loadConfig(path, env, io, refuseRules)
-  if (mayBeProduction(config.baseUrl) && !allowProduction) throw new GuardError(`The site at \`baseUrl\` may be production, and \`author\` writes to it. Run it against a copy. ${BY_NAME} To go on, give --allow-production-writes on the command line. No config key allows it.`)
-  const { sanitize: _off, ...options } = optionsOf(config, io.stdout)
+  const config = loadConfig(path, env, io, refuseRules, AUTHOR_NEEDS)
+  if (mayBeProduction(config.baseUrl) && !allowProduction) throw new GuardError(`The site at \`site\` may be production, and \`author\` writes to it. Run it against a copy. ${BY_NAME} To go on, give --allow-production-writes on the command line. No config key allows it.`)
+  const { sanitize: _off, ...options } = optionsOf(config, io.stdout) as CrawlOptions
   const scripts = config.writesFile ? readJson(config.writesFile) as CrawlOptions['writes'] : undefined
   checkAccounts(options)
   io.stdout(WRITES)

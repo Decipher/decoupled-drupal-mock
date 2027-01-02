@@ -1,6 +1,6 @@
 // Takes the sweep through a whole body: which strings of it are looked at, and the place each hit is counted under.
 import type { Resource } from 'decoupled-drupal-mock'
-import { isFields, isIdentifier, isResource } from './document.ts'
+import { freeKey, isFields, isIdentifier, isResource } from './document.ts'
 import type { Fields } from './document.ts'
 import { printed } from './looks.ts'
 import { isMachineName, plainName } from './names.ts'
@@ -68,10 +68,7 @@ export const sweepBody = (body: unknown, place: string, { sweeper, isConfig, kee
   const sweepKeys = (value: Fields, at: string, part: Part, item: (key: string, value: unknown) => unknown, stays: (key: string) => boolean = () => false): Fields => {
     const copy: Fields = {}
     for (const [key, one] of Object.entries(value)) {
-      const name = !stays(key) && sweeper.holds(key) ? sweeper.text(key, at, part) : key
-      let free = name
-      for (let number = 2; Object.hasOwn(copy, free); number++) free = `${name}.${number}`
-      copy[free] = item(key, one)
+      copy[freeKey(copy, !stays(key) && sweeper.holds(key) ? sweeper.text(key, at, part) : key)] = item(key, one)
     }
     return copy
   }

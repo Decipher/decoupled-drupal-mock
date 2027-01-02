@@ -9,6 +9,7 @@ import type { HeldAnswer } from './answers.ts'
 import { redirectOf } from './bounds.ts'
 import type { Bounds } from './bounds.ts'
 import { nameOf, OffSiteError, ReadOnlyError, SiteError } from './errors.ts'
+import { requestName } from './ledger.ts'
 import type { Ledger } from './ledger.ts'
 
 export interface SendOptions {
@@ -21,6 +22,8 @@ export interface SendOptions {
   probe?: boolean
   /** Holds no copy of the answer for a repeat. For a file, which may be large and is asked for once. */
   forget?: boolean
+  /** The folder the site has its public files in, for a request for one. No count and no error names the file. */
+  files?: string | undefined
 }
 
 /** A request on its way out. */
@@ -82,7 +85,7 @@ export const createGate = ({ readOnly, asksOnce, base, bounds, skipped, repeated
     const { method, url, init, options, own } = request
     if (readOnly && !own) guard(method, url)
     if (!own && bounds.skips(url)) {
-      skipped.count(method, url)
+      skipped.count(method, url, options.files)
       return Response.error()
     }
     const byBuild = asBuild(init)
@@ -109,7 +112,7 @@ export const createGate = ({ readOnly, asksOnce, base, bounds, skipped, repeated
       const next = redirectOf(answer, at)
       // One that leads to another host is the answer.
       if (!next || !bounds.onSite(next)) return answer
-      if (asked.has(next) || asked.size > HOPS) throw new SiteError(`${nameOf(method, url)} is redirected without end.`)
+      if (asked.has(next) || asked.size > HOPS) throw new SiteError(`${requestName(base, method, url, options.files)} is redirected without end.`)
       at = next
     }
   }

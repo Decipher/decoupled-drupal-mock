@@ -23,10 +23,10 @@ export interface Schema {
   allOf?: Schema[]
   /** One of these holds. When none does, the problems are those of the last. */
   anyOf?: Schema[]
-  /** Names of one setting, as `{ required: [name] }` each, with the name to use first. Exactly one is given. */
-  oneOf?: Array<{ required: [string] }>
-  /** Two keys that are not given together. They are two names of one setting, with the name to use first, unless the schema has a description that says otherwise. */
-  not?: { required: [string, string] }
+  /** Names of one setting, as `{ required: [name] }` each, with the name to use first. Exactly one is given. The description says what is wrong when the first is there and holds something else. */
+  oneOf?: Array<Schema & { required: [string] }>
+  /** What a value may not be: a type, or an object with two keys that are not given together. They are two names of one setting, with the name to use first, unless the schema has a description that says otherwise. */
+  not?: Schema & { required?: [string, string] }
 }
 
 type Fields = Record<string, unknown>
@@ -47,7 +47,13 @@ const wrongOf = (value: unknown, type: string): string => NAMES[type === 'intege
 
 const at = (path: string, key: string): string => path ? `${path}.${key}` : key
 
-const twoNames = (path: string, [name, old]: string[]): string => `\`${at(path, old!)}\` and \`${at(path, name!)}\` are two names of one setting. Keep \`${at(path, name!)}\`.`
+/**
+ * What is wrong with a config that has both names of a setting.
+ *
+ * @param path - Where the object with the two keys is. Empty for the whole config.
+ * @param names - The name to use, then the old one.
+ */
+export const twoNames = (path: string, [name, old]: string[]): string => `\`${at(path, old!)}\` and \`${at(path, name!)}\` are two names of one setting. Keep \`${at(path, name!)}\`.`
 
 /** How many letters to add, drop or change to turn one word into the other. */
 const distance = (a: string, b: string): number => {
@@ -92,14 +98,16 @@ const CHECKS: Record<string, Check> = {
   },
   oneOf: (value, schema, path) => {
     if (!isFields(value)) return []
-    const names = schema.oneOf!.map((item) => item.required[0])
-    const given = names.filter((name) => Object.hasOwn(value, name))
-    if (!given.length) return [`\`${at(path, names[0]!)}\` is required.`]
+    const given = schema.oneOf!.filter((item) => !validate(value, item, path).length).map((item) => item.required[0])
+    const name = schema.oneOf![0]!.required[0]
+    if (!given.length) return [schema.description && Object.hasOwn(value, name) ? schema.description : `\`${at(path, name)}\` is required.`]
     return given.length > 1 ? [twoNames(path, given)] : []
   },
   not: (value, schema, path) => {
-    const [name, other] = schema.not!.required
-    if (!isFields(value) || !Object.hasOwn(value, name) || !Object.hasOwn(value, other)) return []
+    const { type, required } = schema.not!
+    if (validate(value, schema.not!, path).length) return []
+    if (!required) return [`\`${path}\` must not be ${NAMES[type!]}.`]
+    const [name, other] = required
     return [schema.description ? `\`${at(path, name)}\` and \`${at(path, other)}\` cannot both be given. ${schema.description}` : twoNames(path, [name, other])]
   },
 }

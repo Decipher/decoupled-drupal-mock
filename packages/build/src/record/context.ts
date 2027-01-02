@@ -6,12 +6,14 @@
 
 import type { Access, Manifest, Recorded, Resource, TypeFilters } from 'decoupled-drupal-mock'
 import { relinker } from 'decoupled-drupal-mock'
+import { PUBLIC_PATH } from '../public-path.ts'
 import { createClient } from '../site/client.ts'
 import type { ClientOptions, Politeness, SiteClient } from '../site/client.ts'
 import { DEFAULTS, NEVER_READ } from '../sanitize/defaults.ts'
 import type { Findings } from '../sanitize/findings.ts'
 import { createPolicy } from '../sanitize/policy.ts'
 import type { SanitizeRules } from '../sanitize/policy.ts'
+import type { FilesReport } from '../sanitize/report.ts'
 import type { BuildAccess } from '../site/token.ts'
 import { createSnapshot } from '../write/snapshot.ts'
 import type { SnapshotWriter } from '../write/snapshot.ts'
@@ -19,10 +21,14 @@ import { readCachePairs } from './cache.ts'
 import type { Exclusion } from './exclude.ts'
 import { createFailingProbes } from './failing-probes.ts'
 import type { FailingProbes } from './failing-probes.ts'
-import type { FileCounts } from './files.ts'
+import type { GapReading } from './gaps.ts'
 import type { HiddenReading } from './hidden-fields.ts'
 import { indexOrder, indexPath } from './indexes.ts'
 import type { IndexLinks } from './indexes.ts'
+import { settleLanguages } from './languages.ts'
+import { watchOmissions } from './omissions.ts'
+import type { Omissions } from './omissions.ts'
+import type { FilesConfig } from './public-files.ts'
 import { createSanitizer } from './sanitize.ts'
 import type { Sanitizer } from './sanitize.ts'
 import { NO_SKIPS, skippedTypes, typeSkips } from './skip-types.ts'
@@ -31,7 +37,7 @@ import type { Tail } from './tail.ts'
 
 /** What a recording that only reads the site takes. */
 export interface RecordOptions {
-  /** The Drupal to crawl, such as `http://127.0.0.1:8888`. */
+  /** The Drupal to crawl, such as `http://127.0.0.1:8888`. A config names it `site`. */
   baseUrl: string
   /** Where the build is written. */
   out: string
@@ -55,6 +61,8 @@ export interface RecordOptions {
    * is sanitized, and a build of a preset ignores it.
    */
   sanitize?: SanitizeRules
+  /** What a snapshot has of the public files. A build of a preset ignores it, and has the bytes of each. */
+  files?: FilesConfig
   /** How the site is spared: the wait between requests, when to stop and what never to ask for. */
   politeness?: Politeness
   /**
@@ -89,6 +97,9 @@ export interface RecordOptions {
   log?: (line: string) => void
 }
 
+/** The options as a config gives them. `record` learns the languages that it leaves out. */
+export type GivenOptions = Omit<RecordOptions, 'languages' | 'defaultLanguage'> & Partial<Pick<RecordOptions, 'languages' | 'defaultLanguage'>>
+
 /** What stands for the status of a page that did not come in the time a request gets. */
 export const NO_ANSWER = 'no answer in time'
 
@@ -118,6 +129,8 @@ export interface LanguageReading {
   unsure?: Set<string>
   /** What Drupal answers a filter on the fields a reader cannot see, in the default language alone. */
   hidden: HiddenReading
+  /** Where its lists have places of resources that the build's reader may not see, where Drupal does not name them. */
+  gaps: GapReading
 }
 
 export interface RecordContext {
@@ -140,10 +153,16 @@ export interface RecordContext {
   skips: TypeSkips
   /** Sanitizes the recording. None for one that is written as it was read. */
   sanitizer: Sanitizer | undefined
+  /** What the site was seen to omit by name. None for a preset, whose build asks the site itself. */
+  omissions: Omissions | undefined
   /** What sanitizing did, once it is done. */
   findings?: Findings | undefined
-  /** What became of the site's public files, once they are fetched. */
-  files?: FileCounts | undefined
+  /** What became of the site's public files, once they are fetched. None for a preset. */
+  files?: FilesReport | undefined
+  /** The path the site serves its public files below, once each type is read. Drupal's usual one until then. */
+  publicPath: string
+  /** Whether this only reads the site, as `record` does, and is no build of a preset. */
+  readOnly: boolean
   /** The collections that are left out as they fail. Without a list, one that fails stops the build. */
   broken: BrokenCollection[] | undefined
   /** What is known of the filters that the site fails at. None for a build of a preset, which asks them all. */
@@ -178,8 +197,8 @@ export interface ClientSetup extends Pick<ClientOptions, 'mode' | 'sleep' | 'now
 }
 
 /** The client a recording asks the site with. It has sent nothing yet. */
-export const openClient = (options: RecordOptions, { started, ...setup }: ClientSetup): SiteClient => {
-  const client = createClient(options.baseUrl.replace(/\/+$/, ''), { ...options.politeness, ...setup, access: options.auth, prefixes: Object.values(options.languages) })
+export const openClient = (options: GivenOptions, { started, ...setup }: ClientSetup): SiteClient => {
+  const client = createClient(options.baseUrl.replace(/\/+$/, ''), { ...options.politeness, ...setup, access: options.auth, prefixes: Object.values(options.languages ?? {}) })
   started?.(client)
   return client
 }
@@ -191,23 +210,24 @@ export const openClient = (options: RecordOptions, { started, ...setup }: Client
  * @param given - What to record, and where from.
  * @param setup - What its client may send, and what a caller replaces of it.
  */
-export const createContext = async (given: RecordOptions, setup: ClientSetup): Promise<RecordContext> => {
-  const options = { ...given, skipTypes: skippedTypes(given.skipTypes) }
-  const base = options.baseUrl.replace(/\/+$/, '')
-  const origin = (options.origin || PLACEHOLDER).replace(/\/+$/, '')
+export const createContext = async (given: GivenOptions, setup: ClientSetup): Promise<RecordContext> => {
+  const base = given.baseUrl.replace(/\/+$/, '')
+  const origin = (given.origin || PLACEHOLDER).replace(/\/+$/, '')
   const pathOf = pathsOn(base)
   const readOnly = setup.mode === 'read-only'
   // A rule with a mistake stops the recording before it asks the site anything.
-  const sanitizer = readOnly && options.sanitize ? createSanitizer(createPolicy(options.sanitize, DEFAULTS)) : undefined
-  const client = openClient(options, setup)
-  const log = options.log || ((line: string) => console.log(line))
+  const sanitizer = readOnly && given.sanitize ? createSanitizer(createPolicy(given.sanitize, DEFAULTS)) : undefined
+  const opened = openClient(given, setup)
+  const { client, omissions } = readOnly ? watchOmissions(opened) : { client: opened, omissions: undefined }
+  const log = given.log || ((line: string) => console.log(line))
   // Every form the origin is written in, as a link or encoded in a query value.
-  const snapshot = createSnapshot({ out: options.out, oracleOut: options.oracleOut, relink: relinker(base, origin), log })
+  const snapshot = createSnapshot({ out: given.out, oracleOut: given.oracleOut, relink: relinker(base, origin), log })
+  await client.requestToken()
+  const options = await settleLanguages({ client, pathOf, log }, { ...given, skipTypes: skippedTypes(given.skipTypes) })
   const languages: RecordContext['languages'] = {}
   // A preset is recorded with the resources of these types that an answer carries, so only `record` drops them everywhere.
-  const skips = readOnly ? typeSkips([...NEVER_READ, ...options.skipTypes], options, languages, pathOf) : NO_SKIPS
+  const skips = readOnly ? typeSkips([...NEVER_READ, ...options.skipTypes ?? []], options, languages, pathOf) : NO_SKIPS
   client.leaveOut(skips.leads)
-  await client.requestToken()
   return {
     options,
     client,
@@ -222,8 +242,11 @@ export const createContext = async (given: RecordOptions, setup: ClientSetup): P
     exclusion: { exclude: options.exclude, ids: new Set() },
     skips,
     sanitizer,
+    omissions,
     broken: readOnly ? [] : undefined,
     failing: readOnly ? createFailingProbes(log) : undefined,
+    publicPath: PUBLIC_PATH,
+    readOnly,
     recorded: {},
     asked: new Set(),
     languages,

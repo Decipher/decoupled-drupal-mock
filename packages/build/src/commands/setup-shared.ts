@@ -5,6 +5,7 @@ import { UsageError } from '../args.ts'
 import type { Options } from '../args.ts'
 import { fromEnvironment } from '../config/index.ts'
 import { readJson } from '../config/json.ts'
+import { twoNames } from '../config/validate.ts'
 import { checkValues } from '../config/values.ts'
 import { ConfigError, GuardError } from '../exit.ts'
 import { BY_NAME, mayBeProduction } from '../production.ts'
@@ -36,8 +37,10 @@ const NAME = 'snapshot'
 export const targetOf = (path: string, env: Environment): Target => {
   const given = Object(readJson(path)) as Record<string, unknown>
   const access = Object(given.access ?? given.auth) as Record<string, unknown>
-  const { baseUrl, clientId = NAME, scope = NAME } = fromEnvironment({ baseUrl: given.baseUrl, clientId: access.clientId, scope: access.scope }, env)
-  if (typeof baseUrl !== 'string') throw new ConfigError(`${path} has no \`baseUrl\`, the address of the site.`)
+  const named = typeof given.site === 'string'
+  if (named && Object.hasOwn(given, 'baseUrl')) throw new ConfigError(twoNames('', ['site', 'baseUrl']))
+  const { baseUrl, clientId = NAME, scope = NAME } = fromEnvironment({ baseUrl: named ? given.site : given.baseUrl, clientId: access.clientId, scope: access.scope }, env)
+  if (typeof baseUrl !== 'string') throw new ConfigError(`${path} has no address of the site. Give it as \`site\`, a string.`)
   checkValues({ baseUrl, languages: {} })
   for (const [key, value] of Object.entries({ clientId, scope })) {
     if (typeof value !== 'string' || !/^[\w.:-]{1,64}$/.test(value)) throw new ConfigError(`\`access.${key}\` must be up to 64 letters, digits and the characters . : _ - for this command.`)
@@ -57,7 +60,7 @@ export const targetOf = (path: string, env: Environment): Target => {
  *   would touch what `setup` did not create.
  */
 export const runOnSite = <T>(command: 'setup' | 'teardown', target: Target, options: Options, io: SetupIo, script: string): T => {
-  if (mayBeProduction(target.baseUrl)) throw new GuardError(`The site at \`baseUrl\` may be production, and \`${command}\` writes to it. Run it on a copy. ${BY_NAME} No option allows it. \`setup --print\` shows the script and what to remove by hand.`)
+  if (mayBeProduction(target.baseUrl)) throw new GuardError(`The site at \`site\` may be production, and \`${command}\` writes to it. Run it on a copy. ${BY_NAME} No option allows it. \`setup --print\` shows the script and what to remove by hand.`)
   const dir = options.get('--site-dir')
   if (!dir) throw new UsageError(`\`${command}\` needs --site-dir=<dir>, the Composer project of the site.`)
   const cwd = resolve(dir)

@@ -10,6 +10,8 @@ export interface Bounds {
   skips: (url: string) => boolean
   /** Leaves out more: every path on the site, with its query, that a test says yes to. */
   leaveOut: (test: (path: string) => boolean) => void
+  /** Adds URL prefixes of languages, for a site whose languages are learned from it. */
+  addPrefixes: (prefixes: string[]) => void
 }
 
 const REDIRECTS = new Set([301, 302, 303, 307, 308])
@@ -59,7 +61,9 @@ export const createBounds = (base: string, skipPaths: string[] = [], prefixes: s
   const site = new URL(base)
   const root = plain(site.pathname)
   const tops = skipPaths.map(plain)
-  const languages = prefixes.filter(Boolean).map((prefix) => plain(`/${prefix}`))
+  const languages: string[] = []
+  const addPrefixes = (more: string[]): void => { languages.push(...more.filter(Boolean).map((prefix) => plain(`/${prefix}`))) }
+  addPrefixes(prefixes)
   const tests: Array<(path: string) => boolean> = []
   const onSite = (url: string): boolean => new URL(url).origin === site.origin
   return {
@@ -73,5 +77,6 @@ export const createBounds = (base: string, skipPaths: string[] = [], prefixes: s
       return tops.some((top) => paths.some((candidate) => within(candidate, top))) || tests.some((test) => test(`${own}${search}`))
     },
     leaveOut: (test) => { tests.push(test) },
+    addPrefixes,
   }
 }

@@ -308,6 +308,20 @@ describe('a client that asks for each URL once', () => {
   })
 })
 
+describe('a request for a public file', () => {
+  it('is not named when the site is checked with it, or is sent on without end', async () => {
+    const files = '/assets/public/'
+    const { client } = await start(({ url }, count) => url === '/assets/public/jane.png' ? count === 1 ? ok() : { status: 429, headers: { 'retry-after': '900' }, body: '' } : { status: 500, body: {} }, { stopAfterErrors: 2 })
+    await client.request('/assets/public/jane.png', undefined, { files })
+    await client.get('/a')
+    const stopped = await client.get('/b').catch((err: unknown) => String(err))
+    expect(stopped).toContain('GET /assets/public/{file}')
+    expect(stopped).not.toContain('jane')
+    const { client: turning } = await start(({ url }) => ({ status: 302, headers: { location: url }, body: '' }))
+    await expect(turning.request('/jane.png', undefined, { files })).rejects.toThrow('GET /{file} is redirected without end.')
+  })
+})
+
 describe('what a client says of itself and of its requests', () => {
   it('is the name it is given, on the token request too, and Node\'s own without one', async () => {
     const { base, seen } = await start(() => ({ body: { access_token: 't' } }))

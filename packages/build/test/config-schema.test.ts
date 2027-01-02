@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { readConfig, schema } from '../src/config'
+import { AUTHOR_NEEDS, readConfig, schema } from '../src/config'
 import type { Config } from '../src/config'
 import { RENAMES } from '../src/config/renames'
 import { KEYWORDS, validate } from '../src/config/validate'
@@ -26,6 +26,7 @@ const keywords = (item: Schema): string[] => [
 /** The smallest valid value of a schema with every key it lists, so each key is reached. */
 const sample = (item: Schema): unknown => {
   if (item.enum) return item.enum[0]
+  if (item.anyOf && !item.type) return sample(item.anyOf.at(-1)!)
   if (item.type === 'object') return Object.fromEntries([...Object.entries(item.properties || {}), ...(item.additionalProperties ? [['any', item.additionalProperties] as const] : [])].map(([key, child]) => [key, sample(child)]))
   if (item.type === 'array') return [sample(item.items!)]
   if (item.type === 'number' || item.type === 'integer') return 5
@@ -66,7 +67,8 @@ describe('the shipped schema and the validator', () => {
     const typed = values(schema).filter(({ path }) => path)
     expect(typed.length).toBeGreaterThan(50)
     for (const { item, path } of typed) {
-      expect(item.type, path).toBeDefined()
+      // `site` has two types, as an object there is the old name of `stock`.
+      expect(item.type ?? item.anyOf!.map(({ type }) => type), path).toEqual(path === 'site' ? ['object', 'string'] : expect.any(String))
       const [wrong, name] = item.type === 'number' || item.type === 'integer' ? ['5', 'a string'] : [5, 'a number']
       const found = validate(changed(holding(path), path, (holder, key) => { holder[key] = wrong }), schema)
       expect(found, path).toEqual([expect.stringMatching(/^`(.+)` must be (an object|a list|a string|a number|a whole number|true or false), not (a number|a string)\.$/)])
@@ -77,7 +79,7 @@ describe('the shipped schema and the validator', () => {
 
   it('refuse a value outside each list of values', () => {
     const listed = values(schema).filter(({ item }) => item.enum)
-    expect(listed.map(({ path }) => path)).toEqual(['drupal.jsonapiDebug', 'access.level', 'sanitize.profile', 'sanitize.acknowledge', 'sanitize.users.keep', 'sanitize.types.any', 'sanitize.fields.any', 'identities.consumers[0].grants[0]'])
+    expect(listed.map(({ path }) => path)).toEqual(['drupal.jsonapiDebug', 'access.level', 'sanitize.profile', 'sanitize.acknowledge', 'sanitize.users.keep', 'sanitize.unreferenced', 'sanitize.unreferencedRevisions', 'sanitize.types.any', 'sanitize.fields.any', 'files.mode', 'identities.consumers[0].grants[0]'])
     for (const { item, path } of listed) {
       const wrong = item.type === 'boolean' ? false : 'root'
       expect(validate(changed(holding(path), path, (holder, key) => { holder[key] = wrong }), schema)).toEqual([`\`${path}\` must be ${item.enum!.map((value) => JSON.stringify(value)).join(' or ')}.`])
@@ -86,7 +88,7 @@ describe('the shipped schema and the validator', () => {
 
   it('refuse a number below the least the schema takes', () => {
     const least = values(schema).filter(({ item }) => item.minimum !== undefined)
-    expect(least.map(({ path }) => path)).toEqual(['delayMs', 'maxRequests', 'stopAfterErrors', 'stopAfterSlow', 'slowMs', 'timeoutMs'].map((key) => `politeness.${key}`).concat('sanitize.users.named[0]'))
+    expect(least.map(({ path }) => path)).toEqual(['delayMs', 'maxRequests', 'stopAfterErrors', 'stopAfterSlow', 'slowMs', 'timeoutMs'].map((key) => `politeness.${key}`).concat('sanitize.users.named[0]', 'files.maxFileBytes', 'files.maxTotalBytes'))
     expect(validate({ ...base, politeness: { delayMs: 0 } }, schema)).toEqual([])
     expect(validate({ ...base, politeness: { delayMs: -1 } }, schema)).toEqual(['`politeness.delayMs` must be 0 or more.'])
   })
@@ -118,8 +120,8 @@ describe('the shipped schema and the validator', () => {
       const named = path ? `${path}.zzzzzz` : 'zzzzzz'
       const found = validate(changed(holding(named), named, (holder, key) => { holder[key] = 'text' }), schema)
       if (item.additionalProperties === false) expect(found).toEqual([`\`${named}\` is not a known key.`])
-      // A map takes any key, and `site` belongs to the preset's own script.
-      else expect(item.additionalProperties || path === 'site', path).toBeTruthy()
+      // A map takes any key, and `stock` belongs to the preset's own script.
+      else expect(item.additionalProperties || path === 'stock', path).toBeTruthy()
     }
   })
 
@@ -134,11 +136,11 @@ describe('the shipped schema and the validator', () => {
     const read: Record<keyof Config, boolean> = {
       baseUrl: true, out: true, preset: true, languages: true, defaultLanguage: true, drupal: true, origin: true, auth: true,
       skipTypes: true, politeness: true, routes: true, identities: true, accountAccess: true, canvasPreview: true, oracleOut: true,
-      oracleFile: true, writesFile: true, composerDir: true, patched: true, drush: true, excludeUsers: true, allowProduction: true, allowHttpCredentials: true, hiddenFields: true, sanitize: true,
+      oracleFile: true, writesFile: true, composerDir: true, patched: true, drush: true, excludeUsers: true, allowProduction: true, allowHttpCredentials: true, hiddenFields: true, sanitize: true, files: true,
       oracle: false, exclude: false, phantomData: false, negotiation: false, log: false,
     }
-    // `$schema` is for an editor and `site` for the preset's own script.
-    const names = [...Object.entries(read).filter(([, isKey]) => isKey).map(([key]) => key), ...Object.values(RENAMES), '$schema', 'site']
+    // `$schema` is for an editor and `stock` for the preset's own script.
+    const names = [...Object.entries(read).filter(([, isKey]) => isKey).map(([key]) => key), ...Object.values(RENAMES), '$schema', 'stock']
     expect(Object.keys(schema.properties!).sort()).toEqual(names.sort())
   })
 })
@@ -175,7 +177,7 @@ describe('what a problem says', () => {
   })
 
   it('suggests nothing far off, and no key the config has already', () => {
-    expect(validate({ ...base, replay: {}, limits: {}, files: {}, names: 'q' }, schema)).toEqual(['replay', 'limits', 'files', 'names'].map((key) => `\`${key}\` is not a known key.`))
+    expect(validate({ ...base, replay: {}, limits: {}, names: 'q' }, schema)).toEqual(['replay', 'limits', 'names'].map((key) => `\`${key}\` is not a known key.`))
   })
 
   it('knows no key by what every object inherits', () => {
@@ -202,10 +204,15 @@ describe('what a problem says', () => {
     expect(validate(without('name'), schema)).toEqual(['`name` is required.'])
   })
 
-  it('asks for the versions of the site unless composer has them', () => {
+  it('asks for the languages and for what the site runs when `author` reads it, and not otherwise', () => {
+    const { languages: _languages, defaultLanguage: _defaultLanguage, drupal: _drupal, ...bare } = base
+    const problems = (config: unknown) => (readConfig(config, {}, AUTHOR_NEEDS) as { problems?: string[] }).problems
+    expect(problems(bare)).toEqual(['languages', 'defaultLanguage', 'drupal'].map((key) => `\`${key}\` is required.`))
+    expect(problems({ ...base, drupal: { core: '11.5.1', modules: {} } })).toEqual(['`drupal.profile` is required.'])
     const drupal = { profile: 'minimal' }
-    expect(validate({ ...base, drupal }, schema)).toEqual(['`drupal.core` is required.', '`drupal.modules` is required.'])
-    expect(validate({ ...base, drupal, composerDir: '/site' }, schema)).toEqual([])
+    expect(problems({ ...base, drupal })).toEqual(['`drupal.core` is required.', '`drupal.modules` is required.'])
+    expect(problems({ ...base, drupal, composerDir: '/site' })).toBeUndefined()
+    expect(validate(bare, schema)).toEqual([])
   })
 
   it('refuses an empty composer directory, which has no versions to read', () => {
@@ -218,7 +225,37 @@ describe('what a problem says', () => {
     expect(validate({ ...base, access }, schema).join()).not.toContain('hush')
   })
 
-  it('refuses the address of the site as `site`, which a preset uses for something else', () => {
-    expect(validate({ ...base, site: 'http://site.test' }, schema)).toEqual(['`site` must be an object, not a string.'])
+  it('asks for the address as `site`', () => {
+    expect(validate(without('baseUrl'), schema)).toEqual(['`site` is required.'])
+  })
+
+  it('says that the address is missing when `site` is the object it used to be', () => {
+    expect(validate({ ...without('baseUrl'), site: { core: '11.5.1' } }, schema)).toEqual(['The address of the site is missing. Give it as `site`, a string. An object there is the old name of `stock`.'])
+  })
+})
+
+describe('the address of the site', () => {
+  const env = { SITE_URL: 'http://named.test' }
+  const read = (given: Record<string, unknown>) => readConfig({ ...without('baseUrl'), ...given }, env)
+  const config = (given: Record<string, unknown> = {}) => ({ ...without('name'), preset: 'p', baseUrl: 'http://named.test', ...given })
+
+  it('is `site`, which may name an environment variable', () => {
+    expect(read({ site: '${SITE_URL}' })).toEqual({ config: config(), notices: [] })
+  })
+
+  it('may have its old name, which is noticed', () => {
+    expect(read({ baseUrl: '${SITE_URL}' })).toEqual({ config: config(), notices: ['`baseUrl` is now `site`. The old name still works.'] })
+  })
+
+  it('is refused under both names', () => {
+    expect(read({ site: 'http://a.test', baseUrl: 'http://a.test' })).toEqual({ problems: ['`baseUrl` and `site` are two names of one setting. Keep `site`.'] })
+  })
+
+  it('leaves the stock site alone, under its new name and its old', () => {
+    const stock = { core: '11.5.1' }
+    expect(read({ site: '${SITE_URL}', stock })).toEqual({ config: config({ stock }), notices: [] })
+    // `site` is taken here, so the config cannot use the new name of `baseUrl` as it is.
+    expect(read({ baseUrl: '${SITE_URL}', site: stock })).toEqual({ config: config({ site: stock }), notices: [] })
+    expect(read({ baseUrl: '${SITE_URL}', site: stock, stock })).toEqual({ problems: ['`site` and `stock` are two names of one setting. Keep `stock`.'] })
   })
 })

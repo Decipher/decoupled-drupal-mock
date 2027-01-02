@@ -60,7 +60,7 @@ describe('a sanitized administrator recording', () => {
       '  acme_ledger--entry: a visitor reads none of it, and 2 were read. A rule in `sanitize.types` can keep it',
       '  easy_email--default: the built-in rule easy_email--*',
       '  consumer--consumer: never read',
-      'Resources left out of the types that stay, as a visitor does not read them: 2',
+      'Resources left out of the types that stay, as a visitor does not read them or as they are private files: 2',
       '  node--page: 1',
       '  file--file: 1',
     ]))
@@ -94,7 +94,7 @@ describe('a sanitized administrator recording', () => {
   })
 
   it('asks for nothing on account of what is dropped', async () => {
-    const { lines, files } = await recordSiteOf(site, { routes })
+    const { lines, files } = await recordSiteOf(site, { routes, sanitize: { files: { hashNames: false } } })
     const asked = lines().join('\n')
     expect(asked).not.toMatch(/easy_email|consumer|\/a\/owner|private\.png/)
     expect(asked).not.toContain('path=%2Fhidden')
@@ -108,6 +108,14 @@ describe('a sanitized administrator recording', () => {
     const { resources } = await recordSiteOf({ types: { 'node--page': [shown, { resource: shown.resource, onlyIn: 'es' }] } })
     expect(ids(resources('node--page'))).toEqual(['both'])
   })
+})
+
+it('counts a private file that is unpublished once, and not among the unpublished ones that stay', async () => {
+  const temporary = (id: string, scheme: string): Row => ({ ...row('file--file', id, { status: false, uri: { value: `${scheme}://${id}.txt`, url: `/${id}.txt` } }), visitor: 'none' })
+  const { report } = await recordSiteOf({ types: { 'file--file': [temporary('shut', 'private'), temporary('open', 'public')] } }, { sanitize: { types: { 'file--file': 'seen' } } })
+  const { json } = report()!
+  expect(json.types.find(({ type }) => type === 'file--file')).toMatchObject({ kept: 0, unpublished: 0, left: { 'private files': 1, unpublished: 1 } })
+  expect(json.warnings.join()).not.toContain('Unpublished resources in the snapshot')
 })
 
 describe('the action of a type', () => {
@@ -147,6 +155,6 @@ describe('a recording that is not sanitized, and one of a visitor', () => {
     expect(ids(resources('node--page'))).toEqual(['a'])
     // Nothing says that this one is hidden, as the visitor's read is the only one.
     expect(resources('node--page')![0]!.relationships!.hidden).toEqual(to('node--page', 'hidden'))
-    expect(out).toContain('Resources left out of the types that stay, as a visitor does not read them: 0')
+    expect(out).toContain('Resources left out of the types that stay, as a visitor does not read them or as they are private files: 0')
   })
 })

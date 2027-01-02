@@ -6,8 +6,10 @@
 
 import type { Access } from 'decoupled-drupal-mock'
 import type { Drops } from '../sanitize/drops.ts'
+import type { FieldChoice } from '../sanitize/field-rules.ts'
 import { totalOf } from '../sanitize/findings.ts'
 import type { Findings } from '../sanitize/findings.ts'
+import { idOf } from '../sanitize/keys.ts'
 import { matches } from '../sanitize/names.ts'
 import { decideType } from '../sanitize/policy.ts'
 import type { Policy, TypeDecision } from '../sanitize/policy.ts'
@@ -40,7 +42,8 @@ const emptyType = (policy: Policy, skipTypes: string[], type: string): TypeRepor
   return { type, action: decision.action!, why: whyOf(decision), read: 0, visible: 0, kept: 0 }
 }
 
-const typesOf = ({ languages, options }: RecordContext, policy: Policy, { decisions, counts }: Drops, { kept }: Findings): TypeReport[] => {
+/** What became of each type of the site, and of each that only an answer had. */
+export const typesOf = ({ languages, options }: RecordContext, policy: Policy, { decisions, counts }: Drops, { kept }: Findings): TypeReport[] => {
   const read = [...decisions].map(([type, decision]): TypeReport => {
     const count = counts.get(type)
     const action = decision.action!
@@ -50,7 +53,7 @@ const typesOf = ({ languages, options }: RecordContext, policy: Policy, { decisi
       why: whyOf(decision),
       ...(count ? { read: count.read, visible: count.visible } : {}),
       kept: kept.get(type) ?? 0,
-      ...(count && action !== 'drop' ? { left: { 'published and hidden from visitors': count.hidden, unpublished: count.drafts }, unpublished: count.unpublished - count.drafts } : {}),
+      ...(count && action !== 'drop' ? { left: { 'published and hidden from visitors': count.hidden, unpublished: count.drafts, ...(count.unread ? { 'named by Drupal and read by nobody': count.unread } : {}), ...(count.private ? { 'private files': count.private } : {}), ...(count.unreferenced ? { 'that nothing refers to': count.unreferenced } : {}), ...(count.revisions ? { 'at a revision that nothing refers to': count.revisions } : {}) }, unpublished: count.unpublished - count.drafts } : {}),
     }
   })
   const rest = new Set(Object.values(languages).flatMap(({ links }) => Object.keys(links)).filter((type) => type !== 'self' && !decisions.has(type)))
@@ -78,7 +81,7 @@ const administratorOnly = (languages: RecordContext['languages'], kept: Findings
 const requestsOf = ({ client, options }: RecordContext): Report['requests'] => {
   const families = new Map<string, Report['requests'][number]>()
   for (const { method, path, count } of client.ledger()) {
-    const family = method === 'POST' ? 'the token' : path.includes('/sites/default/files/') ? 'files' : routeFamily(path.split('?')[0]!, Object.values(options.languages))
+    const family = method === 'POST' ? 'the token' : path.includes('{file}') ? 'files' : routeFamily(path.split('?')[0]!, Object.values(options.languages))
     const entry = families.get(`${method} ${family}`) ?? { method, family, count: 0 }
     entry.count += count
     families.set(`${method} ${family}`, entry)
@@ -112,27 +115,48 @@ const masked = (value: unknown, mask: Findings['mask'], ofSite = false): unknown
     : [key, FIXED.has(key) ? item : masked(item, mask, NAMED_BY_SITE.has(key))]))
 }
 
-const warningsOf = (context: RecordContext, policy: Policy, drops: Drops, { personal, hasStorage }: Findings, types: TypeReport[]): string[] => {
+/** The parts of content that stay and that nothing points at, by type. */
+const partsOf = ({ parts: { unreferenced, revisions } }: Drops): Report['unreferenced'] => {
+  const typesIn = (keys: Set<string>): string[] => [...keys].map((key) => key.slice(0, key.indexOf(':')))
+  const [alone, other] = [typesIn(unreferenced), typesIn(revisions)]
+  const count = (types: string[], type: string): number => types.filter((one) => one === type).length
+  return [...new Set([...alone, ...other])].sort().map((type) => ({ type, unreferenced: count(alone, type), revisions: count(other, type) }))
+}
+
+/** A rule as the report names it. */
+const ruleText = ({ by, rule }: Pick<FieldChoice, 'by' | 'rule'>): string => by === 'config' ? `the config's rule ${rule}` : rule
+
+const warningsOf = (context: RecordContext, policy: Policy, drops: Drops, { personal, hasStorage, choices }: Findings, types: TypeReport[]): string[] => {
   const drafts = types.reduce((sum, { unpublished = 0 }) => sum + unpublished, 0)
+  const { unreferenced, revisions } = drops.parts
   const against = keptAgainstTable(policy, drops)
+  const refused = [...choices].filter(([, { by }]) => by === 'config').map(([field]) => field).sort()
   return [
     ...(context.hasToken ? ['The site was read as an administrator. The snapshot has configuration and fields that a visitor does not get.'] : []),
     ...(context.hasToken && !readMore(context) ? [NOTHING_ADDED] : []),
     ...(drafts ? [`Unpublished resources in the snapshot: ${drafts}. Whoever has the files can read them. Set a type to \`seen\` to leave its unpublished ones out.`] : []),
+    ...(unreferenced.size || revisions.size ? [`Parts of content that nothing in the snapshot refers to: ${unreferenced.size}. Parts at another revision than the one that is referred to: ${revisions.size}. They can hold a text that was removed or is not published yet, and whoever has the files can read it. Set \`sanitize.unreferenced\` or \`sanitize.unreferencedRevisions\` to \`drop\` to leave them out.`] : []),
     ...(against.length ? [`The config keeps types that are left out by default, as they can hold private data: ${against.join(', ')}. Check that they may be shared.`] : []),
+    ...(refused.length ? [`The config has a rule to replace these fields, and they keep their values as no made-up one is valid there: ${refused.join(', ')}. Set them to \`null\` to take the values out.`] : []),
     ...(personal.length ? [`Kept fields that look personal: ${personalCount(personal)}. Read their list below before you share the snapshot.`] : []),
     ...(hasStorage ? [] : ['The field storage was not read, so rules by the type of a field were not used. A telephone number in a field with another name was kept.']),
   ]
 }
 
-const lacksOf = ({ languages, options, broken = [], hasToken }: RecordContext, types: TypeReport[]): string[] => {
+const lacksOf = ({ languages, options, broken = [], hasToken, omissions }: RecordContext, { hidden }: Drops, types: TypeReport[]): string[] => {
   const readings = Object.values(languages)
-  const phantoms = new Set(readings.flatMap(({ access }) => Object.values(access).flatMap(({ phantom = [] }) => phantom))).size
+  const phantoms = new Set(readings.flatMap(({ access }) => Object.entries(access).flatMap(([type, { phantom = [] }]) => phantom.map((id) => idOf({ type, id })))).filter((id) => !hidden.has(id))).size
   const unread = types.filter(({ read, action }) => read === 0 && action !== 'drop').map(({ type }) => type)
   const failed = [...new Set(broken.map(({ langcode, href }) => Object.entries(languages[langcode]!.links).find(([, link]) => link?.href === href)![0]))]
+  const unplaced = [...new Set(readings.flatMap(({ gaps }) => gaps.unplaced))]
+  // A type that keeps no resource has its places in both orders.
+  const notById = [...new Set(readings.flatMap(({ gaps, resources }) => gaps.notById.filter((type) => resources[type]?.length)))]
   return [
     ...(readings.length > 1 && !options.negotiation ? ['The order the site detects its language in. The mock goes by the prefix of the URL.'] : []),
-    ...(phantoms ? [`The data of resources that JSON:API gives to nobody: ${phantoms}. A collection only reports them as omitted.`] : []),
+    ...(options.drupal.jsonapiDebug || omissions?.named() ? [] : ['The names of what JSON:API omits. No answer had one, so nothing tells whether the site has `jsonapi.debug` on.']),
+    ...(phantoms ? [`The data of resources that JSON:API names and does not give: ${phantoms}. A collection only reports them as omitted.`] : []),
+    ...(unplaced.length ? [`The places of resources that a visitor may not see in the lists of: ${unplaced.join(', ')}. The pages of the mock can differ from the site's there.`] : []),
+    ...(notById.length ? [`The places of resources that a visitor may not see in the lists by id of: ${notById.join(', ')}. The pages of the mock can differ from the site's in that order.`] : []),
     ...(failed.length ? [`Types whose collection the site failed to answer: ${failed.join(', ')}`] : []),
     ...(options.hiddenFields ? [] : ['What Drupal answers a filter by a field that the reader cannot see.']),
     ...(types.some(({ unpublished }) => unpublished) ? ['Who may read each unpublished resource. The mock shows one to any account that signs in.'] : []),
@@ -157,7 +181,7 @@ export interface ReportSetup {
  * @returns The report, or nothing for a recording that is not sanitized.
  */
 export const reportOf = (context: RecordContext, { warnings, date }: ReportSetup): Report | undefined => {
-  const { findings, sanitizer, files = { kept: 0, bytes: 0, left: {} } } = context
+  const { findings, sanitizer, files = { mode: 'bundle', kept: 0, bytes: 0, placeholders: {}, left: {} } } = context
   if (!findings || !sanitizer) return undefined
   const { policy, drops } = sanitizer.decided()
   const types = typesOf(context, policy, drops, findings)
@@ -165,12 +189,15 @@ export const reportOf = (context: RecordContext, { warnings, date }: ReportSetup
     tool: `decoupled-drupal-mock-snapshot ${version()}`,
     date: date.toISOString(),
     access: context.hasToken ? 'administrator' : 'visitor',
+    profile: 'default',
     warnings: [...warnings, ...warningsOf(context, policy, drops, findings, types)],
     requests: requestsOf(context),
     types,
     leftByDefault: types.filter(({ type, action }) => action === 'drop' && drops.decisions.get(type)?.by === 'fallback').map(({ type, read = 0 }) => ({ type, read, keepWith: settingOf(type) })),
-    replaced: [...findings.replaced].sort(([a], [b]) => a < b ? -1 : 1).map(([field, { by, rule, own, repeated }]) => ({ field, rule: by === 'config' ? `the config's rule ${rule}` : rule, resources: own, answers: repeated })),
+    replaced: [...findings.replaced].sort(([a], [b]) => a < b ? -1 : 1).map(([field, { by, rule, own, repeated }]) => ({ field, rule: ruleText({ by, rule }), resources: own, answers: repeated })),
+    choices: [...findings.choices].sort(([a], [b]) => a < b ? -1 : 1).map(([field, choice]) => ({ field, rule: ruleText(choice), count: choice.ids.size })),
     invalid: [...findings.replaced].filter(([, { invalid }]) => invalid).map(([field]) => field).sort(),
+    unreferenced: partsOf(drops),
     personal: findings.personal,
     keptByRule: fieldCounts(findings.keptByRule),
     administratorOnly: administratorOnly(context.languages, findings.kept),
@@ -178,10 +205,10 @@ export const reportOf = (context: RecordContext, { warnings, date }: ReportSetup
     sweep: findings.sweep,
     accountsSearched: findings.accountsSearched,
     recordings: { routesRewritten: findings.routes.rewritten, routesLeft: findings.routes.left, referencesEmptied: findings.taken.reference, pagesReplaced: findings.pages, requestsLeft: findings.requests },
-    files,
+    files: { ...files, ...(findings.fileNames ? { renamed: findings.fileNames } : {}) },
     unusedRules: findings.unusedRules,
     outside: fieldCounts(findings.outside),
-    lacks: lacksOf(context, types),
+    lacks: lacksOf(context, drops, types),
   }
   return masked(report, findings.mask) as Report
 }

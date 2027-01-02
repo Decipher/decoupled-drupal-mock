@@ -15,6 +15,9 @@ export type FieldAction = typeof FIELD_ACTIONS[number]
 /** Which accounts a config can keep. */
 export type UsersKept = 'referenced' | 'all' | 'none'
 
+/** What a config can ask for the parts of content that nothing points at. */
+export type PartsKept = 'keep' | 'drop'
+
 /** The settings a config can give, under `sanitize`. */
 export interface SanitizeRules {
   /** An action for each type or pattern, such as `node--*`. */
@@ -29,6 +32,14 @@ export interface SanitizeRules {
     /** Whether the accounts lose their names and addresses. True by default. */
     anonymise?: boolean
   }
+  files?: {
+    /** Whether each public file gets a hash for its name. True by default. */
+    hashNames?: boolean
+  }
+  /** What to do with a part of content, such as a paragraph, that nothing kept refers to. It stays by default. */
+  unreferenced?: PartsKept
+  /** What to do with one that is held at another revision than the one that is referred to. It stays by default. */
+  unreferencedRevisions?: PartsKept
 }
 
 /** Kinds of resource that have field rules of their own. */
@@ -89,6 +100,9 @@ export interface Policy {
   types: Array<[string, Action]>
   fields: FieldRule[]
   users: { keep: UsersKept, named: number[], anonymise: boolean }
+  files: { hashNames: boolean }
+  unreferenced: PartsKept
+  unreferencedRevisions: PartsKept
   defaults: readonly DefaultRule[]
 }
 
@@ -132,7 +146,8 @@ export const createPolicy = (rules: SanitizeRules, defaults: readonly DefaultRul
     return parsed ?? []
   })
   if (problems.length) throw new ConfigError(problems.join('\n'))
-  return { types, fields, users: { keep: 'referenced', named: [], anonymise: true, ...rules.users }, defaults }
+  const { unreferenced = 'keep', unreferencedRevisions = 'keep' } = rules
+  return { types, fields, users: { keep: 'referenced', named: [], anonymise: true, ...rules.users }, files: { hashNames: true, ...rules.files }, unreferenced, unreferencedRevisions, defaults }
 }
 
 /**
