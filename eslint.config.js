@@ -2,7 +2,7 @@ import js from '@eslint/js'
 import jsdoc from 'eslint-plugin-jsdoc'
 import tseslint from 'typescript-eslint'
 
-// The boundaries of `packages/build/src`. The recorder has one module that sends requests, one that runs a process and
+// The boundaries of `packages/snapshot/src`. The recorder has one module that sends requests, one that runs a process and
 // one folder that writes files, so a reviewer has one place to read for each. A module named below may cross one.
 const bothNames = (name) => [name, `node:${name}`]
 const READS = ['existsSync', 'readFileSync', 'readdirSync', 'realpathSync']
@@ -27,7 +27,7 @@ const RESTRICTED_PROPERTIES = [
 const AUTHORING = { group: ['**/authoring/**', '**/drush.*', '**/crawl.*', '**/author.*', '**/setup.*', '**/setup-shared.*', '**/teardown.*', '**/cli.*'], message: 'Only `author`, `setup` and `teardown` write to the site or run drush, and only `author` signs in. `record` must not reach it.' }
 
 /**
- * The import rule of some files of `packages/build/src`. ESLint takes the last one that matches a file whole, so each
+ * The import rule of some files of `packages/snapshot/src`. ESLint takes the last one that matches a file whole, so each
  * names every ban that still holds there.
  */
 const imports = (paths, patterns = [AUTHORING]) => ({ 'no-restricted-imports': ['error', { paths: [...LOADERS, ...paths], patterns }] })
@@ -60,7 +60,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ['packages/build/src/**/*.ts'],
+    files: ['packages/snapshot/src/**/*.ts'],
     rules: {
       ...imports([...HTTP, ...PROCESS, ...WRITES]),
       'no-restricted-globals': ['error', { name: 'fetch', message: 'Only src/site/client.ts sends requests. Take a SiteClient instead.' }],
@@ -76,20 +76,20 @@ export default tseslint.config(
     },
   },
   {
-    files: ['packages/build/src/site/client.ts'],
+    files: ['packages/snapshot/src/site/client.ts'],
     rules: { ...imports([...PROCESS, ...WRITES]), 'no-restricted-globals': 'off' },
   },
   {
-    files: ['packages/build/src/site/drush.ts'],
+    files: ['packages/snapshot/src/site/drush.ts'],
     rules: imports([...HTTP, ...WRITES]),
   },
   {
-    files: ['packages/build/src/write/**/*.ts'],
+    files: ['packages/snapshot/src/write/**/*.ts'],
     rules: imports([...HTTP, ...PROCESS]),
   },
   {
     // The rules a snapshot is sanitized with. They are given every value and return one, so they reach no file or site.
-    files: ['packages/build/src/sanitize/**/*.ts'],
+    files: ['packages/snapshot/src/sanitize/**/*.ts'],
     rules: {
       ...imports(
         [...HTTP, ...PROCESS, ...['fs', 'fs/promises'].flatMap(bothNames).map((name) => ({ name, message: 'src/sanitize/ works on what it is given. It reads and writes no file.' }))],
@@ -101,18 +101,18 @@ export default tseslint.config(
   },
   {
     // The commands that write to the site, and what only they run. `cli.ts` is here as it starts every command.
-    files: ['cli.ts', 'crawl.ts', 'commands/author.ts', 'commands/setup.ts', 'commands/setup-shared.ts', 'commands/teardown.ts', 'authoring/**/*.ts'].map((file) => `packages/build/src/${file}`),
+    files: ['cli.ts', 'crawl.ts', 'commands/author.ts', 'commands/setup.ts', 'commands/setup-shared.ts', 'commands/teardown.ts', 'authoring/**/*.ts'].map((file) => `packages/snapshot/src/${file}`),
     rules: imports([...HTTP, ...PROCESS, ...WRITES], []),
   },
   {
     // Not the recorder. It writes overlay files, made from two finished builds.
-    files: ['packages/build/src/overlay.ts'],
+    files: ['packages/snapshot/src/overlay.ts'],
     rules: imports([...HTTP, ...PROCESS]),
   },
   {
     // Not the recorder but a script for this repository's pipeline. It runs git and tar to get the recordings a change
     // started from, keeps them in a temporary directory, and writes its summary to a file.
-    files: ['packages/build/src/rebuild-summary.ts'],
+    files: ['packages/snapshot/src/rebuild-summary.ts'],
     rules: imports(HTTP),
   },
 )

@@ -4,7 +4,7 @@ The reference for [`decoupled-drupal-mock-mercury`](../../presets/mercury/README
 
 Drupal CMS's Mercury Demo site template as fixtures for `decoupled-drupal-mock`, with Drupal Canvas and its headless content API. The template is the Mercury theme's own showcase. Its Canvas pages place Mercury's components, its cards, sections, headings, buttons and calls to action among them, and the media they show. A frontend that renders Mercury's components has every one of them to test against. It was recorded from a Drupal CMS 2.3.0 install of Mercury Demo 1.1.1, with Mercury 1.0.6, on Drupal 11.5.1. Canvas Headless, Decoupled Router, JSON:API Menu Items, JSON:API Views and Decoupled Settings are on the site, all from released versions.
 
-The site also has the shared recipe and content in `packages/build/drupal-cms/` applied, so it differs from a plain Mercury Demo install. The recipe enables Canvas Headless and the Druxt module, and grants visitors `access druxt resources` and `read decoupled settings`, so a visitor can read configuration such as displays. It also turns off JSON:API's read-only mode. The content adds one Canvas page, `/canvas-external`, built from components the frontend renders, and `content.php` in `presets/mercury/` adds an unpublished draft of the Home page. Everything else is Mercury Demo's own.
+The site also has the shared recipe and content in `packages/snapshot/drupal-cms/` applied, so it differs from a plain Mercury Demo install. The recipe enables Canvas Headless and the Druxt module, and grants visitors `access druxt resources` and `read decoupled settings`, so a visitor can read configuration such as displays. It also turns off JSON:API's read-only mode. The content adds one Canvas page, `/canvas-external`, built from components the frontend renders, and `content.php` in `presets/mercury/` adds an unpublished draft of the Home page. Everything else is Mercury Demo's own.
 
 ```js
 import { createDrupal } from 'decoupled-drupal-mock';
@@ -101,7 +101,7 @@ The preset is the stock site only. A site with a contrib module or a patch the p
 
 ## Rebuilding it
 
-`site.sh` stands up the site from `drupal/cms` at the release `build.json` names, with the site template it names under `site`. It installs Mercury Demo, then applies the recipe and the content in `packages/build/drupal-cms/`, which every Drupal CMS preset shares. Every module the recipe installs is pinned to a release in its `composer.json`. The site's address and directory come from the environment, and so does the build client's secret:
+`site.sh` stands up the site from `drupal/cms` at the release `build.json` names, with the site template it names under `site`. It installs Mercury Demo, then applies the recipe and the content in `packages/snapshot/drupal-cms/`, which every Drupal CMS preset shares. Every module the recipe installs is pinned to a release in its `composer.json`. The site's address and directory come from the environment, and so does the build client's secret:
 
 ```sh
 export DECOUPLED_DRUPAL_MOCK_CLIENT_SECRET=$(openssl rand -hex 24)

@@ -12,7 +12,7 @@ The same option works on `startMock`, `spawnMock`, `globalSetup` and `withDrupal
 
 1. Install the release the preset names. Its `dump/manifest.json` gives the Drupal core version, the profile and each module's version: for Umami, the `demo_umami` profile in English and Spanish.
 2. Add your change, whether a module and its configuration or a patch.
-3. Build it as the preset is built, with `packages/build` and the preset's `oracle.txt`, plus the queries your change answers. If your change takes writes, give the build a `writesFile` of scripts for them too, or the mock answers them from its own model of the module rather than from your Drupal. See [Building a preset](building-a-preset.md). The build writes `<out>/` and its recordings beside it, in `<out>.oracle/`.
+3. Build it as the preset is built, with `packages/snapshot` and the preset's `oracle.txt`, plus the queries your change answers. If your change takes writes, give the build a `writesFile` of scripts for them too, or the mock answers them from its own model of the module rather than from your Drupal. See [Building a preset](building-a-preset.md). The build writes `<out>/` and its recordings beside it, in `<out>.oracle/`.
 4. Keep the difference, against the preset's own dump:
 
    ```sh

@@ -5954,9 +5954,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"decoupled-drupal-mock-build@workspace:packages/build":
+"decoupled-drupal-mock-build@workspace:packages/snapshot":
   version: 0.0.0-use.local
-  resolution: "decoupled-drupal-mock-build@workspace:packages/build"
+  resolution: "decoupled-drupal-mock-build@workspace:packages/snapshot"
   dependencies:
     decoupled-drupal-mock: "workspace:^"
   bin:
