@@ -28,6 +28,7 @@ import type { IndexLinks } from './indexes.ts'
 import { settleLanguages } from './languages.ts'
 import { watchOmissions } from './omissions.ts'
 import type { Omissions } from './omissions.ts'
+import type { Places } from './places.ts'
 import type { FilesConfig } from './public-files.ts'
 import { createSanitizer } from './sanitize.ts'
 import type { Sanitizer } from './sanitize.ts'
@@ -80,6 +81,8 @@ export interface RecordOptions {
    * site lists names, such as Commerce API's `/jsonapi/carts?include=order_items`.
    */
   routes?: string[]
+  /** Whether the config states that the site has no module, which it can do for want of a list. */
+  modulesUnknown?: boolean
   /** Resources the dump leaves out, such as the build's own user: a function of each resource. */
   exclude?: (resource: Resource) => boolean
   /** Where the oracle's recordings go: the evidence for the engine's tests, which a consumer has no use for. Beside the dump by default, as `<out>.oracle`. */
@@ -119,8 +122,12 @@ export interface LanguageReading {
   listed: Record<string, Resource[]>
   /** The last page of each type's collection, as the administrator read it. */
   tails: Record<string, Tail>
-  /** What Drupal reported as omitted on the administrator's crawl, by collection: resources no user reads. */
+  /** What Drupal reported as omitted on the administrator's crawl, by collection: resources its reader is refused. */
   phantom: Record<string, Set<string>>
+  /** The copies that a visitor or an account got of those, by collection and id. */
+  copies: Record<string, Map<string, Resource>>
+  /** The order of each type that has some of those, as an account's list can still give one its place. */
+  places: Record<string, Places>
   /** What a visitor may read of each type, where it is not everything. */
   access: Record<string, Access>
   /** What Drupal answers a filter on each field, per type. A path is the same in every language, so only the default one is asked. */
@@ -129,6 +136,8 @@ export interface LanguageReading {
   unsure?: Set<string>
   /** What Drupal answers a filter on the fields a reader cannot see, in the default language alone. */
   hidden: HiddenReading
+  /** The names of the links that each resource of a type lost as a visitor does not get them, by its id. */
+  lostLinks: Record<string, Record<string, string[]>>
   /** Where its lists have places of resources that the build's reader may not see, where Drupal does not name them. */
   gaps: GapReading
 }

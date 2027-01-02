@@ -13,8 +13,9 @@ import { recordFiles } from './files.ts'
 import { linksOf, readIndexes } from './indexes.ts'
 import { filesOf, publicPathOf, recordPublicFiles } from './public-files.ts'
 import { keepUnchanged, learnValues } from './phantom-values.ts'
-import { recordRequests } from './requests.ts'
+import { logRequests, recordRequests } from './requests.ts'
 import { record, recordMenus, recordRouter, recordViews } from './routes.ts'
+import { recordDraftLookups, recordRefusals } from './unpublished.ts'
 
 /** The steps of a build that sign an account in, which the recording runs at their place in its order. */
 export interface RecordHooks {
@@ -32,7 +33,7 @@ const openLanguage = (context: RecordContext, langcode: string, prefix: string, 
   context.log(`${langcode}: the index`)
   const links = linksOf(index, langcode, lang, context.pathOf)
   context.snapshot.write(`index/${langcode}.json`, index.body)
-  const reading: LanguageReading = { langcode, lang, links, resources: {}, listed: {}, tails: {}, phantom: {}, access: {}, filters: {}, hidden: { types: {}, requests: {} }, gaps: { types: {}, unplaced: [], notById: [], requests: 0 } }
+  const reading: LanguageReading = { langcode, lang, links, resources: {}, listed: {}, tails: {}, phantom: {}, copies: {}, places: {}, access: {}, filters: {}, hidden: { types: {}, requests: {} }, lostLinks: {}, gaps: { types: {}, unplaced: [], notById: [], requests: 0 } }
   context.languages[langcode] = reading
   context.skips.leaveOut(Object.keys(links).filter((type) => context.sanitizer?.leavesOut(type)))
   return reading
@@ -57,6 +58,8 @@ export const recordSite = async (context: RecordContext, hooks: RecordHooks = {}
   const readRoutes = async (reading: LanguageReading): Promise<void> => {
     // The default language also answers unprefixed, with the same index.
     if (reading.langcode === options.defaultLanguage && reading.lang) await record(context, '/jsonapi')
+    // With the token first. A preset has no rules, so it is not asked for what only they need.
+    if (context.sanitizer) await recordDraftLookups(context, reading)
     const paths = await recordRouter(context, reading, context.sanitizer?.hidesPath)
     // Canvas Headless resolves a path itself, so its content API is recorded for every path the router was asked.
     canvas ??= await openCanvas(context, hooks.canvasPreview)
@@ -76,6 +79,7 @@ export const recordSite = async (context: RecordContext, hooks: RecordHooks = {}
     await context.sanitizer.judge(context)
     for (const reading of readings) writeLearned(context, reading)
     for (const reading of readings) await readRoutes(reading)
+    await recordRefusals(context)
   } else {
     for (const language of languages) {
       const reading = await readTypes(language)
@@ -93,6 +97,7 @@ export const recordSite = async (context: RecordContext, hooks: RecordHooks = {}
   const cleaned = context.sanitizer?.finish(context)
   if (learned) keepUnchanged(context, learned)
   context.findings = cleaned?.findings
+  logRequests(context)
   if (!context.readOnly) return recordFiles(context)
   if (!context.sanitizer) context.publicPath = publicPathOf(filesOf(context), options)
   context.files = await recordPublicFiles(context, cleaned)

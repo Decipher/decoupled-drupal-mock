@@ -6,6 +6,8 @@ import { LOOKS } from './personal.ts'
 import type { PersonalField } from './personal.ts'
 import type { Action } from './policy.ts'
 import type { SweepCounts } from './sweep.ts'
+import { unpublishedLines } from './unpublished-report.ts'
+import type { UnpublishedReport } from './unpublished-report.ts'
 
 /** The rules a snapshot was made by: the built-in ones with those of the config, or none. */
 export type Profile = 'default' | 'off'
@@ -66,6 +68,7 @@ export interface Report {
   choices: Array<FieldCount & { rule: string }>
   /** The fields whose replacement is not valid for them. None, unless the rules have a mistake. */
   invalid: string[]
+  unpublished: UnpublishedReport
   /** The parts of content that nothing in the snapshot points at, by type: how many nothing refers to, and how many are held at another revision. */
   unreferenced: Array<{ type: string, unreferenced: number, revisions: number }>
   personal: PersonalField[]
@@ -73,8 +76,12 @@ export interface Report {
   keptByRule: FieldCount[]
   /** The fields a visitor reads on no resource, by type. */
   administratorOnly: Record<string, string[]>
+  /** The links that a visitor does not get, by type: how many resources lost some, and the names of those. */
+  administratorLinks: Array<{ type: string, resources: number, links: string[] }>
   /** The accounts by role, by their made-up names. */
   accounts: Record<string, string[]>
+  /** The roles that no kept account has. */
+  rolesWithoutAccount: string[]
   sweep: SweepCounts
   /** How many accounts that are not in the snapshot had their names and addresses looked for too. */
   accountsSearched: number
@@ -102,18 +109,24 @@ const kilobytes = (bytes: number): string => `${(bytes / 1000).toFixed(1)} kB`
 
 const leftText = (left: Record<string, number> = {}): string => Object.entries(left).filter(([, count]) => count).map(([reason, count]) => `${count} ${reason}`).join(', ')
 
-const typeSections = ({ types, leftByDefault, administratorOnly, unreferenced }: Report): string[][] => [
+/** The line on the links that a visitor does not get. */
+const linksLine = (left: Report['administratorLinks']): string => left.length
+  ? `Resources that lost links a visitor does not get: ${left.reduce((sum, { resources }) => sum + resources, 0)}. By type: ${left.map(({ type, resources, links }) => `${code(type)} ${resources} (${links.map(code).join(', ')})`).join(', ')}.`
+  : 'No resource lost a link that a visitor does not get.'
+
+const typeSections = ({ types, leftByDefault, administratorOnly, administratorLinks, unpublished, unreferenced }: Report): string[][] => [
   ['## Types', 'What was read of each type and what is in the snapshot. A resource counts once, in however many languages it is.',
     ...table(['Type', 'Action', 'Why', 'Read', 'A visitor reads', 'Kept', 'Left out', 'Unpublished and kept'], types.map(({ type, action, why, read, visible, kept, left, unpublished }) => [code(type), action, why, read ?? 'not read', visible, kept, leftText(left), unpublished]), 'No type was read.')],
   ['## Types left out by default', 'No rule names these types, and a visitor reads nothing of them. The setting beside each keeps it.',
     ...table(['Type', 'Read', 'Setting that keeps it'], leftByDefault.map(({ type, read, keepWith }) => [code(type), read, code(keepWith)]), 'None.')],
+  unpublishedLines(unpublished, table),
   ['## Parts that nothing refers to', 'A part of content, such as a paragraph, has no page of its own. Nothing in the snapshot refers to the first ones, so they may be removed from their page. The others are held at another revision than the one that is referred to, which can be an edit that is not published yet. The reader could read them all the same.',
     ...table(['Type', 'Nothing refers to', 'At another revision'], unreferenced.map(({ type, unreferenced: alone, revisions }) => [code(type), alone, revisions]), 'None.')],
   ['## Fields only an administrator reads', 'A visitor reads these fields on no resource. They are in the files.',
-    ...table(['Type', 'Fields'], Object.entries(administratorOnly).map(([type, fields]) => [code(type), fields.map(code).join(', ')]), 'None.')],
+    ...table(['Type', 'Fields'], Object.entries(administratorOnly).map(([type, fields]) => [code(type), fields.map(code).join(', ')]), 'None.'), linksLine(administratorLinks)],
 ]
 
-const fieldSections = ({ replaced, choices, invalid, personal, keptByRule, accounts }: Report): string[][] => [
+const fieldSections = ({ replaced, choices, invalid, personal, keptByRule, accounts, rolesWithoutAccount }: Report): string[][] => [
   ['## Read these: fields that were kept and look personal', 'The tool cannot tell what a text means. It counts the resources with a field that looks personal, by its name or by a value.',
     ...table(['Field', 'Why it looks personal', 'Resources'], personal.map(({ field, look, count }) => [code(field), LOOKS[look], count]), 'None.')],
   ['## Fields kept by a rule of the config', 'These have the values of the site.',
@@ -125,7 +138,8 @@ const fieldSections = ({ replaced, choices, invalid, personal, keptByRule, accou
   ['## Replacements that are not valid for their field', 'A made-up value has the form of the one it stands for, so this list is empty. A frontend can fail on a field that is in it, and the tool has a mistake.',
     ...list(invalid.map(code), 'None.')],
   ['## Accounts by role', 'A test can sign in as one of these.',
-    ...table(['Role', 'Accounts'], Object.entries(accounts).map(([role, names]) => [code(role), names.join(', ')]), 'No account to sign in as was kept.')],
+    ...table(['Role', 'Accounts'], Object.entries(accounts).map(([role, names]) => [code(role), names.join(', ')]), 'No account to sign in as was kept.'),
+    ...(rolesWithoutAccount.length ? [`No kept account has these roles: ${rolesWithoutAccount.map(code).join(', ')}. Put the internal id of one that does in \`sanitize.users.named\` to test as it.`] : [])],
 ]
 
 const sweepSection = ({ sweep, accountsSearched }: Report): string[] => ['## The search for replaced values', `${soughtLine(sweep)}.`, ...(accountsSearched ? [`Accounts that are not in the snapshot and whose names and addresses were looked for too: ${accountsSearched}.`] : []), ...hitsOf(sweep).flatMap(([outcome, places]) => [

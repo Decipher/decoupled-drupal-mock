@@ -9,6 +9,9 @@ import { SKIPPED } from '../site/client.ts'
 import { apart, CACHED } from './cache.ts'
 import type { RecordContext } from './context.ts'
 
+/** The file the reads are kept in, beside the dump. */
+const READS = 'reads.json.gz'
+
 /** An oracle line's account, where it starts with `@name`, and its request. */
 export const askedAs = (line: string): [string | undefined, string] => /^(?:@(\S+)\s+)?(.+)$/.exec(line)!.slice(1) as [string | undefined, string]
 
@@ -76,6 +79,20 @@ export const recordRequests = async (context: RecordContext, cookieFor?: (name: 
       if (plain.status === 403 || plain.status === 405) recorded[`GET ${pathname}`] = recorded[`GET ${pathname}`] || plain
     }
   }
-  context.snapshot.recordOracle('reads.json.gz', entries)
-  context.log(`${entries.length} oracle entries`)
+  context.snapshot.recordOracle(READS, entries)
+}
+
+/**
+ * Says how many of the oracle's reads are written. Sanitizing leaves some out, so it is for after that.
+ *
+ * @param context - The recording, once it holds all it will of them.
+ */
+export const logRequests = ({ options, snapshot, log }: Pick<RecordContext, 'options' | 'snapshot' | 'log'>): void => {
+  if (!options.oracle?.length) return
+  let count = 0
+  snapshot.revise((file, body) => {
+    if (file === READS) count = (body as unknown[]).length
+    return body
+  })
+  log(`${count} oracle entries`)
 }

@@ -74,6 +74,12 @@ const OPTIONS: Record<Command, Record<string, boolean>> = {
   teardown: { '--site-dir': true },
 }
 
+/** What to use for an option that another command has under another name. */
+const INSTEAD: Partial<Record<Command, Record<string, string>>> = {
+  setup: { '--plan': 'Use --print, which prints the script and runs nothing.' },
+  teardown: { '--plan': '`setup --print` says what to remove by hand, and runs nothing.' },
+}
+
 const isCommand = (word: string): word is Command => Object.hasOwn(OPTIONS, word)
 
 /** Whether a word is a path and not a command: it has a dot or a slash, or a file has its name. */
@@ -88,7 +94,10 @@ const readOptions = (words: string[], command: Command | undefined): Options => 
   }))
   for (const word of words) {
     const [name = '', value] = word.split(/=(.*)/s)
-    if (!Object.hasOwn(known, name)) throw new UsageError(`${command ? `\`${command}\` does not take the option` : 'Unknown option'} ${name}.`)
+    if (!Object.hasOwn(known, name)) {
+      const instead = command && INSTEAD[command]?.[name]
+      throw new UsageError(`${command ? `\`${command}\` does not take the option` : 'Unknown option'} ${name}.${instead ? ` ${instead}` : ''}`)
+    }
     if (known[name] && !value) throw new UsageError(`The option ${name} needs a value, as ${name}=<value>.`)
     // A switch with a value, such as `=false` or an empty one, would be taken for the switch being on.
     if (!known[name] && value !== undefined) throw new UsageError(`The option ${name} takes no value.`)

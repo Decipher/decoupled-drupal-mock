@@ -54,6 +54,45 @@ const viewPagesOf = (views: Resource[]): string[] => views.flatMap((view) => {
   return Object.values(attributes.display || {}).map((display) => display.display_plugin === 'page' ? display.display_options?.path : undefined).filter((path): path is string => !!path && !path.includes('%') && !path.startsWith('admin/')).map((path) => `/${path}`)
 })
 
+/** The paths of the resources themselves: every alias, then every system path. */
+const resourcePaths = (resources: Record<string, Resource[]>, log: RecordContext['log']): string[] => {
+  const aliases = Object.values(resources).flat().map((resource) => (resource.attributes as { path?: { alias?: string | null } } | undefined)?.path?.alias).filter((alias): alias is string => !!alias)
+  const nodes = systemPathsOf(log, resources, 'node--', '/node', 'drupal_internal__nid')
+  const terms = systemPathsOf(log, resources, 'taxonomy_term--', '/taxonomy/term', 'drupal_internal__tid')
+  // A Canvas page's own path, which Canvas answers with a redirect to its alias.
+  const canvasPages = systemPathsOf(log, resources, 'canvas_page--canvas_page', '/page', 'drupal_internal__id')
+  // The path every alias stands for, as a module can hide the id it is made from: Commerce API does a product's.
+  const aliased = (resources['path_alias--path_alias'] || []).map((alias) => (alias.attributes as { path?: string } | undefined)?.path).filter((path): path is string => !!path)
+  return [...aliases, ...nodes, ...terms, ...canvasPages, ...aliased]
+}
+
+/** The paths Decoupled Router is asked for in a language. */
+interface AskedPaths { prefixed: string[], paths: string[] }
+
+/** Some paths under a language's prefix, and without it too where the language is the default one. */
+const underPrefix = (own: string[], front: { prefixed: string[], unprefixed: string[] }, lang: string, isDefault: boolean): AskedPaths => {
+  const prefixed = [...front.prefixed, ...own.map((path) => `${lang}${path}`)]
+  // The default language answers unprefixed too, as a client asks for `/` or `/node/1`.
+  return { prefixed, paths: [...new Set([...prefixed, ...(isDefault && lang ? [...front.unprefixed, ...own] : [])])] }
+}
+
+const lookupOf = (path: string): string => `/router/translate-path?path=${encodeURIComponent(path)}`
+
+/** The lookups under a language's own prefix. The router answers there in that language, asked for a path with its prefix or without. */
+const ownLookups = ({ prefixed }: AskedPaths, lang: string): string[] => lang ? [...new Set([...prefixed, ...prefixed.map((path) => path === lang ? '/' : path.slice(lang.length))])].map((path) => `${lang}${lookupOf(path)}`) : []
+
+/**
+ * Every lookup that a language's router is asked for on account of some resources.
+ *
+ * @param resources - The resources, by type.
+ * @param reading - The language.
+ * @param defaultLanguage - The default language of the site.
+ */
+export const resourceLookups = (resources: Record<string, Resource[]>, { lang, langcode }: Pick<LanguageReading, 'lang' | 'langcode'>, defaultLanguage: string): string[] => {
+  const asked = underPrefix(resourcePaths(resources, () => undefined), { prefixed: [], unprefixed: [] }, lang, langcode === defaultLanguage)
+  return [...asked.paths.map(lookupOf), ...ownLookups(asked, lang)]
+}
+
 /**
  * The paths Decoupled Router is asked for in a language: every resource's alias, every node's and term's system path,
  * the pages views give, and the front page.
@@ -64,21 +103,8 @@ const viewPagesOf = (views: Resource[]): string[] => views.flatMap((view) => {
  * @param log - Takes a line for each resource with no id to ask by.
  * @returns The paths under the language's prefix, and all of them with the unprefixed ones the default language answers.
  */
-export const routerPaths = (resources: Record<string, Resource[]>, lang: string, isDefault: boolean, log: RecordContext['log'] = () => undefined): { prefixed: string[], paths: string[] } => {
-  const aliases = Object.values(resources).flat().map((resource) => (resource.attributes as { path?: { alias?: string | null } } | undefined)?.path?.alias).filter((alias): alias is string => !!alias)
-  const nodes = systemPathsOf(log, resources, 'node--', '/node', 'drupal_internal__nid')
-  const terms = systemPathsOf(log, resources, 'taxonomy_term--', '/taxonomy/term', 'drupal_internal__tid')
-  // A Canvas page's own path, which Canvas answers with a redirect to its alias.
-  const canvasPages = systemPathsOf(log, resources, 'canvas_page--canvas_page', '/page', 'drupal_internal__id')
-  // The path every alias stands for, as a module can hide the id it is made from: Commerce API does a product's.
-  const aliased = (resources['path_alias--path_alias'] || []).map((alias) => (alias.attributes as { path?: string } | undefined)?.path).filter((path): path is string => !!path)
-  const systemPaths = [...nodes, ...terms, ...canvasPages, ...aliased]
-  const viewPages = viewPagesOf(resources['view--view'] || [])
-  const prefixed = [lang || '/', `${lang}/node`, ...aliases.map((alias) => `${lang}${alias}`), ...systemPaths.map((path) => `${lang}${path}`), ...viewPages.map((path) => `${lang}${path}`)]
-  // The default language answers unprefixed too, as a client asks for `/` or `/node/1`.
-  const unprefixed = isDefault && lang ? ['/', '/node', ...aliases, ...systemPaths, ...viewPages] : []
-  return { prefixed, paths: [...new Set([...prefixed, ...unprefixed])] }
-}
+export const routerPaths = (resources: Record<string, Resource[]>, lang: string, isDefault: boolean, log: RecordContext['log'] = () => undefined): AskedPaths =>
+  underPrefix([...resourcePaths(resources, log), ...viewPagesOf(resources['view--view'] || [])], { prefixed: [lang || '/', `${lang}/node`], unprefixed: ['/', '/node'] }, lang, isDefault)
 
 /**
  * Records Decoupled Router's answer for every path of a language.
@@ -90,16 +116,15 @@ export const routerPaths = (resources: Record<string, Resource[]>, lang: string,
  */
 export const recordRouter = async (context: RecordContext, { langcode, lang, resources }: LanguageReading, hidesPath: (type: string) => boolean = () => false): Promise<string[]> => {
   const { log } = context
-  const { prefixed, paths } = routerPaths(Object.fromEntries(Object.entries(resources).filter(([type]) => !hidesPath(type))), lang, langcode === context.options.defaultLanguage, log)
-  log(`${langcode}: ${paths.length} router lookups`)
-  for (const path of paths) await record(context, `/router/translate-path?path=${encodeURIComponent(path)}`)
-  // Under a language's prefix the router answers in that language, asked for the path with its prefix or without.
+  const asked = routerPaths(Object.fromEntries(Object.entries(resources).filter(([type]) => !hidesPath(type))), lang, langcode === context.options.defaultLanguage, log)
+  log(`${langcode}: ${asked.paths.length} router lookups`)
+  for (const path of asked.paths) await record(context, lookupOf(path))
   if (lang) {
-    const own = [...new Set([...prefixed, ...prefixed.map((path) => path === lang ? '/' : path.slice(lang.length))])]
+    const own = ownLookups(asked, lang)
     log(`${langcode}: ${own.length} router lookups under ${lang}`)
-    for (const path of own) await record(context, `${lang}/router/translate-path?path=${encodeURIComponent(path)}`)
+    for (const path of own) await record(context, path)
   }
-  return paths
+  return asked.paths
 }
 
 /** Records each menu, as JSON:API Menu Items and as linksets. */

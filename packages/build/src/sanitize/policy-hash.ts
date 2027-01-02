@@ -3,6 +3,7 @@
 import { createHash } from 'node:crypto'
 import { FIELD_RULES } from './field-rules.ts'
 import type { Policy } from './policy.ts'
+import { NODE_ACCESS_PROJECTS, RULE_TABLES, settledSetting } from './unpublished.ts'
 
 /** Some pairs in the order of their names. */
 const sorted = <T>(pairs: Array<[string, T]>): Array<[string, T]> => [...pairs].sort(([a], [b]) => a < b ? -1 : 1)
@@ -23,6 +24,10 @@ export const policyHash = (policy: Policy | undefined, fieldRules = FIELD_RULES)
     files: { hashNames: policy.files.hashNames },
     unreferenced: policy.unreferenced,
     unreferencedRevisions: policy.unreferencedRevisions,
+    unpublished: settledSetting(policy.unpublished),
+    unpublishedWithNodeAccess: policy.unpublishedWithNodeAccess,
+    reading: RULE_TABLES,
+    nodeAccess: NODE_ACCESS_PROJECTS,
     defaults: policy.defaults.map(({ types, action, kind, shapes }) => ({ types, action, kind, shapes })),
     defaultFields: fieldRules,
   } : { profile: 'off' }

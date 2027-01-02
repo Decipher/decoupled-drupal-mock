@@ -8,6 +8,7 @@ import type { SendOptions, SiteAnswer, SiteClient } from '../site/client.ts'
 import { SiteError } from '../site/errors.ts'
 import { NO_ANSWER } from './context.ts'
 import type { RecordContext } from './context.ts'
+import { nameOf } from './places.ts'
 import { reasonOf, saidBy } from './site-reason.ts'
 
 /** What `collect` gives for a type it could read none of, past a page the site cannot serve. No status says that. */
@@ -57,7 +58,7 @@ export const getInTime = async (client: SiteClient, path: string, headers: Recor
  * That is a guess: an entity type can have an order of its own, such as by weight.
  */
 const afterPage = (first: string[], resources: Resource[]): Resource[] => {
-  const name = (resource: Resource): string => String((resource.attributes as { drupal_internal__id?: unknown } | undefined)?.drupal_internal__id ?? '')
+  const name = (resource: Resource): string => nameOf(resource) ?? ''
   const places = new Map(first.map((id, index) => [id, index]))
   const placeOf = ({ id }: Resource): number => places.get(id) ?? first.length
   return resources.sort((a, b) => placeOf(a) - placeOf(b) || (name(a) < name(b) ? -1 : name(a) > name(b) ? 1 : 0))
@@ -76,6 +77,12 @@ const checkLanguage = (page: SiteAnswer, path: string, langcode: string, headers
   if (page.status !== 200 || !answered || answered === langcode || headers.cookie) return
   const advice = headers.authorization ? 'Give the account the build reads as no preferred language' : 'Put URL detection first in the site\'s language detection'
   throw new SiteError(`GET ${path} answered the build in ${answered}, not ${langcode}. ${advice}, and build again.`)
+}
+
+/** The ids of what a page omits. */
+export const omittedOn = ({ meta }: Document): string[] => {
+  const left = (meta?.omitted as { links?: Record<string, { href: string }> } | undefined)?.links || {}
+  return Object.entries(left).flatMap(([key, item]) => key !== 'help' && item?.href ? [item.href.split('/').pop()!] : [])
 }
 
 /**
@@ -148,8 +155,7 @@ export const collect = async (context: Pick<RecordContext, 'client' | 'log' | 'p
     }
     first = false
     resources.push(...(document.data as Resource[]))
-    const left = (document.meta?.omitted as { links?: Record<string, { href: string }> } | undefined)?.links || {}
-    for (const [key, item] of Object.entries(left)) if (key !== 'help' && item?.href) omitted.add(item.href.split('/').pop()!)
+    for (const id of omittedOn(document)) omitted.add(id)
     const link = document.links?.next
     next = link ? pathOf(link.href) : undefined
     if (byId) {

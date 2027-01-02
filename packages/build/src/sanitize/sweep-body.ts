@@ -1,10 +1,11 @@
 // Takes the sweep through a whole body: which strings of it are looked at, and the place each hit is counted under.
-import type { Resource } from 'decoupled-drupal-mock'
+import type { Access, Resource } from 'decoupled-drupal-mock'
 import { freeKey, isFields, isIdentifier, isResource } from './document.ts'
 import type { Fields } from './document.ts'
 import { printed } from './looks.ts'
 import { isMachineName, plainName } from './names.ts'
 import type { Part, Sweeper } from './sweep.ts'
+import type { ReadingRules } from './unpublished.ts'
 
 /** What the sweep has to know of a resource. */
 export interface SweepRules {
@@ -87,4 +88,18 @@ export const sweepBody = (body: unknown, place: string, { sweeper, isConfig, kee
     })) as unknown as Resource
   }
   return sweep(body, place, 'content')
+}
+
+/**
+ * A copy of what a visitor may read of each type, swept but for the rules beside it for who reads what is unpublished.
+ * Those name permissions, which are the site's own words, and an account can be called the same.
+ *
+ * @param body - The record of one language.
+ * @param rules - The sweeper, and what it passes over.
+ */
+export const sweepAccess = (body: Record<string, Access & { unpublished?: ReadingRules }>, rules: SweepRules): Record<string, Access> => {
+  const governing = Object.values(body).map(({ unpublished }) => unpublished)
+  const swept = sweepBody(Object.fromEntries(Object.entries(body).map(([type, { unpublished: _, ...access }]) => [type, access])), 'access', rules) as Record<string, Access>
+  // By its place, as the sweep keeps the order.
+  return Object.fromEntries(Object.entries(swept).map(([type, access], index) => [type, governing[index] ? { ...access, unpublished: governing[index] } : access]))
 }

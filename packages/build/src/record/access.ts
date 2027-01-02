@@ -8,6 +8,7 @@ import { SiteError } from '../site/errors.ts'
 import type { LanguageReading, RecordContext } from './context.ts'
 import { excluded } from './exclude.ts'
 import { collect } from './pages.ts'
+import { takeAccountCopies } from './phantoms.ts'
 
 /** A JSON:API filter that every resource with a value at a path passes. */
 export const isNotNull = (path: string): string => `filter%5Bdecoupled_drupal_mock%5D%5Bcondition%5D%5Bpath%5D=${encodeURIComponent(path)}&filter%5Bdecoupled_drupal_mock%5D%5Bcondition%5D%5Boperator%5D=IS%20NOT%20NULL`
@@ -60,13 +61,16 @@ export const accessTo = async (context: RecordContext, langcode: string, href: s
   const seen = answer.filter((resource) => !excluded(resource, context.exclusion))
   const ids = new Set(seen.map((resource) => resource.id))
   const unseen = full.filter((resource) => !ids.has(resource.id))
-  if (unseen.length) entry.visible = [...ids]
+  const reading = context.languages[langcode]
+  // A phantom is refused to a reader unless it is named here.
+  const phantoms = reading?.phantom[href]
+  if (unseen.length || (phantoms?.size && seen.some(({ id }) => phantoms.has(id)))) entry.visible = [...ids]
   // A field the administrator reads and the reader does not, such as revision_log.
   const names = fieldNames(seen)
   const hidden = [...fieldNames(full)].filter((name) => !names.has(name))
   if (hidden.length && seen.length) entry.hidden = hidden
   // A field the reader reads of some resources and not of others, such as an address its owner alone reads.
-  const byId = new Map(full.map((resource) => [resource.id, resource]))
+  const byId = new Map([...full.map((resource) => [resource.id, resource] as const), ...reading?.copies[href] ?? []])
   for (const resource of seen) {
     const own = fieldNames([resource])
     const withheld = [...fieldNames([byId.get(resource.id) ?? resource])].filter((name) => !own.has(name) && !hidden.includes(name))
@@ -93,7 +97,13 @@ export const accessOf = async (context: RecordContext, reading: LanguageReading,
   const read: Record<string, Access> = {}
   for (const [type, resources] of Object.entries(reading.listed)) {
     const { href } = reading.links[type]!
-    const entry = await accessTo(context, reading.langcode, href, resources.filter((resource) => !reading.phantom[href]?.has(resource.id)), headers)
+    let seen: Resource[] = []
+    const entry = await accessTo(context, reading.langcode, href, resources.filter((resource) => !reading.phantom[href]?.has(resource.id)), headers, async (omitted) => {
+      const answer = await collect(context, reading.langcode, href, headers, omitted)
+      if (typeof answer !== 'number') seen = answer
+      return answer
+    })
+    takeAccountCopies(context, reading, type, href, seen)
     if (entry) read[type] = entry
     // Which of the fields a visitor may not filter by the account may not either.
     for (const field of reading.filters[type]?.refused || []) {

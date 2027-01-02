@@ -1,10 +1,8 @@
 /** The `snapshot` block of a manifest: how the snapshot was made, and nothing of the site it was made from. */
 
 import { afterEach, describe, expect, it } from 'vitest'
-import { createDrupal } from 'decoupled-drupal-mock'
-import type { Dump, Manifest } from 'decoupled-drupal-mock'
+import type { Manifest } from 'decoupled-drupal-mock'
 import { main } from '../src/cli'
-import { namesOnlyInDebug } from '../src/record/omissions'
 import { DEFAULTS } from '../src/sanitize/defaults'
 import { FIELD_RULES } from '../src/sanitize/field-rules'
 import { createPolicy } from '../src/sanitize/policy'
@@ -40,7 +38,7 @@ describe('the snapshot block', () => {
       access: 'administrator',
       readOnly: true,
       sanitize: {
-        sanitized: true, profile: 'default', policy: HASH, unpublished: 'kept', users: 'referenced',
+        sanitized: true, profile: 'default', policy: HASH, unpublished: 'roles', unpublishedWithNodeAccess: 'drop', users: 'referenced',
         types: { 'acme_ledger--entry': 'drop', 'consumer--consumer': 'drop', 'key--key': 'drop', 'node--page': 'permitted', 'user--user': 'keep' },
       },
       files: 'bundle',
@@ -121,19 +119,6 @@ describe('what a read without drush lacks', () => {
     const { drupal, lacks } = await learned({}, { jsonapiDebug: true })
     expect(drupal.jsonapiDebug).toBe(true)
     expect(lacks).toEqual(['phantomConfig', 'languageDetection'])
-  })
-
-  it.each(['10.5.9', '10.6.23', '10.6.24', '10.7.0', '11.3.12', '11.4.14', '11.4.15', '11.5.0', '11.5.1', '11.5.1-dev', '11.6.0', '12.0.0', '12.0.1', '12.1.0', '13.0.0', '9.5.11', '11', 'x'])('is asked of the releases that the mock takes to be quiet: %s', (core) => {
-    const dump = {
-      manifest: { preset: 'p', drupal: { core, profile: 'x', modules: {} }, built: '', origin: 'https://drupal.test', languages: { en: '' }, defaultLanguage: 'en', files: {} },
-      index: { en: { links: { 'node--page': { href: 'https://drupal.test/jsonapi/node/page' } } } },
-      resources: { en: { 'node--page': [{ type: 'node--page', id: 'a', attributes: {} }, { type: 'node--page', id: 'b' }] } },
-      recorded: {},
-      access: { en: { 'node--page': { omitted: ['b'], phantom: ['b'] } } },
-    } as unknown as Dump
-    const { body } = createDrupal(dump, { baseUrl: 'https://drupal.test' }).handle('GET', '/jsonapi/node/page')
-    expect((body as { data: unknown[] }).data).toHaveLength(1)
-    expect(namesOnlyInDebug(core)).toBe(!(body as { meta?: unknown }).meta)
   })
 })
 

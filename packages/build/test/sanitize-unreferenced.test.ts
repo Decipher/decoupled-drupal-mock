@@ -18,7 +18,7 @@ const part = (id: string, revision: number, more: Record<string, unknown> = {}, 
   resource('paragraph--note', id, { drupal_internal__revision_id: revision, parent_id: '1', parent_type: 'node', status: true, ...more }, relationships)
 const parts = (...data: unknown[]) => ({ field_parts: { data } })
 
-const find = (resources: Resource[], holds?: (type: string) => boolean) => {
+const find = (resources: Resource[], holds?: (part: Resource) => boolean) => {
   const { unreferenced, revisions } = findUnreferenced(resources, childTypes(resources), holds)
   return { unreferenced: [...unreferenced], revisions: [...revisions] }
 }
@@ -74,7 +74,7 @@ describe('what nothing points at', () => {
   it('counts a type that is kept whole as one that points', () => {
     const resources = [resource('box--box', 'b', { parent_id: '1', parent_type: 'node' }, parts(at('paragraph--note', 'p', 1))), part('p', 1)]
     expect(find(resources).unreferenced).toEqual(['box--box:b', 'paragraph--note:p'])
-    expect(find(resources, (type) => type === 'box--box').unreferenced).toEqual(['box--box:b'])
+    expect(find(resources, ({ type }) => type === 'box--box').unreferenced).toEqual(['box--box:b'])
   })
 })
 
@@ -108,12 +108,13 @@ const recordWith = async (sanitize: Record<string, unknown> = {}, options = {}) 
 describe('a recording of a site with parts that nothing points at', () => {
   it('keeps them, counts them by type and warns of them, without a value or an id', async () => {
     const { notes, accounts, json, markdown, block, out } = await recordWith()
-    expect(notes).toEqual(['used', 'gone', 'draft', 'edited', 'below', 'of-account'])
+    // The draft goes as no reading rule covers a paragraph.
+    expect(notes).toEqual(['used', 'gone', 'edited', 'below', 'of-account'])
     expect(accounts).toEqual(['gone-writer', 'writer'])
-    expect(json.unreferenced).toEqual([{ type: 'paragraph--note', unreferenced: 2, revisions: 1 }])
-    expect(json.warnings).toContainEqual(expect.stringMatching(/^Parts of content that nothing in the snapshot refers to: 2\. Parts at another revision than the one that is referred to: 1\..*`sanitize\.unreferenced`/))
-    expect(markdown).toContain('| `paragraph--note` | 2 | 1 |')
-    expect(out).toContain('Parts of content that nothing kept refers to: 2 kept. At another revision than the one that is referred to: 1 kept.')
+    expect(json.unreferenced).toEqual([{ type: 'paragraph--note', unreferenced: 1, revisions: 1 }])
+    expect(json.warnings).toContainEqual(expect.stringMatching(/^Parts of content that nothing in the snapshot refers to: 1\. Parts at another revision than the one that is referred to: 1\..*`sanitize\.unreferenced`/))
+    expect(markdown).toContain('| `paragraph--note` | 1 | 1 |')
+    expect(out).toContain('Parts of content that nothing kept refers to: 1 kept. At another revision than the one that is referred to: 1 kept.')
     for (const text of [markdown, JSON.stringify(json.unreferenced)]) expect(text).not.toMatch(/Beans|gone|edited/)
     expect(block).not.toHaveProperty('unreferenced')
   })
@@ -133,18 +134,18 @@ describe('a recording of a site with parts that nothing points at', () => {
     expect(recorded()).not.toHaveProperty(['GET /jsonapi/gone'])
     expect(reads().map(({ request }) => request)).toEqual(['/jsonapi/node/page/a'])
     expect(json.unreferenced).toEqual([{ type: 'paragraph--note', unreferenced: 0, revisions: 1 }])
-    expect(json.types.find(({ type }) => type === 'paragraph--note')).toMatchObject({ read: 6, kept: 4, left: { 'that nothing refers to': 2 }, unpublished: 0 })
+    expect(json.types.find(({ type }) => type === 'paragraph--note')).toMatchObject({ read: 6, kept: 4, left: { 'that nothing refers to': 1, 'unpublished, and no rule covers the type': 1 }, unpublished: 0 })
     expect(block).toMatchObject({ unreferenced: 'drop' })
-    expect(out).toContain('Parts of content that nothing kept refers to: 2 left out, 0 kept. At another revision than the one that is referred to: 1 kept.')
+    expect(out).toContain('Parts of content that nothing kept refers to: 1 left out, 0 kept. At another revision than the one that is referred to: 1 kept.')
   })
 
   it('leaves out the ones at another revision, and empties what refers to them', async () => {
     const { notes, json, resources, everything, block } = await recordWith({ unreferencedRevisions: 'drop' })
-    expect(notes).toEqual(['used', 'gone', 'draft', 'below', 'of-account'])
+    expect(notes).toEqual(['used', 'gone', 'below', 'of-account'])
     expect(everything()).not.toContain(PENDING)
     expect(resources('node--page')![0]!.relationships!.field_parts!.data).toEqual([at('paragraph--note', 'used', 1)])
     // What only the one that is left out led to stays, and is counted.
-    expect(json.unreferenced).toEqual([{ type: 'paragraph--note', unreferenced: 4, revisions: 0 }])
+    expect(json.unreferenced).toEqual([{ type: 'paragraph--note', unreferenced: 3, revisions: 0 }])
     expect(block).toMatchObject({ unreferencedRevisions: 'drop' })
   })
 
@@ -185,7 +186,7 @@ describe('a recording of a site with parts that nothing points at', () => {
     for (const text of ['Beans today', LEFT, PENDING, BELOW]) expect(everything()).not.toContain(text)
     expect(json.unreferenced).toEqual([])
     const kept = await recordWith({ fields: { [rule]: 'null' } })
-    expect(kept.json.unreferenced).toEqual([{ type: 'paragraph--note', unreferenced: 5, revisions: 0 }])
+    expect(kept.json.unreferenced).toEqual([{ type: 'paragraph--note', unreferenced: 4, revisions: 0 }])
     expect((await recordWith({ unreferenced: 'drop', fields: { [rule]: 'keep' } })).notes).toEqual(['used', 'edited', 'below', 'of-account'])
   })
 

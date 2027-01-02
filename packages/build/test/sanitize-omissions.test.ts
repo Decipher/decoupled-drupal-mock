@@ -56,6 +56,18 @@ describe('a resource that Drupal names and nobody reads', () => {
     expect(resources('node--page')!.at(-1)).toEqual({ type: 'node--page', id: 'unread' })
   })
 
+  it('is one like any other where a visitor reads it and the administrator does not', async () => {
+    const first = `${PAGE}?page%5Blimit%5D=50`
+    const seen = resource('node--page', 'unread', { drupal_internal__nid: 9, status: true, title: 'Open' })
+    const more = { ...site.more, [first]: (admin: boolean) => ({ body: admin ? { data: [a], meta: omitted(`${PAGE}/unread`) } : { data: [a, seen] } }) }
+    const recording = await recordSiteOf({ ...site, more }, { ...config, languages: { en: '' } }, { requests: [] })
+    expect(recording.code, recording.out.join('\n')).toBe(0)
+    expect(recording.resources('node--page')!.map(({ id, attributes }) => [id, attributes?.title])).toEqual([['a', undefined], ['unread', 'Open']])
+    expect(recording.access()['node--page']).toMatchObject({ visible: ['a', 'unread'], phantom: ['unread'] })
+    // The block is the only one whose data is lacking.
+    expect(recording.report()!.json.lacks).toContainEqual(expect.stringContaining('JSON:API names and does not give: 1.'))
+  })
+
   it('is counted in the report, apart from those that were read', async () => {
     const { json, markdown } = (await run()).report()!
     expect(json.types.find(({ type }) => type === 'node--page')).toMatchObject({ read: 3, left: { 'published and hidden from visitors': 1, unpublished: 0, 'named by Drupal and read by nobody': 1 } })

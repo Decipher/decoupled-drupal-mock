@@ -21,12 +21,13 @@ Start with the fields that were kept and look personal. The tool goes by the nam
 | Section of the report                     | What to do with it                                                                                              |
 | ----------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
 | Types left out by default                 | Copy the setting beside a type to keep it                                                                       |
+| Unpublished content                       | Check that whoever gets the snapshot may read it, and what the rules can't tell                                 |
 | Parts that nothing refers to              | Check them for a text that was removed or not published yet, or [leave them out](#parts-that-nothing-refers-to) |
 | Fields only an administrator reads        | Check that whoever gets the snapshot may read them                                                              |
 | Fields kept by a rule of the config       | Check that each is meant to be shared                                                                           |
 | Choices that were kept                    | Set a field to `null` if its choice says too much                                                               |
 | Replacements that are not valid           | Expect none. One that is listed is a mistake in the tool                                                        |
-| Accounts by role                          | Pick an account that a test signs in as                                                                         |
+| Accounts by role                          | Pick an account that a test signs in as, or name one for a role that none has                                   |
 | The search for replaced values            | Look at what was left in configuration, file names and longer words                                             |
 | References to what is not in the snapshot | Know that the ids of drafts are in the files                                                                    |
 
@@ -46,7 +47,8 @@ A recording that takes the place of an earlier one takes the place of its report
       "sanitized": true,
       "profile": "default",
       "policy": "5f0c…",
-      "unpublished": "kept",
+      "unpublished": "roles",
+      "unpublishedWithNodeAccess": "drop",
       "users": "referenced",
       "types": { "node--page": "permitted", "user--user": "keep" }
     },
@@ -57,7 +59,7 @@ A recording that takes the place of an earlier one takes the place of its report
 }
 ```
 
-`policy` is a hash of the rules, those of the config and the built-in ones together. Snapshots with the same hash were made by the same rules. `anonymise` is there as `false` when the accounts have their real names and addresses, and `hashNames` when the public files have their real names. `unreferenced` and `unreferencedRevisions` are there when they leave [parts](#parts-that-nothing-refers-to) out. A preset has no such block.
+`policy` is a hash of the rules, those of the config and the built-in ones together. Snapshots with the same hash were made by the same rules. `anonymise` is there as `false` when the accounts have their real names and addresses, and `hashNames` when the public files have their real names. `unpublished` and `unpublishedWithNodeAccess` are the settings for [unpublished content](#unpublished-content), with the alternatives that the config adds. `unpublished` is `kept` in a snapshot that isn't sanitized, which has no rules for it. `unreferenced` and `unreferencedRevisions` are there when they leave [parts](#parts-that-nothing-refers-to) out. A preset has no such block.
 
 `files` is the [mode](#public-files) the public files were kept in. When the config limits them, `limits` has the limits under `files`.
 
@@ -80,7 +82,7 @@ It prints how many it found by file, type and field, and never a value:
 - An email address outside `example.com`. The made-up ones are there, so a real one there is not counted either.
 - A value under a key that names a secret, as [Configuration](#configuration) lists them.
 - What looks like a telephone number.
-- An IP address outside the ranges for documentation.
+- An IP address. Loopback addresses, `0.0.0.0` and the ranges for documentation are nobody's, so they do not count. One in a private range does.
 
 With `--strict` it exits with 3 when it finds any, so a pipeline can stop before a snapshot is published. It exits with 1 for a folder that lacks its manifest or a file.
 
@@ -249,16 +251,81 @@ The config changes what happens to a type or a field:
 
 Each resource type gets one of four actions:
 
-| Action      | What a snapshot keeps                           |
-| ----------- | ----------------------------------------------- |
-| `keep`      | What was read, all of it                        |
-| `permitted` | What a visitor reads, and unpublished resources |
-| `seen`      | What a visitor reads                            |
-| `drop`      | Nothing                                         |
+| Action      | What a snapshot keeps                                                                 |
+| ----------- | ------------------------------------------------------------------------------------- |
+| `keep`      | What was read, all of it                                                              |
+| `permitted` | What a visitor reads, and [unpublished content](#unpublished-content) that has a rule |
+| `seen`      | What a visitor reads                                                                  |
+| `drop`      | Nothing                                                                               |
 
 A rule that matches nothing on the site is named at the end of the run, as it can be a misspelt one. A rule for a field of a type that has no resources is not, as nothing tells what fields it has. A type that is never read cannot be turned on. A rule to keep one stops the run before it sends a request.
 
 With `--strict` a rule that matched nothing stops the run too, with exit code 3 and before a file is written. So does a replaced value that is left in configuration, in the folder of a file or inside a longer word.
+
+### Unpublished content
+
+A frontend is also built for the people who write the content. So a snapshot that was read as an administrator keeps unpublished nodes, media, content blocks and taxonomy terms. With them it has the rules for who reads one on the site. **Whoever opens the files can read all of it**, whatever the rules say. Leave it out when a page may not be known before its date.
+
+`sanitize.unpublished` says what happens to it:
+
+- **`"roles"`** is the default and keeps it with the rules.
+- **`"drop"`** leaves it out.
+- **An object** adds to the rules, for a module that has a permission of its own.
+
+```json
+{
+  "sanitize": {
+    "unpublished": {
+      "node": {
+        "read": [{ "permissions": ["access content", "view any article drafts"] }],
+        "listed": []
+      }
+    }
+  }
+}
+```
+
+The keys are entity types and not resource types. `read` says who reads a resource directly, such as by its id. `listed` says who still finds it in a list that is filtered, or sorted by anything but its id. An account needs every permission of one alternative. With `"own": true` it also has to be the author. The built-in alternatives stay, and the config cannot take one away.
+
+Unpublished content of any other type is left out, as no rule says who reads it. The report names those types. That goes for a type that the site has renamed too. The action `keep` on a type keeps it without a rule.
+
+A type that a visitor reads nothing of is left out whole, with its unpublished content. The report names those that have any, with how many of their resources it is: `node--order (2 of 3)`. Set such a type to `permitted` to have it follow `sanitize.unpublished`:
+
+```json
+{ "sanitize": { "unpublished": "roles", "types": { "node--order": "permitted" } } }
+```
+
+For now the mock doesn't go by the rules. It shows an unpublished resource to any account that signs in.
+
+A resource can be published in one language and unpublished in another. Both copies stay then, with every setting. A type set to `drop` has neither.
+
+The rules are Drupal's own, taken from the answers of Drupal 11.5.1. The ones for `view any unpublished content` are used when the site has Content Moderation. That is a core module, so no lock file tells. The recorder goes by the module list, the configuration, the `moderation_state` of the content and the permissions of the roles.
+
+#### The parts of unpublished content
+
+A paragraph of a draft is published itself. A visitor can't read it all the same, as Paragraphs gives a paragraph the access of its parent. The snapshot keeps such a part with the draft, and the parts below it too. It follows the relationships of the draft, and what counts as a [part](#parts-that-nothing-refers-to) is told in the same way as for the parts that nothing refers to.
+
+**The snapshot has no rule for who reads a part.** The rules can refuse an account the draft, and the account can still get a part of it by its id. The report counts these parts by type, and the run warns of them.
+
+A part is left out in these cases:
+
+- **The draft is left out.** `"unpublished": "drop"` leaves out the parts of every draft, even where a rule keeps the type of the draft.
+- **Its type is left out by a rule.** Set the type of a part to `seen` or `drop` to keep a draft without it.
+- **It is unpublished itself.** No rule covers the type of a part.
+- **A page that visitors read has it too.** The visitor could not read it there, so the draft is not the reason.
+- **Its type is hidden on the site.** That is so when visitors read none of the type, and a page that they read has one.
+
+When only drafts have a type, nothing tells whether the site hides that type by a permission of its own. Its parts are then kept. Set the type to `drop` when they are not to be shared.
+
+A page, an account or a file that a draft refers to is no part, so it is kept or left out as without the draft. A part that only a text of the draft names, such as an embedded one, is not followed.
+
+#### Beside a node access module
+
+Group, Domain and some other modules decide who reads a node in their own way. A snapshot can't hold their rules. When the module list names one, unpublished nodes are left out and the run goes on. `"unpublishedWithNodeAccess": "keep"` under `sanitize` keeps them with the built-in rules, and so does the action `keep` on a node type. The mock can then show a node to an account that the site refuses.
+
+A config with an empty `drupal.modules` and no `composerDir` gives nothing to check. The nodes are kept then, and the run warns of it.
+
+The modules it knows are `content_access`, `domain`, `forum_access`, `group`, `node_view_permissions`, `nodeaccess`, `permissions_by_term`, `private_content`, `tac_lite`, `unpublished_node_permissions` and `view_unpublished`. The list says what is installed, which is not always turned on.
 
 ### Parts that nothing refers to
 
@@ -273,7 +340,7 @@ The report counts both by type, and warns when there are any. They stay unless t
 ```
 
 - **`unreferenced`** is for a part that nothing kept refers to, or that only such a part refers to. No page loses anything without it.
-- **`unreferencedRevisions`** is for a part that is only referred to at another revision than the one the snapshot holds. The page loses that part, as the snapshot doesn't have the revision that the page shows.
+- **`unreferencedRevisions`** is for a part that is only referred to at another revision than the one the snapshot holds. The page loses that part, as the snapshot doesn't have the revision that the page shows. When it was kept for a draft, the parts below it go as well.
 
 A type is one of parts when something refers to it at a revision, as Entity Reference Revisions does. So is one whose resources have a `parent_id` and a `parent_type`. A type with a `path` never is, so a page that nothing links to is not counted. A UUID in a field counts as a reference too, such as the one of an embedded part.
 
@@ -293,9 +360,9 @@ The run warns that the snapshot is a full copy of what the reader could read. [I
 
 ### The built-in rules
 
-A rule in the config comes first and this table is next. A type that is in neither takes the fallback. That is `drop` when a visitor reads nothing of the type, unless all of it is unpublished. Otherwise it is `permitted`.
+A rule in the config comes first and this table is next. A type that is in neither takes the fallback. That is `drop` when a visitor reads nothing of the type, unless all of it is unpublished or a kept draft has parts of the type. Otherwise it is `permitted`.
 
-An unpublished resource is kept so that a frontend can be built for the people who edit it. For now the mock shows one to any account that signs in, and the files hold it for whoever opens them. A resource that is published and hidden from visitors is left out.
+[Unpublished content](#unpublished-content) is kept where a rule says who reads it. A resource that is published and hidden from visitors is left out, unless it is [a part of unpublished content](#the-parts-of-unpublished-content).
 
 What is dropped is in no collection and no recorded answer, and a relationship to it is emptied. References to an entity that nobody could read are left as Drupal wrote them, unless Drupal named it.
 

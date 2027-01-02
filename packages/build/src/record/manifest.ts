@@ -1,15 +1,14 @@
 /** The last file of a recording: the manifest, which names every other one. It decides nothing that is recorded. */
 
 import type { Manifest } from 'decoupled-drupal-mock'
-import { DUMP_FORMAT } from 'decoupled-drupal-mock'
+import { DUMP_FORMAT, omitsQuietly } from 'decoupled-drupal-mock'
 import { NEVER_READ } from '../sanitize/defaults.ts'
 import { matches } from '../sanitize/names.ts'
-import type { Action, UsersKept } from '../sanitize/policy.ts'
+import type { Action, PartsKept, Policy, UsersKept } from '../sanitize/policy.ts'
 import { policyHash } from '../sanitize/policy-hash.ts'
 import type { Profile } from '../sanitize/report.ts'
 import { tool } from '../version.ts'
 import type { RecordContext } from './context.ts'
-import { namesOnlyInDebug } from './omissions.ts'
 import type { FilesConfig, FilesMode } from './public-files.ts'
 import { typesOf } from './report.ts'
 
@@ -31,8 +30,10 @@ export interface SnapshotBlock {
     profile: Profile
     /** The hash of the rules, from `policyHash`. */
     policy: string
-    /** What is done with unpublished resources. No setting changes it yet: a type that is `permitted` or `keep` has them. */
-    unpublished: 'kept'
+    /** The setting for unpublished content, with the alternatives that the config adds. It is `kept` where nothing is sanitized, as there is no rule then. */
+    unpublished: Policy['unpublished'] | 'kept'
+    /** The setting for unpublished nodes where another module decides who reads a node. */
+    unpublishedWithNodeAccess?: PartsKept
     /** Which accounts are kept. */
     users: UsersKept
     /** Set when a sanitized snapshot has the real names and addresses of its accounts. */
@@ -73,7 +74,8 @@ const sanitizeOf = (context: RecordContext): SnapshotBlock['sanitize'] => {
     sanitized: true,
     profile: 'default',
     policy: policyHash(policy),
-    unpublished: 'kept',
+    unpublished: policy.unpublished,
+    unpublishedWithNodeAccess: policy.unpublishedWithNodeAccess,
     users: policy.users.keep,
     ...(policy.users.anonymise ? {} : { anonymise: false }),
     ...(policy.files.hashNames ? {} : { hashNames: false }),
@@ -104,7 +106,7 @@ const limitsOf = (context: RecordContext): SnapshotBlock['limits'] => {
  * @param context - The recording, once it holds all it will.
  */
 export const madeBy = (context: RecordContext): Made => ({
-  ...(context.omissions?.named() && namesOnlyInDebug(context.options.drupal.core) ? { drupal: { ...context.options.drupal, jsonapiDebug: true } } : {}),
+  ...(context.omissions?.named() && omitsQuietly(context.options.drupal.core) ? { drupal: { ...context.options.drupal, jsonapiDebug: true } } : {}),
   snapshot: {
     tool: tool(),
     access: context.hasToken ? 'administrator' : 'visitor',

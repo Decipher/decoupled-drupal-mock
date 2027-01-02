@@ -56,7 +56,7 @@ const record = async (config: Record<string, unknown>, dir = mkdtempSync(join(tm
   const lines: string[] = []
   const errors: string[] = []
   const waits: number[] = []
-  writeFileSync(join(dir, 'config.json'), JSON.stringify({ name: 'p', out: join(dir, 'dump'), oracleOut: join(dir, 'oracle'), languages: { en: '' }, defaultLanguage: 'en', drupal: { core: '11.0.0', profile: 'minimal', modules: {} }, ...config }))
+  writeFileSync(join(dir, 'config.json'), JSON.stringify({ name: 'p', out: join(dir, 'dump'), ...(config.requests || config.oracleFile ? { oracleOut: join(dir, 'oracle') } : {}), languages: { en: '' }, defaultLanguage: 'en', drupal: { core: '11.0.0', profile: 'minimal', modules: {} }, ...config }))
   const code = await main(['record', join(dir, 'config.json')], {}, { stdout: (line) => lines.push(line), stderr: (line) => errors.push(line), sleep: async (ms) => { waits.push(ms) }, drush: never, crawl: never })
   return { code, out: lines, err: errors, waits, dir, dump: join(dir, 'dump') }
 }
@@ -515,5 +515,27 @@ describe('a collection whose pages repeat a resource', () => {
     expect(code).toBe(2)
     expect(err).toEqual([expect.stringMatching(/its pages repeat 1 of 2 resources.*`politeness.askOnce` rules out/)])
     expect(new Set(lines(seen)).size).toBe(seen.length)
+  })
+})
+
+describe('a config that says where the requests go and names none', () => {
+  const warned = async (config: Record<string, unknown>) => {
+    const { base } = await serve(small)
+    const dir = mkdtempSync(join(tmpdir(), 'polite-'))
+    writeFileSync(join(dir, 'requests.txt'), '/jsonapi/node/page')
+    const { code, err } = await record({ site: base, ...config, ...(config.requests ? { requests: join(dir, 'requests.txt') } : {}) }, dir)
+    expect(code).toBe(0)
+    return { err, written: existsSync(join(dir, 'oracle')) }
+  }
+
+  it('is recorded with a warning on standard error', async () => {
+    const oracleOut = join(mkdtempSync(join(tmpdir(), 'nowhere-')), 'oracle')
+    expect(await warned({ oracleOut })).toEqual({ err: ['The config has `oracleOut` and no `requests`, so no request is recorded and nothing is written there. Name the file of requests in `requests`, or take `oracleOut` out.'], written: false })
+    expect(existsSync(oracleOut)).toBe(false)
+  })
+
+  it('is not warned of when it has both or neither', async () => {
+    expect(await warned({})).toEqual({ err: [], written: false })
+    expect(await warned({ requests: true })).toEqual({ err: [], written: true })
   })
 })

@@ -21,7 +21,7 @@ export interface Schema {
   additionalProperties?: false | Schema
   items?: Schema
   allOf?: Schema[]
-  /** One of these holds. When none does, the problems are those of the last. */
+  /** One of these holds. When none does, the problems are those of the last one for a value of that type, or of the last. */
   anyOf?: Schema[]
   /** Names of one setting, as `{ required: [name] }` each, with the name to use first. Exactly one is given. The description says what is wrong when the first is there and holds something else. */
   oneOf?: Array<Schema & { required: [string] }>
@@ -94,7 +94,8 @@ const CHECKS: Record<string, Check> = {
   allOf: (value, schema, path) => schema.allOf!.flatMap((item) => validate(value, item, path)),
   anyOf: (value, schema, path) => {
     const problems = schema.anyOf!.map((item) => validate(value, item, path))
-    return problems.some((found) => !found.length) ? [] : problems.at(-1)!
+    if (problems.some((found) => !found.length)) return []
+    return problems[schema.anyOf!.findLastIndex(({ type }) => type && isOf(value, type))] ?? problems.at(-1)!
   },
   oneOf: (value, schema, path) => {
     if (!isFields(value)) return []

@@ -91,6 +91,10 @@ describe('a sanitized administrator recording', () => {
     const { reads, out } = await recordSiteOf(site, {}, { requests: ['/jsonapi/list', '/jsonapi/alone', '/jsonapi/node/news'], visitor: false })
     expect(reads().map(({ request }) => request)).toEqual(['/jsonapi/node/news'])
     expect(out).toContain('Recorded requests left out, as the snapshot no longer answers them as the site did: 2')
+    // The number is the one that is written, and not the one that was asked.
+    expect(out.filter((line) => line.endsWith('oracle entries'))).toEqual(['1 oracle entries'])
+    expect((await recordSiteOf(site, {}, { requests: ['/jsonapi/alone'] })).out).toContain('0 oracle entries')
+    expect((await recordSiteOf(site)).out.join()).not.toContain('oracle entries')
   })
 
   it('asks for nothing on account of what is dropped', async () => {
@@ -110,11 +114,11 @@ describe('a sanitized administrator recording', () => {
   })
 })
 
-it('counts a private file that is unpublished once, and not among the unpublished ones that stay', async () => {
+it('counts a private file with a status of false once, and no file as unpublished', async () => {
   const temporary = (id: string, scheme: string): Row => ({ ...row('file--file', id, { status: false, uri: { value: `${scheme}://${id}.txt`, url: `/${id}.txt` } }), visitor: 'none' })
   const { report } = await recordSiteOf({ types: { 'file--file': [temporary('shut', 'private'), temporary('open', 'public')] } }, { sanitize: { types: { 'file--file': 'seen' } } })
   const { json } = report()!
-  expect(json.types.find(({ type }) => type === 'file--file')).toMatchObject({ kept: 0, unpublished: 0, left: { 'private files': 1, unpublished: 1 } })
+  expect(json.types.find(({ type }) => type === 'file--file')).toMatchObject({ kept: 0, unpublished: 0, left: { 'private files': 1, 'published and hidden from visitors': 1, unpublished: 0 } })
   expect(json.warnings.join()).not.toContain('Unpublished resources in the snapshot')
 })
 

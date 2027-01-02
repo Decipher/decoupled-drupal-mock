@@ -6,6 +6,7 @@
 
 import type { Recorded, Resource } from 'decoupled-drupal-mock'
 import { parseFilter, parseQuery } from 'decoupled-drupal-mock'
+import { unreadPhantoms } from '../phantom.ts'
 import { isFields } from '../sanitize/document.ts'
 import type { Fields } from '../sanitize/document.ts'
 import { omissionsOf } from '../sanitize/omissions.ts'
@@ -115,7 +116,7 @@ export const learnValues = (context: RecordContext): LearnedValues => {
     const query = parseQuery(search)
     // What is included has its omissions named beside the list's, and no filter matched those.
     if (status !== 200 || !type || !reading || query.include !== undefined) continue
-    const phantoms = new Set(reading.access[type]?.phantom)
+    const phantoms = unreadPhantoms(reading.access[type])
     const readable = (reading.listed[type] ?? []).filter(({ id }) => !phantoms.has(id))
     const equalities = equalitiesOf(query).filter(({ path }) => isAttribute(path, readable))
     const named = omissionsOf({ meta: (body as Fields).meta }).flatMap((href) => at(href) ?? []).filter((target) => target.type === type && phantoms.has(target.id))

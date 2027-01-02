@@ -19,33 +19,18 @@ import { ASK_ALL } from './failing-probes.ts'
 import { BELOW_ID, probeFilters } from './filters.ts'
 import type { Answer } from './filters.ts'
 import { accessWithGaps, findGaps, watchPages } from './gaps.ts'
+import type { ReadPage } from './gaps.ts'
 import { filtersFile, matchingFields, probeHidden } from './hidden-fields.ts'
 import { keepOrder } from './order.ts'
 import { collect, getInTime, getSteady, SINGLE, TIMED_OUT, UNREADABLE } from './pages.ts'
+import { placePhantoms, resourcesFile, takeCopies } from './phantoms.ts'
+import { withVisitorLinks } from './reader-links.ts'
 import { keyOf, record } from './routes.ts'
 import { cannotList } from './skip-types.ts'
 import { watchTail } from './tail.ts'
 
 /** Whether no build reads a type, such as Simple OAuth's tokens, which hold each token's identifier. */
 const isNeverRead = (type: string): boolean => NEVER_READ.some((pattern) => matches(pattern, type))
-
-/**
- * Places among the resources of a type the ones that Drupal omitted for the build's own reader. With its data in the dump
- * one filters and sorts as Drupal's does, and is never served.
- */
-const placePhantoms = async ({ options, log, omissions, hasToken }: RecordContext, type: string, ids: string[], full: Resource[]): Promise<void> => {
-  let bare = 0
-  for (const id of ids) {
-    const attributes = await options.phantomData?.(type, id)
-    // Without its data it still takes its place, and answers 403 by its id.
-    full.push({ type, id, ...(attributes ? { attributes } : {}) })
-    if (attributes) continue
-    bare++
-    // Nothing is dropped yet when a snapshot is read, and this can be a draft. So `record` only gives their number.
-    if (!omissions) log(`  ${type}: ${id} is omitted for every user and has no data, so no filter finds it`)
-  }
-  if (omissions && bare) log(`  ${type}: ${bare} omitted for ${hasToken ? 'every user' : 'this reader'}, and without data, so no filter finds ${bare === 1 ? 'it' : 'them'}`)
-}
 
 /**
  * What a build without a token learns of a visitor's access from its own read, which was a visitor's. No other reader
@@ -62,6 +47,19 @@ const readAsVisitor = async (context: RecordContext, reading: LanguageReading, t
   const phantom = named.filter((id) => !read.has(id))
   access[type] = { ...access[type], omitted: named, ...(phantom.length ? { phantom } : {}) }
   await placePhantoms(context, type, phantom, full)
+}
+
+/**
+ * Puts the visitor's links in the place of the administrator's, as every reader of the snapshot gets the same copy. A preset
+ * keeps the administrator's.
+ */
+const shareLinks = (reading: LanguageReading, type: string, full: Resource[], seen: Resource[]): void => {
+  const visitors = new Map(seen.map((resource) => [resource.id, resource]))
+  for (const [index, own] of full.entries()) {
+    const { resource, lost } = withVisitorLinks(own, visitors.get(own.id))
+    full[index] = resource
+    if (lost.length) (reading.lostLinks[type] ??= {})[own.id] = lost
+  }
 }
 
 /**
@@ -83,10 +81,11 @@ const readVisitor = async (context: RecordContext, reading: LanguageReading, typ
     return answer
   })
   if (entry) access[type] = entry
-  const ids = [...reading.phantom[href]!]
-  if (!ids.length) return seen
+  if (context.readOnly) shareLinks(reading, type, full, seen)
+  if (!reading.phantom[href]!.size) return seen
+  const ids = takeCopies(context, reading, href, seen)
   access[type] = { ...access[type], phantom: ids }
-  await placePhantoms(context, type, ids, full)
+  await placePhantoms(context, type, ids, full, reading.copies[href])
   return seen
 }
 
@@ -122,9 +121,9 @@ const recordOffset = async (context: RecordContext, type: string, href: string):
  * @param href - Its collection.
  * @param collected - What the build read of it.
  * @param visitorRead - Reads it as a visitor. The whole collection by default.
- * @param byId - Whether it was read in the order of its ids, as the site refused an offset.
+ * @param pages - The pages it was read in. None for a type that is not read by its list, or not to its end.
  */
-export const recordType = async (context: RecordContext, reading: LanguageReading, type: string, href: string, collected: Resource[], visitorRead?: VisitorRead, byId = false): Promise<void> => {
+export const recordType = async (context: RecordContext, reading: LanguageReading, type: string, href: string, collected: Resource[], visitorRead?: VisitorRead, pages?: ReadPage[]): Promise<void> => {
   const { options, exclusion, snapshot } = context
   const ids = collected.map(({ id }) => id)
   const full = options.exclude ? collected.filter((resource) => !options.exclude!(resource)) : collected
@@ -141,12 +140,13 @@ export const recordType = async (context: RecordContext, reading: LanguageReadin
     if (options.hiddenFields) await probeHidden(context, reading, type, href, full, asked, spared)
   }
   const second = await recordOffset(context, type, href)
-  if (byId) context.log(`  ${type}: the site refuses an offset, so all after its first page is in the order of the names and not in the site's`)
-  await keepOrder(context, { type, href, build: ids, visitor: seen.map(({ id }) => id), second }, full)
+  // The pages of a list that was read by id are none of the site's own order.
+  if (collected.length && pages?.length === 0) context.log(`  ${type}: the site refuses an offset, so all after its first page is in the order of the names and not in the site's`)
+  reading.places[type] = await keepOrder(context, { type, href, build: ids, visitor: seen.map(({ id }) => id), second, pages: pages ?? [] }, full)
   reading.listed[type] = full
   if (!full.length) return
   reading.resources[type] = full
-  snapshot.write(`resources/${reading.langcode}/${type}.json.gz`, full)
+  snapshot.write(resourcesFile(reading.langcode, type), full)
 }
 
 /**
@@ -199,8 +199,7 @@ export const recordCollections = async (context: RecordContext, reading: Languag
     }
     const last = tail()
     if (last) reading.tails[type] = last
-    // The pages of a list that was read by id are none of the site's own order.
-    await recordType(context, reading, type, link.href, collected, undefined, collected.length > 0 && !pages().length)
+    await recordType(context, reading, type, link.href, collected, undefined, pages())
     if (!reading.phantom[link.href]!.size) await findGaps(context, reading, type, link.href, pages())
   }
   for (const path of singles) await record(context, path)

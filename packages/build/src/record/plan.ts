@@ -7,6 +7,7 @@ import { DEFAULTS } from '../sanitize/defaults.ts'
 import { matches } from '../sanitize/names.ts'
 import { createPolicy, decideType } from '../sanitize/policy.ts'
 import type { Policy } from '../sanitize/policy.ts'
+import { nodeAccessIn } from '../sanitize/unpublished.ts'
 import { sanitizedWith } from '../sanitize/report.ts'
 import { MOST_REQUESTS } from './gaps.ts'
 import type { ClientSetup, GivenOptions, RecordOptions } from './context.ts'
@@ -26,6 +27,18 @@ const typeLine = (policy: Policy, skipTypes: string[], type: string): string => 
   return `  ${type}: ${decision.action ? `${decision.action}, ${whyOf(decision)}` : 'decided after reading'}`
 }
 
+/** What becomes of unpublished content, as far as the config and the module list tell. */
+const unpublishedLines = ({ unpublished, unpublishedWithNodeAccess }: Policy, { drupal: { modules }, modulesUnknown }: GivenOptions): string[] => {
+  if (unpublished === 'drop') return ['Unpublished content: left out, unless it is published in another language or a rule keeps its type.']
+  const added = typeof unpublished === 'string' ? [] : Object.keys(unpublished)
+  const found = nodeAccessIn(modules)
+  return [
+    `Unpublished content: that of nodes, media, content blocks and terms is kept, with the rules for who reads it${added.length ? ` and what the config adds to them for ${added.join(', ')}` : ''}. That of any other type is left out, unless a rule keeps the type.`,
+    ...(found.length ? [`Unpublished nodes: ${unpublishedWithNodeAccess === 'keep' ? 'kept' : 'left out unless a rule keeps their type'}. The module list names ${found.join(', ')}, which decides who reads a node.`] : []),
+    ...(modulesUnknown ? ['Unpublished nodes: the config names no module, so nothing tells whether the site has one that decides who reads a node.'] : []),
+  ]
+}
+
 /** What becomes of the public files. */
 const filesLine = ({ files: { mode = 'bundle', maxFileBytes, maxTotalBytes } = {} }: RecordOptions): string => {
   if (mode === 'none') return 'Files: none, as `files.mode` is `none`.'
@@ -35,7 +48,7 @@ const filesLine = ({ files: { mode = 'bundle', maxFileBytes, maxTotalBytes } = {
 }
 
 /** The families of requests a recording sends. */
-const familyLines = ({ languages, auth, drupal, hiddenFields, routes = [], oracle = [], files }: RecordOptions, types: number): string[] => {
+const familyLines = ({ languages, auth, drupal, sanitize, hiddenFields, routes = [], oracle = [], files }: RecordOptions, types: number): string[] => {
   const count = Object.keys(languages).length
   return [
     `  The collections of ${types} types in ${count === 1 ? 'one language' : `${count} languages`}, ${auth ? 'as the administrator and as a visitor' : 'as a visitor'}`,
@@ -43,6 +56,7 @@ const familyLines = ({ languages, auth, drupal, hiddenFields, routes = [], oracl
     '  Each account that is kept, by its id',
     `  A filter by each field of a type${hiddenFields ? ', and by the fields a reader cannot see' : ''}`,
     '  Decoupled Router, for each path of the content',
+    ...(auth && sanitize ? ['  Decoupled Router with the token as well, for each path of the unpublished content that is kept, and one such resource of each type as a visitor'] : []),
     '  The menus, the views and the decoupled settings, and the content API of Canvas Headless where the site has it',
     ...(routes.length ? [`  Paths of \`routes\`: ${routes.length}`] : []),
     ...(oracle.length ? [`  Lines of the requests file: ${oracle.length}`] : []),
@@ -84,7 +98,7 @@ export const planOf = async (given: GivenOptions, setup: ClientSetup, warnings: 
           `The snapshot would be ${sanitizedWith('default')}.`,
           `Report: ${options.out}.report`,
           `Accounts: ${USERS[policy.users.keep]}${policy.users.named.length ? `, and ${policy.users.named.length} that the config names` : ''}. ${policy.users.anonymise ? 'Their names and addresses are replaced.' : 'They keep their names and addresses.'}`,
-          'Unpublished content: kept, in the types that are kept or decided after reading. The mock shows it to any account that signs in.',
+          ...unpublishedLines(policy, options),
         ]
       : ['Nothing is sanitized.']),
     filesLine(options),
