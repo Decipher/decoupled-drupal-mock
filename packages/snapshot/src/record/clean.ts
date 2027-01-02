@@ -34,6 +34,7 @@ import type { RecordContext } from './context.ts'
 import { HIDDEN_FIELDS } from './hidden-fields.ts'
 import { countNotRecorded, nameFiles } from './name-files.ts'
 import { collectionsOf } from './omissions.ts'
+import { filesInUse } from './public-files.ts'
 import type { CleanedFiles } from './public-files.ts'
 
 /** The internal id of the account Drupal has for whoever is not signed in. */
@@ -248,7 +249,7 @@ const countKept = (kept: Resource[]): Pick<Findings, 'kept' | 'outside'> => {
  * @param recording - The recording, once all but its files is read.
  * @param rules - What is dropped, and what the values are replaced by.
  * @returns What it did, the paths the files have now, and the ids of the ones that nothing refers to any more, as an
- *   account's picture. Those are not fetched.
+ *   account's picture. Those are not fetched. The ones that the cleaned content uses are given too, as they go first.
  */
 export const cleanSnapshot = (recording: Recording, rules: CleanRules): CleanedFiles & { findings: Findings } => {
   const { policy, decisions, isConfig, isDropped } = rules
@@ -282,5 +283,5 @@ export const cleanSnapshot = (recording: Recording, rules: CleanRules): CleanedF
     ...(names ? { fileNames: { files: names.count, unknown: countNotRecorded(recording.snapshot) } } : {}),
     mask: sweeper.mask,
   }
-  return { findings, unusedFiles: unusedFiles(emptied, [...kept, ...routed]), pathOf: names?.pathOf ?? ((path) => path) }
+  return { findings, unusedFiles: unusedFiles(emptied, [...kept, ...routed]), usedFiles: filesInUse(recording.options, kept), pathOf: names?.pathOf ?? ((path) => path) }
 }

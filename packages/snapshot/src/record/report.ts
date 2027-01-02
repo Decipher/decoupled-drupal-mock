@@ -125,7 +125,7 @@ const personalCount = (personal: Report['personal']): number => new Set(personal
 const NAMED_BY_SITE = new Set<string>(['administratorOnly', 'accounts', ...OUTCOMES])
 
 /** The parts of the report with a word of its own, which can be the name of an account too. */
-const FIXED = new Set(['tool', 'date', 'access', 'action', 'look', 'method', 'family'])
+const FIXED = new Set(['tool', 'date', 'access', 'profile', 'action', 'order', 'setting', 'look', 'method', 'family', 'mode'])
 
 /** Takes the originals out of every name and text from the site, and leaves the counts alone. */
 const masked = (value: unknown, mask: Findings['mask'], ofSite = false): unknown => {
@@ -240,9 +240,10 @@ export const reportOf = (context: RecordContext, { warnings, date }: ReportSetup
 }
 
 /** The lines a run ends with. */
-export const summaryOf = ({ types, replaced, sweep, recordings, personal }: Report, folder: string): string[] => [
+export const summaryOf = ({ types, replaced, sweep, recordings, personal, unpublished: { permissions: { understood } } }: Report, folder: string): string[] => [
   `Kept: ${types.reduce((sum, { kept }) => sum + kept, 0)} resources of ${types.filter(({ kept }) => kept).length} types. Types left out: ${types.filter(({ action }) => action === 'drop').length}.`,
   `Values replaced: ${replaced.reduce((sum, { resources, answers }) => sum + resources + answers, 0)}, and ${totalOf(sweep.hits.replaced)} more in the rest of the snapshot. Recorded requests left out: ${totalOf(recordings.requestsLeft)}.`,
+  ...(understood.length ? [`Permissions that roles hold and the rules for unpublished content go by: ${understood.map((name) => `\`${name}\``).join(', ')}.`] : []),
   `Fields that were kept and look personal: ${personalCount(personal)}. Read the report before you share the snapshot: ${folder}/report.md`,
 ]
 

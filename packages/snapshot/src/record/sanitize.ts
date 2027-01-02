@@ -30,6 +30,8 @@ import { signsOfModeration, writeRules } from './unpublished.ts'
 export interface Sanitizer {
   /** Whether a type is dropped whole. By its name alone that is known before it is read, and it is then not asked for. */
   leavesOut: (type: string) => boolean
+  /** Whether it takes a read of a type to know if it is dropped, and that is not known yet. */
+  isUndecided: (type: string) => boolean
   /** Whether a type holds accounts to be read once every other type is. */
   readsLater: (type: string) => boolean
   /** Whether the paths of a type's resources are not asked for, as they can have the names that are replaced. */
@@ -160,6 +162,7 @@ export const createSanitizer = (policy: Policy): Sanitizer => {
 
   return {
     leavesOut,
+    isUndecided: (type) => !decisionOf(type).action,
     readsLater,
     hidesPath: (type) => policy.users.anonymise && isAccount(type),
     judge,

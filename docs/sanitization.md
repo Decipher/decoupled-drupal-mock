@@ -37,7 +37,7 @@ Start with the fields that were kept and look personal. The tool goes by the nam
 | ----------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
 | Types left out by default                 | Copy the setting beside a type to keep it                                                                       |
 | Limited types                             | Know which lists of the mock are shorter than the site's                                                        |
-| Unpublished content                       | Check that whoever gets the snapshot may read it, and what the rules can't tell                                 |
+| Unpublished content                       | Check that whoever gets the snapshot may read it, and which permissions no rule uses                            |
 | Parts that nothing refers to              | Check them for a text that was removed or not published yet, or [leave them out](#parts-that-nothing-refers-to) |
 | Fields only an administrator reads        | Check that whoever gets the snapshot may read them                                                              |
 | Fields kept by a rule of the config       | Check that each is meant to be shared                                                                           |
@@ -63,7 +63,7 @@ A recording that takes the place of an earlier one takes the place of its report
       "sanitized": true,
       "profile": "default",
       "policy": "5f0c…",
-      "unpublished": "roles",
+      "unpublished": "drop",
       "unpublishedWithNodeAccess": "drop",
       "users": "referenced",
       "types": { "node--page": "permitted", "user--user": "keep" }
@@ -88,7 +88,7 @@ A recording that takes the place of an earlier one takes the place of its report
 }
 ```
 
-`kept` is how many the snapshot has, after what is left out. `of` is how many the reader could list, and is only there when the pages that were read tell. `order` is there when the site didn't sort the type by its creation time.
+`kept` is how many the snapshot has, after what is left out. `of` is how many the reader could list, and is only there when the pages that were read tell. `order` is there when the type couldn't be read newest first.
 
 `lacks` names what only the site's own drush tells, which `record` doesn't run:
 
@@ -149,7 +149,7 @@ A picture is copied as it is, and nothing can tell who is in it. Use `placeholde
 }
 ```
 
-A file over one of the limits gets a placeholder. There is no limit unless the config sets one. The placeholders are listed in `files.json.gz`, by the path of each file. That file also names the path below which the site serves its files. A snapshot without it has `/sites/default/files/` and no placeholder.
+A file over one of the limits gets a placeholder. There is no limit unless the config sets one. The files that kept content uses count towards `maxTotalBytes` first, directly or through a media entity. The placeholders are listed in `files.json.gz`, by the path of each file. That file also names the path below which the site serves its files. A snapshot without it has `/sites/default/files/` and no placeholder.
 
 A file is fetched last and without credentials, and only when a kept resource describes it. The report counts the files that were left out and why:
 
@@ -180,8 +180,10 @@ The new name takes the place of the old one everywhere. That includes the URLs o
 }
 ```
 
-- **`newest`** reads the resources that were created last. A type that the site doesn't sort by `created`, such as a taxonomy term, is read as with `first`. The log and the report say so.
+- **`newest`** reads the resources that were created last. A type that the site doesn't sort by `created`, such as a taxonomy term, is read as with `first`. So is one whose sorted list is empty for the reader while the site's own list isn't. The log and the report say so.
 - **`first`** reads in the order that the site lists the type in.
+
+The number counts the resources that the reader gets. Some lists have none for a visitor, such as path aliases. The tool reads as many places of such a list, and one page in the order of the ids. If that has none either, the rest is not read. Later ones can have some, so the run says to raise or remove the limit to look further.
 
 An exact name goes before a pattern, and a longer pattern before a shorter one. Drafts count towards the limit for an administrator, so fewer can be in the snapshot.
 
@@ -195,7 +197,7 @@ The mock then has fewer resources than the site:
 
 A limit doesn't hold for accounts, which are read by their ids, unless `sanitize.users.keep` is `all`.
 
-How large a site the tool can record has not been measured.
+[How large a site](scale.md) has what recordings of up to 100,000 nodes took, and how to choose a limit.
 
 ## Accounts
 
@@ -330,13 +332,19 @@ With `--strict` a rule that matched nothing stops the run too, with exit code 3 
 
 ### Unpublished content
 
-A frontend is also built for the people who write the content. So a snapshot that was read as an administrator keeps unpublished nodes, media, content blocks and taxonomy terms. With them it has the rules for who reads one on the site. **Whoever opens the files can read all of it**, whatever the rules say. Leave it out when a page may not be known before its date.
+Unpublished content is left out by default. A frontend for the people who write the content can need it, and only an administrator reads it. This keeps unpublished nodes, media, content blocks and taxonomy terms, with the rules for who reads one on the site:
+
+```json
+{ "sanitize": { "unpublished": "roles" } }
+```
+
+**Whoever gets the snapshot can read every draft in it**, whatever the rules say. `record` and `record --plan` warn of that when it is on.
 
 `sanitize.unpublished` says what happens to it:
 
-- **`"roles"`** is the default and keeps it with the rules.
-- **`"drop"`** leaves it out.
-- **An object** adds to the rules, for a module that has a permission of its own.
+- **`"drop"`** is the default and leaves it out.
+- **`"roles"`** keeps it with the rules.
+- **An object** keeps it too, and adds to the rules for a module that has a permission of its own.
 
 ```json
 {
@@ -353,7 +361,9 @@ A frontend is also built for the people who write the content. So a snapshot tha
 
 The keys are entity types and not resource types. `read` says who reads a resource directly, such as by its id. `listed` says who still finds it in a list that is filtered, or sorted by anything but its id. An account needs every permission of one alternative. With `"own": true` it also has to be the author. The built-in alternatives stay, and the config cannot take one away.
 
-Unpublished content of any other type is left out, as no rule says who reads it. The report names those types. That goes for a type that the site has renamed too. The action `keep` on a type keeps it without a rule.
+The report lists the permissions that the rules go by and a role of the site holds. It also lists the ones that no rule uses and that seem to be about unpublished content, such as `view latest version`. The run warns of those, as the rules can then let an account read less than the site does, or more. The tool goes by their names, so check them on your site.
+
+Unpublished content of any other type is left out, as no rule says who reads it. The report names those types. That goes for a type that the site has renamed too. The action `keep` on a type keeps it without a rule, even when `sanitize.unpublished` is `drop`. `record` and `record --plan` warn of that too.
 
 A type that a visitor reads nothing of is left out whole, with its unpublished content. The report names those that have any, with how many of their resources it is: `node--order (2 of 3)`. Set such a type to `permitted` to have it follow `sanitize.unpublished`:
 
@@ -387,9 +397,9 @@ A page, an account or a file that a draft refers to is no part, so it is kept or
 
 #### Beside a node access module
 
-Group, Domain and some other modules decide who reads a node in their own way. A snapshot can't hold their rules. When the module list names one, unpublished nodes are left out and the run goes on. `"unpublishedWithNodeAccess": "keep"` under `sanitize` keeps them with the built-in rules, and so does the action `keep` on a node type. The mock can then show a node to an account that the site refuses.
+Group, Domain and some other modules decide who reads a node in their own way. A snapshot can't hold their rules. When the module list names one, unpublished nodes are left out even with `"unpublished": "roles"`, and the run goes on. Add `"unpublishedWithNodeAccess": "keep"` to keep them with the built-in rules. The action `keep` on a node type keeps them too. The mock can then show a node to an account that the site refuses.
 
-A config with an empty `drupal.modules` and no `composerDir` gives nothing to check. The nodes are kept then, and the run warns of it.
+A config with an empty `drupal.modules` and no `composerDir` gives nothing to check. `"unpublished": "roles"` keeps the nodes then, and the run warns of it.
 
 The modules it knows are `content_access`, `domain`, `forum_access`, `group`, `node_view_permissions`, `nodeaccess`, `permissions_by_term`, `private_content`, `tac_lite`, `unpublished_node_permissions` and `view_unpublished`. The list says what is installed, which is not always turned on.
 
@@ -428,7 +438,7 @@ The run warns that the snapshot is a full copy of what the reader could read. [I
 
 A rule in the config comes first and this table is next. A type that is in neither takes the fallback. That is `drop` when a visitor reads nothing of the type, unless all of it is unpublished or a kept draft has parts of the type. Otherwise it is `permitted`.
 
-[Unpublished content](#unpublished-content) is kept where a rule says who reads it. A resource that is published and hidden from visitors is left out, unless it is [a part of unpublished content](#the-parts-of-unpublished-content).
+[Unpublished content](#unpublished-content) is left out, unless the config keeps it. A resource that is published and hidden from visitors is left out, unless it is [a part of unpublished content](#the-parts-of-unpublished-content).
 
 What is dropped is in no collection and no recorded answer, and a relationship to it is emptied. References to an entity that nobody could read are left as Drupal wrote them, unless Drupal named it.
 

@@ -3,7 +3,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { isNotNull } from '../src/record/access'
 import { omissionsOf, withoutOmissions } from '../src/sanitize/omissions'
-import { omitted, recordSiteOf, resource, row } from './sanitize-site'
+import { omitted, recordSiteOf, resource, row, withDrafts } from './sanitize-site'
 import type { Site } from './sanitize-site'
 import { closeServers } from './serve'
 
@@ -35,7 +35,7 @@ const site: Site = {
   more: Object.fromEntries(Object.entries(lists).map(([path, meta]) => [path, { body: { data: [], meta } }])),
 }
 const config = { skipTypes: ['acme--skipped'], routes: Object.keys(lists) }
-const run = (more: Record<string, unknown> = {}, options: Parameters<typeof recordSiteOf>[2] = {}) => recordSiteOf(site, { ...config, ...more }, { requests: Object.keys(lists), ...options })
+const run = (more: Record<string, unknown> = {}, options: Parameters<typeof recordSiteOf>[2] = {}) => recordSiteOf(site, withDrafts({ ...config, ...more }), { requests: Object.keys(lists), ...options })
 const asked = ({ reads }: Awaited<ReturnType<typeof run>>) => reads().map(({ request }) => request)
 const namedBy = ({ recorded }: Awaited<ReturnType<typeof run>>, path: string) => omissionsOf(recorded()[`GET ${path}`]!.body)
 
@@ -60,7 +60,7 @@ describe('a resource that Drupal names and nobody reads', () => {
     const first = `${PAGE}?page%5Blimit%5D=50`
     const seen = resource('node--page', 'unread', { drupal_internal__nid: 9, status: true, title: 'Open' })
     const more = { ...site.more, [first]: (admin: boolean) => ({ body: admin ? { data: [a], meta: omitted(`${PAGE}/unread`) } : { data: [a, seen] } }) }
-    const recording = await recordSiteOf({ ...site, more }, { ...config, languages: { en: '' } }, { requests: [] })
+    const recording = await recordSiteOf({ ...site, more }, withDrafts({ ...config, languages: { en: '' } }), { requests: [] })
     expect(recording.code, recording.out.join('\n')).toBe(0)
     expect(recording.resources('node--page')!.map(({ id, attributes }) => [id, attributes?.title])).toEqual([['a', undefined], ['unread', 'Open']])
     expect(recording.access()['node--page']).toMatchObject({ visible: ['a', 'unread'], phantom: ['unread'] })

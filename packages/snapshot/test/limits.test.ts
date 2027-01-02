@@ -4,7 +4,7 @@ import type { Resource } from 'decoupled-drupal-mock'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { RecordContext } from '../src/record/context'
 import { requestLimits } from '../src/record/past-limits'
-import { recordSiteOf, row } from './sanitize-site'
+import { recordSiteOf, row, withDrafts } from './sanitize-site'
 import type { Row, Site } from './sanitize-site'
 import { closeServers } from './serve'
 import type { Answer } from './serve'
@@ -32,6 +32,9 @@ const run = async (...given: Parameters<typeof recordSiteOf>): Promise<Run> => {
   expect(made.code, made.out.join('\n')).toBe(0)
   return made
 }
+
+/** What the run says of a type where it found nothing that the reader gets. */
+const NONE_FOUND = 'Nothing that this reader gets was found in the places that were read. Later ones can have some, so raise or remove the limit to look further'
 
 describe('a type limited to its newest', () => {
   it('is read newest first, and no page past the limit is asked for', async () => {
@@ -83,8 +86,8 @@ describe('a type limited to its newest', () => {
     const made = await run(siteOf(rows), limits({ newest: 2 }))
     expect(idsOf(made.resources(PAGE))).toEqual(['p001', 'p002'])
     expect(limitsIn(made)).toEqual({ [PAGE]: { newest: 2, order: 'first', kept: 2 } })
-    expect(made.out).toContain(`  ${PAGE}: the site does not sort it by its creation time, so the first 2 were read, and the rest were not`)
-    expect(made.report()!.markdown).toContain('| `node--page` | newest 2 | the order of the site, as it does not sort the type by its creation time | 2 | more |')
+    expect(made.out).toContain(`  ${PAGE}: it could not be read newest first, so the first 2 in the order of the site were kept, and the rest were not`)
+    expect(made.report()!.markdown).toContain('| `node--page` | newest 2 | the order of the site, as the type could not be read newest first | 2 | more |')
   })
 
   it('is read by both in the order of the site where only a visitor may not sort it so', async () => {
@@ -111,6 +114,42 @@ describe('a type limited to its newest', () => {
     expect(idsOf(made.resources(PAGE))).toEqual(['p001', 'p002'])
     expect(limitsIn(made)).toEqual({ [PAGE]: { newest: 2, kept: 2, of: 3 } })
     expect(made.access()[PAGE]).toBeUndefined()
+  })
+
+  describe('of which a sorted list has none', () => {
+    const SORTED = `${LIST}?${NEWEST}page%5Blimit%5D=50`
+    const empty = { body: { data: [], links: {} } }
+    const line = `  ${PAGE}: it could not be read newest first, so the first 2 of 5 in the order of the site were kept, and the rest were not`
+
+    it.each([['a visitor', true], ['an administrator', false]])('keeps its first in the order of the site for %s, and says it', async (_, visitor) => {
+      const more = { [SORTED]: empty, [`${LIST}?sort=id&page%5Blimit%5D=50`]: empty }
+      const made = await run(siteOf(pages(5), { more }), limits({ newest: 2 }), { visitor })
+      expect(idsOf(made.resources(PAGE))).toEqual(['p001', 'p002'])
+      expect(limitsIn(made)).toEqual({ [PAGE]: { newest: 2, order: 'first', kept: 2, of: 5 } })
+      expect(made.out).toContain(line)
+      expect(made.out.join('\n')).not.toContain(NONE_FOUND)
+      expect(made.access()[PAGE]).toBeUndefined()
+    })
+
+    it('is read by both in the order of the site where only a visitor gets none', async () => {
+      const rows = pages(5)
+      const sorted = { body: { data: [...rows].reverse().map(({ resource }) => resource), links: {} } }
+      const made = await run(siteOf(rows, { more: { [SORTED]: (admin) => admin ? sorted : empty } }), limits({ newest: 2 }))
+      expect(idsOf(made.resources(PAGE))).toEqual(['p001', 'p002'])
+      expect(limitsIn(made)).toEqual({ [PAGE]: { newest: 2, order: 'first', kept: 2, of: 5 } })
+      expect(made.out).toContain(line)
+      expect(made.access()[PAGE]).toBeUndefined()
+    })
+
+    it.each([
+      ['gets none in the order of the site either', 5, hidden, 1],
+      ['has places in the sorted list', 120, hidden, 0],
+      ['gets older ones in the sorted list', 5, (given: Row, nid: number) => nid > 3 ? hidden(given) : given, 0],
+    ])('stays with the newest where a visitor %s', async (_, count, change, extra) => {
+      const made = await run(siteOf(pages(count, change)), { ...limits({ newest: 2 }), sanitize: { types: { [PAGE]: 'keep' } } })
+      expect(idsOf(made.resources(PAGE))).toEqual([`p${two(count - 1)}`, `p${two(count)}`])
+      expect(asked(made)).toEqual([`admin ${NEWEST}page%5Blimit%5D=50`, `visitor ${NEWEST}page%5Blimit%5D=50`, ...Array.from({ length: extra }, () => 'visitor page%5Blimit%5D=50')])
+    })
   })
 
   it('is left out as before where the site cannot list it', async () => {
@@ -145,6 +184,57 @@ describe('a type limited to its first', () => {
     const made = await run(siteOf(rows, { more: { [`${LIST}?page%5Blimit%5D=50`]: (admin) => admin ? own : other } }), limits({ first: 2 }))
     expect(made.access()[PAGE]).toBeUndefined()
     expect(idsOf(made.resources(PAGE))).toEqual(['p001', 'p002'])
+  })
+
+  describe('that the reader gets none of', () => {
+    const LAST = 'sort=id&page%5Blimit%5D=50'
+    /** The pages of the list without the probe of a hidden field, as `asked` gives them, by the reader and the offset. */
+    const starts = (made: Run): string[] => asked(made).map((line) => line.replace(/page%5Blimit%5D=50$/, '').replace(/page%5Boffset%5D=/, '').replace(/&$/, ''))
+
+    it.each([['newest', NEWEST.slice(0, -1)], ['first', '']])('is read as far as the places of its %s, and is a limited type', async (rule, sort) => {
+      const made = await run(siteOf(pages(1000, hidden)), limits({ [rule]: 120 }), { visitor: true })
+      const at = (offset: string): string => `visitor ${[sort, offset].filter(Boolean).join('&')}`
+      expect(starts(made)).toEqual([at(''), at('50'), at('100'), 'visitor sort=id'])
+      expect(asked(made).at(-1)).toBe(`visitor ${LAST}`)
+      expect(made.resources(PAGE)).toBeUndefined()
+      expect(limitsIn(made)).toEqual({ [PAGE]: { [rule]: 120, kept: 0 } })
+      expect(made.out).toContain(`  ${PAGE}: the ${rule} 120 were read, and the rest were not. ${NONE_FOUND}`)
+      expect(made.access()[PAGE]).toBeUndefined()
+    })
+
+    it('is read on where only the start of the list is hidden, and keeps as many as before', async () => {
+      // An id says nothing of the age of its resource.
+      const scattered = pages(1000, (given, nid) => ({ resource: { ...given.resource, id: `p${two(nid * 7 % 1000)}` }, ...(nid <= 300 ? { visitor: 'none' } : {}) }))
+      const made = await run(siteOf(scattered), limits({ first: 10 }), { visitor: true })
+      expect(made.resources(PAGE)!.map(({ attributes }) => attributes!.drupal_internal__nid)).toEqual([301, 302, 303, 304, 305, 306, 307, 308, 309, 310])
+      expect(asked(made).filter((line) => line.endsWith(LAST))).toHaveLength(1)
+    })
+
+    it('may have some that were not found, which the run says', async () => {
+      // The ids rise with the places, so the page in their order is hidden too.
+      const made = await run(siteOf(pages(400, (given, nid) => nid <= 300 ? hidden(given) : given)), limits({ first: 10 }), { visitor: true })
+      expect(asked(made)).toEqual(['visitor page%5Blimit%5D=50', `visitor ${LAST}`])
+      expect(limitsIn(made)).toEqual({ [PAGE]: { first: 10, kept: 0 } })
+      expect(made.out).toContain(`  ${PAGE}: the first 10 were read, and the rest were not. ${NONE_FOUND}`)
+    })
+
+    it('is read to its end where the site refuses the order of the ids', async () => {
+      const made = await run(siteOf(pages(300, hidden), { more: { [`${LIST}?${LAST}`]: { status: 400, body: { errors: [{ status: '400' }] } } } }), limits({ first: 10 }), { visitor: true })
+      expect(asked(made)).toHaveLength(7)
+      expect(limitsIn(made)).toEqual({})
+    })
+
+    // Drupal leaves out of a sorted list all that the reader may not see, where no module says what they may filter.
+    it.each([['a visitor', true], ['an administrator', false]])('is not read whole in the order of the site where %s gets an empty list by creation time', async (_, visitor) => {
+      const nobody = pages(1000, hidden)
+      const empty = { body: { data: [], links: {} } }
+      const next = (offset: number) => ({ body: { data: [], links: offset < 950 ? { next: { href: `${LIST}?page%5Boffset%5D=${offset + 50}&page%5Blimit%5D=50` } } : {} } })
+      const more = { [`${LIST}?${NEWEST}page%5Blimit%5D=50`]: empty, [`${LIST}?${LAST}`]: empty, [`${LIST}?page%5Blimit%5D=50`]: next(0), ...Object.fromEntries(Array.from({ length: 19 }, (_unused, index) => [`${LIST}?page%5Boffset%5D=${(index + 1) * 50}&page%5Blimit%5D=50`, next((index + 1) * 50)])) }
+      const made = await run(siteOf(nobody, { more }), limits({ newest: 100 }), { visitor })
+      expect(asked(made).filter((line) => !line.startsWith('visitor') || visitor)).toHaveLength(4)
+      expect(asked(made).filter((line) => line.startsWith('visitor'))).toHaveLength(visitor ? 4 : 1)
+      expect(limitsIn(made)).toEqual({ [PAGE]: { newest: 100, order: 'first', kept: 0 } })
+    })
   })
 })
 
@@ -219,7 +309,7 @@ describe('what a limited type says of who reads it', () => {
   it('is of the pages it has alone', async () => {
     // The newest is a draft, the one before it is hidden, and so is one past the limit.
     const rows = pages(120, (given, nid) => nid === 120 ? hidden(page(nid, { status: false })) : nid === 118 || nid === 100 ? hidden(given) : given)
-    const made = await run(siteOf(rows), limits({ newest: 4 }))
+    const made = await run(siteOf(rows), withDrafts(limits({ newest: 4 })))
     expect(idsOf(made.resources(PAGE))).toEqual(['p117', 'p119', 'p120'])
     const entry = made.access()[PAGE] as Record<string, unknown>
     expect(entry.visible).toEqual(['p119', 'p117'])

@@ -7,9 +7,6 @@ import type { Row, Site } from './sanitize-site'
 
 afterEach(closeServers)
 
-/** Records a site without its drafts. */
-const record = (given: Site, sanitize: { users?: object, types?: object } = {}) => recordSiteOf(given, { sanitize: { ...sanitize, types: { 'node--page': 'seen', ...sanitize.types } } })
-
 const by = (id: string, uid: number) => ({ uid: { data: { type: 'user--user', id, meta: { drupal_internal__target_id: uid } } } })
 const account = (id: string, uid: number, name: string, display: string, mail: string): Row => ({
   resource: resource('user--user', id, { drupal_internal__uid: uid, name, display_name: display, mail, preferred_langcode: 'en', field_team: 'Night shift 4' }),
@@ -35,7 +32,7 @@ const asked = (lines: string[]): string[] => lines.filter((line) => line.include
 
 describe('an account that is left out', () => {
   it('loses its names and its address in the text of a kept page, and gets the name it would have had', async () => {
-    const { code, out, resources, everything, report } = await record(site)
+    const { code, out, resources, everything, report } = await recordSiteOf(site)
     expect(code, out.join('\n')).toBe(0)
     expect(resources('user--user')!.map(({ id }) => id)).toEqual(['ann'])
     expect(resources('node--page')!.map(({ attributes }) => attributes)).toEqual([{
@@ -52,26 +49,26 @@ describe('an account that is left out', () => {
   })
 
   it('is asked for with others at once, in one language, and by its id where that list lacks it', async () => {
-    const { lines } = await record(site)
+    const { lines } = await recordSiteOf(site)
     const list = 'GET /jsonapi/user/user?filter[ids][condition][path]=id&filter[ids][condition][operator]=IN&filter[ids][condition][value][]=bea&filter[ids][condition][value][]=cy'
     expect(asked(lines()).filter((line) => /bea|cy/.test(line))).toEqual([list])
     expect(lines().join()).not.toContain('/user/user/di')
     const encoded = `/jsonapi/user/user?${new URL(list.slice(4), 'http://site.test').search.slice(1).replaceAll('[', '%5B').replaceAll(']', '%5D')}`
     for (const refused of [{ status: 403, body: {} }, { body: { data: [] } }]) {
-      const alone = await record({ ...site, more: { [encoded]: refused } })
+      const alone = await recordSiteOf({ ...site, more: { [encoded]: refused } })
       expect(asked(alone.lines()).filter((line) => /bea|cy/.test(line))).toEqual([list, 'GET /jsonapi/user/user/bea', 'GET /jsonapi/user/user/cy'])
       expect(alone.everything()).not.toContain('Planter')
     }
   })
 
   it('is looked for where the config keeps no account, or only those that a visitor reads', async () => {
-    const none = await record(site, { users: { keep: 'none' } })
+    const none = await recordSiteOf(site, { sanitize: { users: { keep: 'none' } } })
     expect(none.resources('user--user')).toBeUndefined()
     expect(none.report()!.json.accountsSearched).toBe(3)
     expect(none.everything()).not.toContain('Planter')
     // All of them are read here, and one is then left out as a visitor does not read it.
     const hidden: Site = { types: { ...site.types, 'user--user': site.types['user--user']!.map((one) => one.resource.id === 'bea' ? { ...one, visitor: 'none' } : one) } }
-    const all = await record(hidden, { users: { keep: 'all' }, types: { 'user--user': 'seen' } })
+    const all = await recordSiteOf(hidden, { sanitize: { users: { keep: 'all' }, types: { 'user--user': 'seen' } } })
     expect(all.resources('user--user')!.map(({ id }) => id)).toEqual(['ann', 'cy', 'di'])
     expect(all.report()!.json.accountsSearched).toBe(1)
     expect(all.everything()).not.toContain('Planter')
@@ -79,12 +76,12 @@ describe('an account that is left out', () => {
 
   it('changes nothing of what is looked for of a kept account', async () => {
     const shared = { ...row('node--page', 'open', { status: true, body: 'The Night shift 4 of Ann Grower' }, by('ann', 2)) }
-    const { resources } = await record({ types: { ...site.types, 'node--page': [shared, draft('draft', by('bea', 7))] } })
+    const { resources } = await recordSiteOf({ types: { ...site.types, 'node--page': [shared, draft('draft', by('bea', 7))] } })
     expect(resources('node--page')![0]!.attributes!.body).toBe('The redacted of user-2')
   })
 
   it('is not read where the accounts keep their names', async () => {
-    const { lines, report, resources } = await record(site, { users: { anonymise: false } })
+    const { lines, report, resources } = await recordSiteOf(site, { sanitize: { users: { anonymise: false } } })
     expect(asked(lines()).filter((line) => /bea|cy/.test(line))).toEqual([])
     expect(resources('node--page')![0]!.attributes!.title).toBe('Thanks to Bea Planter')
     expect(report()!.markdown).not.toContain('Accounts that are not in the snapshot')

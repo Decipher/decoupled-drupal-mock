@@ -53,7 +53,7 @@ An editor completes and checks the keys with [the schema](../packages/snapshot/s
 
 Reading still leaves traces. Drupal fills its caches as for any visitor. As an administrator, Simple OAuth also stores the token that it gives, and Drupal updates the last access time of the account.
 
-A run sends thousands of requests, even for a small site. When the host name doesn't look like a copy, the tool takes the site for production. It then waits 250 milliseconds between requests and stops when the site struggles. `politeness` in the config sets the wait and a cap on requests:
+A run sends thousands of requests, even for a small site. [How large a site](scale.md) has figures. When the host name doesn't look like a copy, the tool takes the site for production. It then waits 250 milliseconds between requests and stops when the site struggles. `politeness` in the config sets the wait and a cap on requests:
 
 ```json
 { "politeness": { "delayMs": 500, "maxRequests": 20000 } }
@@ -77,6 +77,8 @@ Filters that the site failed to answer, which it can have logged as errors: 12. 
 | ---------------------- | ----------------------------------------------------------------------- | --------------------------------- |
 | `visitor`, the default | What the public reads                                                   | Nothing                           |
 | `administrator`        | The same, and also configuration, hidden fields and unpublished content | A Simple OAuth client, or a token |
+
+The snapshot leaves out [unpublished content](sanitization.md#unpublished-content) unless the config keeps it.
 
 **There is nothing between the two.** You can't yet record what a signed-in member sees, or any other role. A type that a visitor can't read is left out by default. The action [`keep`](sanitization.md#rules) keeps it, but the snapshot doesn't say who reads it. That goes for a type that a module of your own guards with an access hook too. The mock refuses it to a visitor and shows all of it to any account that signs in.
 
@@ -164,5 +166,6 @@ A type whose list the site answers with a 5xx is left out and named at the end. 
 
 ## Next
 
+- [How large a site](scale.md) can be recorded, and which limits to set
 - [Handing on a snapshot](handing-on.md) to another team, or recording it on a schedule
 - [Checking a Drupal update](drupal-updates.md) for changes to your API

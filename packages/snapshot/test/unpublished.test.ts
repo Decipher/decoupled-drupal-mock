@@ -8,7 +8,7 @@ import type { SanitizeRules } from '../src/sanitize/policy'
 import { policyHash } from '../src/sanitize/policy-hash'
 import { NODE_ACCESS_PROJECTS, rulesFor, tableFor } from '../src/sanitize/unpublished'
 import type { ReadingRules } from '../src/sanitize/unpublished'
-import { OFF, recordSiteOf, resource, row } from './sanitize-site'
+import { OFF, recordSiteOf, resource, row, withDrafts } from './sanitize-site'
 import type { Row, Site } from './sanitize-site'
 import { closeServers } from './serve'
 
@@ -36,7 +36,7 @@ const site: Site = {
 type Governed = Record<string, Access & { unpublished?: ReadingRules }>
 type Options = Parameters<typeof recordSiteOf>[2]
 const record = async (config: Record<string, unknown> = {}, given: Site = site, options: Options = {}) => {
-  const run = await recordSiteOf(given, config, options)
+  const run = await recordSiteOf(given, withDrafts(config), options)
   expect(run.code, run.out.join('\n')).toBe(0)
   return {
     ...run,
@@ -51,6 +51,8 @@ const ANY = { permissions: ['access content', 'view any unpublished content'] }
 const OWN = { permissions: ['access content', 'view own unpublished content'], own: true }
 const PLAIN = { read: [BYPASS, OWN], listed: [BYPASS, OWN] }
 const MODERATED = { read: [BYPASS, ANY, OWN], listed: [BYPASS, OWN] }
+
+const ON = 'With `sanitize.unpublished` on, whoever gets the snapshot can read every draft in it. Take the setting out of the config, or set it to `drop`, to leave drafts out.'
 
 describe('the built-in rules', () => {
   const one = (permission: string, own?: true) => ({ permissions: [permission], ...(own ? { own } : {}) })
@@ -197,10 +199,61 @@ describe('sanitize.unpublished', () => {
     expect(block()).toMatchObject({ unpublished: { node: { read: [mine], listed: [] }, media: { read: [], listed: [{ permissions: ['see plums'], own: true }] } } })
   })
 
-  it('is `roles` by default', async () => {
-    const { block, rules } = await record({ sanitize: { unpublished: 'roles' } })
-    expect(rules()['node--article']).toEqual(PLAIN)
-    expect((await record()).block()).toMatchObject({ unpublished: 'roles', unpublishedWithNodeAccess: 'drop', policy: block().policy })
+  it('is `drop` by default, which leaves the same out from the same requests', async () => {
+    const [absent, drop] = [await recordSiteOf(site, {}), await record({ sanitize: { unpublished: 'drop' } })]
+    expect(absent.resources('node--article')!.map(({ id }) => id)).toEqual(['a'])
+    for (const type of Object.keys(site.types)) expect(absent.resources(type), type).toEqual(drop.resources(type))
+    expect(absent.access()).toEqual(drop.access())
+    expect(absent.lines()).toEqual(drop.lines())
+    expect((absent.manifest() as unknown as { snapshot: { sanitize: unknown } }).snapshot.sanitize).toEqual(drop.block())
+    expect(drop.block()).toMatchObject({ unpublished: 'drop', unpublishedWithNodeAccess: 'drop' })
+  })
+
+  it('makes no difference to what a visitor\'s snapshot has', async () => {
+    const [absent, roles] = [await recordSiteOf(site, {}, { visitor: true }), await record({}, site, { visitor: true })]
+    for (const type of Object.keys(site.types)) expect(absent.resources(type), type).toEqual(roles.resources(type))
+    expect(absent.access()).toEqual(roles.access())
+    expect(absent.lines()).toEqual(roles.lines())
+  })
+
+  it('takes an object without rules for one that keeps it', async () => {
+    const { ids, block } = await record({ sanitize: { unpublished: {} } })
+    expect(ids('node--article')).toEqual(['a', 'b', 'c'])
+    expect(block()).toMatchObject({ unpublished: 'roles' })
+  })
+
+  it.each([['roles'], [{ node: { read: [{ permissions: ['x'] }] } }]])('warns before anything is read when it keeps drafts: %j', async (unpublished) => {
+    for (const flags of [[], ['--plan']]) {
+      const { err, out } = await record({ sanitize: { unpublished } }, site, { flags })
+      expect(err).toContain(ON)
+      if (flags.length) expect(out).toContain(`  ${ON}`)
+    }
+  })
+
+  it('warns before anything is read when a rule keeps a type with its drafts, and names the rules', async () => {
+    const types = { 'node--article': 'keep', 'media--*': 'keep', 'node--page': 'permitted', 'view--view': 'keep', 'user--user': 'keep', 'file--file': 'keep', 'user_role--*': 'keep' }
+    const line = 'With `keep` for `node--article`, `media--*` in `sanitize.types`, drafts are kept too, whatever `sanitize.unpublished` says. Whoever gets the snapshot can read every one of them. Set `permitted` in its place to go by `sanitize.unpublished`.'
+    for (const flags of [[], ['--plan']]) {
+      const { err, out } = await record({ sanitize: { types, unpublished: 'drop' } }, site, { flags })
+      expect(err[0]).toBe(line)
+      if (flags.length) expect(out).toContain(`  ${line}`)
+      expect((await record({ sanitize: { types } }, site, { flags })).err.slice(0, 2)).toEqual([ON, line])
+    }
+  })
+
+  it('does not warn of a rule that keeps no draft, or of any when a visitor reads the site', async () => {
+    const plan = { flags: ['--plan'] }
+    const quiet = [
+      await record({ sanitize: { types: { 'node--article': 'permitted', 'view--view': 'keep', 'user--user': 'keep' } } }, site, plan),
+      await record({ sanitize: { types: { 'node--article': 'keep' } } }, site, { ...plan, visitor: true }),
+    ]
+    for (const run of quiet) expect(run.out.join('\n')).not.toContain('drafts are kept too')
+  })
+
+  it('does not warn of it when drafts are left out, or when a visitor reads the site', async () => {
+    for (const flags of [[], ['--plan']]) {
+      for (const run of [await recordSiteOf(site, {}, { flags }), await record({ sanitize: { unpublished: 'drop' } }, site, { flags }), await record({}, site, { flags, visitor: true })]) expect(run.out.join('\n')).not.toContain(ON)
+    }
   })
 
   it.each([
@@ -224,21 +277,21 @@ describe('sanitize.unpublished', () => {
   it('is in the hash of the policy, whatever order its keys are in', () => {
     const hashOf = (rules: SanitizeRules) => policyHash(createPolicy(rules, DEFAULTS))
     const [a, b] = [{ permissions: ['a', 'b'] }, { permissions: ['c'] }]
-    expect(hashOf({ unpublished: 'roles', unpublishedWithNodeAccess: 'drop' })).toBe(hashOf({}))
+    expect(hashOf({ unpublished: 'drop', unpublishedWithNodeAccess: 'drop' })).toBe(hashOf({}))
     expect(hashOf({ unpublished: { node: { read: [a, b] }, media: { read: [a] } } })).toBe(hashOf({ unpublished: { media: { listed: [], read: [a] }, node: { read: [b, { permissions: ['b', 'a'] }] } } }))
-    expect(new Set([{}, { unpublished: 'drop' as const }, { unpublished: { node: { read: [a] } } }, { unpublished: { node: { listed: [a] } } }, { unpublishedWithNodeAccess: 'keep' as const }].map(hashOf)).size).toBe(5)
+    expect(new Set([{}, { unpublished: 'roles' as const }, { unpublished: { node: { read: [a] } } }, { unpublished: { node: { listed: [a] } } }, { unpublishedWithNodeAccess: 'keep' as const }].map(hashOf)).size).toBe(5)
   })
 })
 
 describe('a plan', () => {
-  const planned = async (config: Record<string, unknown>) => (await record({ ...withModules('pathauto'), ...config }, site, { flags: ['--plan'] })).out.filter((line) => /unpublished/i.test(line))
+  const planned = async (config: Record<string, unknown>) => (await record({ ...withModules('pathauto'), ...config }, site, { flags: ['--plan'] })).out.filter((line) => /unpublished/i.test(line) && !line.includes(ON))
   const KEPT = 'Unpublished content: that of nodes, media, content blocks and terms is kept, with the rules for who reads it. That of any other type is left out, unless a rule keeps the type.'
   const ASKED = '  Decoupled Router with the token as well, for each path of the unpublished content that is kept, and one such resource of each type as a visitor'
 
   it('says what becomes of unpublished content', async () => {
     expect(await planned({})).toEqual([KEPT, ASKED])
     // Some stays with that setting too, and the router and a visitor are asked for it.
-    expect(await planned({ sanitize: { unpublished: 'drop' } })).toEqual(['Unpublished content: left out, unless it is published in another language or a rule keeps its type.', ASKED])
+    for (const sanitize of [{ unpublished: 'drop' }, { unpublished: undefined }]) expect(await planned({ sanitize })).toEqual(['Unpublished content: left out, unless it is published in another language or a rule keeps its type.', ASKED])
     expect(await planned({ sanitize: { unpublished: { node: { read: [{ permissions: ['x'] }] } } } })).toEqual([KEPT.replace('reads it.', 'reads it and what the config adds to them for node.'), ASKED])
   })
 

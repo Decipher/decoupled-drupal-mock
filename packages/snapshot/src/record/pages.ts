@@ -12,6 +12,7 @@ import { NO_ANSWER } from './context.ts'
 import type { RecordContext, RecordOptions } from './context.ts'
 import { nameOf } from './places.ts'
 import { reasonOf, saidBy } from './site-reason.ts'
+import { gather, MOST_TEXT } from './text-size.ts'
 
 /** What `collect` gives for a type it could read none of, past a page the site cannot serve. No status says that. */
 export const UNREADABLE = -1
@@ -105,7 +106,7 @@ export interface Reach {
   /** The sort, as the start of a query. The site's own order by default. */
   sort: string
   /** Whether there is enough after a page, given all that was read, the path of the page and whether another follows. */
-  enough: (resources: Resource[], path: string, more: boolean) => boolean
+  enough: (resources: Resource[], path: string, more: boolean) => boolean | Promise<boolean>
 }
 
 /**
@@ -123,9 +124,11 @@ const faultOf = (resources: Resource[], next: string | undefined, seen: Set<stri
   return repeated ? `its pages repeat ${repeated} of ${resources.length} resources` : undefined
 }
 
+/** The page of a list in order of its id that follows an id, or nothing where a page was empty. */
+const pageAfter = (startById: string, last: string | undefined): string | undefined => (last === undefined ? undefined : `${startById}&filter%5Bafter%5D%5Bcondition%5D%5Bpath%5D=id&filter%5Bafter%5D%5Bcondition%5D%5Boperator%5D=%3E&filter%5Bafter%5D%5Bcondition%5D%5Bvalue%5D=${encodeURIComponent(last)}`)
+
 /**
- * Every resource of a type, page by page, as the given user reads it. The error that stops a recording does not repeat the
- * site's words, as the names that it replaces are not read yet.
+ * Every resource of a type, page by page, as the given user reads it.
  *
  * Every URL that the recorder builds has its parameters in one order: `sort`, `page[offset]`, `page[limit]`, `filter`.
  * Drupal's `next` links have the offset before the limit too, and keep the rest as it was asked for.
@@ -137,16 +140,18 @@ const faultOf = (resources: Resource[], next: string | undefined, seen: Set<stri
  * @param omitted - Takes the ids Drupal reports as omitted, which it reads into a page and does not serve.
  * @param reach - How much of it is read. All of it by default.
  * @returns The resources, or the status of a type that cannot be listed, `UNREADABLE`, `SINGLE` or `TIMED_OUT`.
+ * @throws {ConfigError} When the type has more text than a snapshot can hold.
  */
 export const collect = async (context: Pick<RecordContext, 'client' | 'log' | 'pathOf' | 'broken'> & { options: Pick<RecordOptions, 'baseUrl'> }, langcode: string, href: string, headers: Record<string, string>, omitted: Set<string>, reach: Reach = { sort: '', enough: () => false }): Promise<Resource[] | number> => {
   const { client, log, pathOf } = context
   const collection = pathOf(href)
   const start = `${collection}?${reach.sort}page%5Blimit%5D=50`
   const startById = `${collection}?sort=id&page%5Blimit%5D=50`
-  const resources: Resource[] = []
+  const { resources, add, startOver } = gather(MOST_TEXT)
   const seen = new Set<string>()
   let next: string | undefined = start
   let first = true
+  /** The ids of the first page in the site's own order, once the type is read in order of its id. */
   let byId: string[] | undefined
   let reads = 1
   while (next) {
@@ -160,7 +165,7 @@ export const collect = async (context: Pick<RecordContext, 'client' | 'log' | 'p
     if (page.status >= 500 && !first && !byId && /array_slice/.test(JSON.stringify(page.body))) {
       if (!resources.length) return UNREADABLE
       byId = resources.map(({ id }) => id)
-      resources.length = 0
+      startOver()
       next = startById
       continue
     }
@@ -170,6 +175,7 @@ export const collect = async (context: Pick<RecordContext, 'client' | 'log' | 'p
       context.broken.push({ langcode, href, status: page.status, body: page.body })
       return page.status
     }
+    // A recording has not read yet which names it replaces, so it repeats nothing of the site's words here.
     if (page.status >= 500 || (!first && page.status !== 200)) throw new SiteError(`GET ${next} answered ${page.status}: the snapshot would hold part of ${href}.${context.broken ? '' : saidBy(reasonOf(page.body))} Name the type in \`skipTypes\` to leave it out.`)
     if (page.status !== 200) return page.status
     const document = page.body as Document
@@ -178,15 +184,13 @@ export const collect = async (context: Pick<RecordContext, 'client' | 'log' | 'p
       return SINGLE
     }
     first = false
-    resources.push(...(document.data as Resource[]))
+    add(document.data as Resource[])
     for (const id of omittedOn(document)) omitted.add(id)
     const link = document.links?.next
-    const done = reach.enough(resources, next, !!link)
-    next = link && !done ? pathOf(link.href) : undefined
-    if (byId && !done) {
-      const last = (document.data as Resource[]).at(-1)?.id
-      next = last === undefined ? undefined : `${startById}&filter%5Bafter%5D%5Bcondition%5D%5Bpath%5D=id&filter%5Bafter%5D%5Bcondition%5D%5Boperator%5D=%3E&filter%5Bafter%5D%5Bcondition%5D%5Bvalue%5D=${encodeURIComponent(last)}`
-    }
+    const done = await reach.enough(resources, next, !!link)
+    // The link can be in another language: Drupal caches a page of files for every language, with the links it had first.
+    next = link && !done ? pathOf(link.href).replace(/^[^?]*/, collection) : undefined
+    if (byId && !done) next = pageAfter(startById, (document.data as Resource[]).at(-1)?.id)
     const fault = faultOf(resources, next, seen)
     if (fault) {
       const found = `${collection}: ${fault}`
@@ -194,7 +198,7 @@ export const collect = async (context: Pick<RecordContext, 'client' | 'log' | 'p
       if (reads === 3) throw new SiteError(`${found}, so the snapshot would lack others. Record again once the site has settled.`)
       log(`  ${found}, so it is read again`)
       reads++
-      resources.length = 0
+      startOver()
       seen.clear()
       first = true
       byId = undefined

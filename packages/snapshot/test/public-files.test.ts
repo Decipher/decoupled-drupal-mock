@@ -82,6 +82,50 @@ describe('the public files of a snapshot', () => {
     expect(markdown).toContain('- With a placeholder in place of its bytes: 1, 0.0 kB in all, past `files.maxTotalBytes`, which is 45')
   })
 
+  it('go by the total with the ones that kept content uses first', async () => {
+    const uuid = (at: number): string => `0000000${at}-0000-4000-8000-000000000000`
+    const media = (at: number, to: string): Row => row('media--image', uuid(at), { name: 'x', status: true }, { field_file: { data: { type: 'file--file', id: to } } })
+    const names = ['alone', 'unused', 'direct', 'shown', 'embedded', 'linked']
+    const site: Site = {
+      types: {
+        'file--file': names.map((name) => file(name === 'linked' ? uuid(9) : name, `${name}.pdf`, { filesize: 10 })),
+        // Nothing refers to the first one.
+        'media--image': [media(1, 'unused'), media(2, 'shown'), media(3, 'embedded')],
+        'node--page': [row('node--page', 'a', { status: true, body: { value: `<drupal-media data-entity-uuid="${uuid(3)}"></drupal-media><a data-entity-uuid="${uuid(9)}">` } }, { field_media: { data: [{ type: 'media--image', id: uuid(2) }] }, field_file: { data: { type: 'file--file', id: 'direct' } } })],
+      },
+      more: Object.fromEntries(names.map((name) => [`${PATH}${name}.pdf`, bytes(10)])),
+    }
+    const fetched = async (config: Record<string, unknown>) => (await record(site, config, { unsanitized: true })).fetched.map(({ url }) => url.slice(PATH.length, -4))
+    expect(await fetched({ maxTotalBytes: 40 })).toEqual(['direct', 'shown', 'embedded', 'linked'])
+    expect(await fetched({ maxTotalBytes: 50 })).toEqual(['direct', 'shown', 'embedded', 'linked', 'alone'])
+    // The order is the list's where no file is left out for another.
+    expect(await fetched({})).toEqual(names)
+  })
+
+  it('are found by the UUID that a text has of one, in capitals or not', async () => {
+    const id = 'abcdef01-0000-4000-8000-000000000000'
+    const site: Site = {
+      types: { 'file--file': [file('alone', 'alone.pdf', { filesize: 10 }), file(id, 'embedded.pdf', { filesize: 10 })], 'node--page': [row('node--page', 'a', { status: true, body: { value: `<a data-entity-uuid="${id.toUpperCase()}">` } })] },
+      more: { [`${PATH}alone.pdf`]: bytes(10), [`${PATH}embedded.pdf`]: bytes(10) },
+    }
+    expect((await record(site, { maxTotalBytes: 10 }, { unsanitized: true })).held).toEqual(['files/embedded.pdf'])
+  })
+
+  it('do not go first for a reference that a rule of the config takes out', async () => {
+    const uuid = (at: number): string => `0000000${at}-0000-4000-8000-000000000000`
+    const embed = (at: number) => ({ value: `<a data-entity-uuid="${uuid(at)}">` })
+    const site: Site = {
+      types: {
+        'file--file': ['text', 'link', 'shown'].map((name, at) => file(uuid(at), `${name}.pdf`, { filesize: 10 })),
+        'node--page': [row('node--page', 'a', { status: true, field_notes: embed(0), field_embed: embed(2) }, { field_draft: { data: { type: 'file--file', id: uuid(1) } } })],
+      },
+      more: Object.fromEntries(['text', 'link', 'shown'].map((name) => [`${PATH}${name}.pdf`, bytes(10)])),
+    }
+    const { code, seen } = await recordSiteOf(site, { files: { maxTotalBytes: 10 }, sanitize: { fields: { 'node--page.field_notes': 'null', 'node--page.field_draft': 'null' } } })
+    expect(code).toBe(0)
+    expect(seen.filter(({ url }) => url.endsWith('.pdf')).map(({ url }) => url)).toEqual([`${PATH}shown.pdf`])
+  })
+
   it('are measured once they are here where the site does not say how large they are', async () => {
     const { held, list, fetched } = await record(siteOf([file('hero', 'hero.jpg'), file('paper', 'paper.pdf', { filesize: 1 })], { [`${PATH}hero.jpg`]: bytes(30), [`${PATH}paper.pdf`]: bytes(30) }), { maxFileBytes: 20 })
     expect(held).toEqual([])

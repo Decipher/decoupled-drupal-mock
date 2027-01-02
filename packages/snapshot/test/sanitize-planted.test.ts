@@ -9,7 +9,7 @@ import { join, relative } from 'node:path'
 import { gunzipSync } from 'node:zlib'
 import { afterEach, describe, expect, it } from 'vitest'
 import { BY_RULE, KEPT, LEFT_OUT, mention, PARTS, planted, PLACES, REPLACED, replaced, requests, routes, WITHOUT_PARTS } from './planted-site'
-import { recordSiteOf } from './sanitize-site'
+import { recordSiteOf, withDrafts } from './sanitize-site'
 import { closeServers } from './serve'
 
 afterEach(closeServers)
@@ -25,7 +25,7 @@ const written = (folder: string): Array<[string, string]> => readdirSync(folder,
 
 /** Records the site, and gives what was written and printed. */
 const record = async (options: { visitor?: boolean, unsanitized?: boolean }, config: Record<string, unknown> = {}) => {
-  const { code, out, folder, report } = await recordSiteOf(planted, { routes, hiddenFields: true, ...config }, { requests, ...options })
+  const { code, out, folder, report } = await recordSiteOf(planted, withDrafts({ routes, hiddenFields: true, ...config }), { requests, ...options })
   expect(code, out.join('\n')).toBe(0)
   const files = written(folder)
   const everything = [...files.flat(), ...out].join('\n')
@@ -65,7 +65,7 @@ describe('a site with planted values', () => {
     expect(files.filter(([, text]) => text.includes(id)).map(([file]) => file)).toEqual(expect.arrayContaining(['dump/access/en.json.gz', 'dump/resources/en/node--page.json.gz', 'dump/recorded/routes.json.gz', 'oracle/reads.json.gz']))
   })
 
-  it('has none of them in any byte that is written with the defaults, or on the terminal', async () => {
+  it('has none of them in any byte that is written with the default rules and the drafts, or on the terminal', async () => {
     const { files, out, everything, lacks } = await record({})
     expect(files.map(([file]) => file)).toEqual(expect.arrayContaining(['dump.report/report.md', 'dump.report/report.json', 'dump/manifest.json', 'dump/recorded/routes.json.gz', 'oracle/reads.json.gz']))
     expect(files.filter((file) => file.some((text) => /planted/i.test(text))).map(([file]) => file)).toEqual([])

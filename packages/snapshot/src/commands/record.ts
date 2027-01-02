@@ -18,8 +18,10 @@ import { checkToken, NOTHING_ADDED, readMore } from '../record/reader.ts'
 import { keepReport } from '../record/report.ts'
 import { askedAs } from '../record/requests.ts'
 import { reasonOf, saidBy } from '../record/site-reason.ts'
+import { DEFAULTS } from '../sanitize/defaults.ts'
 import { totalOf } from '../sanitize/findings.ts'
 import type { SanitizeRules } from '../sanitize/policy.ts'
+import { canBeUnpublished, entityOf } from '../sanitize/unpublished.ts'
 import { skippedTable, totalsOf } from '../site/ledger.ts'
 import { noticesOf, politenessOf } from './politeness.ts'
 import { loadConfig, optionsOf, UNKNOWN, withLedger } from './shared.ts'
@@ -47,8 +49,22 @@ const UNSANITIZED = 'Nothing is sanitized: the snapshot is a full copy of what t
 /** Printed when the config turns the probe of hidden fields off. */
 const HIDDEN_FIELDS_OFF = 'With `hiddenFields` off, no filter or sort is tried by a field that a reader cannot see. The mock will say such a field does not exist, where Drupal may refuse it or answer an empty list.'
 
-/** What the config keeps of the accounts and the files that it would not by default. */
-const keptWarnings = ({ users: { keep, anonymise } = {}, files }: SanitizeRules): string[] => [
+/** Printed when the config keeps unpublished content. */
+const UNPUBLISHED_ON = 'With `sanitize.unpublished` on, whoever gets the snapshot can read every draft in it. Take the setting out of the config, or set it to `drop`, to leave drafts out.'
+
+/** The entity types that the built-in table keeps or drops whole. Those are accounts, configuration and private records, and none has drafts. */
+const WITHOUT_DRAFTS = new Set(DEFAULTS.filter(({ action }) => action === 'keep' || action === 'drop').flatMap(({ types }) => types.map(entityOf)))
+
+/** Printed when rules of the config keep types whole, with their drafts. */
+const draftsKept = (types: NonNullable<SanitizeRules['types']>): string[] => {
+  const rules = Object.entries(types).filter(([type, action]) => action === 'keep' && canBeUnpublished(type) && !WITHOUT_DRAFTS.has(entityOf(type))).map(([type]) => `\`${type}\``)
+  return rules.length ? [`With \`keep\` for ${rules.join(', ')} in \`sanitize.types\`, drafts are kept too, whatever \`sanitize.unpublished\` says. Whoever gets the snapshot can read every one of them. Set \`permitted\` in its place to go by \`sanitize.unpublished\`.`] : []
+}
+
+/** What the config keeps of unpublished content, the accounts and the files that it would not by default. A visitor reads nothing unpublished to keep. */
+const keptWarnings = ({ unpublished = 'drop', types = {}, users: { keep, anonymise } = {}, files }: SanitizeRules, asAdministrator: boolean): string[] => [
+  ...(asAdministrator && unpublished !== 'drop' ? [UNPUBLISHED_ON] : []),
+  ...(asAdministrator ? draftsKept(types) : []),
   ...(anonymise === false ? ['With `sanitize.users.anonymise` off, the snapshot has the real names and addresses of the accounts it keeps. Use it for a site of test accounts alone.'] : []),
   ...(keep === 'all' ? ['With `sanitize.users.keep` at `all`, the snapshot has every account of the site. By default it has the ones its content refers to.'] : []),
   ...(files?.hashNames === false ? ['With `sanitize.files.hashNames` off, the public files keep their names, which can be the names of people.'] : []),
@@ -120,7 +136,7 @@ export const recordCommand = async (path: string, env: Environment, io: CommandI
   // `init` writes the modules that it found by looking at the site as `unknown`, and there can be others.
   const modulesUnknown = !config.composerDir && Object.values(given.drupal.modules).every((version) => version === UNKNOWN)
   const options = { hiddenFields: true, ...given, ...(modulesUnknown ? { modulesUnknown } : {}), ...(off ? {} : { sanitize }) }
-  const kept = keptWarnings(sanitize)
+  const kept = keptWarnings(sanitize, !!config.auth)
   const warnings = [...(mayBeProduction(config.baseUrl) ? ['The site may be production. Record a copy of it where there is one.'] : []), ...(off ? [UNSANITIZED] : kept)]
   for (const warning of kept) io.stderr(warning)
   if (config.oracleOut !== undefined && config.oracleFile === undefined) io.stderr(NO_REQUESTS)

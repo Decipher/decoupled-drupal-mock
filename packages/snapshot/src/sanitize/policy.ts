@@ -42,7 +42,7 @@ export interface SanitizeRules {
   unreferenced?: PartsKept
   /** What to do with one that is held at another revision than the one that is referred to. It stays by default. */
   unreferencedRevisions?: PartsKept
-  /** What to do with unpublished content: keep it with the rules for who reads it, leave it out, or add to those rules by entity type. */
+  /** What to do with unpublished content: leave it out, which is the default, keep it with the rules for who reads it, or keep it and add to those rules by entity type. */
   unpublished?: UnpublishedSetting
   /** What to do with unpublished nodes where another module decides who reads a node. They are left out by default. */
   unpublishedWithNodeAccess?: PartsKept
@@ -153,7 +153,7 @@ export const createPolicy = (rules: SanitizeRules, defaults: readonly DefaultRul
     return parsed ?? []
   })
   const { unreferenced = 'keep', unreferencedRevisions = 'keep', unpublishedWithNodeAccess = 'drop' } = rules
-  const unpublished = readSetting(rules.unpublished ?? 'roles', problems)
+  const unpublished = readSetting(rules.unpublished ?? 'drop', problems)
   if (problems.length) throw new ConfigError(problems.join('\n'))
   return { types, fields, users: { keep: 'referenced', named: [], anonymise: true, ...rules.users }, files: { hashNames: true, ...rules.files }, unreferenced, unreferencedRevisions, unpublished, unpublishedWithNodeAccess, defaults }
 }

@@ -8,8 +8,8 @@ import { SLOW_MS } from './site/rules.ts'
 export const BY_NAME = 'This check reads only the host name, and can be wrong.'
 
 /**
- * How a site that may be production is read, where the config does not say. The numbers are provisional: nothing was
- * measured yet, and they are set from a measurement later.
+ * How a site that may be production is read, where the config does not say. `docs/scale.md` has what the delay costs a run
+ * and what it spares a site.
  */
 export const PRODUCTION_POLITENESS = {
   delayMs: 250,

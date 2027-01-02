@@ -149,6 +149,9 @@ export interface LanguageReading {
   gaps: GapReading
 }
 
+/** Requests that are only sent when a type stays in the snapshot, which is not known until each type is read. */
+export interface Waiting { type: string, ask: () => Promise<void> }
+
 export interface RecordContext {
   options: RecordOptions
   client: SiteClient
@@ -171,6 +174,8 @@ export interface RecordContext {
   skips: TypeSkips
   /** Sanitizes the recording. None for one that is written as it was read. */
   sanitizer: Sanitizer | undefined
+  /** What is asked for once it is known which types are dropped. */
+  waiting: Waiting[]
   /** What the site was seen to omit by name. None for a preset, whose build asks the site itself. */
   omissions: Omissions | undefined
   /** How many recorded answers were left out, as they have resources past a limit. */
@@ -264,6 +269,7 @@ export const createContext = async (given: GivenOptions, setup: ClientSetup, pro
     exclusion: { exclude: options.exclude, ids: new Set() },
     skips,
     sanitizer,
+    waiting: [],
     omissions,
     pastLimits: { routes: 0, requests: 0 },
     broken: readOnly ? [] : undefined,

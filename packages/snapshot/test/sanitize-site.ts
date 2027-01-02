@@ -13,6 +13,9 @@ import type { Answer } from './serve'
 /** The setting that turns sanitizing off. */
 export const OFF = { profile: 'off', acknowledge: 'unsanitized' }
 
+/** A config that asks for unpublished content, unless it says something of that itself or turns sanitizing off. */
+export const withDrafts = (config: Record<string, unknown> = {}): Record<string, unknown> => config.sanitize === OFF ? config : { ...config, sanitize: { unpublished: 'roles', ...config.sanitize as object | undefined } }
+
 /** A resource of the site, with what a visitor gets of it: all by default, none of it, or another copy. */
 export interface Row { resource: Resource, visitor?: 'none' | Resource, onlyIn?: string }
 
@@ -119,12 +122,15 @@ export const recordSiteOf = async (site: Site, config: Record<string, unknown> =
     ...(visitor ? {} : { access: { level: 'administrator', token: 'given' } }), ...(requests ? { requests: join(dir, 'requests.txt'), oracleOut: join(dir, 'oracle') } : {}), ...config, ...(unsanitized ? { sanitize: OFF } : {}),
   }))
   const out: string[] = []
+  const err: string[] = []
   const never = (): never => { throw new Error('called') }
-  const code = await main(['record', join(dir, 'config.json'), ...flags], {}, { stdout: (line) => out.push(line), stderr: (line) => out.push(line), drush: never, crawl: never })
+  const code = await main(['record', join(dir, 'config.json'), ...flags], {}, { stdout: (line) => out.push(line), stderr: (line) => { out.push(line); err.push(line) }, drush: never, crawl: never })
   const read = <T>(folder: string, file: string): T | undefined => existsSync(join(folder, file)) ? JSON.parse(gunzipSync(readFileSync(join(folder, file))).toString('utf8')) as T : undefined
   return {
     code,
+    /** Every line that was printed, and those of them on standard error. */
     out,
+    err,
     /** Where the config, the snapshot and its recordings are. */
     folder: dir,
     lines: () => lines(seen),

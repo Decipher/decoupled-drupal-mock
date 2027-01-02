@@ -38,10 +38,10 @@ export const SHOWN_FOR_NOW = 'For now the mock also shows it to every account th
 /** Asks what to do with drafts, which only an administrator reads. */
 const askUnpublished = async ({ io, questions, draft }: Session): Promise<SanitizeRules> => {
   if (!draft.access) return {}
-  io.stdout(`Unpublished content can be kept. The files of the snapshot hold it for anyone who opens them. ${SHOWN_FOR_NOW}`)
-  const kept = await questions.confirm('Keep unpublished content?', true) && await questions.confirm('Whoever gets the files can read every draft in them. Keep it?', false)
+  io.stdout(`Unpublished content, such as drafts, is left out unless you keep it. Whoever gets the snapshot can then read all of it. ${SHOWN_FOR_NOW}`)
+  const kept = await questions.confirm('Keep unpublished content?', false)
   io.stdout(`Unpublished content is ${kept ? 'kept' : 'left out'}.`)
-  return kept ? {} : { unpublished: 'drop' }
+  return kept ? { unpublished: 'roles' } : {}
 }
 
 const askUsers = async ({ io, questions }: Session): Promise<SanitizeRules> => {

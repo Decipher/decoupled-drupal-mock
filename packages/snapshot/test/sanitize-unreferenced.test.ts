@@ -99,7 +99,7 @@ const site: Site = {
 const requests = ['/jsonapi/notes', '/jsonapi/gone', '/jsonapi/node/page/a']
 const idsOf = (list: Resource[] | undefined) => (list ?? []).map(({ id }) => id)
 const recordWith = async (sanitize: Record<string, unknown> = {}, options = {}) => {
-  const run = await recordSiteOf(site, { sanitize, routes: ['/jsonapi/notes', '/jsonapi/gone'] }, { requests, ...options })
+  const run = await recordSiteOf(site, { sanitize: { unpublished: 'roles', ...sanitize }, routes: ['/jsonapi/notes', '/jsonapi/gone'] }, { requests, ...options })
   expect(run.code, run.out.join('\n')).toBe(0)
   const { sanitize: block } = (run.manifest() as unknown as { snapshot: { sanitize: Record<string, unknown> } }).snapshot
   return { ...run, block, notes: idsOf(run.resources('paragraph--note')), accounts: idsOf(run.resources('user--user')), json: run.report()!.json, markdown: run.report()!.markdown }

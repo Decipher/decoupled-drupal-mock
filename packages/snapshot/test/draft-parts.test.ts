@@ -33,7 +33,7 @@ const site: Site = { types }
 const having = (more: Site['types']): Site => ({ types: { ...types, ...more } })
 
 const record = async (given: Site = site, sanitize: Record<string, unknown> = {}, config: Record<string, unknown> = {}, options: Parameters<typeof recordSiteOf>[2] = {}) => {
-  const run = await recordSiteOf(given, { drupal: { core: '11.5.1', profile: 'minimal', modules: { pathauto: '1.0.0' } }, sanitize, ...config }, options)
+  const run = await recordSiteOf(given, { drupal: { core: '11.5.1', profile: 'minimal', modules: { pathauto: '1.0.0' } }, sanitize: { unpublished: 'roles', ...sanitize }, ...config }, options)
   expect(run.code, run.out.join('\n')).toBe(0)
   const { json, markdown } = run.report()!
   return {

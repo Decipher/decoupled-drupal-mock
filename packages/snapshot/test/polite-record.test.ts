@@ -453,7 +453,7 @@ describe('collections whose first page never comes', () => {
   it('are taken as closed to a visitor where the administrator has an answer', async () => {
     const { base } = await hanging((request) => (!isSlow(request) ? undefined : request.headers.authorization ? { body: { data: [{ type: types[0], id: 's', attributes: {} }] } } : request.url.endsWith('?page%5Blimit%5D=50') ? { hangs: 'before' } : { status: 403, body: {} }), 1)
     const { code, out, err, dump } = await record({ site: base, politeness: strict, sanitize: { types: { 'slow_a--*': 'keep' } }, access: { level: 'administrator', token: 'given' } })
-    expect(err).toEqual([])
+    expect(err).toEqual([expect.stringContaining('drafts are kept too')])
     expect(code).toBe(0)
     expect(out).toContain('  slow_a--slow_a: no answer in time in en')
     expect((read(dump, 'access/en.json.gz') as Record<string, unknown>)['slow_a--slow_a']).toMatchObject({ forbidden: true })
@@ -490,7 +490,7 @@ describe('collections whose first page never comes', () => {
     let asked = 0
     const { base } = await hanging((request) => (request.url === '/oauth/token' ? (asked++ ? { hangs: 'before' } : { body: { access_token: 'first', expires_in: 300 } }) : isSlow(request) ? { status: 401, body: {} } : undefined), 1)
     const access = { level: 'administrator', tokenUrl: `${base}/oauth/token`, clientId: 'c', clientSecret: 's' }
-    expect(await record({ site: base, politeness: strict, sanitize: { types: { 'slow_a--*': 'keep' } }, access })).toMatchObject({ code: 2, err: [expect.stringMatching(/^POST \/oauth\/token: no whole answer after 80 ms/)] })
+    expect(await record({ site: base, politeness: strict, sanitize: { types: { 'slow_a--*': 'keep' } }, access })).toMatchObject({ code: 2, err: [expect.stringContaining('drafts are kept too'), expect.stringMatching(/^POST \/oauth\/token: no whole answer after 80 ms/)] })
     expect(asked).toBe(2)
   })
 

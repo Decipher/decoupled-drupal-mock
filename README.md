@@ -269,6 +269,7 @@ It asks about the site, writes a config and can start the recording. Recording o
 
 - [Recording your own site](docs/snapshot-guide.md) goes from the first recording to serving it. [Writing a config](docs/init.md) explains the questions.
 - [Sanitizing a snapshot](docs/sanitization.md) says what is left out and replaced, and what the tool can't find.
+- [How large a site](docs/scale.md) has what recordings of up to 100,000 nodes took, and how to choose limits.
 - [Checking a Drupal update](docs/drupal-updates.md) shows what an update changed in your API. [Comparing snapshots](docs/comparing.md) has the details.
 - [Handing on a snapshot](docs/handing-on.md) compares the ways to share one, with pipelines for GitLab and GitHub. [Packing a snapshot](docs/packing.md) makes a package of it.
 

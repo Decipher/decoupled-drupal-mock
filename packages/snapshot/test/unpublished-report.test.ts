@@ -2,7 +2,8 @@
 
 import { afterEach, describe, expect, it } from 'vitest'
 import type { Report } from '../src/sanitize/report'
-import { recordSiteOf, row } from './sanitize-site'
+import { soundsUnpublished } from '../src/sanitize/unpublished'
+import { recordSiteOf, row, withDrafts } from './sanitize-site'
 import type { Row, Site } from './sanitize-site'
 import { closeServers } from './serve'
 
@@ -12,7 +13,7 @@ const none = (given: Row): Row => ({ ...given, visitor: 'none' })
 const byPlum = { uid: { data: { type: 'user--user', id: 'plum', meta: { drupal_internal__target_id: 5 } } } }
 const node = (id: string, status: boolean, langcode = 'en'): Row => ({ ...row('node--article', id, { drupal_internal__nid: id.length, status, langcode, title: 'Planted title' }, byPlum), ...(status ? {} : { visitor: 'none' as const }) })
 const draftOf = (type: string, id: string): Row => none(row(type, id, { status: false, langcode: 'en' }))
-const role = (id: string): Row => none(row('user_role--user_role', `role-${id}`, { drupal_internal__id: id, permissions: [], dependencies: {} }))
+const role = (id: string, permissions: string[] = []): Row => none(row('user_role--user_role', `role-${id}`, { drupal_internal__id: id, permissions, dependencies: {} }))
 const plum = row('user--user', 'plum', { drupal_internal__uid: 5, name: 'Planted Plum' }, { roles: { data: [{ type: 'user_role--user_role', id: 'role-writer', meta: { drupal_internal__target_id: 'writer' } }] } })
 const site: Site = {
   types: {
@@ -22,7 +23,7 @@ const site: Site = {
     'comment--comment': [row('comment--comment', 'said', { status: true }), draftOf('comment--comment', 'held')],
     'acme_event--fair': [row('acme_event--fair', 'fair', { status: true }), draftOf('acme_event--fair', 'x'), draftOf('acme_event--fair', 'y')],
     'user--user': [plum],
-    'user_role--user_role': ['anonymous', 'authenticated', 'writer', 'editor', 'chief'].map(role),
+    'user_role--user_role': ['anonymous', 'authenticated', 'writer', 'editor', 'chief'].map((id) => role(id)),
   },
   config: ['user_role--user_role'],
 }
@@ -32,11 +33,11 @@ const GROUP = drupal({ group: '3.0.0', domain: '2.0.0' })
 
 type Options = Parameters<typeof recordSiteOf>[2]
 const reportOf = async (config: Record<string, unknown> = {}, given: Site = site, options: Options = {}) => {
-  const run = await recordSiteOf(given, { ...PATHAUTO, ...config }, options)
+  const run = await recordSiteOf(given, withDrafts({ ...PATHAUTO, ...config }), options)
   expect(run.code, run.out.join('\n')).toBe(0)
   const { json, markdown } = run.report()!
   const [, section = ''] = markdown.split('## Unpublished content\n')
-  return { ...run, json, markdown, said: json.unpublished, section: section.split('\n## ')[0]!, about: json.warnings.filter((line) => /unpublished|node access/i.test(line)) }
+  return { ...run, json, markdown, said: json.unpublished, section: section.split('\n## ')[0]!, about: json.warnings.filter((line) => /unpublished|node access/i.test(line) && !/^With `(?:sanitize\.unpublished` on|keep` for)/.test(line)) }
 }
 const HELD = 'Unpublished resources in the snapshot: 3. Whoever has the files can read them, whatever the rules say. Set `sanitize.unpublished` to `drop` to leave them out.'
 
@@ -77,7 +78,7 @@ describe('the report on unpublished content', () => {
   it('says what stays under `drop`, and why', async () => {
     const { said, about } = await reportOf({ sanitize: { unpublished: 'drop' } })
     expect(said).toMatchObject({ setting: 'drop', types: [{ type: 'node--article', resources: 1, copies: { es: 1 } }] })
-    expect(about).toEqual(['Unpublished resources in the snapshot: 1. `sanitize.unpublished` is `drop`, and they stay as they are published in another language or as the config keeps their type. Whoever has the files can read them. Set a type to `drop` to leave all of it out.'])
+    expect(about).toEqual(['Unpublished resources in the snapshot: 1. `sanitize.unpublished` is `drop`, which is the default, and they stay as they are published in another language or as the config keeps their type. Whoever has the files can read them. Set a type to `drop` to leave all of it out.'])
   })
 
   it('says what showed Content Moderation, whose answers the rules are from and what the config adds', async () => {
@@ -111,6 +112,74 @@ describe('the report on unpublished content', () => {
     for (const line of about) expect(out).toContain(line)
     expect([JSON.stringify(json), markdown, ...out].join()).not.toMatch(/planted/i)
     expect(everything()).toContain(about[0])
+  })
+})
+
+describe('the report on what turned it on', () => {
+  const ON = 'The config turned this on with `sanitize.unpublished`. Whoever gets the snapshot can read every draft in it.'
+  const OUT = 'Unpublished content is left out by default. Set `sanitize.unpublished` to `roles` to keep it, with the rules for who reads it.'
+
+  it('says that the config did, and warns of it at its top', async () => {
+    const { section, json } = await reportOf()
+    expect(section.trimStart().startsWith(ON)).toBe(true)
+    expect(json.warnings[0]).toMatch(/^With `sanitize\.unpublished` on, /)
+  })
+
+  it('says how to turn it on where it is left out, and neither to a visitor', async () => {
+    const { section } = await reportOf({ sanitize: { unpublished: undefined } })
+    expect(section).toContain(OUT)
+    expect(section).not.toContain(ON)
+    const { section: open } = await reportOf({}, site, { visitor: true })
+    for (const line of [ON, OUT]) expect(open).not.toContain(line)
+  })
+})
+
+describe('the report on the permissions of the roles', () => {
+  const holding = (...roles: Row[]): Site => ({ ...site, types: { ...site.types, 'user_role--user_role': roles } })
+  const unknownIn = (names: string) => `No rule in the snapshot uses these permissions, which roles of the site hold and whose names are like those for reading unpublished content: ${names}. The rules can let an account read less than the site does, or more. Add one that lets an account read such content to \`sanitize.unpublished\`.`
+  const drafts = holding(role('writer', ['access content', 'view own unpublished content', 'view latest version', 'post comments']), role('editor', ['view latest version', 'view article revisions', 'view any article drafts']))
+
+  it('names the ones that the rules go by, and those that no rule uses with the roles that hold them', async () => {
+    const { said, section, about, out } = await reportOf({}, drafts)
+    expect(said.permissions).toEqual({
+      checked: true,
+      understood: ['access content', 'view own unpublished content'],
+      unknown: [{ permission: 'view any article drafts', roles: ['editor'] }, { permission: 'view article revisions', roles: ['editor'] }, { permission: 'view latest version', roles: ['editor', 'writer'] }],
+    })
+    expect(section).toContain('Roles of the site hold these permissions, which the rules go by: `access content`, `view own unpublished content`.')
+    expect(section).toContain('| `view latest version` | `editor`, `writer` |')
+    expect(about).toContain(unknownIn('`view any article drafts`, `view article revisions`, `view latest version`'))
+    expect(out).toContain(unknownIn('`view any article drafts`, `view article revisions`, `view latest version`'))
+    expect(out).toContain('Permissions that roles hold and the rules for unpublished content go by: `access content`, `view own unpublished content`.')
+  })
+
+  it('takes one that a rule of the config uses for understood', async () => {
+    const { said } = await reportOf({ sanitize: { unpublished: { node: { read: [{ permissions: ['view any article drafts'] }] } } } }, drafts)
+    expect(said.permissions.understood).toContain('view any article drafts')
+    expect(said.permissions.unknown.map(({ permission }) => permission)).toEqual(['view article revisions', 'view latest version'])
+  })
+
+  it('does not name one of a built-in rule that no kept type needs', async () => {
+    const { said } = await reportOf({}, holding(role('writer', ['view unpublished block content'])))
+    expect(said.permissions).toEqual({ checked: true, understood: [], unknown: [] })
+  })
+
+  it('says when no role was read, and when none holds a permission of the rules', async () => {
+    const { 'user_role--user_role': _roles, ...types } = site.types
+    expect((await reportOf({}, { types })).section).toContain('No role was read, so nothing tells which permissions the site gives.')
+    expect((await reportOf()).section).toContain('No role that was read lists a permission that the rules go by.')
+  })
+
+  it('says nothing of them where unpublished content is left out', async () => {
+    const { said, about } = await reportOf({ sanitize: { unpublished: 'drop' } }, { ...drafts, types: { ...drafts.types, 'node--article': [node('a', true), node('bb', false)] } })
+    expect(said.permissions).toEqual({ checked: true, understood: [], unknown: [] })
+    expect(about).toEqual([])
+  })
+
+  it('goes by the name of a permission', () => {
+    const like = ['view any unpublished article content', 'view latest version', 'view all revisions', 'view article revisions', 'view term revisions in tags', 'view any image media revisions', 'view any basic block content history', 'read all drafts']
+    for (const name of like) expect(soundsUnpublished(name), name).toBe(true)
+    for (const name of ['access content', 'revert all revisions', 'use editorial transition create_new_draft', 'use editorial transition draft', 'delete article revisions', 'view own order history', 'administer nodes']) expect(soundsUnpublished(name), name).toBe(false)
   })
 })
 

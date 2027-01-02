@@ -32,7 +32,7 @@ const site: Site = {
   },
   more: { '/sites/default/files/a.png': { body: 'image' }, '/list': { body: { data: [resource('node--page', 'hidden'), resource('node--page', 'a')], meta: { count: 2 } } } },
 }
-const config = { routes: ['/list'], sanitize: { types: { 'key--*': 'keep' }, fields: { 'node--pages.title': 'keep' } }, skipTypes: ['media--*'] }
+const config = { routes: ['/list'], sanitize: { unpublished: 'roles', types: { 'key--*': 'keep' }, fields: { 'node--pages.title': 'keep' } }, skipTypes: ['media--*'] }
 
 describe('the report', () => {
   it('is beside the snapshot and says what became of each type', async () => {
@@ -72,7 +72,7 @@ describe('the report', () => {
   it('warns of what the operator has to decide on', async () => {
     const { json } = (await recordSiteOf(site, { ...config, sanitize: { ...config.sanitize, users: { anonymise: false } } })).report()!
     expect(json.warnings.map((line) => line.split('.')[0])).toEqual([
-      'With `sanitize', 'The site was read as an administrator', 'Unpublished resources in the snapshot: 1', 'The config names no module with its version, so nothing tells whether the site has one that decides who reads a node, such as Group',
+      'With `sanitize', 'With `sanitize', 'The site was read as an administrator', 'Unpublished resources in the snapshot: 1', 'The config names no module with its version, so nothing tells whether the site has one that decides who reads a node, such as Group',
       'The config keeps types that are left out by default, as they can hold private data: key--key', 'Kept fields that look personal: 2', 'The field storage was not read, so rules by the type of a field were not used',
     ])
     expect(json.accounts).toEqual({ editor: ['the account 7'] })
@@ -105,11 +105,12 @@ describe('the report', () => {
     expect(json.administratorOnly).toEqual({ 'node--page': ['field_log'] })
   })
 
-  it.each(['warnings', 'address', 'recordings', 'Canvas'])('is whole when an account has the name %s, which is a word of its own', async (name) => {
+  it.each(['warnings', 'address', 'recordings', 'Canvas', 'default'])('is whole when an account has the name %s, which is a word of its own', async (name) => {
     const { code, out, report } = await recordSiteOf({ ...site, types: { ...site.types, 'user--user': [{ ...sam, resource: resource('user--user', 'sam', { ...sam.resource.attributes, name }, editor) }] } }, config)
     expect(code, out.join('\n')).toBe(0)
     const { json, markdown } = report()!
     expect(json.warnings.length).toBeGreaterThan(0)
+    expect(json.profile).toBe('default')
     expect(json.recordings.routesRewritten).toBe(1)
     expect(markdown).toContain('| `node--page.body` | an email address in it | 1 |')
   })

@@ -21,7 +21,8 @@ export interface Unreferenced {
 /** What a resource refers to through its relationships. */
 export const targetsOf = ({ relationships }: Resource): ResourceIdentifier[] => Object.values(relationships ?? {}).flatMap(({ data }) => data ?? [])
 
-const UUID = /[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}/gi
+/** Every UUID in a text. */
+export const UUID = /[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}/gi
 
 /**
  * The types whose resources are parts of others, as a paragraph is. Something refers to one at a revision, which is what
