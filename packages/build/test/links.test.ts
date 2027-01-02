@@ -22,7 +22,7 @@ describe('the links in the content of a snapshot', () => {
   it.each([
     ['<a href="http://*/a">a</a>', '127.0.0.1:8123'], ['(http://*)', 'localhost:8080'], ['https://*/a, and', '10.1.2.3'], ['http://*?a=b', '192.168.1.20:8443'],
     ['http://*/a', '[::1]:8888'], ['https://*/a', 'shop.ddev.site'], ['http://*/node/1', 'drupal'], ['http://*/a', 'site.test'],
-  ])('has %s as one that works for nobody else, with %s as its host', (text, host) => { expect(inText(text.replace('*', host))).toEqual({ local: { [host]: 1 }, moved: {}, outside: {} }) })
+  ])('has %s as one that works for nobody else, with %s as its host', (text, host) => { expect(inText(text.replaceAll('*', host))).toEqual({ local: { [host]: 1 }, moved: {}, outside: {} }) })
 
   it('gives a host in one form', () => { expect(inText('http://localhost. HTTP://LOCALHOST:80/a http://localhost').local).toEqual({ localhost: 3 }) })
 
