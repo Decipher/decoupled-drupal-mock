@@ -54,6 +54,10 @@ This project follows [Drupal.org's policy on AI-generated contributions](https:/
 
 Check what a real Drupal answers first. To cover it with a recording, add the request to `presets/umami/oracle.txt` or a script to `presets/umami/writes.json`. Then rebuild, as [Building a preset](docs/building-a-preset.md) describes. A recording is rebuilt, never edited by hand.
 
+## A change to the recorder
+
+`packages/build` is split into modules, and lint rules hold each to its job. [Inside the recorder](docs/recorder.md) names them, and says where to add a recorded route and its test.
+
 ## Changes that affect users
 
 Add a changeset with `yarn changeset`. The engine and the presets are versioned together, so a changeset names each package it changes, and Changesets releases them all at one version. `packages/build` and the examples are not published and need none.

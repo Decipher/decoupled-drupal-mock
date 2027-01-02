@@ -1,0 +1,173 @@
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { createContext, pathsOn } from '../src/record/context'
+import { apart } from '../src/record/cache'
+import { excluded, scrub } from '../src/record/exclude'
+import { publicFilesOf } from '../src/record/files'
+import { recordSite } from '../src/record/index'
+import { indexOrder, linksOf } from '../src/record/indexes'
+import { getSteady } from '../src/record/pages'
+import { askedAs, recordRequests, withoutToken } from '../src/record/requests'
+import { routerPaths } from '../src/record/routes'
+import type { Resource } from 'decoupled-drupal-mock'
+import type { RecordContext, RecordOptions } from '../src/record/context'
+import type { SiteAnswer, SiteClient } from '../src/site/client'
+
+const resource = (type: string, id: string, attributes: Record<string, unknown> = {}): Resource => ({ type, id, attributes })
+const answer = (body: unknown, status = 200, headers: Record<string, string> = {}): SiteAnswer => ({ status, headers, body })
+
+describe('a link as a path on the site', () => {
+  it('keeps the query and drops the host, whichever the site wrote', () => {
+    expect(pathsOn('http://site.test')('https://other.test/jsonapi/node/page?sort=id')).toBe('/jsonapi/node/page?sort=id')
+  })
+
+  it('drops the directory of a site that is served from one', () => {
+    const pathOf = pathsOn('http://site.test/drupal')
+    expect(pathOf('http://site.test/drupal/jsonapi')).toBe('/jsonapi')
+    expect(pathOf('/node/1')).toBe('/node/1')
+  })
+})
+
+describe('the indexes', () => {
+  it('are read with the prefixed languages first, each in the order it is given', () => {
+    expect(indexOrder({ en: '', es: 'es', fr: 'fr' })).toEqual([['es', 'es'], ['fr', 'fr'], ['en', '']])
+  })
+
+  it('are refused by status, naming the language\'s path', () => {
+    expect(() => linksOf(answer({}, 503), 'es', '/es', (href) => href)).toThrow('/es/jsonapi answered 503.')
+  })
+})
+
+describe('a read that fails', () => {
+  const failing = (failures: number): { client: SiteClient, asked: () => number } => {
+    let asked = 0
+    return { client: { get: () => Promise.resolve(answer({}, asked++ < failures ? 502 : 200)) } as unknown as SiteClient, asked: () => asked }
+  }
+
+  it('is tried again until the site answers', async () => {
+    const { client, asked } = failing(1)
+    expect((await getSteady(client, '/', {}, [])).status).toBe(200)
+    expect(asked()).toBe(2)
+  })
+
+  it('is given up after the third', async () => {
+    const { client, asked } = failing(9)
+    expect((await getSteady(client, '/', {}, [])).status).toBe(502)
+    expect(asked()).toBe(3)
+  })
+})
+
+describe('an excluded resource', () => {
+  const exclusion = { exclude: ({ id }: Resource) => id === 'build', ids: new Set(['user--user:build']) }
+
+  it('is known by the options, or by its id once the crawl has left it out', () => {
+    expect(excluded(resource('user--user', 'build'), { exclude: undefined, ids: exclusion.ids })).toBe(true)
+    expect(excluded(resource('user--user', 'build'), { ...exclusion, ids: new Set() })).toBe(true)
+    expect(excluded(resource('user--user', 'editor'), exclusion)).toBe(false)
+  })
+
+  it('leaves a list, its count and what it includes', () => {
+    const users = [resource('user--user', 'build'), resource('user--user', 'editor')]
+    expect(scrub(answer({ data: users, included: users, meta: { count: 7 } }), exclusion).body).toEqual({ data: [users[1]], included: [users[1]], meta: { count: 6 } })
+  })
+
+  it('changes nothing of a body that is no JSON:API document', () => {
+    const linkset = answer({ linkset: [] })
+    expect(scrub(linkset, exclusion)).toBe(linkset)
+  })
+})
+
+describe('a route\'s own cache headers', () => {
+  const cache = { public: { 'cache-control': 'max-age=60, public' }, private: { 'cache-control': 'must-revalidate, no-cache, private' } }
+
+  it('are kept only where they are not the pair\'s', () => {
+    expect(apart(answer({}, 200, { 'content-type': 'text/html', 'cache-control': 'max-age=60, public' }), cache).headers).toEqual({ 'content-type': 'text/html' })
+    expect(apart(answer({}, 200, { 'cache-control': 'max-age=5, public' }), cache).headers).toEqual({ 'cache-control': 'max-age=5, public' })
+  })
+
+  it('are dropped for a site that has no pair', () => {
+    expect(apart(answer({}, 200, { 'content-type': 'text/html', 'cache-control': 'max-age=5' }), undefined).headers).toEqual({ 'content-type': 'text/html' })
+  })
+})
+
+describe('the paths the router is asked for', () => {
+  const resources = {
+    'node--page': [resource('node--page', 'a', { drupal_internal__nid: 1, path: { alias: '/about' } })],
+    'view--view': [
+      resource('view--view', 'v', { status: true, display: {
+        default: { display_plugin: 'default' },
+        page: { display_plugin: 'page', display_options: { path: 'recipes' } },
+        argument: { display_plugin: 'page', display_options: { path: 'recipes/%node' } },
+        admin: { display_plugin: 'page', display_options: { path: 'admin/recipes' } },
+      } }),
+      resource('view--view', 'w', { status: false, display: { page: { display_plugin: 'page', display_options: { path: 'off' } } } }),
+    ],
+  }
+
+  it('leave out a view that is disabled, and a page for administrators or with an argument', () => {
+    expect(routerPaths(resources, '', true).paths).toEqual(['/', '/node', '/about', '/node/1', '/recipes'])
+  })
+
+  it('are asked with a prefix, and without one too in the default language alone', () => {
+    const prefixed = ['/en', '/en/node', '/en/about', '/en/node/1', '/en/recipes']
+    expect(routerPaths(resources, '/en', true)).toEqual({ prefixed, paths: [...prefixed, '/', '/node', '/about', '/node/1', '/recipes'] })
+    expect(routerPaths(resources, '/en', false).paths).toEqual(prefixed)
+  })
+})
+
+describe('the public files', () => {
+  it('are the ones below Drupal\'s public directory, once each', () => {
+    const file = (url?: string): Resource => resource('file--file', 'f', { uri: { url } })
+    expect([...publicFilesOf([file('/sites/default/files/a.png'), file('/system/files/b.png'), file('/sites/default/files/a.png'), file()])]).toEqual(['/sites/default/files/a.png'])
+  })
+})
+
+describe('an oracle line', () => {
+  it('names an account only before its path', () => {
+    expect(askedAs('@editor /jsonapi/node/page')).toEqual(['editor', '/jsonapi/node/page'])
+    expect(askedAs('/jsonapi?q=@editor')).toEqual([undefined, '/jsonapi?q=@editor'])
+  })
+
+  it('loses a session\'s token from a link, and keeps any other value of that name', () => {
+    const link = `/user/logout?token=${'a'.repeat(43)}`
+    expect(withoutToken({ link, other: '/x?token=short' })).toEqual({ link: '/user/logout?token=token', other: '/x?token=short' })
+  })
+})
+
+describe('a recording with no hooks', () => {
+  afterEach(() => { vi.unstubAllGlobals() })
+
+  /** A site with one page and Canvas Headless, and the method of each request it gets. */
+  const start = async (options: Partial<RecordOptions> = {}): Promise<{ context: RecordContext, methods: Set<string> }> => {
+    const methods = new Set<string>()
+    const bodies: Record<string, unknown> = {
+      '/jsonapi': { links: { 'node--page': { href: 'http://site.test/jsonapi/node/page' } } },
+      '/jsonapi/node/page': { data: [resource('node--page', 'a', { drupal_internal__nid: 1 })] },
+      '/canvas/content-api': {},
+    }
+    vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+      methods.add(init?.method ?? 'GET')
+      const body = bodies[new URL(url).pathname]
+      return Promise.resolve(new Response(JSON.stringify(body ?? {}), { status: body ? 200 : 404, headers: { 'content-type': 'application/json' } }))
+    })
+    const out = join(mkdtempSync(join(tmpdir(), 'record-')), 'dump')
+    return { methods, context: await createContext({ baseUrl: 'http://site.test', out, preset: 't', languages: { en: '' }, defaultLanguage: 'en', drupal: { core: '11', profile: 'x', modules: {} }, log: () => undefined, ...options }) }
+  }
+
+  it('records the site, Canvas and the oracle among it, and sends nothing but GETs', async () => {
+    const { context, methods } = await start({ oracle: ['/jsonapi/node/page'] })
+    await recordSite(context)
+    expect([...methods]).toEqual(['GET'])
+    expect(Object.keys(context.snapshot.files)).toEqual(['index/en.json', 'resources/en/node--page.json.gz', 'filters.json.gz', 'recorded/routes.json.gz'])
+    expect(Object.keys(context.recorded)).toContain('GET /canvas/content-api/entity?id=1&type=node')
+    expect(Object.keys(context.recorded).filter((key) => key.includes('#'))).toEqual([])
+    expect(Object.keys(context.snapshot.oracleFiles)).toEqual(['reads.json.gz'])
+  })
+
+  it('stops at an oracle line that names an account, rather than ask as a visitor', async () => {
+    const { context } = await start({ oracle: ['@editor /jsonapi'] })
+    await expect(recordRequests(context)).rejects.toThrow('The oracle asks as editor, and this recording signs no account in.')
+  })
+})

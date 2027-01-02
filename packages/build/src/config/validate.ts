@@ -1,0 +1,106 @@
+// Checks a value against the part of JSON Schema that schema.json uses.
+// It must not know any key of the config: schema.json is the only list of them.
+
+/** The part of JSON Schema the validator reads. */
+export interface Schema {
+  $schema?: string
+  title?: string
+  description?: string
+  deprecated?: boolean
+  type?: 'object' | 'array' | 'string' | 'boolean'
+  enum?: Array<string | boolean>
+  /** Refuses an empty string. */
+  minLength?: 1
+  required?: string[]
+  properties?: Record<string, Schema>
+  /** `false` to refuse a key `properties` does not have, or the schema of each one. */
+  additionalProperties?: false | Schema
+  items?: Schema
+  allOf?: Schema[]
+  /** One of these holds. When none does, the problems are those of the last. */
+  anyOf?: Schema[]
+  /** Names of one setting, as `{ required: [name] }` each, with the name to use first. Exactly one is given. */
+  oneOf?: Array<{ required: [string] }>
+  /** Two names of one setting, with the name to use first. At most one is given. */
+  not?: { required: [string, string] }
+}
+
+type Fields = Record<string, unknown>
+type Check = (value: unknown, schema: Schema, path: string) => string[]
+
+const isFields = (value: unknown): value is Fields => typeof value === 'object' && value !== null && !Array.isArray(value)
+
+const typeOf = (value: unknown): string => value === null ? 'null' : Array.isArray(value) ? 'array' : typeof value
+
+/** A type as a message names it. */
+const NAMES: Record<string, string> = { object: 'an object', array: 'a list', string: 'a string', boolean: 'true or false', number: 'a number', null: 'null' }
+
+const at = (path: string, key: string): string => path ? `${path}.${key}` : key
+
+const twoNames = (path: string, [name, old]: string[]): string => `\`${at(path, old!)}\` and \`${at(path, name!)}\` are two names of one setting. Keep \`${at(path, name!)}\`.`
+
+/** How many letters to add, drop or change to turn one word into the other. */
+const distance = (a: string, b: string): number => {
+  let row = Array.from({ length: b.length + 1 }, (_, index) => index)
+  for (let i = 1; i <= a.length; i++) {
+    const next = [i]
+    for (let j = 1; j <= b.length; j++) next.push(Math.min(row[j]! + 1, next[j - 1]! + 1, row[j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1)))
+    row = next
+  }
+  return row[b.length]!
+}
+
+/** The known key a misspelt one is closest to, or none when a third of its letters or more would have to change. */
+const closest = (key: string, known: string[]): string | undefined => {
+  const ranked = known.map((name) => ({ name, away: distance(key.toLowerCase(), name.toLowerCase()) })).sort((a, b) => a.away - b.away)
+  return ranked[0] && ranked[0].away <= Math.max(1, Math.floor(key.length / 3)) ? ranked[0].name : undefined
+}
+
+/** One check for each keyword. A message names the key and what it should hold, and never the value, as it may be a secret. */
+const CHECKS: Record<string, Check> = {
+  enum: (value, schema, path) => schema.enum!.some((item) => item === value) ? [] : [`\`${path}\` must be ${schema.enum!.map((item) => JSON.stringify(item)).join(' or ')}.`],
+  minLength: (value, _schema, path) => value === '' ? [`\`${path}\` must not be empty.`] : [],
+  required: (value, schema, path) => isFields(value) ? schema.required!.filter((key) => !Object.hasOwn(value, key)).map((key) => `\`${at(path, key)}\` is required.`) : [],
+  properties: (value, schema, path) => isFields(value) ? Object.entries(schema.properties!).flatMap(([key, item]) => Object.hasOwn(value, key) ? validate(value[key], item, at(path, key)) : []) : [],
+  additionalProperties: (value, schema, path) => {
+    if (!isFields(value)) return []
+    const known = Object.keys(schema.properties || {})
+    const item = schema.additionalProperties
+    return Object.keys(value).filter((key) => !known.includes(key)).flatMap((key) => {
+      if (item) return validate(value[key], item, at(path, key))
+      const near = closest(key, known.filter((name) => !Object.hasOwn(value, name)))
+      return [`\`${at(path, key)}\` is not a known key.${near ? ` Did you mean \`${at(path, near)}\`?` : ''}`]
+    })
+  },
+  items: (value, schema, path) => Array.isArray(value) ? value.flatMap((item, index) => validate(item, schema.items!, `${path}[${index}]`)) : [],
+  allOf: (value, schema, path) => schema.allOf!.flatMap((item) => validate(value, item, path)),
+  anyOf: (value, schema, path) => {
+    const problems = schema.anyOf!.map((item) => validate(value, item, path))
+    return problems.some((found) => !found.length) ? [] : problems.at(-1)!
+  },
+  oneOf: (value, schema, path) => {
+    if (!isFields(value)) return []
+    const names = schema.oneOf!.map((item) => item.required[0])
+    const given = names.filter((name) => Object.hasOwn(value, name))
+    if (!given.length) return [`\`${at(path, names[0]!)}\` is required.`]
+    return given.length > 1 ? [twoNames(path, given)] : []
+  },
+  not: (value, schema, path) => isFields(value) && schema.not!.required.every((name) => Object.hasOwn(value, name)) ? [twoNames(path, schema.not!.required)] : [],
+}
+
+/** Every keyword that decides whether a value is valid. A schema with any other would not be checked in full. */
+export const KEYWORDS = ['type', ...Object.keys(CHECKS)]
+
+/**
+ * Checks a value against a schema.
+ *
+ * @param value - The value, as parsed from JSON.
+ * @param schema - The schema.
+ * @param path - Where the value is in the whole, such as `drush.bin`. Empty for the whole.
+ * @returns A line for each problem, or none for a valid value.
+ */
+export const validate = (value: unknown, schema: Schema, path = ''): string[] => {
+  // A value of the wrong type has no other problem worth a line.
+  if (schema.type && typeOf(value) !== schema.type) return [`${path ? `\`${path}\`` : 'The config'} must be ${NAMES[schema.type]}, not ${NAMES[typeOf(value)]}.`]
+  return Object.entries(CHECKS).flatMap(([keyword, check]) => Object.hasOwn(schema, keyword) ? check(value, schema, path) : [])
+}

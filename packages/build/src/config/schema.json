@@ -1,0 +1,353 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Snapshot config",
+  "description": "What to record from a Drupal site, and where to write it. `${NAME}` in a string is read from the environment.",
+  "type": "object",
+  "required": ["baseUrl", "out", "languages", "defaultLanguage", "drupal"],
+  "allOf": [
+    {
+      "oneOf": [
+        {
+          "required": ["name"]
+        },
+        {
+          "required": ["preset"]
+        }
+      ]
+    },
+    {
+      "not": {
+        "required": ["access", "auth"]
+      }
+    },
+    {
+      "not": {
+        "required": ["requests", "oracleFile"]
+      }
+    },
+    {
+      "anyOf": [
+        {
+          "required": ["composerDir"]
+        },
+        {
+          "properties": {
+            "drupal": {
+              "required": ["core", "modules"]
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "description": "The schema an editor checks this file with.",
+      "type": "string"
+    },
+    "name": {
+      "description": "The name of the snapshot.",
+      "type": "string"
+    },
+    "baseUrl": {
+      "description": "The address of the site to record.",
+      "type": "string"
+    },
+    "out": {
+      "description": "The directory the snapshot is written to.",
+      "type": "string"
+    },
+    "origin": {
+      "description": "The address written in place of the address of the site. A placeholder by default.",
+      "type": "string"
+    },
+    "languages": {
+      "description": "Each langcode and its URL prefix. The prefix is empty for a language that has none.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "defaultLanguage": {
+      "description": "The langcode of the default language.",
+      "type": "string"
+    },
+    "drupal": {
+      "description": "What the site runs. `core` and `modules` are read from the lock file when `composerDir` is set.",
+      "type": "object",
+      "required": ["profile"],
+      "additionalProperties": false,
+      "properties": {
+        "core": {
+          "description": "The version of Drupal core.",
+          "type": "string"
+        },
+        "profile": {
+          "description": "The install profile.",
+          "type": "string"
+        },
+        "modules": {
+          "description": "Each contributed module and its version.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "patches": {
+          "description": "Each patched module and what its patches do.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "jsonapiDebug": {
+          "description": "Set when the site has `jsonapi.debug` on. Read from the site when `drush` is set.",
+          "type": "boolean",
+          "enum": [true]
+        }
+      }
+    },
+    "composerDir": {
+      "description": "The directory with the composer.json and composer.lock of the site.",
+      "type": "string",
+      "minLength": 1
+    },
+    "patched": {
+      "description": "Whether to name the patches composer applies. Needs `composerDir`.",
+      "type": "boolean"
+    },
+    "access": {
+      "description": "How the site is read. Without it the site is read as a visitor.",
+      "type": "object",
+      "required": ["level", "tokenUrl", "clientId", "clientSecret"],
+      "additionalProperties": false,
+      "properties": {
+        "level": {
+          "description": "Who the site is read as.",
+          "type": "string",
+          "enum": ["administrator"]
+        },
+        "tokenUrl": {
+          "description": "The URL the token is asked for at.",
+          "type": "string"
+        },
+        "clientId": {
+          "description": "The client id of the consumer.",
+          "type": "string"
+        },
+        "clientSecret": {
+          "description": "The secret of the consumer. Name an environment variable here, as `${NAME}`.",
+          "type": "string"
+        },
+        "scope": {
+          "description": "The scope to ask for.",
+          "type": "string"
+        }
+      }
+    },
+    "skipTypes": {
+      "description": "Resource types to leave out, such as `node--order`.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "excludeUsers": {
+      "description": "Names of users to leave out.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "requests": {
+      "description": "A file of requests to record with the answers of the site, one on each line.",
+      "type": "string"
+    },
+    "oracleOut": {
+      "description": "The directory the recorded requests are written to. Beside `out` by default.",
+      "type": "string"
+    },
+    "routes": {
+      "description": "Paths to record as a visitor gets them, each with its query string.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "drush": {
+      "description": "Where the drush of the site is.",
+      "type": "object",
+      "required": ["bin", "cwd"],
+      "additionalProperties": false,
+      "properties": {
+        "bin": {
+          "description": "The drush command.",
+          "type": "string"
+        },
+        "cwd": {
+          "description": "The directory to run it in.",
+          "type": "string"
+        }
+      }
+    },
+    "identities": {
+      "description": "The accounts and consumers the mock signs in. They are created on the site when `drush` is set.",
+      "type": "object",
+      "required": ["accounts", "consumers"],
+      "additionalProperties": false,
+      "properties": {
+        "accounts": {
+          "description": "The accounts.",
+          "type": "array",
+          "items": {
+            "description": "An account.",
+            "type": "object",
+            "required": ["name"],
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "description": "The name the account signs in with.",
+                "type": "string"
+              },
+              "password": {
+                "description": "The password. Anyone with the snapshot can read it.",
+                "type": "string"
+              },
+              "roles": {
+                "description": "The ids of the roles the account has.",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "consumers": {
+          "description": "The OAuth consumers.",
+          "type": "array",
+          "items": {
+            "description": "A consumer.",
+            "type": "object",
+            "required": ["clientId", "grants"],
+            "additionalProperties": false,
+            "properties": {
+              "clientId": {
+                "description": "The client id.",
+                "type": "string"
+              },
+              "secret": {
+                "description": "The secret. Anyone with the snapshot can read it.",
+                "type": "string"
+              },
+              "confidential": {
+                "description": "Whether the consumer has to send its secret.",
+                "type": "boolean"
+              },
+              "grants": {
+                "description": "The grants the consumer may use.",
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": ["client_credentials", "password", "authorization_code", "refresh_token"]
+                }
+              },
+              "scopes": {
+                "description": "Each scope the consumer may ask for, and the role it gives.",
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string"
+                }
+              },
+              "user": {
+                "description": "The account a client credentials grant acts as.",
+                "type": "string"
+              },
+              "pkce": {
+                "description": "Whether the consumer has to use PKCE.",
+                "type": "boolean"
+              },
+              "redirectUris": {
+                "description": "The redirect URIs the consumer registered.",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "passwordGrant": {
+          "description": "Whether the site has the password grant installed.",
+          "type": "boolean"
+        }
+      }
+    },
+    "accountAccess": {
+      "description": "Accounts of `identities` to read the site as, by name.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "canvasPreview": {
+      "description": "The Canvas drafts to record.",
+      "type": "object",
+      "required": ["account"],
+      "additionalProperties": false,
+      "properties": {
+        "account": {
+          "description": "The account of `identities` that previews them.",
+          "type": "string"
+        }
+      }
+    },
+    "writesFile": {
+      "description": "A file of write and sign-in scripts to run on the site and record.",
+      "type": "string"
+    },
+    "site": {
+      "description": "The stock site a preset is built from. The site script of the preset reads it, and the recording does not.",
+      "type": "object"
+    },
+    "preset": {
+      "description": "The old name of `name`.",
+      "type": "string",
+      "deprecated": true
+    },
+    "auth": {
+      "description": "The old name of `access`.",
+      "deprecated": true,
+      "type": "object",
+      "required": ["tokenUrl", "clientId", "clientSecret"],
+      "additionalProperties": false,
+      "properties": {
+        "tokenUrl": {
+          "description": "The URL the token is asked for at.",
+          "type": "string"
+        },
+        "clientId": {
+          "description": "The client id of the consumer.",
+          "type": "string"
+        },
+        "clientSecret": {
+          "description": "The secret of the consumer. Name an environment variable here, as `${NAME}`.",
+          "type": "string"
+        },
+        "scope": {
+          "description": "The scope to ask for.",
+          "type": "string"
+        }
+      }
+    },
+    "oracleFile": {
+      "description": "The old name of `requests`.",
+      "type": "string",
+      "deprecated": true
+    }
+  }
+}
