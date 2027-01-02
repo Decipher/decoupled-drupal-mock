@@ -123,7 +123,43 @@
     "access": {
       "description": "How the site is read. Without it the site is read as a visitor.",
       "type": "object",
-      "required": ["level", "tokenUrl", "clientId", "clientSecret"],
+      "required": ["level"],
+      "allOf": [
+        {
+          "anyOf": [
+            {
+              "required": ["token"]
+            },
+            {
+              "required": ["tokenUrl", "clientId", "clientSecret"]
+            }
+          ]
+        },
+        {
+          "description": "A token is used as it is, and the client is for asking for one.",
+          "not": {
+            "required": ["token", "tokenUrl"]
+          }
+        },
+        {
+          "description": "A token is used as it is, and the client is for asking for one.",
+          "not": {
+            "required": ["token", "clientId"]
+          }
+        },
+        {
+          "description": "A token is used as it is, and the client is for asking for one.",
+          "not": {
+            "required": ["token", "clientSecret"]
+          }
+        },
+        {
+          "description": "A token is used as it is, and the client is for asking for one.",
+          "not": {
+            "required": ["token", "scope"]
+          }
+        }
+      ],
       "additionalProperties": false,
       "properties": {
         "level": {
@@ -146,11 +182,84 @@
         "scope": {
           "description": "The scope to ask for.",
           "type": "string"
+        },
+        "token": {
+          "description": "A token to read the site with, in place of a client. It is not renewed, so it has to outlast the recording. Name an environment variable here, as `${NAME}`.",
+          "type": "string"
+        }
+      }
+    },
+    "allowProduction": {
+      "description": "Lets `record` read as an administrator from a site whose host name does not say it is a copy. `author` takes no notice of it.",
+      "type": "boolean"
+    },
+    "allowHttpCredentials": {
+      "description": "Lets a client secret, a token or a password be sent to an http:// address, where anybody on the way can read it. No setting is needed for a loopback or private address, or for a development name such as `site.test`.",
+      "type": "boolean"
+    },
+    "hiddenFields": {
+      "description": "Whether `record` asks what Drupal answers a filter or a sort by a field that a reader cannot see. It does unless this is false. `author` takes no notice of it.",
+      "type": "boolean"
+    },
+    "politeness": {
+      "description": "How the site is spared while it is read.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "delayMs": {
+          "description": "The wait before each request but the first, in milliseconds. 0 by default, and 250 when `record` reads a site that may be production. A timer waits no longer than 2147483647.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "maxRequests": {
+          "description": "The most requests to send in all, the ones sent again among them. `record` counts the ones a redirect leads to as well. A run that meets it stops, writes no snapshot and exits with 4. No cap by default.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "stopOn503": {
+          "description": "Whether to stop at the first 503. Without it the request is sent again after a wait. True by default when `record` reads a site that may be production.",
+          "type": "boolean"
+        },
+        "stopAfterErrors": {
+          "description": "How many requests in a row may fail before the run asks whether the site still answers. A 5xx is a failure, and so is no answer. The check is one request that had answered before. The run stops when that fails too, or at four times as many failures in a row. 0 never stops. 3 by default when `record` reads a site that may be production, and 0 otherwise.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "stopAfterSlow": {
+          "description": "How many answers in a row may take longer than `slowMs` before the run stops. 0 never stops. 5 by default when `record` reads a site that may be production, and 0 otherwise.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "slowMs": {
+          "description": "How long an answer takes to count as slow, in milliseconds. 3000 by default.",
+          "type": "number",
+          "minimum": 1
+        },
+        "timeoutMs": {
+          "description": "How long a request may take until its answer is read whole, in milliseconds. One that takes longer is given up, and counts as a failure for `stopAfterErrors`. 60000 by default.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "askOnce": {
+          "description": "Whether `record` asks for each URL once and answers a repeat from this run. A collection that changes while it is read is then not noticed, and a page that failed is not tried again. True by default when `record` reads a site that may be production.",
+          "type": "boolean"
+        },
+        "skipPaths": {
+          "description": "Paths never to ask for, such as `/user/`. Each stands for the path and everything below it, under any language's prefix too. `author` still follows a redirect to one. None by default.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "userAgent": {
+          "description": "What the requests call themselves. `record` names this tool and its version by default.",
+          "type": "string"
         }
       }
     },
     "skipTypes": {
-      "description": "Resource types to leave out, such as `node--order`.",
+      "description": "Resource types to leave out, such as `node--order`. `author` leaves out their collections. `record` asks for no resource of them by any route, and takes them out of every answer it keeps.",
       "type": "array",
       "items": {
         "type": "string"

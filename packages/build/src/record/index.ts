@@ -30,7 +30,7 @@ const openLanguage = (context: RecordContext, langcode: string, prefix: string, 
   context.log(`${langcode}: the index`)
   const links = linksOf(index, langcode, lang, context.pathOf)
   context.snapshot.write(`index/${langcode}.json`, index.body)
-  return context.languages[langcode] = { langcode, lang, links, resources: {}, listed: {}, phantom: {}, access: {}, filters: {} }
+  return context.languages[langcode] = { langcode, lang, links, resources: {}, listed: {}, tails: {}, phantom: {}, access: {}, filters: {}, hidden: { types: {}, requests: {} } }
 }
 
 /**

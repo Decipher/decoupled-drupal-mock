@@ -3,6 +3,8 @@
  * refusal. It sends no request, and never clears a site's `flood` table: only the person who owns the site may.
  */
 
+import { SiteError } from '../site/errors.ts'
+
 /**
  * What flood control answers in place of a login. Every one of them comes with a 403.
  *
@@ -34,11 +36,11 @@ const REFUSALS = [
  * @param asked - What was asked, as the error names it.
  * @param status - The answer's status.
  * @param text - The answer's body, as text.
- * @throws {Error} When flood control refused the login.
+ * @throws {SiteError} When flood control refused the login.
  */
 export const stopOnFlood = (asked: string, status: number, text: string): void => {
   if (status !== 403) return
   const refusal = REFUSALS.map((pattern) => pattern.exec(text)?.[0]).find(Boolean)
   if (!refusal) return
-  throw new Error(`Drupal's flood control blocked ${asked}, after too many failed logins: "${refusal}" The build stopped, as this is not the site's own answer. The block lasts up to six hours by default. On a throwaway site, empty the \`flood\` table to end it now.`)
+  throw new SiteError(`Drupal's flood control blocked ${asked}, after too many failed logins: "${refusal}" The build stopped, as this is not the site's own answer. The block lasts up to six hours by default. On a throwaway site, empty the \`flood\` table to end it now.`)
 }

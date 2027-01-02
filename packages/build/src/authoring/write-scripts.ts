@@ -6,29 +6,35 @@
 import type { Identities } from 'decoupled-drupal-mock'
 import { KEPT_HEADERS, resolve } from 'decoupled-drupal-mock/recorded-writes'
 import type { Answer, RecordedWrite, Step, WriteScript } from 'decoupled-drupal-mock/recorded-writes'
+import { ConfigError } from '../exit.ts'
 import type { RecordContext } from '../record/context.ts'
 import { isSessionToken, resourceIds } from '../record/requests.ts'
 import type { SiteClient } from '../site/client.ts'
+import { SiteError, StopError } from '../site/errors.ts'
 import { stopOnFlood } from './flood.ts'
 
 /** The token a script's step is sent with: none for `anonymous`, and one from the consumer that acts as any other account. */
 const tokenFor = async (client: SiteClient, identities: Identities | undefined, name: string): Promise<string | undefined> => {
   if (name === 'anonymous') return undefined
   const consumer = identities?.consumers.find((candidate) => candidate.user === name && candidate.grants.includes('client_credentials'))
-  if (!consumer) throw new Error(`No consumer with the client credentials grant acts as "${name}".`)
+  if (!consumer) throw new ConfigError(`No consumer with the client credentials grant acts as "${name}".`)
   const scope = Object.keys(consumer.scopes || {})[0]
   const response = await client.request('/oauth/token', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ grant_type: 'client_credentials', client_id: consumer.clientId, ...(consumer.secret ? { client_secret: consumer.secret } : {}), ...(scope ? { scope } : {}) }) })
   const granted = await response.json() as { access_token?: string }
-  if (!granted.access_token) throw new Error(`No token for "${name}".`)
+  if (!granted.access_token) throw new SiteError(`No token for "${name}".`)
   return granted.access_token
 }
 
 /** What a script left in the Drupal, deleted before the next one reads it. A refusal stops the build: the site would keep it. */
 const clean = async ({ client, log, authorized }: RecordContext, created: string[]): Promise<void> => {
   for (const path of created) {
-    const response = await client.request(path, { method: 'DELETE', headers: { ...authorized() } })
+    const response = await client.request(path, { method: 'DELETE', headers: { ...authorized() } }).catch((err: unknown) => {
+      // The same error with more to say, as its class decides the exit code.
+      if (err instanceof StopError) err.message += ' The script\'s content is still in the Drupal.'
+      throw err
+    })
     log(`  cleaned up ${path}: ${response.status}`)
-    if (response.status !== 204 && response.status !== 404) throw new Error(`DELETE ${path} answered ${response.status}: the script's content is still in the Drupal.`)
+    if (response.status !== 204 && response.status !== 404) throw new SiteError(`DELETE ${path} answered ${response.status}: the script's content is still in the Drupal.`)
   }
 }
 
@@ -48,6 +54,15 @@ const send = async (client: SiteClient, step: Step, token: string | undefined, a
   return { status: response.status, headers: Object.fromEntries(KEPT_HEADERS.map((name) => [name, response.headers.get(name)]).filter(([, value]) => value).map(([name, value]) => [name, name === 'content-type' ? String(value).split(';')[0]!.trim() : String(value)])), body: type.includes('json') && text ? JSON.parse(text) : text }
 }
 
+/** A step with its placeholders filled in from the answers before it. */
+const resolvedStep = (step: Step, answers: Answer[], context: RecordContext): Step => {
+  try {
+    return resolve(step, answers, resourceIds(context))
+  } catch (err) {
+    throw new SiteError((err as Error).message)
+  }
+}
+
 /** Runs one script, and deletes what it created however it ends. */
 const runScript = async (context: RecordContext, script: WriteScript, identities: Identities | undefined): Promise<Answer[]> => {
   const { client, pathOf } = context
@@ -58,7 +73,7 @@ const runScript = async (context: RecordContext, script: WriteScript, identities
     for (const [index, step] of script.steps.entries()) {
       const as = step.as || script.as
       if (!tokens.has(as)) tokens.set(as, await tokenFor(client, identities, as))
-      const answer = await send(client, resolve(step, answers, resourceIds(context)), tokens.get(as), `step ${index + 1} of the script "${script.name}" (${step.method} ${step.path})`)
+      const answer = await send(client, resolvedStep(step, answers, context), tokens.get(as), `step ${index + 1} of the script "${script.name}" (${step.method} ${step.path})`)
       answers.push(answer)
       if (answer.status === 201 && answer.headers.location) created.push(pathOf(answer.headers.location).split('?')[0]!)
     }

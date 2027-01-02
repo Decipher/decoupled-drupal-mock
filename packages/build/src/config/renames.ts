@@ -23,7 +23,7 @@ export const withOldKeys = (config: Record<string, unknown>): Record<string, unk
   const olds = new Map<string, string>(Object.entries(RENAMES).map(([old, name]) => [name, old]))
   return Object.fromEntries(Object.entries(config).map(([key, value]) => {
     if (key !== 'access') return [olds.get(key) ?? key, value]
-    // An administrator is the only level there is, and `auth` always meant one.
+    // An administrator is the only level that is named, and `auth` always meant one.
     const { level: _level, ...client } = value as Record<string, unknown>
     return ['auth', client]
   }))

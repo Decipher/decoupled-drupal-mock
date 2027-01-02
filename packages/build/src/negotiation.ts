@@ -13,8 +13,8 @@ export const NEGOTIATION_SCRIPT = `$enabled = \\Drupal::config('language.types')
  * @param drush - Runs a PHP script on the site and returns what it prints.
  * @returns The negotiation for the manifest, or nothing when the site enables no method.
  */
-export const negotiationOf = (drush: (script: string) => string): Manifest['negotiation'] => {
-  const { methods, selected } = JSON.parse(drush(NEGOTIATION_SCRIPT)) as { methods: string[], selected?: string | null }
+export const negotiationOf = (drush: (script: string, task: string) => string): Manifest['negotiation'] => {
+  const { methods, selected } = JSON.parse(drush(NEGOTIATION_SCRIPT, 'reading how the site detects its language')) as { methods: string[], selected?: string | null }
   if (!methods.length) return undefined
   // `site_default` names no language, so Drupal passes over the method, as the engine does without one.
   return { interface: methods, ...(selected && selected !== 'site_default' ? { selected } : {}) }

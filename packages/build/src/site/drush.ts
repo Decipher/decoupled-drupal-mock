@@ -3,12 +3,16 @@
 import { execFileSync } from 'node:child_process'
 import type { Identities } from 'decoupled-drupal-mock'
 import { accountScript, consumerScript } from '../accounts.ts'
+import { SiteError } from './errors.ts'
 
 /** Where a site's drush is: the command, and the directory to run it in. */
 export interface DrushSite { bin: string, cwd: string }
 
-/** Runs a PHP script on the site and returns the last line it prints. */
-export type Drush = (script: string) => string
+/**
+ * Runs a PHP script on the site and returns the last line it prints. `task` says what the script does, for the error when
+ * it fails. The script itself may hold a password, so no error does.
+ */
+export type Drush = (script: string, task: string) => string
 
 /** The PHP that prints whether `jsonapi.debug` is on, or null for a site without the parameter. */
 export const DEBUG_SCRIPT = `$c = \\Drupal::getContainer(); print $c->hasParameter('jsonapi.debug') ? json_encode((bool) $c->getParameter('jsonapi.debug')) : 'null';`
@@ -16,25 +20,38 @@ export const DEBUG_SCRIPT = `$c = \\Drupal::getContainer(); print $c->hasParamet
 /** What Drush 15 prints in place of running anything, as its command is now `dr`. */
 const RENAMED = /^Instead of calling drush, call dr\b/m
 
+/** A step of a PHP stack trace, to the end of its line. The first follows the message on the same line. */
+const TRACE = /\s*#\d+ (?:\/|[A-Za-z]:\\|\[internal function\]|\{main\}).*/g
+
 /** Fails with a clear message when what drush printed is Drush 15's notice. */
 const refuseDrush15 = (printed: string): void => {
-  if (RENAMED.test(printed)) throw new Error('The site has Drush 15, which this tool does not support yet. Require drush/drush:^13 in the site, and build again.')
+  if (RENAMED.test(printed)) throw new SiteError('The site has Drush 15, which this tool does not support yet. Require drush/drush:^13 in the site, and build again.')
+}
+
+/** How a process that failed ended: its exit status, the signal that stopped it, or why it never ran. */
+const endOf = ({ status, signal, code }: { status?: number | null, signal?: string | null, code?: string }): string => {
+  if (typeof status === 'number') return `exit status ${status}`
+  return signal ?? code ?? 'it did not start'
 }
 
 /**
  * Makes the function that runs PHP on a site, through `drush php-eval`.
  *
  * @param site - Where the site's drush is.
- * @returns The function. It throws with what drush printed when drush fails, and names the version to require on Drush 15.
+ * @returns The function. When drush fails it throws with the task, how drush ended and its standard error. On Drush 15 it
+ *   names the version to require.
  */
-export const drushRunner = (site: DrushSite): Drush => (script) => {
+export const drushRunner = (site: DrushSite): Drush => (script, task) => {
   let printed: string
   try {
     printed = execFileSync(site.bin, ['php-eval', script], { cwd: site.cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim()
   } catch (err) {
-    const failure = err as { stderr?: string, stdout?: string }
+    const failure = err as { stderr?: string, stdout?: string, status?: number | null, signal?: string | null, code?: string }
     refuseDrush15(`${failure.stderr || ''}\n${failure.stdout || ''}`)
-    throw new Error(`drush php-eval failed:\n${(failure.stderr || '').slice(-1500)}\n${(failure.stdout || '').slice(-500)}\nscript: ${script.slice(0, 400)}`)
+    // Node's own message holds the whole command, and so the script. Drush may print the script back, and PHP's stack
+    // trace quotes what each function was given, such as a password.
+    const said = (failure.stderr || '').replaceAll(script, '<script>').replace(TRACE, '').trim().slice(-1500)
+    throw new SiteError(`drush failed while ${task} (${endOf(failure)}).${said ? `\n${said}` : ''}`)
   }
   refuseDrush15(printed)
   return printed.split('\n').pop() || ''
@@ -48,8 +65,8 @@ export const drushRunner = (site: DrushSite): Drush => (script) => {
  */
 export const createIdentities = (drush: Drush, identities: Identities): void => {
   // An account the site has already, as the preset signs it in, is left as it is.
-  for (const account of identities.accounts) drush(accountScript(account))
-  for (const consumer of identities.consumers) drush(consumerScript(consumer))
+  for (const account of identities.accounts) drush(accountScript(account), `creating the account ${account.name}`)
+  for (const consumer of identities.consumers) drush(consumerScript(consumer), `creating the consumer ${consumer.clientId}`)
 }
 
 /**
@@ -58,4 +75,4 @@ export const createIdentities = (drush: Drush, identities: Identities): void => 
  * @param drush - Runs a PHP script on the site.
  * @returns What the site prints: `true`, `false`, or `null` for a site without the parameter.
  */
-export const jsonapiDebug = (drush: Drush): string => drush(DEBUG_SCRIPT)
+export const jsonapiDebug = (drush: Drush): string => drush(DEBUG_SCRIPT, 'reading jsonapi.debug')

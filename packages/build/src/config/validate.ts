@@ -7,7 +7,11 @@ export interface Schema {
   title?: string
   description?: string
   deprecated?: boolean
-  type?: 'object' | 'array' | 'string' | 'boolean'
+  type?: 'object' | 'array' | 'string' | 'boolean' | 'number' | 'integer'
+  /** The least a number may be. */
+  minimum?: number
+  /** The most a number may be. */
+  maximum?: number
   enum?: Array<string | boolean>
   /** Refuses an empty string. */
   minLength?: 1
@@ -21,7 +25,7 @@ export interface Schema {
   anyOf?: Schema[]
   /** Names of one setting, as `{ required: [name] }` each, with the name to use first. Exactly one is given. */
   oneOf?: Array<{ required: [string] }>
-  /** Two names of one setting, with the name to use first. At most one is given. */
+  /** Two keys that are not given together. They are two names of one setting, with the name to use first, unless the schema has a description that says otherwise. */
   not?: { required: [string, string] }
 }
 
@@ -33,7 +37,13 @@ const isFields = (value: unknown): value is Fields => typeof value === 'object' 
 const typeOf = (value: unknown): string => value === null ? 'null' : Array.isArray(value) ? 'array' : typeof value
 
 /** A type as a message names it. */
-const NAMES: Record<string, string> = { object: 'an object', array: 'a list', string: 'a string', boolean: 'true or false', number: 'a number', null: 'null' }
+const NAMES: Record<string, string> = { object: 'an object', array: 'a list', string: 'a string', boolean: 'true or false', number: 'a number', integer: 'a whole number', fraction: 'a fraction', null: 'null' }
+
+/** Whether a value is of a type. JSON has no type of its own for a whole number. */
+const isOf = (value: unknown, type: string): boolean => type === 'integer' ? Number.isInteger(value) : typeOf(value) === type
+
+/** What a value of the wrong type is named. A number is wrong for a whole number only when it is a fraction. */
+const wrongOf = (value: unknown, type: string): string => NAMES[type === 'integer' && typeof value === 'number' ? 'fraction' : typeOf(value)]!
 
 const at = (path: string, key: string): string => path ? `${path}.${key}` : key
 
@@ -60,6 +70,8 @@ const closest = (key: string, known: string[]): string | undefined => {
 const CHECKS: Record<string, Check> = {
   enum: (value, schema, path) => schema.enum!.some((item) => item === value) ? [] : [`\`${path}\` must be ${schema.enum!.map((item) => JSON.stringify(item)).join(' or ')}.`],
   minLength: (value, _schema, path) => value === '' ? [`\`${path}\` must not be empty.`] : [],
+  minimum: (value, schema, path) => typeof value === 'number' && value < schema.minimum! ? [`\`${path}\` must be ${schema.minimum} or more.`] : [],
+  maximum: (value, schema, path) => typeof value === 'number' && value > schema.maximum! ? [`\`${path}\` must be ${schema.maximum} or less.`] : [],
   required: (value, schema, path) => isFields(value) ? schema.required!.filter((key) => !Object.hasOwn(value, key)).map((key) => `\`${at(path, key)}\` is required.`) : [],
   properties: (value, schema, path) => isFields(value) ? Object.entries(schema.properties!).flatMap(([key, item]) => Object.hasOwn(value, key) ? validate(value[key], item, at(path, key)) : []) : [],
   additionalProperties: (value, schema, path) => {
@@ -85,7 +97,11 @@ const CHECKS: Record<string, Check> = {
     if (!given.length) return [`\`${at(path, names[0]!)}\` is required.`]
     return given.length > 1 ? [twoNames(path, given)] : []
   },
-  not: (value, schema, path) => isFields(value) && schema.not!.required.every((name) => Object.hasOwn(value, name)) ? [twoNames(path, schema.not!.required)] : [],
+  not: (value, schema, path) => {
+    const [name, other] = schema.not!.required
+    if (!isFields(value) || !Object.hasOwn(value, name) || !Object.hasOwn(value, other)) return []
+    return [schema.description ? `\`${at(path, name)}\` and \`${at(path, other)}\` cannot both be given. ${schema.description}` : twoNames(path, [name, other])]
+  },
 }
 
 /** Every keyword that decides whether a value is valid. A schema with any other would not be checked in full. */
@@ -101,6 +117,6 @@ export const KEYWORDS = ['type', ...Object.keys(CHECKS)]
  */
 export const validate = (value: unknown, schema: Schema, path = ''): string[] => {
   // A value of the wrong type has no other problem worth a line.
-  if (schema.type && typeOf(value) !== schema.type) return [`${path ? `\`${path}\`` : 'The config'} must be ${NAMES[schema.type]}, not ${NAMES[typeOf(value)]}.`]
+  if (schema.type && !isOf(value, schema.type)) return [`${path ? `\`${path}\`` : 'The config'} must be ${NAMES[schema.type]}, not ${wrongOf(value, schema.type)}.`]
   return Object.entries(CHECKS).flatMap(([keyword, check]) => Object.hasOwn(schema, keyword) ? check(value, schema, path) : [])
 }

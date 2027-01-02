@@ -5,6 +5,7 @@
 
 import type { Recorded, Resource } from 'decoupled-drupal-mock'
 import { sortedSearch } from 'decoupled-drupal-mock'
+import { SKIPPED } from '../site/client.ts'
 import { apart, CACHED } from './cache.ts'
 import type { LanguageReading, RecordContext } from './context.ts'
 import { scrub } from './exclude.ts'
@@ -16,7 +17,7 @@ export const keyOf = (path: string): string => {
 }
 
 /**
- * Records a GET under its key.
+ * Records a GET under its key. Nothing is recorded of one the config skips, or that answers with a resource it skips.
  *
  * @param context - The recording.
  * @param path - The path, with its query string.
@@ -25,19 +26,31 @@ export const keyOf = (path: string): string => {
  */
 export const record = async (context: RecordContext, path: string, headers: Record<string, string> = {}, marker = ''): Promise<Recorded> => {
   const entry = apart(scrub(await context.client.get(path, headers, CACHED), context.exclusion), context.cache)
-  context.recorded[`${keyOf(path)}${marker}`] = entry
+  const kept = entry.status === SKIPPED ? undefined : context.skips.strip(entry)
+  if (kept) context.recorded[`${keyOf(path)}${marker}`] = kept
   if (!marker && !path.startsWith('/canvas/')) context.asked.add(path)
-  return entry
+  return kept ?? entry
 }
 
+/** An attribute of a resource. One that JSON:API omits for every user has no attributes. */
+const attributeOf = (resource: Resource, name: string): unknown => (resource.attributes as Record<string, unknown> | undefined)?.[name]
+
+/** The internal id of each resource, by the attribute that holds it. One without it is left out and logged. */
+const idsOf = (log: RecordContext['log'], resources: Resource[], name: string, lost: string): Array<{ id: string, resource: Resource }> => resources.flatMap((resource) => {
+  const id = attributeOf(resource, name)
+  if (id !== undefined) return [{ id: String(id), resource }]
+  log(`  ${resource.type}: ${resource.id} has no ${name}, so ${lost}`)
+  return []
+})
+
 /** The system path of every resource of the types that start with a name, by the attribute that holds its id. */
-const systemPathsOf = (resources: Record<string, Resource[]>, types: string, path: string, id: string): string[] =>
-  Object.entries(resources).filter(([type]) => type.startsWith(types)).flatMap(([, list]) => list.map((resource) => `${path}/${String((resource.attributes as Record<string, unknown> | undefined)?.[id])}`))
+const systemPathsOf = (log: RecordContext['log'], resources: Record<string, Resource[]>, types: string, path: string, name: string): string[] =>
+  Object.entries(resources).filter(([type]) => type.startsWith(types)).flatMap(([, list]) => idsOf(log, list, name, 'the router is not asked for its system path').map(({ id }) => `${path}/${id}`))
 
 /** The pages views give: every enabled page display with a path a client can ask for, such as /recipes. */
 const viewPagesOf = (views: Resource[]): string[] => views.flatMap((view) => {
-  const attributes = view.attributes as { status?: boolean, display?: Record<string, { display_plugin?: string, display_options?: { path?: string } }> }
-  if (!attributes.status) return []
+  const attributes = view.attributes as { status?: boolean, display?: Record<string, { display_plugin?: string, display_options?: { path?: string } }> } | undefined
+  if (!attributes?.status) return []
   return Object.values(attributes.display || {}).map((display) => display.display_plugin === 'page' ? display.display_options?.path : undefined).filter((path): path is string => !!path && !path.includes('%') && !path.startsWith('admin/')).map((path) => `/${path}`)
 })
 
@@ -48,14 +61,15 @@ const viewPagesOf = (views: Resource[]): string[] => views.flatMap((view) => {
  * @param resources - The language's resources, by type.
  * @param lang - Its prefix with its slash, or nothing.
  * @param isDefault - Whether it is the default language.
+ * @param log - Takes a line for each resource with no id to ask by.
  * @returns The paths under the language's prefix, and all of them with the unprefixed ones the default language answers.
  */
-export const routerPaths = (resources: Record<string, Resource[]>, lang: string, isDefault: boolean): { prefixed: string[], paths: string[] } => {
+export const routerPaths = (resources: Record<string, Resource[]>, lang: string, isDefault: boolean, log: RecordContext['log'] = () => undefined): { prefixed: string[], paths: string[] } => {
   const aliases = Object.values(resources).flat().map((resource) => (resource.attributes as { path?: { alias?: string | null } } | undefined)?.path?.alias).filter((alias): alias is string => !!alias)
-  const nodes = systemPathsOf(resources, 'node--', '/node', 'drupal_internal__nid')
-  const terms = systemPathsOf(resources, 'taxonomy_term--', '/taxonomy/term', 'drupal_internal__tid')
+  const nodes = systemPathsOf(log, resources, 'node--', '/node', 'drupal_internal__nid')
+  const terms = systemPathsOf(log, resources, 'taxonomy_term--', '/taxonomy/term', 'drupal_internal__tid')
   // A Canvas page's own path, which Canvas answers with a redirect to its alias.
-  const canvasPages = (resources['canvas_page--canvas_page'] || []).map((page) => `/page/${String((page.attributes as { drupal_internal__id?: number } | undefined)?.drupal_internal__id)}`)
+  const canvasPages = systemPathsOf(log, resources, 'canvas_page--canvas_page', '/page', 'drupal_internal__id')
   // The path every alias stands for, as a module can hide the id it is made from: Commerce API does a product's.
   const aliased = (resources['path_alias--path_alias'] || []).map((alias) => (alias.attributes as { path?: string } | undefined)?.path).filter((path): path is string => !!path)
   const systemPaths = [...nodes, ...terms, ...canvasPages, ...aliased]
@@ -75,7 +89,7 @@ export const routerPaths = (resources: Record<string, Resource[]>, lang: string,
  */
 export const recordRouter = async (context: RecordContext, { langcode, lang, resources }: LanguageReading): Promise<string[]> => {
   const { log } = context
-  const { prefixed, paths } = routerPaths(resources, lang, langcode === context.options.defaultLanguage)
+  const { prefixed, paths } = routerPaths(resources, lang, langcode === context.options.defaultLanguage, log)
   log(`${langcode}: ${paths.length} router lookups`)
   for (const path of paths) await record(context, `/router/translate-path?path=${encodeURIComponent(path)}`)
   // Under a language's prefix the router answers in that language, asked for the path with its prefix or without.
@@ -89,8 +103,7 @@ export const recordRouter = async (context: RecordContext, { langcode, lang, res
 
 /** Records each menu, as JSON:API Menu Items and as linksets. */
 export const recordMenus = async (context: RecordContext, { lang, resources }: LanguageReading): Promise<void> => {
-  for (const menu of resources['menu--menu'] || []) {
-    const id = String((menu.attributes as { drupal_internal__id?: string }).drupal_internal__id)
+  for (const { id } of idsOf(context.log, resources['menu--menu'] || [], 'drupal_internal__id', 'its links are not recorded')) {
     await record(context, `${lang}/jsonapi/menu_items/${id}`)
     await record(context, `${lang}/system/menu/${id}/linkset`)
   }
@@ -98,10 +111,9 @@ export const recordMenus = async (context: RecordContext, { lang, resources }: L
 
 /** Records every display of every view, through JSON:API Views. */
 export const recordViews = async (context: RecordContext, { lang, resources }: LanguageReading): Promise<void> => {
-  for (const view of resources['view--view'] || []) {
-    const attributes = view.attributes as { drupal_internal__id?: string, display?: Record<string, unknown> }
-    for (const display of Object.keys(attributes.display || {})) {
-      const path = `${lang}/jsonapi/views/${attributes.drupal_internal__id}/${display}`
+  for (const { id, resource } of idsOf(context.log, resources['view--view'] || [], 'drupal_internal__id', 'its displays are not recorded')) {
+    for (const display of Object.keys(attributeOf(resource, 'display') || {})) {
+      const path = `${lang}/jsonapi/views/${id}/${display}`
       const entry = await record(context, path)
       if (entry.status !== 200) delete context.recorded[`GET ${path}`]
     }

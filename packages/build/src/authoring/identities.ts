@@ -5,6 +5,7 @@
 
 import type { Identities } from 'decoupled-drupal-mock'
 import type { RecordContext } from '../record/context.ts'
+import { SiteError } from '../site/errors.ts'
 
 /**
  * Whether a password grant's answer shows the grant installed. Only an answer that can come from the grant itself does:
@@ -15,7 +16,7 @@ import type { RecordContext } from '../record/context.ts'
  * @param listed - Whether the client that asked lists the grant. Simple OAuth checks the grant before the client, so a
  *   client refused for not listing it shows the grant installed.
  * @returns Whether the grant is installed.
- * @throws {Error} When the answer says neither.
+ * @throws {SiteError} When the answer says neither.
  */
 export const passwordGrantInstalled = (status: number, text: string, listed = true): boolean => {
   let answer: { hint?: string, error?: string } | undefined
@@ -27,7 +28,7 @@ export const passwordGrantInstalled = (status: number, text: string, listed = tr
   if (answer?.hint === 'Grant type is not installed.' || answer?.error === 'unsupported_grant_type') return false
   if ((status >= 200 && status < 300) || answer?.error === 'invalid_grant') return true
   if (!listed && answer?.error === 'invalid_client') return true
-  throw new Error(`The password grant probe got ${status}: ${text.slice(0, 200)}`)
+  throw new SiteError(`The password grant probe got ${status}: ${text.slice(0, 200)}`)
 }
 
 /**

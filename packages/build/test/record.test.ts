@@ -4,15 +4,19 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createContext, pathsOn } from '../src/record/context'
 import { apart } from '../src/record/cache'
+import { recordCanvas } from '../src/record/canvas'
+import { NO_SKIPS } from '../src/record/skip-types'
 import { excluded, scrub } from '../src/record/exclude'
-import { publicFilesOf } from '../src/record/files'
+import { publicFilesOf, recordFiles } from '../src/record/files'
 import { recordSite } from '../src/record/index'
+import { finish } from '../src/record/manifest'
 import { indexOrder, linksOf } from '../src/record/indexes'
-import { getSteady } from '../src/record/pages'
+import { collect, getSteady } from '../src/record/pages'
 import { askedAs, recordRequests, withoutToken } from '../src/record/requests'
-import { routerPaths } from '../src/record/routes'
+import { recordMenus, recordViews, routerPaths } from '../src/record/routes'
+import { SiteBusyError } from '../src/site/errors'
 import type { Resource } from 'decoupled-drupal-mock'
-import type { RecordContext, RecordOptions } from '../src/record/context'
+import type { LanguageReading, RecordContext, RecordOptions } from '../src/record/context'
 import type { SiteAnswer, SiteClient } from '../src/site/client'
 
 const resource = (type: string, id: string, attributes: Record<string, unknown> = {}): Resource => ({ type, id, attributes })
@@ -92,6 +96,39 @@ describe('a route\'s own cache headers', () => {
   })
 })
 
+describe('a collection whose pages link in a circle', () => {
+  /** Reads a collection of two pages, of which the second links to itself for so many reads. It gives up after 40. */
+  const read = async (times: number, asksOnce: boolean) => {
+    const asked: string[] = []
+    const lines: string[] = []
+    const get = async (path: string): Promise<SiteAnswer> => {
+      if (asked.push(path) > 40) throw new Error('read without end')
+      const second = path.includes('offset')
+      const loops = second && asked.filter((one) => one === path).length <= times
+      return answer({ data: [resource('node--page', second ? 'b' : 'a')], links: !second || loops ? { next: { href: '/jsonapi/node/page?page%5Boffset%5D=1' } } : {} })
+    }
+    const context = { client: { get, asksOnce } as unknown as SiteClient, log: (line: string) => lines.push(line), pathOf: (href: string) => href, broken: undefined }
+    const found = await collect(context, 'en', '/jsonapi/node/page', {}, new Set()).catch((err: unknown) => (err as Error).message)
+    return { found, lines, asked }
+  }
+
+  it('is read again from its first page, and is whole once the site has settled', async () => {
+    const { found, lines, asked } = await read(1, false)
+    expect(found).toEqual([resource('node--page', 'a'), resource('node--page', 'b')])
+    expect(lines).toEqual(['  /jsonapi/node/page: a page links back to one that was read, so it is read again'])
+    expect(asked).toHaveLength(4)
+  })
+
+  it('stops the recording when it stays so, and at once where each URL is asked for once', async () => {
+    const stays = await read(99, false)
+    expect(stays.found).toMatch(/a page links back to one that was read.*Build again once the site has settled/)
+    expect(stays.asked).toHaveLength(6)
+    const once = await read(99, true)
+    expect(once.found).toMatch(/a page links back to one that was read.*`politeness.askOnce` rules out/)
+    expect(once.asked).toHaveLength(2)
+  })
+})
+
 describe('the paths the router is asked for', () => {
   const resources = {
     'node--page': [resource('node--page', 'a', { drupal_internal__nid: 1, path: { alias: '/about' } })],
@@ -115,12 +152,95 @@ describe('the paths the router is asked for', () => {
     expect(routerPaths(resources, '/en', true)).toEqual({ prefixed, paths: [...prefixed, '/', '/node', '/about', '/node/1', '/recipes'] })
     expect(routerPaths(resources, '/en', false).paths).toEqual(prefixed)
   })
+
+  it('leave out each resource that JSON:API omits for every user, and log it', () => {
+    const bare = (type: string): Resource => ({ type, id: 'bare' })
+    const types = ['node--page', 'taxonomy_term--tags', 'canvas_page--canvas_page', 'view--view']
+    const lines: string[] = []
+    const omitted = Object.fromEntries(types.map((type) => [type, [bare(type)]]))
+    expect(routerPaths(omitted, '', true, (line) => lines.push(line)).paths).toEqual(['/', '/node'])
+    expect(lines).toEqual([
+      '  node--page: bare has no drupal_internal__nid, so the router is not asked for its system path',
+      '  taxonomy_term--tags: bare has no drupal_internal__tid, so the router is not asked for its system path',
+      '  canvas_page--canvas_page: bare has no drupal_internal__id, so the router is not asked for its system path',
+    ])
+  })
+})
+
+describe('a menu and a view with no attributes', () => {
+  it('are passed over and logged, and the others are recorded', async () => {
+    const asked: string[] = []
+    const lines: string[] = []
+    const context = { client: { get: async (path: string) => { asked.push(path); return answer({}) } }, recorded: {}, asked: new Set(), cache: undefined, exclusion: { ids: new Set() }, skips: NO_SKIPS, log: (line: string) => lines.push(line) } as unknown as RecordContext
+    const reading = { lang: '', resources: {
+      'menu--menu': [{ type: 'menu--menu', id: 'm' }, resource('menu--menu', 'n', { drupal_internal__id: 'main' })],
+      'view--view': [{ type: 'view--view', id: 'v' }, resource('view--view', 'w', { drupal_internal__id: 'recipes', display: { default: {} } }), resource('view--view', 'x', { drupal_internal__id: 'bare' })],
+    } } as unknown as LanguageReading
+    await recordMenus(context, reading)
+    await recordViews(context, reading)
+    expect(asked).toEqual(['/jsonapi/menu_items/main', '/system/menu/main/linkset', '/jsonapi/views/recipes/default'])
+    expect(lines).toEqual([
+      '  menu--menu: m has no drupal_internal__id, so its links are not recorded',
+      '  view--view: v has no drupal_internal__id, so its displays are not recorded',
+    ])
+  })
 })
 
 describe('the public files', () => {
   it('are the ones below Drupal\'s public directory, once each', () => {
     const file = (url?: string): Resource => resource('file--file', 'f', { uri: { url } })
     expect([...publicFilesOf([file('/sites/default/files/a.png'), file('/system/files/b.png'), file('/sites/default/files/a.png'), file()])]).toEqual(['/sites/default/files/a.png'])
+  })
+})
+
+describe('a public file that fails', () => {
+  const languages = { en: { resources: { 'file--file': ['a', 'b'].map((id) => resource('file--file', id, { uri: { url: `/sites/default/files/${id}.png` } })) } } } as unknown as RecordContext['languages']
+  const recording = (failure: Error) => {
+    const lines: string[] = []
+    const client = { request: () => Promise.reject(failure) } as unknown as SiteClient
+    return { lines, done: recordFiles({ client, languages, log: (line) => lines.push(line), snapshot: undefined as never }) }
+  }
+
+  it('is left out and logged, and stops the build when the client says so', async () => {
+    const broken = recording(new Error('no route'))
+    await broken.done
+    expect(broken.lines).toEqual(['  file /sites/default/files/a.png: no route, left out', '  file /sites/default/files/b.png: no route, left out', '0 public files kept'])
+    const busy = recording(new SiteBusyError('busy'))
+    await expect(busy.done).rejects.toThrow('busy')
+    expect(busy.lines).toEqual([])
+  })
+
+  it('is not counted among the ones that are kept', async () => {
+    const lines: string[] = []
+    const kept: string[] = []
+    const client = { request: (url: string) => Promise.resolve(new Response('image', { status: url.endsWith('a.png') ? 200 : 404 })) } as unknown as SiteClient
+    await recordFiles({ client, languages, log: (line) => lines.push(line), snapshot: { writeBytes: (file: string) => kept.push(file) } as never })
+    expect(kept).toEqual(['files/a.png'])
+    expect(lines).toEqual(['  file /sites/default/files/b.png: 404, left out', '1 public files kept'])
+  })
+
+  it('stops the build when it breaks off half way', async () => {
+    const client = { request: () => Promise.resolve({ ok: true, arrayBuffer: () => Promise.reject(new TypeError('terminated')) }) } as unknown as SiteClient
+    await expect(recordFiles({ client, languages, log: () => undefined, snapshot: undefined as never })).rejects.toThrow('GET /sites/default/files/a.png stopped half way: terminated')
+  })
+})
+
+describe('Canvas Headless', () => {
+  it('is asked for the entities that have an id, and not for one omitted for every user', async () => {
+    const asked: string[] = []
+    const lines: string[] = []
+    const client = { get: (path: string) => { asked.push(path); return Promise.resolve(answer({})) } } as unknown as SiteClient
+    const context = { client, log: (line: string) => lines.push(line), recorded: {}, asked: new Set(), exclusion: { exclude: undefined, ids: new Set() }, skips: NO_SKIPS } as unknown as RecordContext
+    await recordCanvas(context, { present: true }, ['/'], {
+      'canvas_page--canvas_page': [resource('canvas_page--canvas_page', 'c', { drupal_internal__id: 3 }), { type: 'canvas_page--canvas_page', id: 'd' }],
+      'node--page': [{ type: 'node--page', id: 'a' }, resource('node--page', 'b', { drupal_internal__nid: 2 })],
+    })
+    expect(asked).toEqual(['/canvas/content-api?requestUri=%2F', '/canvas/content-api/entity?type=canvas_page&id=3', '/canvas/content-api/entity?type=node&id=2'])
+    expect(lines).toEqual([
+      'Canvas Headless: 1 paths',
+      '  canvas_page--canvas_page: d is omitted for every user and has no data, so Canvas Headless is not asked for it',
+      '  node--page: a is omitted for every user and has no data, so Canvas Headless is not asked for it',
+    ])
   })
 })
 
@@ -153,21 +273,27 @@ describe('a recording with no hooks', () => {
       return Promise.resolve(new Response(JSON.stringify(body ?? {}), { status: body ? 200 : 404, headers: { 'content-type': 'application/json' } }))
     })
     const out = join(mkdtempSync(join(tmpdir(), 'record-')), 'dump')
-    return { methods, context: await createContext({ baseUrl: 'http://site.test', out, preset: 't', languages: { en: '' }, defaultLanguage: 'en', drupal: { core: '11', profile: 'x', modules: {} }, log: () => undefined, ...options }) }
+    return { methods, context: await createContext({ baseUrl: 'http://site.test', out, preset: 't', languages: { en: '' }, defaultLanguage: 'en', drupal: { core: '11', profile: 'x', modules: {} }, log: () => undefined, ...options }, { mode: 'read-only' }) }
   }
 
   it('records the site, Canvas and the oracle among it, and sends nothing but GETs', async () => {
     const { context, methods } = await start({ oracle: ['/jsonapi/node/page'] })
     await recordSite(context)
+    const { files, oracle } = finish(context)
     expect([...methods]).toEqual(['GET'])
-    expect(Object.keys(context.snapshot.files)).toEqual(['index/en.json', 'resources/en/node--page.json.gz', 'filters.json.gz', 'recorded/routes.json.gz'])
+    expect(Object.keys(files)).toEqual(['index/en.json', 'resources/en/node--page.json.gz', 'filters.json.gz', 'recorded/routes.json.gz'])
     expect(Object.keys(context.recorded)).toContain('GET /canvas/content-api/entity?id=1&type=node')
     expect(Object.keys(context.recorded).filter((key) => key.includes('#'))).toEqual([])
-    expect(Object.keys(context.snapshot.oracleFiles)).toEqual(['reads.json.gz'])
+    expect(Object.keys(oracle!)).toEqual(['reads.json.gz'])
   })
 
   it('stops at an oracle line that names an account, rather than ask as a visitor', async () => {
     const { context } = await start({ oracle: ['@editor /jsonapi'] })
     await expect(recordRequests(context)).rejects.toThrow('The oracle asks as editor, and this recording signs no account in.')
+  })
+
+  it('stops at a line that reads from the answer of a step, as there is none', async () => {
+    const { context } = await start({ oracle: ['/node/{1.data.id}'] })
+    await expect(recordRequests(context)).rejects.toThrow('The request /node/{1.data.id} cannot be asked: {1.data.id} is not in the answer of step 1.')
   })
 })

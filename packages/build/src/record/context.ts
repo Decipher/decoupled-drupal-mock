@@ -1,19 +1,26 @@
 /**
  * What the parts of a recording share: the options, the way to the site, the files being written, and what has been read
- * so far. It owns the first requests of a build, for its token and the cache headers. Each part takes the context as an
+ * so far. It sends the first requests of a build, for its token and the cache headers. Each part takes the context as an
  * argument, and nothing is kept in a module.
  */
 
 import type { Access, Manifest, Recorded, Resource, TypeFilters } from 'decoupled-drupal-mock'
 import { relinker } from 'decoupled-drupal-mock'
 import { createClient } from '../site/client.ts'
-import type { SiteClient } from '../site/client.ts'
+import type { ClientOptions, Politeness, SiteClient } from '../site/client.ts'
+import type { BuildAccess } from '../site/token.ts'
 import { createSnapshot } from '../write/snapshot.ts'
 import type { SnapshotWriter } from '../write/snapshot.ts'
 import { readCachePairs } from './cache.ts'
 import type { Exclusion } from './exclude.ts'
+import { createFailingProbes } from './failing-probes.ts'
+import type { FailingProbes } from './failing-probes.ts'
+import type { HiddenReading } from './hidden-fields.ts'
 import { indexOrder, indexPath } from './indexes.ts'
 import type { IndexLinks } from './indexes.ts'
+import { NO_SKIPS, typeSkips } from './skip-types.ts'
+import type { TypeSkips } from './skip-types.ts'
+import type { Tail } from './tail.ts'
 
 /** What a recording that only reads the site takes. */
 export interface RecordOptions {
@@ -32,10 +39,21 @@ export interface RecordOptions {
   oracle?: string[]
   /**
    * Credentials that read everything, for the dump: a Simple OAuth client with the client credentials grant and a
-   * scope that gives an administrator's roles. The anonymous crawl beside it records what a visitor may read.
+   * scope that gives an administrator's roles, or a token as it is, which cannot be renewed. The anonymous crawl beside
+   * it records what a visitor may read.
    */
-  auth?: { tokenUrl: string, clientId: string, clientSecret: string, scope?: string }
-  /** Resource types to leave out, such as ones the site lists in its index and cannot answer. */
+  auth?: BuildAccess
+  /** How the site is spared: the wait between requests, when to stop and what never to ask for. */
+  politeness?: Politeness
+  /**
+   * Asks what a filter and a sort answer by the fields a reader cannot see, such as a visitor's by a user's `mail`. The
+   * `record` command sets it, unless its config turns it off.
+   */
+  hiddenFields?: boolean
+  /**
+   * Resource types to leave out, such as ones the site lists in its index and cannot answer. A recording that only reads
+   * leaves out every resource of them, wherever it is met.
+   */
   skipTypes?: string[]
   /**
    * Paths to record as a visitor gets them, besides the ones the crawl finds: a route a module adds, which nothing the
@@ -59,6 +77,9 @@ export interface RecordOptions {
   log?: (line: string) => void
 }
 
+/** A collection that answered its first page with a 5xx. */
+export interface BrokenCollection { langcode: string, href: string, status: number }
+
 /** One language of the site, as it is read. */
 export interface LanguageReading {
   langcode: string
@@ -70,12 +91,16 @@ export interface LanguageReading {
   resources: Record<string, Resource[]>
   /** Every type the administrator could list, the empty ones too, as an account may be refused one. */
   listed: Record<string, Resource[]>
+  /** The last page of each type's collection, as the administrator read it. */
+  tails: Record<string, Tail>
   /** What Drupal reported as omitted on the administrator's crawl, by collection: resources no user reads. */
   phantom: Record<string, Set<string>>
   /** What a visitor may read of each type, where it is not everything. */
   access: Record<string, Access>
   /** What Drupal answers a filter on each field, per type. A path is the same in every language, so only the default one is asked. */
   filters: Record<string, TypeFilters>
+  /** What Drupal answers a filter on the fields a reader cannot see, in the default language alone. */
+  hidden: HiddenReading
 }
 
 export interface RecordContext {
@@ -87,13 +112,19 @@ export interface RecordContext {
   origin: string
   /** A link as a path on the crawled site, whatever host the site wrote it with. */
   pathOf: (href: string) => string
-  /** The build's token, where the options have credentials. */
-  token: string | undefined
-  /** The headers of a request the build sends as itself. None without a token. */
+  /** Whether the build reads with a token. The client holds the token itself. */
+  hasToken: boolean
+  /** The headers of a request the build sends as itself. None without a token. Ask again for each request. */
   authorized: () => Record<string, string>
   /** The cache headers the site sends, which each recorded route's are kept apart from. */
   cache: Manifest['cache']
   exclusion: Exclusion
+  /** What is left out of a type in `skipTypes`, beside its collection. */
+  skips: TypeSkips
+  /** The collections that are left out as they fail. Without a list, one that fails stops the build. */
+  broken: BrokenCollection[] | undefined
+  /** What is known of the filters that the site fails at. None for a build of a preset, which asks them all. */
+  failing: FailingProbes | undefined
   /** Each recorded route's answer, by its key. */
   recorded: Record<string, Recorded>
   /** Every path recorded as a visitor gets it, which each account is asked for too. */
@@ -117,41 +148,51 @@ export const pathsOn = (base: string): RecordContext['pathOf'] => {
   }
 }
 
-/** The token the build reads everything with. */
-const requestToken = async (client: SiteClient, auth: NonNullable<RecordOptions['auth']>): Promise<string> => {
-  const response = await client.send(auth.tokenUrl, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ grant_type: 'client_credentials', client_id: auth.clientId, client_secret: auth.clientSecret, ...(auth.scope ? { scope: auth.scope } : {}) }) })
-  const granted = await response.json() as { access_token?: string, error?: string, error_description?: string }
-  if (!granted.access_token) throw new Error(`The token request failed: ${granted.error_description || granted.error || response.status}.`)
-  return granted.access_token
+/** What a recording's client is made with, which no config names. */
+export interface ClientSetup extends Pick<ClientOptions, 'mode' | 'sleep' | 'now'> {
+  /** Takes the client before it sends anything, so what it sent is known however the recording ends. */
+  started?: (client: SiteClient) => void
 }
 
 /**
- * Starts a recording: clears what an earlier build left, then asks the site for a token and for its cache headers.
+ * Starts a recording: checks where it is to be written, then asks the site for a token and for its cache headers. An
+ * earlier build there stays as it is until this one is finished.
  *
  * @param options - What to record, and where from.
+ * @param setup - What its client may send, and what a caller replaces of it.
  */
-export const createContext = async (options: RecordOptions): Promise<RecordContext> => {
+export const createContext = async (options: RecordOptions, { started, ...setup }: ClientSetup): Promise<RecordContext> => {
   const base = options.baseUrl.replace(/\/+$/, '')
   const origin = (options.origin || PLACEHOLDER).replace(/\/+$/, '')
   const pathOf = pathsOn(base)
-  const client = createClient(base)
+  const client = createClient(base, { ...options.politeness, ...setup, access: options.auth, prefixes: Object.values(options.languages) })
+  started?.(client)
+  const log = options.log || ((line: string) => console.log(line))
   // Every form the origin is written in, as a link or encoded in a query value.
-  const snapshot = createSnapshot({ out: options.out, oracleOut: options.oracleOut, relink: relinker(base, origin) })
-  const token = options.auth ? await requestToken(client, options.auth) : undefined
+  const snapshot = createSnapshot({ out: options.out, oracleOut: options.oracleOut, relink: relinker(base, origin), log })
+  const readOnly = setup.mode === 'read-only'
+  const languages: RecordContext['languages'] = {}
+  // A preset is recorded with the resources of these types that an answer carries, so only `record` drops them.
+  const skips = readOnly ? typeSkips(options.skipTypes ?? [], options, languages, pathOf) : NO_SKIPS
+  client.leaveOut(skips.leads)
+  await client.requestToken()
   return {
     options,
     client,
     snapshot,
-    log: options.log || ((line: string) => console.log(line)),
+    log,
     origin,
     pathOf,
-    token,
-    authorized: () => (token ? { authorization: `Bearer ${token}` } : {}),
+    hasToken: 'authorization' in client.authorized(),
+    authorized: client.authorized,
     // The first index the crawl reads.
     cache: await readCachePairs(client, indexPath(indexOrder(options.languages)[0]![1])),
     exclusion: { exclude: options.exclude, ids: new Set() },
+    skips,
+    broken: readOnly ? [] : undefined,
+    failing: readOnly ? createFailingProbes(log) : undefined,
     recorded: {},
     asked: new Set(),
-    languages: {},
+    languages,
   }
 }

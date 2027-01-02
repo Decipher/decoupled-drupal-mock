@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { runScripts } from '../src/authoring/write-scripts'
+import { failureOf } from '../src/exit'
+import { RequestCapError, TokenRefusedError } from '../src/site/errors'
 import type { Identities } from 'decoupled-drupal-mock'
 import type { RecordedWrite, WriteScript } from 'decoupled-drupal-mock/recorded-writes'
 import type { RecordContext } from '../src/record/context'
@@ -91,6 +93,24 @@ describe('a write script', () => {
   it('stops the build when the site keeps what it created', async () => {
     const { context } = start(403)
     await expect(runScripts(context, [{ name: 'kept', as: 'anonymous', steps: [create] }], identities)).rejects.toThrow('DELETE /jsonapi/node/page/new answered 403')
+  })
+
+  it('says what is left in the Drupal when the client stops the build', async () => {
+    const { context } = start()
+    const { request } = context.client
+    const refused = new TokenRefusedError('DELETE /jsonapi/node/page/new', 'Check the consumer.')
+    context.client.request = (path, init) => (init?.method === 'DELETE' ? Promise.reject(refused) : request(path, init))
+    await expect(runScripts(context, [{ name: 'kept', as: 'anonymous', steps: [create] }], identities)).rejects.toThrow('DELETE /jsonapi/node/page/new answered 401 with the build\'s token. Check the consumer. The script\'s content is still in the Drupal.')
+    context.client.request = (path, init) => (init?.method === 'DELETE' ? Promise.reject(new Error('no route')) : request(path, init))
+    await expect(runScripts(context, [{ name: 'kept', as: 'anonymous', steps: [create] }], identities)).rejects.toThrow(/^no route$/)
+  })
+
+  it('keeps the exit code of what stopped the client while it cleaned up', async () => {
+    const { context } = start()
+    const { request } = context.client
+    context.client.request = (path, init) => (init?.method === 'DELETE' ? Promise.reject(new RequestCapError('The cap was met.')) : request(path, init))
+    const failure = await runScripts(context, [{ name: 'kept', as: 'anonymous', steps: [create] }], identities).catch((err: unknown) => err)
+    expect(failureOf(failure)).toEqual({ code: 4, message: 'The cap was met. The script\'s content is still in the Drupal.' })
   })
 
   it('stops when no consumer acts as its account', async () => {

@@ -11,7 +11,7 @@
   ],
   "scripts": {
     "build": "yarn workspaces foreach -A -pt run build",
-    "crawl": "node --experimental-strip-types packages/build/src/cli.ts",
+    "crawl": "node --experimental-strip-types packages/build/src/cli.ts author",
     "overlay": "node --experimental-strip-types packages/build/src/overlay-cli.ts",
     "dump:diff": "node --experimental-strip-types packages/build/src/dump-diff-cli.ts",
     "rebuild:summary": "node --experimental-strip-types packages/build/src/rebuild-summary.ts",

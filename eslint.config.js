@@ -16,11 +16,16 @@ const WRITES = [
 // `require` made by hand would load any of these unseen.
 const LOADERS = bothNames('module').map((name) => ({ name, message: 'Import at the top of the file, where the boundary rules can see it.' }))
 
+// `record` only reads the site, and an import rule sees one step of the way at a time. So nothing in the recorder may
+// import what signs in, writes to the site or runs drush, whether `record` reaches it or not. The files that do so for
+// the `author` command are listed below, and are banned here as well.
+const AUTHORING = { group: ['**/authoring/**', '**/drush.*', '**/crawl.*', '**/author.*', '**/cli.*'], message: 'Only the `author` command signs in, writes to the site or runs drush. `record` must not reach it.' }
+
 /**
  * The import rule of some files of `packages/build/src`. ESLint takes the last one that matches a file whole, so each
  * names every ban that still holds there.
  */
-const imports = (paths, patterns = []) => ({ 'no-restricted-imports': ['error', { paths: [...LOADERS, ...paths], patterns }] })
+const imports = (paths, patterns = [AUTHORING]) => ({ 'no-restricted-imports': ['error', { paths: [...LOADERS, ...paths], patterns }] })
 
 export default tseslint.config(
   { ignores: ['**/dist/**', '**/node_modules/**', 'presets/*/dump/**', '.yarn/**', 'examples/**/*.cjs', 'examples/cypress/cypress/**', 'examples/nextjs/**', 'examples/extensions/**'] },
@@ -81,9 +86,9 @@ export default tseslint.config(
     rules: imports([...HTTP, ...PROCESS]),
   },
   {
-    // A recording only reads the site, so it cannot reach what signs in, writes to the site or runs drush.
-    files: ['packages/build/src/record/**/*.ts'],
-    rules: imports([...HTTP, ...PROCESS, ...WRITES], [{ group: ['**/authoring/**', '**/site/drush*'], message: 'src/record/ only reads the site. src/crawl.ts joins it to src/authoring/.' }]),
+    // The `author` command and what only it runs. `cli.ts` is here as it starts both commands.
+    files: ['cli.ts', 'crawl.ts', 'commands/author.ts', 'authoring/**/*.ts'].map((file) => `packages/build/src/${file}`),
+    rules: imports([...HTTP, ...PROCESS, ...WRITES], []),
   },
   {
     // Not the recorder. It writes overlay files, made from two finished builds.
@@ -100,6 +105,6 @@ export default tseslint.config(
     // `summarise` was one function of 142 lines with a complexity of 85 when the limits were set. They only go down, and
     // this block goes when the function is split.
     files: ['packages/build/src/dump-diff.ts'],
-    rules: { 'max-lines-per-function': ['error', 145], complexity: ['error', 86] },
+    rules: { 'max-lines-per-function': ['error', 135], complexity: ['error', 78] },
   },
 )

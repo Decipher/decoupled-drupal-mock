@@ -15,7 +15,7 @@ export default defineConfig({
         functions: 80,
         lines: 82,
         // The recorder's own floor, so the engine's coverage cannot hide code of it that no test runs.
-        'packages/build/src/**': { statements: 98, branches: 93, functions: 99, lines: 99 },
+        'packages/build/src/**': { statements: 99, branches: 95, functions: 99, lines: 99 },
       },
     },
   },

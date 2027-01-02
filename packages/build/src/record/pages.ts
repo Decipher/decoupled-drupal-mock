@@ -4,7 +4,8 @@
  */
 
 import type { Document, Resource } from 'decoupled-drupal-mock'
-import type { SiteAnswer, SiteClient } from '../site/client.ts'
+import type { SendOptions, SiteAnswer, SiteClient } from '../site/client.ts'
+import { SiteError } from '../site/errors.ts'
 import type { RecordContext } from './context.ts'
 
 /** What `collect` gives for a type it could read none of, past a page the site cannot serve. No status says that. */
@@ -12,10 +13,14 @@ export const UNREADABLE = -1
 /** What `collect` gives for an index link that is no collection, such as Commerce API's `/jsonapi/current-store`. */
 export const SINGLE = -2
 
-/** Reads a path, and up to twice more while the server fails. */
-export const getSteady = async (client: SiteClient, path: string, headers: Record<string, string>, keep: string[]): Promise<SiteAnswer> => {
-  let answer = await client.get(path, headers, keep)
-  for (let attempt = 0; attempt < 2 && answer.status >= 500; attempt++) answer = await client.get(path, headers, keep)
+/**
+ * Reads a path, and up to twice more while the server fails. A 503 is not read again here, as the client has waited and
+ * tried again already.
+ */
+export const getSteady = async (client: SiteClient, path: string, headers: Record<string, string>, keep: string[], options?: SendOptions): Promise<SiteAnswer> => {
+  const read = (): Promise<SiteAnswer> => client.get(path, headers, keep, options)
+  let answer = await read()
+  for (let attempt = 0; attempt < 2 && answer.status >= 500 && answer.status !== 503; attempt++) answer = await read()
   return answer
 }
 
@@ -23,6 +28,36 @@ export const getSteady = async (client: SiteClient, path: string, headers: Recor
 const byName = (resources: Resource[]): Resource[] => {
   const name = (resource: Resource): string => String((resource.attributes as { drupal_internal__id?: unknown } | undefined)?.drupal_internal__id ?? '')
   return resources.sort((a, b) => (name(a) < name(b) ? -1 : name(a) > name(b) ? 1 : 0))
+}
+
+/**
+ * Stops at a page in another language than it was asked in.
+ *
+ * Drupal translates configuration into the interface language. A site that ranks the account's own language above the
+ * prefix, as Umami does, would answer the build in that language under every prefix. A visitor has no language of its
+ * own, so one read in another language means the site detects it before the URL.
+ */
+const checkLanguage = (page: SiteAnswer, path: string, langcode: string, headers: Record<string, string>): void => {
+  const answered = page.headers['content-language']
+  // An account is read for what it may read, whatever language it reads it in.
+  if (page.status !== 200 || !answered || answered === langcode || headers.cookie) return
+  const advice = headers.authorization ? 'Give the account the build reads as no preferred language' : 'Put URL detection first in the site\'s language detection'
+  throw new SiteError(`GET ${path} answered the build in ${answered}, not ${langcode}. ${advice}, and build again.`)
+}
+
+/**
+ * What is wrong with the pages read so far, or nothing. Drupal lists configuration that the request has already loaded
+ * first, so two pages of a type can be cut from two orders. A resource on both means another is on neither, and the dump
+ * would leave it out.
+ *
+ * @param resources - The resources of the pages.
+ * @param next - The page to read next, or nothing after the last one.
+ * @param seen - The pages that were read.
+ */
+const faultOf = (resources: Resource[], next: string | undefined, seen: Set<string>): string | undefined => {
+  if (next) return seen.has(next) ? 'a page links back to one that was read' : undefined
+  const repeated = resources.length - new Set(resources.map((resource) => resource.id)).size
+  return repeated ? `its pages repeat ${repeated} of ${resources.length} resources` : undefined
 }
 
 /**
@@ -35,26 +70,22 @@ const byName = (resources: Resource[]): Resource[] => {
  * @param omitted - Takes the ids Drupal reports as omitted, which it reads into a page and does not serve.
  * @returns The resources, or the status of a type that cannot be listed, `UNREADABLE` or `SINGLE`.
  */
-export const collect = async (context: Pick<RecordContext, 'client' | 'log' | 'pathOf'>, langcode: string, href: string, headers: Record<string, string>, omitted: Set<string>): Promise<Resource[] | number> => {
+export const collect = async (context: Pick<RecordContext, 'client' | 'log' | 'pathOf' | 'broken'>, langcode: string, href: string, headers: Record<string, string>, omitted: Set<string>): Promise<Resource[] | number> => {
   const { client, log, pathOf } = context
   const collection = pathOf(href)
   const start = `${collection}?page%5Blimit%5D=50`
   const startById = `${collection}?sort=id&page%5Blimit%5D=50`
   const resources: Resource[] = []
+  const seen = new Set<string>()
   let next: string | undefined = start
   let first = true
   let byId = false
   let reads = 1
   while (next) {
+    seen.add(next)
     // A server's failure is tried again; one that stays, or a later page refused, would leave a type half read.
     const page = await getSteady(client, next, headers, ['content-language'])
-    // Drupal translates configuration into the interface language. A site that ranks the account's own language
-    // above the prefix, as Umami does, would answer the build in that language under every prefix. A visitor has
-    // no language of its own, so one read in another language means the site detects it before the URL.
-    const answered = page.headers['content-language']
-    const advice = headers.authorization ? 'Give the account the build reads as no preferred language' : 'Put URL detection first in the site\'s language detection'
-    // An account is read for what it may read, whatever language it reads it in.
-    if (page.status === 200 && answered && answered !== langcode && !headers.cookie) throw new Error(`GET ${next} answered the build in ${answered}, not ${langcode}. ${advice}, and build again.`)
+    checkLanguage(page, next, langcode, headers)
     // Drupal Canvas replaces the config entity query with one that cannot take JSON:API's offset, so a type past one
     // page is read in order of its id. Nothing readable so far means nothing the crawl could read of the rest.
     if (page.status >= 500 && !first && !byId && /array_slice/.test(JSON.stringify(page.body))) {
@@ -64,11 +95,17 @@ export const collect = async (context: Pick<RecordContext, 'client' | 'log' | 'p
       next = startById
       continue
     }
-    if (page.status >= 500 || (!first && page.status !== 200)) throw new Error(`GET ${next} answered ${page.status}: the build would hold part of ${href}.`)
+    // A collection that fails from its first page on is broken by itself: the client stops when it is the site. A preset
+    // is recorded from a site its author can repair, so there it stops the build.
+    if (page.status >= 500 && first && context.broken) {
+      context.broken.push({ langcode, href, status: page.status })
+      return page.status
+    }
+    if (page.status >= 500 || (!first && page.status !== 200)) throw new SiteError(`GET ${next} answered ${page.status}: the build would hold part of ${href}.`)
     if (page.status !== 200) return page.status
     const document = page.body as Document
     if (!Array.isArray(document.data)) {
-      if (!first) throw new Error(`GET ${next} answered no list: the build would hold part of ${href}.`)
+      if (!first) throw new SiteError(`GET ${next} answered no list: the build would hold part of ${href}.`)
       return SINGLE
     }
     first = false
@@ -81,15 +118,15 @@ export const collect = async (context: Pick<RecordContext, 'client' | 'log' | 'p
       const last = (document.data as Resource[]).at(-1)?.id
       next = last === undefined ? undefined : `${startById}&filter%5Bafter%5D%5Bcondition%5D%5Bpath%5D=id&filter%5Bafter%5D%5Bcondition%5D%5Boperator%5D=%3E&filter%5Bafter%5D%5Bcondition%5D%5Bvalue%5D=${encodeURIComponent(last)}`
     }
-    // Drupal lists configuration that the request has already loaded first, so two pages of a type can be cut from
-    // two orders. A resource on both means another is on neither, and the dump would leave it out.
-    const repeated = next ? 0 : resources.length - new Set(resources.map((resource) => resource.id)).size
-    if (repeated) {
-      const found = `${collection}: its pages repeat ${repeated} of ${resources.length} resources`
-      if (reads === 3) throw new Error(`${found}, so the build would leave others out. Build again once the site has settled.`)
+    const fault = faultOf(resources, next, seen)
+    if (fault) {
+      const found = `${collection}: ${fault}`
+      if (client.asksOnce) throw new SiteError(`${found}, so the build would leave others out. They would have to be read again, which \`politeness.askOnce\` rules out. Set it to false, or name the type in \`skipTypes\`.`)
+      if (reads === 3) throw new SiteError(`${found}, so the build would leave others out. Build again once the site has settled.`)
       log(`  ${found}, so it is read again`)
       reads++
       resources.length = 0
+      seen.clear()
       first = true
       byId = false
       next = start

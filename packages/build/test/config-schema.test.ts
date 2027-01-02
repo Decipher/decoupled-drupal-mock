@@ -28,12 +28,16 @@ const sample = (item: Schema): unknown => {
   if (item.enum) return item.enum[0]
   if (item.type === 'object') return Object.fromEntries([...Object.entries(item.properties || {}), ...(item.additionalProperties ? [['any', item.additionalProperties] as const] : [])].map(([key, child]) => [key, sample(child)]))
   if (item.type === 'array') return [sample(item.items!)]
+  if (item.type === 'number' || item.type === 'integer') return 5
   return item.type === 'boolean' ? true : 'text'
 }
-/** Every key at once. The old names come out of the properties, as a config has one name of a setting. */
-const full = (olds: boolean): Record<string, unknown> => {
+/** Every key at once, but for the old names or the new, as a config has one name of a setting. It has a client, or the token that is `given` in its place. */
+const full = (olds: boolean, given = false): Record<string, unknown> => {
   const left = new Set<string>(olds ? Object.values(RENAMES) : Object.keys(RENAMES))
-  return Object.fromEntries(Object.entries(sample(schema) as Record<string, unknown>).filter(([key]) => !left.has(key)))
+  const config = Object.fromEntries(Object.entries(sample(schema) as Record<string, unknown>).filter(([key]) => !left.has(key)))
+  if (olds) return config
+  const { token, ...client } = config.access as Record<string, unknown>
+  return { ...config, access: given ? { level: client.level, token } : client }
 }
 /** A copy of a value with the one at a path changed. */
 const changed = (root: unknown, path: string, change: (holder: Record<string, unknown>, key: string) => void): unknown => {
@@ -44,7 +48,7 @@ const changed = (root: unknown, path: string, change: (holder: Record<string, un
   return copy
 }
 /** The full config that has the key a path starts with. */
-const holding = (path: string): Record<string, unknown> => full(Object.hasOwn(RENAMES, path.split(/[.[]/)[0]!))
+const holding = (path: string): Record<string, unknown> => full(Object.hasOwn(RENAMES, path.split(/[.[]/)[0]!), path === 'access.token')
 
 describe('the shipped schema and the validator', () => {
   it('use the same keywords, so nothing the schema asks goes unchecked', () => {
@@ -55,6 +59,7 @@ describe('the shipped schema and the validator', () => {
   it('accept a config with every key, under its old names and its new', () => {
     expect(validate(full(true), schema)).toEqual([])
     expect(validate(full(false), schema)).toEqual([])
+    expect(validate(full(false, true), schema)).toEqual([])
   })
 
   it('refuse a wrong type at every key the schema has', () => {
@@ -62,8 +67,11 @@ describe('the shipped schema and the validator', () => {
     expect(typed.length).toBeGreaterThan(50)
     for (const { item, path } of typed) {
       expect(item.type, path).toBeDefined()
-      expect(validate(changed(holding(path), path, (holder, key) => { holder[key] = 5 }), schema), path).toEqual([expect.stringMatching(/^`(.+)` must be (an object|a list|a string|true or false), not a number\.$/)])
-      expect(validate(changed(holding(path), path, (holder, key) => { holder[key] = 5 }), schema)[0], path).toContain(`\`${path}\` `)
+      const [wrong, name] = item.type === 'number' || item.type === 'integer' ? ['5', 'a string'] : [5, 'a number']
+      const found = validate(changed(holding(path), path, (holder, key) => { holder[key] = wrong }), schema)
+      expect(found, path).toEqual([expect.stringMatching(/^`(.+)` must be (an object|a list|a string|a number|a whole number|true or false), not (a number|a string)\.$/)])
+      expect(found[0], path).toContain(`not ${name}.`)
+      expect(found[0], path).toContain(`\`${path}\` `)
     }
   })
 
@@ -74,6 +82,25 @@ describe('the shipped schema and the validator', () => {
       const wrong = item.type === 'boolean' ? false : 'root'
       expect(validate(changed(holding(path), path, (holder, key) => { holder[key] = wrong }), schema)).toEqual([`\`${path}\` must be ${item.enum!.map((value) => JSON.stringify(value)).join(' or ')}.`])
     }
+  })
+
+  it('refuse a number below the least the schema takes', () => {
+    const least = values(schema).filter(({ item }) => item.minimum !== undefined)
+    expect(least.map(({ path }) => path)).toEqual(['delayMs', 'maxRequests', 'stopAfterErrors', 'stopAfterSlow', 'slowMs', 'timeoutMs'].map((key) => `politeness.${key}`))
+    expect(validate({ ...base, politeness: { delayMs: 0 } }, schema)).toEqual([])
+    expect(validate({ ...base, politeness: { delayMs: -1 } }, schema)).toEqual(['`politeness.delayMs` must be 0 or more.'])
+  })
+
+  it('refuse a delay longer than a timer can wait, which Node would cut to a millisecond', () => {
+    const most = values(schema).filter(({ item }) => item.maximum !== undefined)
+    expect(most.map(({ path }) => path)).toEqual(['politeness.delayMs'])
+    const delayed = (delay: string): unknown => ({ ...base, politeness: JSON.parse(`{"delayMs": ${delay}}`) as unknown })
+    expect(validate(delayed('2147483647'), schema)).toEqual([])
+    for (const delay of ['2147483648', '1e400']) expect(validate(delayed(delay), schema)).toEqual(['`politeness.delayMs` must be 2147483647 or less.'])
+  })
+
+  it('refuse a fraction where a whole number is asked for', () => {
+    expect(validate({ ...base, politeness: { maxRequests: 2.5, delayMs: 2.5 } }, schema)).toEqual(['`politeness.maxRequests` must be a whole number, not a fraction.'])
   })
 
   it('refuse a config without each key the schema requires', () => {
@@ -106,9 +133,9 @@ describe('the shipped schema and the validator', () => {
     // The compiler refuses this list when an option is added to the config's type and not here.
     const read: Record<keyof Config, boolean> = {
       baseUrl: true, out: true, preset: true, languages: true, defaultLanguage: true, drupal: true, origin: true, auth: true,
-      skipTypes: true, routes: true, identities: true, accountAccess: true, canvasPreview: true, oracleOut: true,
-      oracleFile: true, writesFile: true, composerDir: true, patched: true, drush: true, excludeUsers: true,
-      oracle: false, writes: false, exclude: false, phantomData: false, negotiation: false, log: false,
+      skipTypes: true, politeness: true, routes: true, identities: true, accountAccess: true, canvasPreview: true, oracleOut: true,
+      oracleFile: true, writesFile: true, composerDir: true, patched: true, drush: true, excludeUsers: true, allowProduction: true, allowHttpCredentials: true, hiddenFields: true,
+      oracle: false, exclude: false, phantomData: false, negotiation: false, log: false,
     }
     // `$schema` is for an editor and `site` for the preset's own script.
     const names = [...Object.entries(read).filter(([, isKey]) => isKey).map(([key]) => key), ...Object.values(RENAMES), '$schema', 'site']
@@ -148,7 +175,7 @@ describe('what a problem says', () => {
   })
 
   it('suggests nothing far off, and no key the config has already', () => {
-    expect(validate({ ...base, politeness: {}, limits: {}, files: {}, names: 'q' }, schema)).toEqual(['politeness', 'limits', 'files', 'names'].map((key) => `\`${key}\` is not a known key.`))
+    expect(validate({ ...base, replay: {}, limits: {}, files: {}, names: 'q' }, schema)).toEqual(['replay', 'limits', 'files', 'names'].map((key) => `\`${key}\` is not a known key.`))
   })
 
   it('knows no key by what every object inherits', () => {
@@ -160,6 +187,15 @@ describe('what a problem says', () => {
     const client = { tokenUrl: 't', clientId: 'c', clientSecret: 's' }
     expect(validate({ ...base, preset: 'p', auth: client, access: { level: 'administrator', ...client }, oracleFile: 'a', requests: 'a' }, schema)).toEqual([['preset', 'name'], ['auth', 'access'], ['oracleFile', 'requests']]
       .map(([old, name]) => `\`${old}\` and \`${name}\` are two names of one setting. Keep \`${name}\`.`))
+  })
+
+  it('takes a token or a client, and never both', () => {
+    const level = 'administrator'
+    const client = { tokenUrl: 't', clientId: 'c', clientSecret: 's' }
+    expect(validate({ ...base, access: { level } }, schema)).toEqual(['tokenUrl', 'clientId', 'clientSecret'].map((key) => `\`access.${key}\` is required.`))
+    expect(validate({ ...base, access: { level, clientId: 'c' } }, schema)).toEqual(['`access.tokenUrl` is required.', '`access.clientSecret` is required.'])
+    expect(validate({ ...base, access: { level, token: 'hush', ...client, scope: 'x' } }, schema)).toEqual(['tokenUrl', 'clientId', 'clientSecret', 'scope'].map((key) => `\`access.token\` and \`access.${key}\` cannot both be given. A token is used as it is, and the client is for asking for one.`))
+    expect(validate({ ...base, auth: { token: 'hush' } }, schema)).toContain('`auth.token` is not a known key.')
   })
 
   it('asks for the new name when neither is given', () => {

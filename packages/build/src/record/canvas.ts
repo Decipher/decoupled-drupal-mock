@@ -5,6 +5,7 @@
 
 import type { Recorded, Resource } from 'decoupled-drupal-mock'
 import { CANVAS_BAD_REQUEST, CANVAS_NOT_FOUND } from 'decoupled-drupal-mock'
+import { SiteError } from '../site/errors.ts'
 import { apart, CACHED } from './cache.ts'
 import type { RecordContext } from './context.ts'
 import { record } from './routes.ts'
@@ -58,6 +59,16 @@ export const openCanvas = async (context: RecordContext, preview?: CanvasPreview
 }
 
 /**
+ * What the entity endpoint is asked for: each resource's entity type and internal id. A resource JSON:API omits for every
+ * user has no attributes to read the id from, so it is left out and logged.
+ */
+const entitiesOf = ({ log }: RecordContext, resources: Resource[], entityType: string, idField: string): Array<readonly [string, unknown]> => resources.flatMap(({ type, id, attributes }) => {
+  if (attributes) return [[entityType, (attributes as Record<string, unknown>)[idField]] as const]
+  log(`  ${type}: ${id} is omitted for every user and has no data, so Canvas Headless is not asked for it`)
+  return []
+})
+
+/**
  * Records the content API for each path, and the entity endpoint for each Canvas page and node. A build that previews
  * records each as an editor too.
  *
@@ -71,8 +82,8 @@ export const recordCanvas = async (context: RecordContext, site: CanvasSite, pat
   if (!site.present) return
   context.log(`Canvas Headless: ${paths.length} paths`)
   const entities = [
-    ...(resources['canvas_page--canvas_page'] || []).map((page) => ['canvas_page', (page.attributes as { drupal_internal__id?: number }).drupal_internal__id] as const),
-    ...Object.entries(resources).filter(([type]) => type.startsWith('node--')).flatMap(([, list]) => list.map((node) => ['node', (node.attributes as { drupal_internal__nid?: number }).drupal_internal__nid] as const)),
+    ...entitiesOf(context, resources['canvas_page--canvas_page'] || [], 'canvas_page', 'drupal_internal__id'),
+    ...Object.entries(resources).filter(([type]) => type.startsWith('node--')).flatMap(([, list]) => entitiesOf(context, list, 'node', 'drupal_internal__nid')),
   ]
   const requests = [...paths.map((path) => `/canvas/content-api?requestUri=${encodeURIComponent(path)}`), ...entities.map(([type, id]) => `/canvas/content-api/entity?type=${type}&id=${String(id)}`)]
   for (const request of requests) {
@@ -82,6 +93,6 @@ export const recordCanvas = async (context: RecordContext, site: CanvasSite, pat
     if ((await record(context, request, { authorization: `Bearer ${site.previewToken}` }, '#preview')).status !== 401) continue
     site.previewToken = await previewSignIn(context, preview)
     const again = await record(context, request, { authorization: `Bearer ${site.previewToken}` }, '#preview')
-    if (again.status === 401) throw new Error(`${request} refused a preview token issued a moment before, so it records no draft.`)
+    if (again.status === 401) throw new SiteError(`${request} refused a preview token issued a moment before, so it records no draft.`)
   }
 }

@@ -4,6 +4,8 @@
  */
 
 import type { Resource } from 'decoupled-drupal-mock'
+import { SKIPPED } from '../site/client.ts'
+import { SiteError, StopError } from '../site/errors.ts'
 import type { RecordContext } from './context.ts'
 
 const PUBLIC = '/sites/default/files/'
@@ -14,9 +16,16 @@ export const publicFilesOf = (files: Resource[]): Set<string> => new Set(files.f
   return url && url.startsWith(PUBLIC) ? [url] : []
 }))
 
+/** Why a file is left out, by the answer it got. A redirect to another host is not followed, as the file is not the site's own. */
+const refusalOf = ({ status, headers }: Response): string => {
+  if (status === SKIPPED) return 'skipped by the config'
+  return status >= 300 && status < 400 && headers.has('location') ? `${status}, a redirect to another host` : String(status)
+}
+
 /** Downloads every public file the recorded languages name. */
 export const recordFiles = async ({ client, languages, log, snapshot }: Pick<RecordContext, 'client' | 'languages' | 'log' | 'snapshot'>): Promise<void> => {
   const publicFiles = publicFilesOf(Object.values(languages).flatMap(({ resources }) => resources['file--file'] || []))
+  let kept = 0
   for (const url of publicFiles) {
     // Drupal writes a name into a URL encoded, and the server looks for the name itself.
     const name = decodeURIComponent(url.slice(PUBLIC.length))
@@ -24,13 +33,16 @@ export const recordFiles = async ({ client, languages, log, snapshot }: Pick<Rec
     if (name.split(/[\\/]/).includes('..')) { log(`  file ${url}: outside the public files, left out`); continue }
     let response: Response
     try {
-      response = await client.request(url)
+      response = await client.request(url, undefined, { forget: true })
     } catch (error) {
+      if (error instanceof StopError) throw error
       log(`  file ${url}: ${(error as Error).message}, left out`)
       continue
     }
-    if (!response.ok) { log(`  file ${url}: ${response.status}, left out`); continue }
-    snapshot.writeBytes(`files/${name}`, Buffer.from(await response.arrayBuffer()))
+    if (!response.ok) { log(`  file ${url}: ${refusalOf(response)}, left out`); continue }
+    const bytes = await response.arrayBuffer().catch((err: unknown) => { throw new SiteError(`GET ${url} stopped half way: ${(err as Error).message}`) })
+    snapshot.writeBytes(`files/${name}`, Buffer.from(bytes))
+    kept++
   }
-  log(`${publicFiles.size} public files kept`)
+  log(`${kept} public files kept`)
 }
